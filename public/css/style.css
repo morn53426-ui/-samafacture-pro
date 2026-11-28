@@ -6177,8 +6177,8 @@ a.btn .icon {
     break-after: avoid;
     page-break-after: avoid;
   }
-  .invoice-doc .sf-doc-extras { margin-top: 14px; }
-  .invoice-doc .sf-extra-panel { padding: 9px 11px; }
+  .invoice-doc .sf-doc-extras { margin-top: 8px; }
+  .invoice-doc .sf-extra-panel { padding: 6px 11px; }
   /* Les mentions légales courtes ne doivent pas être rejetées seules sur une page suivante.
      Compacter légèrement leur séparation en papier, sans réduire le corps du document. */
   .invoice-doc .sf-doc-legal {
