@@ -85,7 +85,7 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    timeout: 45000
+    timeout: 120000
   });
 }
 

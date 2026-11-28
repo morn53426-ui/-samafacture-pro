@@ -81,7 +81,8 @@ async function verifierBaseRestaurationVide(mysqlBin, connectionArgs, databaseNa
   const output = await new Promise((resolve, reject) => {
     const mysql = spawn(mysqlBin, args, {
       env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD || '' },
-      stdio: ['ignore', 'pipe', 'pipe']
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: process.platform === 'win32'
     });
     let stdout = '';
     let stderr = '';
@@ -153,7 +154,8 @@ async function restaurer(sourcePath) {
     const args = [...connectionArgs, `--database=${databaseName}`];
     const mysql = spawn(mysqlBin, args, {
       env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD || '' },
-      stdio: ['pipe', 'inherit', 'inherit']
+      stdio: ['pipe', 'inherit', 'inherit'],
+      shell: process.platform === 'win32'
     });
 
     const exitPromise = new Promise((resolve, reject) => {

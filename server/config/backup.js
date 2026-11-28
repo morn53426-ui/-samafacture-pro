@@ -50,7 +50,7 @@ async function runMysqldump(outputPath, encryptionKey = null) {
     process.env.DB_NAME || 'samafacture'
   ];
   const env = { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD || '' };
-  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
   let stderr = '';
   dump.stderr.on('data', (chunk) => {
     if (stderr.length < 8192) stderr += chunk.toString().slice(0, 8192 - stderr.length);

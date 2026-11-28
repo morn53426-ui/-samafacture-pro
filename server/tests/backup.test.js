@@ -12,15 +12,23 @@ const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
 const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR } = require('../config/backup');
 const { preparerFluxGzip } = require('../restore-backup');
 
-const fakeDump = path.join(tempRoot, 'fake-mysqldump.sh');
+const fakeDump = path.join(tempRoot, process.platform === 'win32' ? 'fake-mysqldump.cmd' : 'fake-mysqldump.sh');
 
 function ecrireFauxDump(exitCode, delaySeconds = 0) {
-  fs.writeFileSync(
-    fakeDump,
-    `#!/bin/sh\nif [ ${delaySeconds} -gt 0 ]; then sleep ${delaySeconds}; fi\nprintf 'CREATE TABLE backup_test_fixture (id INT);\\n'\nexit ${exitCode}\n`,
-    { mode: 0o700 }
-  );
-  fs.chmodSync(fakeDump, 0o700);
+  if (process.platform === 'win32') {
+    const lines = ['@echo off'];
+    if (delaySeconds > 0) lines.push(`ping -n ${delaySeconds + 1} 127.0.0.1 >nul`);
+    lines.push('echo CREATE TABLE backup_test_fixture (id INT);');
+    lines.push(`exit /b ${exitCode}`);
+    fs.writeFileSync(fakeDump, lines.join('\r\n'));
+  } else {
+    fs.writeFileSync(
+      fakeDump,
+      `#!/bin/sh\nif [ ${delaySeconds} -gt 0 ]; then sleep ${delaySeconds}; fi\nprintf 'CREATE TABLE backup_test_fixture (id INT);\\n'\nexit ${exitCode}\n`,
+      { mode: 0o700 }
+    );
+    fs.chmodSync(fakeDump, 0o700);
+  }
 }
 
 describe('Sauvegardes automatiques', () => {
