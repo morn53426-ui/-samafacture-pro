@@ -113,9 +113,9 @@ describe('Génération PDF de facture', () => {
         });
 
       assert.equal(res.status, 200, res.text);
-      assert.match(res.headers['content-type'] || '', /^application\\/pdf(?:;|$)/);
+      assert.match(res.headers['content-type'] || '', /^application\/pdf(?:;|$)/);
       assert.equal(res.body.subarray(0, 5).toString('latin1'), '%PDF-');
-      const pageCount = (res.body.toString('latin1').match(/\\/Type\\s*\\/Page\\b/g) || []).length;
+      const pageCount = (res.body.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
       assert.equal(pageCount, 1,
         'Une facture courte à deux lignes avec banque, RIB, conditions et mentions légales doit rester sur une page A4 (pages=' + pageCount + ').');
     } finally {
