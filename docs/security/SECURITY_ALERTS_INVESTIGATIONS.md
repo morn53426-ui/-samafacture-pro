@@ -22,7 +22,7 @@ Aucun service KYC/AML tiers, registre externe, fournisseur de paiement ou servic
 
 Le détecteur ne s'appuie pas sur l'adresse email, le mot de passe ni sur le texte d'une requête. Les tentatives visant des comptes inexistants ne sont pas rattachées à un tenant : elles restent journalisées dans le registre global mais ne produisent pas, dans cette première règle, d'alerte tenant-scoped.
 
-Les tentatives qui suivent la création mettent à jour l'alerte existante. Une alerte résolue ou écartée est rouverte si une nouvelle série atteint de nouveau le seuil. Le déclenchement est exécuté dans la même transaction que l'événement d'audit source. Si un dossier existant est résolu ou clôturé, il est lui aussi rouvert à l'état `open` ; un événement `case.reopened` est ajouté à son historique append-only, et l'identifiant du dossier est inclus dans l'événement `security.alert.reopened` du registre signé.
+Les tentatives qui suivent la création mettent à jour l'alerte existante. À chaque lecture de l'API, le compteur `attempts_in_window` est recalculé depuis les événements source du registre sur les 15 dernières minutes ; la valeur signée lors de la création reste un instantané historique et n'est pas présentée comme un compteur courant. Une alerte résolue ou écartée est rouverte si une nouvelle série atteint de nouveau le seuil. Le déclenchement est exécuté dans la même transaction que l'événement d'audit source. Si un dossier existant est résolu ou clôturé, il est lui aussi rouvert à l'état `open` ; un événement `case.reopened` est ajouté à son historique append-only, et l'identifiant du dossier est inclus dans l'événement `security.alert.reopened` du registre signé.
 
 ### Montant de facture inhabituel
 
@@ -45,7 +45,7 @@ Le multiplicateur de cinq est une heuristique initiale de triage, pas une règle
 
 Les statuts d'alerte sont `open`, `investigating`, `resolved` et `dismissed`.
 
-Un administrateur ou propriétaire peut ouvrir un dossier une seule fois par alerte. Le dossier suit les états `open`, `investigating`, `resolved` et `closed`. Les transitions sont vérifiées côté serveur. La progression et l'acteur sont enregistrés dans `pro_security_case_events`, table append-only protégée par des triggers SQL. Les changements métier et leurs entrées dans le registre d'audit signé sont atomiques.
+Un administrateur ou propriétaire peut ouvrir un dossier une seule fois par alerte encore active (`open` ou `investigating`). Une alerte `resolved` ou `dismissed` ne peut pas être rattachée à un nouveau dossier ; seul un nouveau signal détecté peut la rouvrir automatiquement. Le dossier suit les états `open`, `investigating`, `resolved` et `closed`. Les transitions sont vérifiées côté serveur. La progression et l'acteur sont enregistrés dans `pro_security_case_events`, table append-only protégée par des triggers SQL. Les changements métier et leurs entrées dans le registre d'audit signé sont atomiques.
 
 La première version ne collecte pas de commentaires libres, de justificatifs d'identité ou de documents bancaires. L'investigation est donc une piste de travail interne, volontairement limitée aux faits observables dans l'application.
 
