@@ -6179,6 +6179,13 @@ a.btn .icon {
   }
   .invoice-doc .sf-doc-extras { margin-top: 14px; }
   .invoice-doc .sf-extra-panel { padding: 9px 11px; }
+  /* Les mentions légales courtes ne doivent pas être rejetées seules sur une page suivante.
+     Compacter légèrement leur séparation en papier, sans réduire le corps du document. */
+  .invoice-doc .sf-doc-legal {
+    margin-top: 1px !important;
+    padding-top: 3px !important;
+    line-height: 1.25 !important;
+  }
   .invoice-doc .sf-total-row { padding: 4px 0; }
   .invoice-doc .sf-total-row.sf-total-grand { padding-top: 8px; }
   .invoice-doc img { max-width: 100% !important; }
