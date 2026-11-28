@@ -7762,10 +7762,10 @@ a.btn .icon {
 }
 
 
-/* Aperçu mobile facture/devis : transformer les lignes en cartes pour rendre
-   les valeurs financières visibles sans défilement horizontal. L'impression
-   A4 conserve le tableau natif et ses cinq colonnes. */
-@media (max-width: 640px) {
+/* Aperçu mobile facture/devis : transformer les lignes en cartes uniquement
+   à l'écran pour rendre les valeurs financières visibles sans défilement horizontal.
+   Le média print conserve le tableau A4 natif et les réglages propres à chaque modèle. */
+@media screen and (max-width: 640px) {
   .invoice-doc .sf-document-table {
     display: block !important;
     box-sizing: border-box !important;
@@ -8360,119 +8360,4 @@ body.info-page .lp-content{scroll-margin-top:100px}
 @media(max-width:360px){
   body.info-page .lp-header .brand{font-size:.9rem}
   body.info-page .lp-back-link{min-width:80px;padding:8px 10px}
-}
-
-/* iOS Safari peut conserver la largeur mobile pendant « Imprimer / Exporter en PDF ».
-   Les cartes restent utilisées à l'écran, mais le papier A4 doit toujours rétablir
-   le vrai tableau HTML pour empêcher les libellés et les lignes de se casser. */
-@media print {
-  .invoice-doc .sf-document-table {
-    display: table !important;
-    width: 100% !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    table-layout: fixed !important;
-    border-collapse: collapse !important;
-    border-spacing: 0 !important;
-    overflow: visible !important;
-  }
-
-  .invoice-doc .sf-document-table thead {
-    position: static !important;
-    display: table-header-group !important;
-    width: auto !important;
-    height: auto !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: visible !important;
-    clip: auto !important;
-    clip-path: none !important;
-    white-space: normal !important;
-  }
-
-  .invoice-doc .sf-document-table tbody {
-    display: table-row-group !important;
-    width: auto !important;
-    gap: 0 !important;
-  }
-
-  .invoice-doc .sf-document-table tbody tr {
-    display: table-row !important;
-    grid-template-columns: none !important;
-    gap: 0 !important;
-    width: auto !important;
-    min-width: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-
-  .invoice-doc .sf-document-table th,
-  .invoice-doc .sf-document-table td {
-    display: table-cell !important;
-    flex-direction: initial !important;
-    align-items: initial !important;
-    gap: 0 !important;
-    min-width: 0 !important;
-    box-sizing: border-box !important;
-    white-space: normal !important;
-    overflow-wrap: normal !important;
-    word-break: normal !important;
-  }
-
-  .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child {
-    text-align: left !important;
-  }
-
-  .invoice-doc .sf-document-table th:nth-child(n+2),
-  .invoice-doc .sf-document-table td:nth-child(n+2) {
-    text-align: right !important;
-  }
-
-  .invoice-doc .sf-document-table tbody td::before {
-    content: none !important;
-    display: none !important;
-  }
-
-  .invoice-doc .sf-document-table tbody td.sf-doc-description {
-    grid-column: auto !important;
-    padding-bottom: 6px !important;
-    border-bottom: 0 !important;
-    font-size: 9pt !important;
-  }
-}
-
-/* Priorité égale aux sélecteurs mobile des cellules : le style mobile est plus
-   spécifique que la règle générique th/td de l'impression. Cette règle finale
-   neutralise explicitement flex, largeur et padding des cartes sur papier. */
-@media print {
-  .invoice-doc .sf-document-table tbody td {
-    display: table-cell !important;
-    position: static !important;
-    width: auto !important;
-    min-width: 0 !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 6px 6px !important;
-    border: initial !important;
-    flex: initial !important;
-    flex-direction: initial !important;
-    align-items: initial !important;
-    gap: 0 !important;
-    font-size: 9pt !important;
-    line-height: 1.35 !important;
-    overflow-wrap: normal !important;
-    word-break: normal !important;
-  }
-
-  .invoice-doc .sf-document-table tbody td.sf-doc-description {
-    padding-bottom: 6px !important;
-    border-bottom: 0 !important;
-    font-size: 9pt !important;
-  }
 }
