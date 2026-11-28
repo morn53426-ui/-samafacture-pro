@@ -235,6 +235,8 @@ describe('Génération PDF de facture', () => {
 
     try {
       const page = await browser.newPage();
+      // Simuler un iPhone : le média print doit neutraliser toutes les règles de cartes mobiles.
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 3 });
       const mediaSession = await page.createCDPSession();
       const appliquerMedia = (media) => mediaSession.send('Emulation.setEmulatedMedia', {
         media,
@@ -281,6 +283,23 @@ describe('Génération PDF de facture', () => {
       assert.ok(typographie.loadedFontFaces.includes('IBM Plex Mono'),
         'IBM Plex Mono doit réellement être chargé pour les montants et références.');
 
+      const mobileScreenLayout = await page.evaluate(() => {
+        const table = document.querySelector('.sf-document-table');
+        const row = table.querySelector('tbody tr');
+        const cell = table.querySelector('tbody td');
+        return {
+          table: getComputedStyle(table).display,
+          body: getComputedStyle(table.querySelector('tbody')).display,
+          row: getComputedStyle(row).display,
+          cell: getComputedStyle(cell).display
+        };
+      });
+      assert.equal(mobileScreenLayout.table, 'block',
+        'Sur téléphone, le tableau doit rester présenté en cartes à l’écran.');
+      assert.equal(mobileScreenLayout.body, 'grid');
+      assert.equal(mobileScreenLayout.row, 'grid');
+      assert.equal(mobileScreenLayout.cell, 'flex');
+
       const lireEtatTheme = () => page.evaluate(() => ({
         theme: document.documentElement.getAttribute('data-theme'),
         prefersDark: window.matchMedia('(prefers-color-scheme: dark)').matches,
@@ -323,6 +342,14 @@ describe('Génération PDF de facture', () => {
           paddingRight: getComputedStyle(documentNode).paddingRight,
           fontSize: getComputedStyle(documentNode).fontSize,
           tableFontSize: getComputedStyle(document.querySelector('.sf-document-table td')).fontSize,
+          tableDisplay: getComputedStyle(document.querySelector('.sf-document-table')).display,
+          tableHeadDisplay: getComputedStyle(document.querySelector('.sf-document-table thead')).display,
+          tableHeadPosition: getComputedStyle(document.querySelector('.sf-document-table thead')).position,
+          tableBodyDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody')).display,
+          tableRowDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody tr')).display,
+          tableCellDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody td')).display,
+          tableLabelContent: getComputedStyle(document.querySelector('.sf-document-table tbody td'), '::before').content,
+          tableLabelDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody td'), '::before').display,
           bannerExists: Boolean(bannerNode),
           bannerLeftOffset: bannerRect ? bannerRect.left - documentRect.left : null,
           bannerRightOffset: bannerRect ? documentRect.right - bannerRect.right : null,
@@ -334,6 +361,18 @@ describe('Génération PDF de facture', () => {
       assert.equal(printMetrics.paddingLeft, '0px',
         'Les marges A4 de @page ne doivent pas être doublées par un padding de 40 px.');
       assert.equal(printMetrics.paddingRight, '0px');
+      assert.equal(printMetrics.tableDisplay, 'table',
+        'En PDF mobile, le tableau HTML doit retrouver son affichage natif.');
+      assert.equal(printMetrics.tableHeadDisplay, 'table-header-group',
+        'Les en-têtes des colonnes doivent être visibles en impression.');
+      assert.equal(printMetrics.tableHeadPosition, 'static');
+      assert.equal(printMetrics.tableBodyDisplay, 'table-row-group');
+      assert.equal(printMetrics.tableRowDisplay, 'table-row',
+        'Une ligne de facture ne doit plus être un bloc CSS Grid pendant l’impression.');
+      assert.equal(printMetrics.tableCellDisplay, 'table-cell');
+      assert.equal(printMetrics.tableLabelContent, 'none',
+        'Les pseudo-libellés mobiles ne doivent pas apparaître dans le PDF.');
+      assert.equal(printMetrics.tableLabelDisplay, 'none');
       assert.equal(printMetrics.bannerExists, true,
         'Le modèle moderne doit exposer son bandeau principal au rendu imprimé.');
       assert.ok(Math.abs(printMetrics.bannerLeftOffset) < 1.5,
