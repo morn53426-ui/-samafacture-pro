@@ -39,6 +39,7 @@ on:
       - 'server/routes/dashboard.js'
       - 'server/routes/rapports.js'
       - 'server/tests/professional-tenant.test.js'
+      - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
@@ -139,6 +140,7 @@ jobs:
           server/routes/dashboard.js
           server/routes/rapports.js
           server/tests/professional-tenant.test.js
+          server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
