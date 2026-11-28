@@ -241,6 +241,75 @@ test('un avoir est refusé pour un devis ou une facture annulée', async () => {
   }
 });
 
+
+test('deux créations concurrentes d’avoirs ne dépassent pas le total de la facture', async () => {
+  const [createdClient] = await pool.query(
+    'INSERT INTO clients (user_id, nom) VALUES (?, ?)',
+    [ownerId, 'Client isolé concurrence avoir']
+  );
+  const concurrentClientId = createdClient.insertId;
+  let invoiceId = null;
+
+  try {
+    const [createdInvoice] = await pool.query(
+      `INSERT INTO factures
+        (user_id, client_id, numero, type, date_emission, statut, remise, frais_livraison,
+         sous_total, total_tva, total, montant_paye)
+       VALUES (?, ?, ?, 'facture', CURDATE(), 'en_attente', 0, 0, 1000, 0, 1000, 0)`,
+      [ownerId, concurrentClientId, 'CREDIT-NOTE-RACE-' + Date.now()]
+    );
+    invoiceId = createdInvoice.insertId;
+
+    const createCreditNote = (suffix) => request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .send({
+        facture_id: invoiceId,
+        montant: 700,
+        motif: 'Test de concurrence avoir ' + suffix
+      });
+
+    const [first, second] = await Promise.all([
+      createCreditNote('A'),
+      createCreditNote('B')
+    ]);
+
+    assert.deepEqual(
+      [first.status, second.status].sort((a, b) => a - b),
+      [201, 400],
+      'une seule demande de 700 doit être acceptée sur une facture de 1 000'
+    );
+
+    const [[stored]] = await pool.query(
+      `SELECT
+         COUNT(*) AS credit_note_count,
+         COALESCE(SUM(montant), 0) AS credited_total
+       FROM pro_avoirs
+       WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'`,
+      [ownerId, invoiceId]
+    );
+    assert.equal(Number(stored.credit_note_count), 1);
+    assert.equal(Number(stored.credited_total), 700);
+    assert.ok(Number(stored.credited_total) <= 1000,
+      'les avoirs cumulés ne doivent jamais dépasser le TTC de la facture');
+  } finally {
+    if (invoiceId) {
+      await pool.query(
+        'DELETE FROM pro_avoirs WHERE user_id = ? AND facture_id = ?',
+        [ownerId, invoiceId]
+      );
+      await pool.query(
+        'DELETE FROM factures WHERE user_id = ? AND id = ?',
+        [ownerId, invoiceId]
+      );
+    }
+    await pool.query(
+      'DELETE FROM clients WHERE id = ? AND user_id = ?',
+      [concurrentClientId, ownerId]
+    );
+  }
+});
+
 test('les espaces entreprise isolent les clients, les factures et les permissions', async () => {
   // Un membre voit les données de son compte personnel uniquement sans sélection d'espace.
   const personalList = await request(app)
