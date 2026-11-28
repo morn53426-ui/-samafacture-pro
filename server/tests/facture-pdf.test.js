@@ -116,6 +116,17 @@ describe('Génération PDF de facture', () => {
       assert.match(res.headers['content-type'] || '', /^application\/pdf(?:;|$)/);
       assert.equal(res.body.subarray(0, 5).toString('latin1'), '%PDF-');
       const pageCount = (res.body.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
+      if (pageCount !== 1) {
+        const diagnosticDir = path.resolve(__dirname, 'diagnostics');
+        fs.mkdirSync(diagnosticDir, { recursive: true });
+        fs.writeFileSync(path.join(diagnosticDir, 'facture-courte-deux-articles.pdf'), res.body);
+        fs.writeFileSync(path.join(diagnosticDir, 'facture-courte-deux-articles.json'), JSON.stringify({
+          pageCount,
+          template: 'moderne',
+          itemCount: 2,
+          extras: ['banque', 'rib', 'conditions_reglement', 'mentions_legales']
+        }, null, 2));
+      }
       assert.equal(pageCount, 1,
         'Une facture courte à deux lignes avec banque, RIB, conditions et mentions légales doit rester sur une page A4 (pages=' + pageCount + ').');
     } finally {
