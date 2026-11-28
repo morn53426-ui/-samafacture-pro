@@ -2506,6 +2506,12 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
     const base = String(process.env.APP_URL || '').replace(/\/$/, '');
     if (!base || !base.startsWith('https://')) return res.status(503).json({ error: 'APP_URL doit être une URL publique HTTPS pour activer le paiement en ligne.' });
 
+    // Toute lecture préalable qui peut échouer doit être terminée avant de
+    // réserver la facture, afin de ne pas laisser un checkout actif sans lien.
+    const [[company]] = provider === 'paydunya'
+      ? await pool.query('SELECT entreprise_nom FROM users WHERE id = ? LIMIT 1', [uid])
+      : [null];
+
     const reference = crypto.randomBytes(32).toString('hex');
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -2520,10 +2526,6 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
     conn = null;
 
     const { invoice, checkoutId, remaining, expiresInMinutes } = reservation;
-    const [[company]] = await pool.query(
-      'SELECT entreprise_nom FROM users WHERE id = ? LIMIT 1',
-      [uid]
-    );
     const returnUrl = base + '/paiement-retour.html?reference=' + encodeURIComponent(reference);
     try {
       let checkoutUrl, providerRef;
