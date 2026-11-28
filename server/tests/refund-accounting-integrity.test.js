@@ -68,19 +68,21 @@ test('un remboursement exécuté ajuste la facture et poste une contre-écriture
     [userId, clientId, 'REFUND-ACCOUNTING-' + Date.now()]
   );
   const invoiceId = Number(invoiceResult.insertId);
+  let paymentId = null;
+  let refundId = null;
 
   try {
     const [paymentResult] = await pool.query(
       'INSERT INTO paiements (user_id, facture_id, montant, methode) VALUES (?, ?, ?, ?)',
       [userId, invoiceId, 1000, 'Espèces']
     );
-    const paymentId = Number(paymentResult.insertId);
+    paymentId = Number(paymentResult.insertId);
 
     const [refundResult] = await pool.query(
       'INSERT INTO pro_refund_requests (user_id, paiement_id, montant, motif) VALUES (?, ?, ?, ?)',
       [userId, paymentId, 300, 'Test local contre-écriture remboursement']
     );
-    const refundId = Number(refundResult.insertId);
+    refundId = Number(refundResult.insertId);
     const refundUrl = '/api/pro/refunds/' + refundId + '/status';
 
     const missingReference = await request(app)
@@ -197,8 +199,30 @@ test('un remboursement exécuté ajuste la facture et poste une contre-écriture
     assert.equal(Number(afterReplay.total), 1,
       'un rejeu ne doit jamais dupliquer la contre-écriture du remboursement');
   } finally {
-    await pool.query('DELETE FROM pro_refund_requests WHERE user_id = ? AND paiement_id IN (SELECT id FROM paiements WHERE user_id = ? AND facture_id = ?)', [userId, userId, invoiceId]);
-    await pool.query('DELETE FROM paiements WHERE user_id = ? AND facture_id = ?', [userId, invoiceId]);
+    if (paymentId) {
+      // Les lignes comptables référencent le paiement et la facture : les retirer
+      // avant les sources évite toute violation de clé étrangère pendant le nettoyage.
+      await pool.query(
+        `DELETE l
+           FROM pro_compta_lignes l
+           JOIN pro_compta_ecritures e ON e.id = l.ecriture_id AND e.user_id = l.user_id
+          WHERE e.user_id = ?
+            AND ((e.source_type = 'paiement' AND e.source_id = ?)
+              OR (e.source_type = 'remboursement' AND e.source_id = ?))`,
+        [userId, paymentId, refundId]
+      );
+      await pool.query(
+        `DELETE FROM pro_compta_ecritures
+          WHERE user_id = ?
+            AND ((source_type = 'paiement' AND source_id = ?)
+              OR (source_type = 'remboursement' AND source_id = ?))`,
+        [userId, paymentId, refundId]
+      );
+      if (refundId) {
+        await pool.query('DELETE FROM pro_refund_requests WHERE user_id = ? AND id = ?', [userId, refundId]);
+      }
+      await pool.query('DELETE FROM paiements WHERE user_id = ? AND id = ?', [userId, paymentId]);
+    }
     await pool.query('DELETE FROM factures WHERE user_id = ? AND id = ?', [userId, invoiceId]);
   }
 });
