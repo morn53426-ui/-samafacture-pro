@@ -2519,7 +2519,7 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
     conn.release();
     conn = null;
 
-    const { invoice, checkoutId, remaining } = reservation;
+    const { invoice, checkoutId, remaining, expiresInMinutes } = reservation;
     const [[company]] = await pool.query(
       'SELECT entreprise_nom FROM users WHERE id = ? LIMIT 1',
       [uid]
@@ -2555,7 +2555,7 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
         [String(providerRef), checkoutUrl, checkoutId, uid]
       );
       await audit(req, 'paiement.checkout_cree', 'facture', invoice.id, { fournisseur: provider, montant: remaining, reference_interne: reference });
-      res.status(201).json({ checkout_url: checkoutUrl, reference, fournisseur: provider, montant: remaining, devise: 'XOF', expires_in_minutes: 30 });
+      res.status(201).json({ checkout_url: checkoutUrl, reference, fournisseur: provider, montant: remaining, devise: 'XOF', expires_in_minutes: expiresInMinutes });
     } catch (providerError) {
       // Ne jamais écraser un état final si un traitement concurrent a déjà fait évoluer le checkout.
       await pool.query(
