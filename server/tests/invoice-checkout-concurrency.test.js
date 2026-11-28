@@ -128,6 +128,85 @@ test('la réservation respecte la durée de vie propre à Wave et PayDunya', asy
     'PayDunya peut laisser une facture en attente pendant 24 heures');
 });
 
+
+test('checkout et paiement manuel concurrents préservent exactement le solde restant', async () => {
+  const invoiceId = await createInvoice('Course checkout paiement manuel');
+  const referenceSuffix = 'race-' + Date.now().toString(16);
+  const manualIdempotencyKey = 'checkout-payment-race-' + Date.now();
+
+  const checkoutAttempt = reserve(invoiceId, referenceSuffix)
+    .then(value => ({ ok: true, value }))
+    .catch(error => ({ ok: false, error }));
+
+  const manualAttempt = request(app)
+    .post('/api/factures/' + invoiceId + '/paiements')
+    .set('Authorization', 'Bearer ' + token)
+    .set('Idempotency-Key', manualIdempotencyKey)
+    .send({
+      montant: 100,
+      methode: 'especes',
+      reference: 'TEST-CHECKOUT-MANUAL-RACE'
+    });
+
+  const [checkoutResult, manualPayment] = await Promise.all([
+    checkoutAttempt,
+    manualAttempt
+  ]);
+
+  assert.equal(checkoutResult.ok, true,
+    checkoutResult.error?.message || 'la réservation checkout doit aboutir');
+
+  assert.ok(
+    manualPayment.status === 201 ||
+    (manualPayment.status === 409 && manualPayment.body.code === 'CHECKOUT_DEJA_ACTIF'),
+    'le paiement manuel doit soit être sérialisé avant le checkout, soit être bloqué après sa réservation : ' + manualPayment.status + ' ' + manualPayment.text
+  );
+
+  const [[invoice]] = await pool.query(
+    'SELECT total, montant_paye, statut FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, userId]
+  );
+  const [[checkout]] = await pool.query(
+    'SELECT montant, statut, expire_at FROM pro_invoice_checkouts WHERE id = ? AND user_id = ? AND facture_id = ?',
+    [checkoutResult.value.checkoutId, userId, invoiceId]
+  );
+  const [[payments]] = await pool.query(
+    'SELECT COUNT(*) AS total, COALESCE(SUM(montant), 0) AS amount FROM paiements WHERE user_id = ? AND facture_id = ?',
+    [userId, invoiceId]
+  );
+
+  assert.ok(checkout, 'la réservation checkout doit être persistée');
+  assert.ok(['creation', 'en_attente'].includes(checkout.statut));
+  assert.ok(checkout.expire_at, 'le checkout doit posséder une expiration');
+  assert.equal(
+    Number(checkout.montant),
+    Number(invoice.total) - Number(invoice.montant_paye),
+    'le montant réservé doit être exactement égal au solde restant après sérialisation'
+  );
+  assert.equal(
+    Number(checkoutResult.value.remaining),
+    Number(invoice.total) - Number(invoice.montant_paye)
+  );
+
+  if (manualPayment.status === 201) {
+    assert.equal(Number(payments.total), 1,
+      'si le paiement manuel gagne la course, un seul règlement doit être enregistré');
+    assert.equal(Number(payments.amount), 100);
+    assert.equal(Number(invoice.montant_paye), 100);
+  } else {
+    assert.equal(Number(payments.total), 0,
+      'si le checkout gagne la course, le paiement manuel doit rester absent');
+    assert.equal(Number(payments.amount), 0);
+    assert.equal(Number(invoice.montant_paye), 0);
+  }
+
+  assert.equal(
+    Number(invoice.montant_paye) + Number(checkout.montant),
+    Number(invoice.total),
+    'aucun montant ne doit être encaissé deux fois ni oublié dans le solde réservé'
+  );
+});
+
 test('un checkout actif bloque le paiement manuel et l’annulation de la facture', async () => {
   const invoiceId = await createInvoice('Checkout bloque les opérations concurrentes');
   const checkout = await reserve(invoiceId, 'c'.repeat(16));
