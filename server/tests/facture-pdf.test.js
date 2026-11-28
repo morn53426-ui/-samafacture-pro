@@ -70,6 +70,69 @@ describe('Génération PDF de facture', () => {
     assert.equal(res.body.slice(0, 5).toString('latin1'), '%PDF-');
   });
 
+  test('une facture courte avec deux articles et les compléments tient sur une page A4', async () => {
+    const [userRows] = await pool.query(
+      'SELECT facture_template, entreprise_banque, entreprise_rib, entreprise_conditions_reglement, entreprise_mentions_legales FROM users WHERE id = ?',
+      [userIdA]
+    );
+    const previousUser = userRows[0] || {};
+    try {
+      await pool.query(
+        'UPDATE users SET facture_template = ?, entreprise_banque = ?, entreprise_rib = ?, entreprise_conditions_reglement = ?, entreprise_mentions_legales = ? WHERE id = ?',
+        [
+          'moderne',
+          'Banque de démonstration',
+          'SN12 1234 5678 9012 3456 7890',
+          'Règlement sous 30 jours à réception de facture.',
+          'Document commercial. NINEA : 123456789. RCCM : SN-DKR-2026-B-12345.',
+          userIdA
+        ]
+      );
+
+      const facture = await request(app)
+        .post('/api/factures')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({
+          client_id: clientId,
+          type: 'facture',
+          lignes: [
+            { designation: 'Prestation de service', quantite: 1, prix_unitaire: 10000, tva: 12 },
+            { designation: 'Frais de déplacement', quantite: 1, prix_unitaire: 5000, tva: 10 }
+          ]
+        });
+      assert.equal(facture.status, 201, facture.text);
+
+      const res = await request(app)
+        .get(`/api/factures/${facture.body.facture.id}/pdf`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .buffer(true)
+        .parse((response, callback) => {
+          const chunks = [];
+          response.on('data', chunk => chunks.push(chunk));
+          response.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+
+      assert.equal(res.status, 200, res.text);
+      assert.match(res.headers['content-type'] || '', /^application\\/pdf(?:;|$)/);
+      assert.equal(res.body.subarray(0, 5).toString('latin1'), '%PDF-');
+      const pageCount = (res.body.toString('latin1').match(/\\/Type\\s*\\/Page\\b/g) || []).length;
+      assert.equal(pageCount, 1,
+        'Une facture courte à deux lignes avec banque, RIB, conditions et mentions légales doit rester sur une page A4 (pages=' + pageCount + ').');
+    } finally {
+      await pool.query(
+        'UPDATE users SET facture_template = ?, entreprise_banque = ?, entreprise_rib = ?, entreprise_conditions_reglement = ?, entreprise_mentions_legales = ? WHERE id = ?',
+        [
+          previousUser.facture_template ?? null,
+          previousUser.entreprise_banque ?? null,
+          previousUser.entreprise_rib ?? null,
+          previousUser.entreprise_conditions_reglement ?? null,
+          previousUser.entreprise_mentions_legales ?? null,
+          userIdA
+        ]
+      );
+    }
+  });
+
   test('une facture courte tient sur une seule page A4', async () => {
     await pool.query(
       'UPDATE users SET facture_template = ? WHERE id = ?',
