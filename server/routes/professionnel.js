@@ -284,14 +284,69 @@ router.post('/credit-notes', async (req, res, next) => {
 });
 
 router.put('/credit-notes/:id/status', async (req, res, next) => {
+  let conn;
   try {
     const statut = req.body.statut;
     if (!['valide', 'rejete'].includes(statut)) return res.status(400).json({ error: 'Statut invalide.' });
-    const [result] = await pool.query('UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = ?', [statut, req.params.id, owner(req), 'brouillon']);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+
+    const uid = owner(req);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // Lire le parent, puis verrouiller la facture avant l'avoir : même ordre
+    // de verrouillage que la création d'un avoir et les changements de facture.
+    const [referenceRows] = await conn.query(
+      'SELECT facture_id FROM pro_avoirs WHERE id = ? AND user_id = ? LIMIT 1',
+      [req.params.id, uid]
+    );
+    const reference = referenceRows[0];
+    if (!reference) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    }
+
+    const [invoiceRows] = await conn.query(
+      'SELECT id, type, statut FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
+      [reference.facture_id, uid]
+    );
+    const invoice = invoiceRows[0];
+    if (!invoice) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Facture introuvable.' });
+    }
+
+    const [creditNoteRows] = await conn.query(
+      'SELECT id, facture_id, statut FROM pro_avoirs WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
+    const creditNote = creditNoteRows[0];
+    if (!creditNote || Number(creditNote.facture_id) !== Number(invoice.id) || creditNote.statut !== 'brouillon') {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    }
+
+    if (statut === 'valide' && (invoice.type !== 'facture' || invoice.statut === 'annulee')) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir ne peut être validé que pour une facture active. Un devis ou une facture annulée ne peut pas recevoir un avoir.',
+        code: 'AVOIR_FACTURE_INELIGIBLE'
+      });
+    }
+
+    await conn.query(
+      'UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = ?',
+      [statut, req.params.id, uid, 'brouillon']
+    );
+    await conn.commit();
+
     await audit(req, 'avoir.statut_modifie', 'avoir', req.params.id, { statut });
     res.json({ success: true, statut });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 

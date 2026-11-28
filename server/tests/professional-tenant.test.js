@@ -201,6 +201,27 @@ test('un avoir est refusé pour un devis ou une facture annulée', async () => {
           ? 'un avoir doit rester autorisé sur une facture active'
           : 'aucun avoir ne doit être créé pour un document non éligible'
       );
+
+      if (fixture.eligible) {
+        const canceled = await request(app)
+          .put('/api/factures/' + invoiceId + '/statut')
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .send({ statut: 'annulee' });
+        assert.equal(canceled.status, 200, canceled.text);
+
+        const validation = await request(app)
+          .put('/api/pro/credit-notes/' + response.body.id + '/status')
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .send({ statut: 'valide' });
+        assert.equal(validation.status, 409, validation.text);
+        assert.equal(validation.body.code, 'AVOIR_FACTURE_INELIGIBLE');
+
+        const [[stillDraft]] = await pool.query(
+          'SELECT statut FROM pro_avoirs WHERE id = ? AND user_id = ?',
+          [response.body.id, ownerId]
+        );
+        assert.equal(stillDraft.statut, 'brouillon');
+      }
     }
   } finally {
     // Supprimer d'abord les avoirs, puis leurs factures parentes : la FK
