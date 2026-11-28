@@ -110,6 +110,9 @@ test('la réservation respecte la durée de vie propre à Wave et PayDunya', asy
   const waveCheckout = await reserve(waveInvoiceId, 'wave-duration-', 'wave');
   const paydunyaCheckout = await reserve(paydunyaInvoiceId, 'paydunya-duration-', 'paydunya');
 
+  assert.equal(waveCheckout.expiresInMinutes, 30);
+  assert.equal(paydunyaCheckout.expiresInMinutes, 24 * 60);
+
   const [[waveExpiry]] = await pool.query(
     'SELECT TIMESTAMPDIFF(MINUTE, NOW(), expire_at) AS minutes_left FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
     [waveCheckout.checkoutId, userId]
