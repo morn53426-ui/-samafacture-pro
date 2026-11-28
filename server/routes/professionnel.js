@@ -2508,9 +2508,9 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
 
     // Toute lecture préalable qui peut échouer doit être terminée avant de
     // réserver la facture, afin de ne pas laisser un checkout actif sans lien.
-    const [[company]] = provider === 'paydunya'
-      ? await pool.query('SELECT entreprise_nom FROM users WHERE id = ? LIMIT 1', [uid])
-      : [null];
+    const company = provider === 'paydunya'
+      ? (await pool.query('SELECT entreprise_nom FROM users WHERE id = ? LIMIT 1', [uid]))[0][0]
+      : null;
 
     const reference = crypto.randomBytes(32).toString('hex');
     conn = await pool.getConnection();
