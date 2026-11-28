@@ -84,18 +84,19 @@ async function reserveInvoiceCheckout(connection, {
   // Wave : 30 minutes ; PayDunya : jusqu'à 24 heures pour une facture en attente.
   // Garder le verrou local aligné sur le délai réellement payable évite de considérer
   // trop tôt un ancien lien PayDunya comme expiré et d'en autoriser un second.
-  const checkoutTtlMinutes = provider === 'paydunya' ? 24 * 60 : 30;
+  const expiresInMinutes = provider === 'paydunya' ? 24 * 60 : 30;
   const [inserted] = await connection.query(
     `INSERT INTO pro_invoice_checkouts
       (user_id, facture_id, fournisseur, reference_interne, montant, devise, statut, expire_at)
      VALUES (?, ?, ?, ?, ?, 'XOF', 'creation', DATE_ADD(NOW(), INTERVAL ? MINUTE))`,
-    [userId, invoice.id, provider, reference, remaining, checkoutTtlMinutes]
+    [userId, invoice.id, provider, reference, remaining, expiresInMinutes]
   );
 
   return {
     checkoutId: Number(inserted.insertId),
     invoice,
-    remaining
+    remaining,
+    expiresInMinutes
   };
 }
 
