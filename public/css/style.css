@@ -6145,6 +6145,11 @@ a.btn .icon {
   }
   .invoice-doc .sf-document-table thead { display: table-header-group !important; }
   .invoice-doc .sf-document-table tfoot { display: table-footer-group !important; }
+  /* Les libellés ::before appartiennent uniquement aux cartes d'aperçu mobile. */
+  .invoice-doc .sf-document-table tbody td::before {
+    content: none !important;
+    display: none !important;
+  }
   .invoice-doc .sf-document-table tr {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
