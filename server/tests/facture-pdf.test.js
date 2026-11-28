@@ -348,6 +348,8 @@ describe('Génération PDF de facture', () => {
           tableBodyDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody')).display,
           tableRowDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody tr')).display,
           tableCellDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody td')).display,
+          tableCellPaddingTop: getComputedStyle(document.querySelector('.sf-document-table tbody td')).paddingTop,
+          tableCellFlexDirection: getComputedStyle(document.querySelector('.sf-document-table tbody td')).flexDirection,
           tableLabelContent: getComputedStyle(document.querySelector('.sf-document-table tbody td'), '::before').content,
           tableLabelDisplay: getComputedStyle(document.querySelector('.sf-document-table tbody td'), '::before').display,
           bannerExists: Boolean(bannerNode),
@@ -370,6 +372,10 @@ describe('Génération PDF de facture', () => {
       assert.equal(printMetrics.tableRowDisplay, 'table-row',
         'Une ligne de facture ne doit plus être un bloc CSS Grid pendant l’impression.');
       assert.equal(printMetrics.tableCellDisplay, 'table-cell');
+      assert.equal(printMetrics.tableCellPaddingTop, '6px',
+        'Le padding mobile nul ne doit pas écraser l’espacement du tableau imprimé.');
+      assert.equal(printMetrics.tableCellFlexDirection, 'row',
+        'Les cellules imprimées ne doivent plus conserver le flux flex des cartes mobiles.');
       assert.equal(printMetrics.tableLabelContent, 'none',
         'Les pseudo-libellés mobiles ne doivent pas apparaître dans le PDF.');
       assert.equal(printMetrics.tableLabelDisplay, 'none');

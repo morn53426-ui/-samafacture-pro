@@ -8446,3 +8446,33 @@ body.info-page .lp-content{scroll-margin-top:100px}
     font-size: 9pt !important;
   }
 }
+
+/* Priorité égale aux sélecteurs mobile des cellules : le style mobile est plus
+   spécifique que la règle générique th/td de l'impression. Cette règle finale
+   neutralise explicitement flex, largeur et padding des cartes sur papier. */
+@media print {
+  .invoice-doc .sf-document-table tbody td {
+    display: table-cell !important;
+    position: static !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 6px 6px !important;
+    border: initial !important;
+    flex: initial !important;
+    flex-direction: initial !important;
+    align-items: initial !important;
+    gap: 0 !important;
+    font-size: 9pt !important;
+    line-height: 1.35 !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+  }
+
+  .invoice-doc .sf-document-table tbody td.sf-doc-description {
+    padding-bottom: 6px !important;
+    border-bottom: 0 !important;
+    font-size: 9pt !important;
+  }
+}
