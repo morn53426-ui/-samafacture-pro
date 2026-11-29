@@ -440,7 +440,7 @@ test('une nouvelle réservation n’est possible qu’après expiration confirm�
   const providerRef = 'cos-confirmed-expiry-test';
 
   await pool.query(
-    "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente', expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?",
+    "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente', expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE), updated_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?",
     [providerRef, oldCheckout.checkoutId, userId]
   );
   await pool.query(
