@@ -178,8 +178,13 @@ test('un checkout actif bloque le paiement manuel et l’annulation de la factur
   );
   assert.equal(Number(paymentCount.total), 0);
 
+  // Simuler une session Wave au-delà de sa durée maximale, pas seulement
+  // une échéance locale raccourcie alors que le lien distant pourrait encore vivre.
   await pool.query(
-    'UPDATE pro_invoice_checkouts SET expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?',
+    `UPDATE pro_invoice_checkouts
+        SET expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE),
+            created_at = DATE_SUB(NOW(), INTERVAL 36 MINUTE)
+      WHERE id = ? AND user_id = ?`,
     [checkout.checkoutId, userId]
   );
 
