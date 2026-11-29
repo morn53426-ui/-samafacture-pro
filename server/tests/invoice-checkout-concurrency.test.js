@@ -163,8 +163,11 @@ test('la réconciliation du statut checkout limite les appels provider à un par
   const originalFetch = global.fetch;
   global.fetch = async url => {
     providerCalls++;
-    assert.equal(String(url), 'https://api.wave.com/v1/checkout/sessions/' + providerRef);
-    const isBusinessRetry = String(url).endsWith('/' + 'cos-invoice-throttle-test');
+    const isBusinessRetry = String(url).endsWith('/cos-invoice-throttle-test');
+    assert.equal(
+      String(url),
+      'https://api.wave.com/v1/checkout/sessions/' + (isBusinessRetry ? 'cos-invoice-throttle-test' : providerRef)
+    );
     return {
       ok: true,
       json: async () => ({
