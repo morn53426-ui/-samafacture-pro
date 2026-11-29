@@ -8420,3 +8420,7 @@ body.info-page .lp-content{scroll-margin-top:100px}
 @media (prefers-reduced-motion: reduce) {
   .offline-bar-btn { transition: none; }
 }
+
+/* Ligne de facture créée hors ligne (js/billing-ui.js) : texte seul, sans actions. */
+.billing-invoice-row.is-offline-pending { cursor: default; }
+.billing-offline-note { display: block; font-size: 0.8rem; line-height: 1.4; color: var(--ink-soft, inherit); opacity: 0.8; overflow-wrap: anywhere; }

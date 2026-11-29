@@ -229,14 +229,47 @@ const Offline = (() => {
   async function overlayPending(path, data) {
     const p = pathOnly(path);
     const info = WRITE_TARGETS[p];
-    if (!info || (info.key !== 'client' && info.key !== 'produit') || !data) return data;
-    const listKey = info.key === 'client' ? 'clients' : 'produits';
-    if (!Array.isArray(data[listKey])) return data;
-    const mine = (await queueItems()).filter((item) => item.path === p && item.status === 'pending');
-    if (!mine.length) return data;
-    return Object.assign({}, data, {
-      [listKey]: data[listKey].concat(mine.map((item) => Object.assign({}, item.body, { id: item.id, offline_pending: true })))
-    });
+    if (!info || !data) return data;
+
+    // Listes de clients et de produits : on ajoute ce qui a été créé hors ligne, pour pouvoir le choisir
+    // dans une nouvelle facture.
+    if (info.key === 'client' || info.key === 'produit') {
+      const listKey = info.key === 'client' ? 'clients' : 'produits';
+      if (!Array.isArray(data[listKey])) return data;
+      const mine = (await queueItems()).filter((item) => item.path === p && item.status === 'pending');
+      if (!mine.length) return data;
+      return Object.assign({}, data, {
+        [listKey]: data[listKey].concat(mine.map((item) => Object.assign({}, item.body, { id: item.id, offline_pending: true })))
+      });
+    }
+
+    // Liste des factures/devis : les documents en attente apparaissent en tête de la première page, sans
+    // filtre de statut (leur statut réel n'existe qu'une fois le serveur les a enregistrés).
+    if (info.key === 'facture' && Array.isArray(data.factures)) {
+      const params = new URLSearchParams(String(path).split('?')[1] || '');
+      const wantedType = params.get('type') || 'facture';
+      if (params.get('statut') || (Number(params.get('page')) || 1) !== 1) return data;
+      const items = await queueItems();
+      const clientNames = {};
+      items.filter((item) => item.kind === 'client').forEach((item) => { clientNames[item.id] = item.body && item.body.nom; });
+      const known = await cacheRead('/clients?page=1');
+      if (known && known.data && Array.isArray(known.data.clients)) known.data.clients.forEach((c) => { clientNames[String(c.id)] = c.nom; });
+      const mine = items.filter((item) => item.kind === 'facture' && item.status === 'pending' && ((item.body && item.body.type) === 'devis' ? 'devis' : 'facture') === wantedType);
+      if (!mine.length) return data;
+      const pendingRows = mine.reverse().map((item) => ({
+        id: item.id,
+        numero: item.provisionalNumber,
+        client_nom: clientNames[String(item.body.client_id)] || null,
+        date_emission: item.body.date_emission || null,
+        date_echeance: item.body.date_echeance || null,
+        total: item.summary && item.summary.total != null ? item.summary.total : 0,
+        montant_paye: 0,
+        statut: 'a_synchroniser',
+        offline_pending: true
+      }));
+      return Object.assign({}, data, { factures: pendingRows.concat(data.factures) });
+    }
+    return data;
   }
 
   // ----- Synchronisation -----

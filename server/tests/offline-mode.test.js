@@ -132,6 +132,7 @@ function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token 
     localStorage,
     indexedDB: fakeIndexedDb,
     AbortController,
+    URLSearchParams,
     CustomEvent,
     setTimeout,
     clearTimeout,
@@ -311,6 +312,65 @@ describe('Mode hors ligne — saisie et file d’attente', () => {
   test('la file refuse les ajouts au-delà de la limite plutôt que de saturer l’appareil', async () => {
     for (let i = 0; i < 200; i++) await h.Api.post('/depenses', { libelle: 'd' + i, montant: 1 });
     await assert.rejects(h.Api.post('/depenses', { libelle: 'trop', montant: 1 }), /Trop d’éléments/);
+  });
+});
+
+describe('Mode hors ligne — factures en attente dans la liste', () => {
+  let h;
+  const invoice = (type = 'facture', clientId = '5') => ({
+    client_id: clientId, type, date_emission: '2026-11-29',
+    lignes: [{ designation: 'Service', quantite: 2, prix_unitaire: 5000, tva: 18 }]
+  });
+  const serverPage = { factures: [{ id: 10, numero: 'FAC-2026-0010', total: 100, statut: 'payee' }], pagination: { page: 1 } };
+
+  beforeEach(async () => { h = createHarness(); await tick(); });
+
+  async function goOfflineWith(path, data) {
+    h.fetchImpl = async () => jsonResponse(200, data);
+    await h.Api.get(path);
+    await tick();
+    h.setOnline(false);
+    h.fetchImpl = networkError;
+  }
+
+  test('une facture hors ligne apparaît en tête de la première page, sans changer la liste du serveur', async () => {
+    await goOfflineWith('/factures?type=facture&page=1', serverPage);
+    await h.Api.post('/factures', invoice());
+    const list = await h.Api.get('/factures?type=facture&page=1');
+    assert.equal(list.factures.length, 2);
+    assert.equal(list.factures[0].numero, 'BROUILLON-0001');
+    assert.equal(list.factures[0].offline_pending, true);
+    assert.equal(list.factures[0].total, 11800);
+    assert.equal(list.factures[1].numero, 'FAC-2026-0010');
+    assert.equal(serverPage.factures.length, 1, 'les données mises en cache ne sont pas modifiées');
+  });
+
+  test('les devis et les factures restent séparés, et un filtre de statut ou la page 2 n’affichent rien d’en attente', async () => {
+    await goOfflineWith('/factures?type=facture&page=1', serverPage);
+    h.fetchImpl = async () => jsonResponse(200, serverPage);
+    h.setOnline(true);
+    await h.Api.get('/factures?type=devis&page=1');
+    await h.Api.get('/factures?type=facture&page=2');
+    await h.Api.get('/factures?type=facture&page=1&statut=payee');
+    await tick();
+    h.setOnline(false);
+    h.fetchImpl = networkError;
+    await h.Api.post('/factures', invoice('devis'));
+    assert.equal((await h.Api.get('/factures?type=facture&page=1')).factures.length, 1, 'un devis n’apparaît pas parmi les factures');
+    assert.equal((await h.Api.get('/factures?type=devis&page=1')).factures[0].numero, 'BROUILLON-0001');
+    assert.equal((await h.Api.get('/factures?type=facture&page=2')).factures.length, 1);
+    assert.equal((await h.Api.get('/factures?type=facture&page=1&statut=payee')).factures.length, 1);
+  });
+
+  test('le nom du client créé hors ligne est repris sur la ligne ; client inconnu → null', async () => {
+    await goOfflineWith('/factures?type=facture&page=1', { factures: [], pagination: {} });
+    const client = await h.Api.post('/clients', { nom: 'Awa Ndiaye' });
+    await h.Api.post('/factures', invoice('facture', client.client.id));
+    await h.Api.post('/factures', invoice('facture', '999'));
+    const rows = (await h.Api.get('/factures?type=facture&page=1')).factures;
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].client_nom, 'Awa Ndiaye');
+    assert.equal(rows[0].client_nom, null);
   });
 });
 
