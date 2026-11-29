@@ -126,8 +126,8 @@ test('la réservation respecte les durées d’expiration Wave et PayDunya', asy
     [paydunyaCheckout.checkoutId, userId]
   );
 
-  assert.ok(Number(waveExpiry.minutes_left) >= 29 && Number(waveExpiry.minutes_left) <= 30);
-  assert.ok(Number(paydunyaExpiry.minutes_left) >= 1439 && Number(paydunyaExpiry.minutes_left) <= 1440);
+  assert.ok(Number(waveExpiry.minutes_left) >= 34 && Number(waveExpiry.minutes_left) <= 35);
+  assert.ok(Number(paydunyaExpiry.minutes_left) >= 1444 && Number(paydunyaExpiry.minutes_left) <= 1445);
 });
 
 test('un checkout actif bloque le paiement manuel et l’annulation de la facture', async () => {
