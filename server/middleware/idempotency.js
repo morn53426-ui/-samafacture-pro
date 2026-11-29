@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { pool } = require('../config/db');
 
 const RESERVATION_STALE_SECONDS = 120;
+// Le corps de réponse est purgé de façon opportuniste après 30 jours ; la clé reste conservée.
 const RECEIPT_RETENTION_DAYS = 30;
 
 function hashRequest(req) {
@@ -152,8 +153,9 @@ function idempotentCreate(scope) {
               }
             }
 
-            // Après 30 jours, on efface le corps (qui peut contenir des données client),
-            // mais on conserve indéfiniment la clé et son empreinte pour interdire un doublon.
+            // Purge opportuniste (1 % des créations réussies) : on efface les corps de réponse
+            // de plus de 30 jours, potentiellement porteurs de données client. La clé et son
+            // empreinte sont conservées pour interdire un doublon ; ce délai n'est pas une échéance stricte.
             if (Math.random() < 0.01) {
               pool.query(
                 `UPDATE idempotency_receipts
