@@ -285,8 +285,15 @@ describe("Paiements d'abonnement", () => {
     const secret = 'secret-wave-provider-scope-test';
     process.env.WAVE_SIGNING_SECRET = secret;
     const event = {
-      event: 'checkout.session.completed',
-      data: { status: 'completed', id: reference, amount: 15000 }
+      id: 'evt-provider-scope-' + Date.now(),
+      type: 'checkout.session.completed',
+      data: {
+        id: reference,
+        amount: '15000',
+        currency: 'XOF',
+        payment_status: 'succeeded',
+        checkout_status: 'complete'
+      }
     };
     const rawBody = JSON.stringify(event);
     const timestamp = String(Math.floor(Date.now() / 1000));
@@ -309,6 +316,183 @@ describe("Paiements d'abonnement", () => {
     } finally {
       if (secretOriginal === undefined) delete process.env.WAVE_SIGNING_SECRET;
       else process.env.WAVE_SIGNING_SECRET = secretOriginal;
+    }
+  });
+
+  test('un webhook Wave au format officiel confirme une session Wave payée', async () => {
+    const reference = 'wave-success-official-' + Date.now();
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente')`,
+      [userId, reference, 'internal-' + reference]
+    );
+    const [[userBefore]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+    const secretOriginal = process.env.WAVE_SIGNING_SECRET;
+    const secret = 'secret-wave-official-event-test';
+    process.env.WAVE_SIGNING_SECRET = secret;
+    const event = {
+      id: 'evt-wave-official-' + Date.now(),
+      type: 'checkout.session.completed',
+      data: {
+        id: reference,
+        amount: '15000',
+        currency: 'XOF',
+        payment_status: 'succeeded',
+        checkout_status: 'complete'
+      }
+    };
+    const rawBody = JSON.stringify(event);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = crypto.createHmac('sha256', secret).update(timestamp + rawBody).digest('hex');
+
+    try {
+      const response = await request(app)
+        .post('/api/abonnement/webhook/wave')
+        .set('Content-Type', 'application/json')
+        .set('Wave-Signature', 't=' + timestamp + ',v1=' + signature)
+        .send(rawBody);
+
+      assert.equal(response.status, 200, response.text);
+      const [[payment]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+      const [[userAfter]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(payment.statut, 'payee');
+      assert.equal(userAfter.plan, 'pro');
+    } finally {
+      await pool.query('UPDATE users SET plan = ? WHERE id = ?', [userBefore.plan, userId]);
+      if (secretOriginal === undefined) delete process.env.WAVE_SIGNING_SECRET;
+      else process.env.WAVE_SIGNING_SECRET = secretOriginal;
+    }
+  });
+
+  test('un échec intermédiaire Wave laisse la session en attente pour une éventuelle nouvelle tentative', async () => {
+    const reference = 'wave-retryable-failure-' + Date.now();
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente')`,
+      [userId, reference, 'internal-' + reference]
+    );
+    const secretOriginal = process.env.WAVE_SIGNING_SECRET;
+    const secret = 'secret-wave-retryable-failure-test';
+    process.env.WAVE_SIGNING_SECRET = secret;
+    const event = {
+      id: 'evt-wave-failed-' + Date.now(),
+      type: 'checkout.session.payment_failed',
+      data: {
+        id: reference,
+        payment_status: 'failed',
+        checkout_status: 'failed',
+        last_payment_error: { code: 'insufficient-funds', message: 'Insufficient balance' }
+      }
+    };
+    const rawBody = JSON.stringify(event);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = crypto.createHmac('sha256', secret).update(timestamp + rawBody).digest('hex');
+
+    try {
+      const response = await request(app)
+        .post('/api/abonnement/webhook/wave')
+        .set('Content-Type', 'application/json')
+        .set('Wave-Signature', 't=' + timestamp + ',v1=' + signature)
+        .send(rawBody);
+
+      assert.equal(response.status, 200, response.text);
+      const [[payment]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+      assert.equal(payment.statut, 'en_attente');
+    } finally {
+      if (secretOriginal === undefined) delete process.env.WAVE_SIGNING_SECRET;
+      else process.env.WAVE_SIGNING_SECRET = secretOriginal;
+    }
+  });
+
+  test('le statut de secours Wave confirme une session selon les champs Checkout documentés', async () => {
+    const reference = 'wave-status-checkout-' + Date.now();
+    const internalReference = 'internal-' + reference;
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente')`,
+      [userId, reference, internalReference]
+    );
+    const [[userBefore]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+    const originalFetch = global.fetch;
+    const keyOriginal = process.env.WAVE_API_KEY;
+    const secretOriginal = process.env.WAVE_SIGNING_SECRET;
+    process.env.WAVE_API_KEY = 'wave-test-api-key';
+    process.env.WAVE_SIGNING_SECRET = 'wave-test-signing-secret';
+    let providerCalls = 0;
+    global.fetch = async url => {
+      providerCalls += 1;
+      assert.equal(url, 'https://api.wave.com/v1/checkout/sessions/' + reference);
+      return {
+        ok: true,
+        json: async () => ({
+          id: reference,
+          amount: '15000',
+          currency: 'XOF',
+          payment_status: 'succeeded',
+          checkout_status: 'complete'
+        })
+      };
+    };
+
+    try {
+      const response = await request(app)
+        .get('/api/abonnement/statut/' + internalReference)
+        .set('Authorization', 'Bearer ' + token);
+
+      assert.equal(response.status, 200, response.text);
+      assert.equal(response.body.statut, 'payee');
+      assert.equal(providerCalls, 1);
+      const [[payment]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+      const [[userAfter]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(payment.statut, 'payee');
+      assert.equal(userAfter.plan, 'pro');
+    } finally {
+      await pool.query('UPDATE users SET plan = ? WHERE id = ?', [userBefore.plan, userId]);
+      global.fetch = originalFetch;
+      if (keyOriginal === undefined) delete process.env.WAVE_API_KEY;
+      else process.env.WAVE_API_KEY = keyOriginal;
+      if (secretOriginal === undefined) delete process.env.WAVE_SIGNING_SECRET;
+      else process.env.WAVE_SIGNING_SECRET = secretOriginal;
+    }
+  });
+
+  test('un IPN PayDunya avec statut annulé ne marque echouee qu’après confirmation serveur-à-serveur', async () => {
+    const reference = 'paydunya-cancel-confirmed-' + Date.now();
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'paydunya', ?, ?, 'en_attente')`,
+      [userId, reference, 'internal-' + reference]
+    );
+    const masterKeyOriginal = process.env.PAYDUNYA_MASTER_KEY;
+    const originalFetch = global.fetch;
+    const masterKey = 'master-key-terminal-status-test';
+    process.env.PAYDUNYA_MASTER_KEY = masterKey;
+    let providerCalls = 0;
+    global.fetch = async url => {
+      providerCalls += 1;
+      assert.equal(url, 'https://app.paydunya.com/sandbox-api/v1/checkout-invoice/confirm/' + encodeURIComponent(reference));
+      return {
+        ok: true,
+        json: async () => ({ response_code: '00', status: 'cancelled' })
+      };
+    };
+    const hash = crypto.createHash('sha512').update(masterKey).digest('hex');
+
+    try {
+      const response = await request(app)
+        .post('/api/abonnement/webhook/paydunya')
+        .send({ data: { status: 'cancelled', hash, invoice: { token: reference } } });
+
+      assert.equal(response.status, 200, response.text);
+      assert.equal(providerCalls, 1);
+      const [[payment]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+      const [[user]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(payment.statut, 'echouee');
+      assert.equal(user.plan, 'gratuit');
+    } finally {
+      global.fetch = originalFetch;
+      if (masterKeyOriginal === undefined) delete process.env.PAYDUNYA_MASTER_KEY;
+      else process.env.PAYDUNYA_MASTER_KEY = masterKeyOriginal;
     }
   });
 
