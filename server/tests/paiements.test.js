@@ -1,5 +1,6 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
@@ -272,6 +273,90 @@ describe("Paiements d'abonnement", () => {
     assert.equal(res.status, 404);
   });
 
+  test('un webhook Wave ne confirme jamais une référence appartenant à PayDunya', async () => {
+    const reference = 'collision-wave-paydunya-' + Date.now();
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'paydunya', ?, ?, 'en_attente')`,
+      [userId, reference, 'internal-' + reference]
+    );
+
+    const secretOriginal = process.env.WAVE_SIGNING_SECRET;
+    const secret = 'secret-wave-provider-scope-test';
+    process.env.WAVE_SIGNING_SECRET = secret;
+    const event = {
+      event: 'checkout.session.completed',
+      data: { status: 'completed', id: reference, amount: 15000 }
+    };
+    const rawBody = JSON.stringify(event);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = crypto.createHmac('sha256', secret).update(timestamp + rawBody).digest('hex');
+
+    try {
+      const response = await request(app)
+        .post('/api/abonnement/webhook/wave')
+        .set('Content-Type', 'application/json')
+        .set('Wave-Signature', 't=' + timestamp + ',v1=' + signature)
+        .send(rawBody);
+
+      assert.equal(response.status, 200, response.text);
+      const [[payment]] = await pool.query(
+        'SELECT statut, fournisseur FROM abonnement_paiements WHERE id = ?',
+        [insert.insertId]
+      );
+      assert.equal(payment.fournisseur, 'paydunya');
+      assert.equal(payment.statut, 'en_attente', 'un callback Wave ne doit pas solder un paiement PayDunya');
+    } finally {
+      if (secretOriginal === undefined) delete process.env.WAVE_SIGNING_SECRET;
+      else process.env.WAVE_SIGNING_SECRET = secretOriginal;
+    }
+  });
+
+  test('un IPN PayDunya ne confirme jamais une référence appartenant à Wave', async () => {
+    const reference = 'collision-paydunya-wave-' + Date.now();
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente')`,
+      [userId, reference, 'internal-' + reference]
+    );
+
+    const masterKeyOriginal = process.env.PAYDUNYA_MASTER_KEY;
+    const originalFetch = global.fetch;
+    const masterKey = 'master-key-provider-scope-test';
+    let providerCalls = 0;
+    process.env.PAYDUNYA_MASTER_KEY = masterKey;
+    global.fetch = async () => {
+      providerCalls += 1;
+      return {
+        ok: true,
+        json: async () => ({
+          response_code: '00',
+          status: 'completed',
+          invoice: { total_amount: 15000 }
+        })
+      };
+    };
+    const hash = crypto.createHash('sha512').update(masterKey).digest('hex');
+
+    try {
+      const response = await request(app)
+        .post('/api/abonnement/webhook/paydunya')
+        .send({ data: { status: 'completed', hash, invoice: { token: reference } } });
+
+      assert.equal(response.status, 200, response.text);
+      assert.equal(providerCalls, 0, 'aucune confirmation externe ne doit être faite pour une référence d’un autre fournisseur');
+      const [[payment]] = await pool.query(
+        'SELECT statut, fournisseur FROM abonnement_paiements WHERE id = ?',
+        [insert.insertId]
+      );
+      assert.equal(payment.fournisseur, 'wave');
+      assert.equal(payment.statut, 'en_attente', 'un IPN PayDunya ne doit pas solder un paiement Wave');
+    } finally {
+      global.fetch = originalFetch;
+      if (masterKeyOriginal === undefined) delete process.env.PAYDUNYA_MASTER_KEY;
+      else process.env.PAYDUNYA_MASTER_KEY = masterKeyOriginal;
+    }
+  });
   test("confirmerPaiement est idempotent : deux confirmations simultanées ne créditent qu'une fois", async () => {
     const reference = `test-idem-${Date.now()}`;
     const [insert] = await pool.query(
