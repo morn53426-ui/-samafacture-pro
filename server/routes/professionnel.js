@@ -14,7 +14,7 @@ const { formatAmountWithCurrency, normalizeCurrency } = require('../utils/money-
 const { isEnterprisePlan } = require('../utils/plans');
 const { encryptEmailPayload, decryptEmailPayload } = require('../utils/email-outbox-crypto');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
-const { reserveInvoiceCheckout, findActiveInvoiceCheckout } = require('../services/invoice-checkout-lifecycle');
+const { reserveInvoiceCheckout, findActiveInvoiceCheckout, findActiveInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice, reconcileCheckoutByReference } = paymentWebhooksRoutes;
 
@@ -382,6 +382,14 @@ router.post('/deposits', async (req, res, next) => {
         code: 'CHECKOUT_DEJA_ACTIF'
       });
     }
+    const activeCreditNote = await findActiveInvoiceCreditNote(conn, uid, invoice.id);
+    if (activeCreditNote) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir non rejeté est lié à cette facture. Rejetez le brouillon ou traitez l’avoir avant de demander un acompte.',
+        code: 'AVOIR_EN_ATTENTE'
+      });
+    }
     const [[sum]] = await conn.query(
       "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut != 'annule'",
       [uid, invoiceId]
@@ -439,6 +447,14 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
       return res.status(409).json({
         error: 'Une session de paiement en ligne reste active. Le règlement de cet acompte est bloqué pour éviter un double encaissement.',
         code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
+    const activeCreditNote = await findActiveInvoiceCreditNote(conn, uid, invoice.id);
+    if (activeCreditNote) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir non rejeté est lié à cette facture. Rejetez le brouillon ou traitez l’avoir avant d’encaisser un acompte.',
+        code: 'AVOIR_EN_ATTENTE'
       });
     }
     const remaining = Math.max(0, Number(invoice.total) - Number(invoice.montant_paye));
