@@ -19,7 +19,11 @@ async function findActiveInvoiceCheckout(connection, userId, invoiceId) {
       WHERE user_id = ?
         AND facture_id = ?
         AND statut IN ('creation', 'en_attente')
-        AND (expire_at IS NULL OR expire_at > NOW())
+        AND (
+          (expire_at IS NOT NULL AND expire_at > NOW())
+          OR (fournisseur = 'wave' AND created_at > DATE_SUB(NOW(), INTERVAL 35 MINUTE))
+          OR (fournisseur = 'paydunya' AND created_at > DATE_SUB(NOW(), INTERVAL 1445 MINUTE))
+        )
       ORDER BY created_at DESC, id DESC
       LIMIT 1`,
     [userId, invoiceId]
