@@ -13,6 +13,7 @@ const {
   teardownTestEnvironment
 } = require('./setup');
 const { encryptSecret } = require('../utils/pro-webhooks');
+const paymentWebhooksRoutes = require('../routes/payment-webhooks');
 const {
   reserveInvoiceCheckout,
   findActiveInvoiceCheckout,
@@ -176,6 +177,51 @@ test('un tenant ne peut pas réserver la facture d’une autre entreprise', asyn
   );
   assert.equal(Number(reservationCount.total), 0,
     'aucune réservation ne doit être créée par un tenant étranger');
+});
+
+test('le statut checkout authentifié ne réconcilie jamais la session d’une autre entreprise', async () => {
+  const invoiceId = await createInvoice('Checkout isolé pour réconciliation');
+  const checkout = await reserve(invoiceId, 'tenant-reconcile-', 'wave');
+
+  await pool.query(
+    "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente' WHERE id = ? AND user_id = ?",
+    ['cos-tenant-reconcile-test', checkout.checkoutId, userId]
+  );
+  await pool.query(
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1)',
+    [userId, 'wave', encryptSecret(JSON.stringify({
+      WAVE_API_KEY: 'wave-api-key-test',
+      WAVE_SIGNING_SECRET: 'wave-webhook-secret-test'
+    })), 'live']
+  );
+
+  let providerCalls = 0;
+  const originalFetch = global.fetch;
+  global.fetch = async () => {
+    providerCalls++;
+    return {
+      ok: true,
+      json: async () => ({
+        id: 'cos-tenant-reconcile-test',
+        client_reference: checkout.reference,
+        amount: String(checkout.remaining),
+        currency: 'XOF',
+        checkout_status: 'open',
+        payment_status: 'processing'
+      })
+    };
+  };
+  try {
+    const result = await paymentWebhooksRoutes.reconcileCheckoutByReference(
+      checkout.reference,
+      secondUserId
+    );
+    assert.equal(result, false);
+    assert.equal(providerCalls, 0,
+      'un tenant ne doit même pas déclencher un appel provider pour la référence d’un autre tenant');
+  } finally {
+    global.fetch = originalFetch;
+  }
 });
 
 test('la réservation respecte les durées de session documentées par les prestataires', async () => {
