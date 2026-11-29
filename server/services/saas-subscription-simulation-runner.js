@@ -90,6 +90,13 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
           AND interval_months = 1
           AND next_renewal_at IS NOT NULL
           AND next_renewal_at <= ?
+          AND current_period_end IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1
+              FROM saas_subscription_periods p
+             WHERE p.subscription_id = saas_subscriptions.id
+               AND p.period_start = saas_subscriptions.current_period_end
+          )
         ORDER BY next_renewal_at ASC, id ASC
         LIMIT ?`,
       [nowSql, MAX_SUBSCRIPTIONS_PER_PASS]
@@ -110,6 +117,13 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
               AND interval_months = 1
               AND next_renewal_at IS NOT NULL
               AND next_renewal_at <= ?
+              AND current_period_end IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1
+                  FROM saas_subscription_periods p
+                 WHERE p.subscription_id = saas_subscriptions.id
+                   AND p.period_start = saas_subscriptions.current_period_end
+              )
             FOR UPDATE`,
           [candidate.id, nowSql]
         );
@@ -165,7 +179,7 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
             statut: subscription.statut,
             auto_renew_enabled: subscription.auto_renew_enabled,
             consent_active: consentActive ? 1 : 0,
-            mandate_status: mandateActive ? 'simulation_authorized' : (mandate?.statut || null),
+            mandate_status: mandateActive ? 'simulation_authorized' : null,
             next_renewal_at: dueAt,
             next_period_start: periodStart,
             amount: subscription.amount,
