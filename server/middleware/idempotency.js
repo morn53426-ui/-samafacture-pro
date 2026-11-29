@@ -3,10 +3,8 @@
 const crypto = require('node:crypto');
 const { pool } = require('../config/db');
 
-// Une réservation « en_cours » plus ancienne que ce délai provient d'un processus interrompu :
-// elle peut être reprise sans risque de doublon (la création n'a pas été confirmée).
 const RESERVATION_STALE_SECONDS = 120;
-// Les reçus ne servent qu'à rejouer une file hors ligne : 30 jours couvrent largement une longue absence.
+// Le corps de réponse est purgé de façon opportuniste après 30 jours ; la clé reste conservée.
 const RECEIPT_RETENTION_DAYS = 30;
 
 function hashRequest(req) {
@@ -18,17 +16,6 @@ function hashRequest(req) {
   return crypto.createHash('sha256').update(payload).digest('hex');
 }
 
-/**
- * Rend une création (POST) idempotente lorsque le client envoie l'en-tête Idempotency-Key.
- * Sans en-tête, le comportement actuel est strictement inchangé.
- *
- * - même clé + même corps : la réponse d'origine est rejouée (en-tête Idempotent-Replay: true) ;
- * - même clé + corps différent : 409 IDEMPOTENCY_KEY_CONFLIT_REQUETE ;
- * - même clé encore en cours de traitement : 409 IDEMPOTENCY_EN_COURS (le client réessaiera) ;
- * - échec (statut hors 2xx) ou erreur serveur : la réservation est libérée pour permettre un nouvel essai.
- *
- * À placer après requireAuth/resolveTenant : req.tenantId doit être renseigné.
- */
 function idempotentCreate(scope) {
   return async function idempotencyMiddleware(req, res, next) {
     const rawKey = req.get('Idempotency-Key');
@@ -43,100 +30,167 @@ function idempotentCreate(scope) {
     if (!tenantId) return next();
     const requestHash = hashRequest(req);
 
+    let conn;
+    let released = false;
+    const release = () => {
+      if (released || !conn) return;
+      released = true;
+      conn.release();
+    };
+    const afterCommitCallbacks = [];
+    const rollback = async () => {
+      if (!conn) return;
+      try { await conn.rollback(); } finally { release(); }
+    };
+
     try {
-      // Nettoyage opportuniste et borné des anciens reçus.
-      if (Math.random() < 0.01) {
-        pool.query(
-          'DELETE FROM idempotency_receipts WHERE created_at < (NOW() - INTERVAL ? DAY) LIMIT 200',
-          [RECEIPT_RETENTION_DAYS]
-        ).catch(() => {});
+      conn = await pool.getConnection();
+      await conn.beginTransaction();
+
+      // Les routes produits et dépenses verrouillent déjà la ligne users avec FOR UPDATE.
+      // Acquérir ce verrou AVANT l'INSERT du reçu respecte le même ordre que la création
+      // métier : la vérification FK sur idempotency_receipts prend sinon un verrou partagé
+      // sur users, pouvant former un cycle avec le verrou exclusif pris ensuite par la route.
+      if (scope === 'produits' || scope === 'depenses') {
+        await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [tenantId]);
       }
 
-      let reserved = false;
-      for (let attempt = 0; attempt < 2 && !reserved; attempt++) {
-        try {
-          await pool.query(
-            `INSERT INTO idempotency_receipts (user_id, scope, idempotency_key, request_hash)
-             VALUES (?, ?, ?, ?)`,
-            [tenantId, scope, key, requestHash]
-          );
-          reserved = true;
-        } catch (err) {
-          if (err?.code !== 'ER_DUP_ENTRY') throw err;
-          const [rows] = await pool.query(
-            `SELECT request_hash, statut, response_status, response_body,
-                    TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds
-             FROM idempotency_receipts WHERE user_id = ? AND scope = ? AND idempotency_key = ?`,
-            [tenantId, scope, key]
-          );
-          const receipt = rows[0];
-          if (!receipt) continue; // supprimé entre-temps : on retente la réservation
+      try {
+        await conn.query(
+          `INSERT INTO idempotency_receipts (user_id, scope, idempotency_key, request_hash)
+           VALUES (?, ?, ?, ?)`,
+          [tenantId, scope, key, requestHash]
+        );
+      } catch (err) {
+        if (err?.code !== 'ER_DUP_ENTRY') throw err;
 
-          if (receipt.request_hash !== requestHash) {
-            return res.status(409).json({
-              error: 'Cette Idempotency-Key a déjà été utilisée avec des paramètres différents.',
-              code: 'IDEMPOTENCY_KEY_CONFLIT_REQUETE'
-            });
-          }
-          if (receipt.statut === 'terminee') {
-            res.set('Idempotent-Replay', 'true');
-            let body = {};
-            try { body = JSON.parse(receipt.response_body || '{}'); } catch (_) { /* corps illisible */ }
-            return res.status(receipt.response_status || 200).json(body);
-          }
-          if (Number(receipt.age_seconds) < RESERVATION_STALE_SECONDS) {
-            return res.status(409).json({
-              error: 'Cette opération est déjà en cours de traitement. Réessayez dans un instant.',
-              code: 'IDEMPOTENCY_EN_COURS'
-            });
-          }
-          // Réservation abandonnée : on la libère puis on retente une fois.
-          await pool.query(
-            `DELETE FROM idempotency_receipts
-             WHERE user_id = ? AND scope = ? AND idempotency_key = ? AND statut = 'en_cours'`,
-            [tenantId, scope, key]
-          );
+        // FOR UPDATE effectue une lecture courante après l'attente éventuelle sur
+        // l'index unique : une transaction concurrente terminée est alors visible.
+        const [rows] = await conn.query(
+          `SELECT request_hash, statut, response_status, response_body,
+                  TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age_seconds
+           FROM idempotency_receipts
+           WHERE user_id = ? AND scope = ? AND idempotency_key = ?
+           FOR UPDATE`,
+          [tenantId, scope, key]
+        );
+        const receipt = rows[0];
+        if (!receipt) {
+          throw new Error('Reçu idempotence introuvable après conflit de clé unique.');
         }
-      }
-      if (!reserved) {
+
+        await rollback();
+
+        if (receipt.request_hash !== requestHash) {
+          return res.status(409).json({
+            error: 'Cette Idempotency-Key a déjà été utilisée avec des paramètres différents.',
+            code: 'IDEMPOTENCY_KEY_CONFLIT_REQUETE'
+          });
+        }
+
+        if (receipt.statut === 'terminee') {
+          if (!receipt.response_body) {
+            return res.status(409).json({
+              error: 'Cette opération a déjà été exécutée, mais sa réponse a expiré. Vérifiez l’historique avant toute nouvelle saisie.',
+              code: 'IDEMPOTENCY_REPONSE_EXPIREE'
+            });
+          }
+          res.set('Idempotent-Replay', 'true');
+          let body;
+          try { body = JSON.parse(receipt.response_body); } catch (_) {
+            return res.status(409).json({
+              error: 'Le reçu de cette opération est illisible. Vérifiez l’historique avant toute nouvelle saisie.',
+              code: 'IDEMPOTENCY_REPONSE_ILLISIBLE'
+            });
+          }
+          return res.status(receipt.response_status || 200).json(body);
+        }
+
+        if (Number(receipt.age_seconds) < RESERVATION_STALE_SECONDS) {
+          return res.status(409).json({
+            error: 'Cette opération est déjà en cours de traitement. Réessayez dans un instant.',
+            code: 'IDEMPOTENCY_EN_COURS'
+          });
+        }
+
+        // Un ancien reçu « en_cours » peut provenir de l'ancienne implémentation :
+        // la création métier a peut-être déjà été validée dans une transaction séparée.
+        // Il est donc interdit de le supprimer puis de rejouer aveuglément le POST.
         return res.status(409).json({
-          error: 'Cette opération est déjà en cours de traitement. Réessayez dans un instant.',
-          code: 'IDEMPOTENCY_EN_COURS'
+          error: 'L’état de cette opération ancienne est indéterminé. Vérifiez l’historique ou contactez le support avant de réessayer.',
+          code: 'IDEMPOTENCY_ETAT_INDETERMINE'
         });
       }
+
+      // La réservation et la création métier partagent désormais exactement la même
+      // transaction MySQL. Un arrêt du worker avant la réponse annule automatiquement
+      // les deux au moment où MySQL ferme la connexion.
+      req.idempotencyConnection = conn;
+      req.idempotencyAfterCommit = (callback) => {
+        if (typeof callback === 'function') afterCommitCallbacks.push(callback);
+      };
     } catch (err) {
+      try { await rollback(); } catch (_) {}
       return next(err);
     }
-
-    const release = () => pool.query(
-      `DELETE FROM idempotency_receipts
-       WHERE user_id = ? AND scope = ? AND idempotency_key = ? AND statut = 'en_cours'`,
-      [tenantId, scope, key]
-    ).catch(() => {});
 
     const originalJson = res.json.bind(res);
     let settled = false;
     res.json = (body) => {
-      if (!settled) {
-        settled = true;
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          pool.query(
-            `UPDATE idempotency_receipts
-             SET statut = 'terminee', response_status = ?, response_body = ?
-             WHERE user_id = ? AND scope = ? AND idempotency_key = ?`,
-            [res.statusCode, JSON.stringify(body === undefined ? {} : body), tenantId, scope, key]
-          ).catch(() => release());
-        } else {
-          // Rejet (validation, droits…) : une nouvelle tentative corrigée doit rester possible.
+      if (settled) return originalJson(body);
+      settled = true;
+
+      const status = res.statusCode;
+      (async () => {
+        try {
+          if (status >= 200 && status < 300) {
+            const responseBody = JSON.stringify(body === undefined ? {} : body);
+            const [result] = await conn.query(
+              `UPDATE idempotency_receipts
+               SET statut = 'terminee', response_status = ?, response_body = ?
+               WHERE user_id = ? AND scope = ? AND idempotency_key = ? AND statut = 'en_cours'`,
+              [status, responseBody, tenantId, scope, key]
+            );
+            if (!result.affectedRows) {
+              throw new Error('Impossible de finaliser le reçu idempotence dans la transaction métier.');
+            }
+            await conn.commit();
+            for (const callback of afterCommitCallbacks) {
+              try { callback(); } catch (callbackError) {
+                console.error('Erreur après validation d’une création idempotente :', callbackError.message);
+              }
+            }
+
+            // Purge opportuniste (1 % des créations réussies) : on efface les corps de réponse
+            // de plus de 30 jours, potentiellement porteurs de données client. La clé et son
+            // empreinte sont conservées pour interdire un doublon ; ce délai n'est pas une échéance stricte.
+            if (Math.random() < 0.01) {
+              pool.query(
+                `UPDATE idempotency_receipts
+                 SET response_body = NULL
+                 WHERE statut = 'terminee'
+                   AND response_body IS NOT NULL
+                   AND created_at < (NOW() - INTERVAL ? DAY)
+                 LIMIT 200`,
+                [RECEIPT_RETENTION_DAYS]
+              ).catch(() => {});
+            }
+          } else {
+            await conn.rollback();
+          }
           release();
+          originalJson(body);
+        } catch (err) {
+          try { await conn.rollback(); } catch (_) {}
+          release();
+          // Le gestionnaire d'erreurs Express reçoit l'erreur avant que des en-têtes
+          // soient envoyés. settled évite de tenter une seconde finalisation.
+          next(err);
         }
-      }
-      return originalJson(body);
+      })();
+
+      return res;
     };
-    // Connexion coupée avant la réponse : on NE libère PAS la réservation ici. Le traitement continue
-    // côté serveur et peut très bien aboutir (création validée) : libérer maintenant permettrait au renvoi
-    // de la file hors ligne de créer un doublon. res.json() finalise le reçu (terminee, ou libéré si échec) ;
-    // si le traitement ne répond jamais, la réservation devient reprenable après RESERVATION_STALE_SECONDS.
 
     next();
   };

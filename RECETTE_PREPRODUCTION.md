@@ -129,6 +129,29 @@ Créer un compte propriétaire de test et un second compte membre. Utiliser uniq
 - **Automatisations** : tester une relance email vers la boîte de test et une livraison webhook vers un endpoint HTTPS public contrôlé. Vérifier signature et retries. Ne pas cibler localhost, une IP privée, ni un service de production.
 - **Responsive** : refaire au minimum les parcours connexion, liste clients, facture, paiement et espace professionnel sur mobile Safari/Chrome et sur ordinateur.
 
+### Contrôle dédié — synchronisation hors ligne et idempotence
+
+Effectuer ce contrôle uniquement sur le staging, avec deux comptes propriétaires de test distincts et des noms de clients fictifs. Ne jamais réutiliser une clé d'idempotence depuis un environnement différent.
+
+1. **Rejeu d'une création** : avec le jeton du compte A, lancer deux requêtes POST quasi simultanées sur `/api/clients`, avec le même corps JSON strictement identique et la même valeur `Idempotency-Key` (8 à 100 caractères). Les deux requêtes doivent renvoyer HTTP 201, le même identifiant client et un seul en-tête `Idempotent-Replay: true`. Une seule fiche client doit exister.
+2. **Conflit de contenu** : réutiliser cette clé du compte A avec un corps différent (par exemple un autre nom). L'API doit renvoyer HTTP 409 avec le code `IDEMPOTENCY_KEY_CONFLIT_REQUETE`. Aucune seconde fiche ne doit être créée.
+3. **Isolation entre sociétés** : refaire une création avec exactement la même clé, mais avec le jeton du compte B et un autre nom fictif. Le compte B doit recevoir son propre identifiant et sa propre réponse ; le compte A ne doit jamais voir la fiche de B dans sa liste clients.
+4. **Livraison webhook** : configurer sur le compte A un webhook actif pointant vers un endpoint HTTPS public de test maîtrisé, abonné à `client.created`. Refaire le rejeu concurrent avec une nouvelle clé. L'événement doit être enregistré une seule fois et être livré avec une signature HMAC valide. Le rejeu HTTP ne doit pas générer une deuxième livraison.
+5. **Reprise réseau** : interrompre le client HTTP après l'envoi de la requête, sans annuler la transaction côté serveur. Renvoyer exactement la même requête avec la même clé. L'API doit rejouer le résultat initial ou répondre explicitement qu'une opération est encore en cours ; elle ne doit jamais créer une deuxième fiche.
+6. **Traçabilité** : conserver les heures, les codes HTTP, les identifiants retournés et les résultats observés. Masquer les jetons, secrets webhook et données personnelles dans les captures et le compte rendu.
+
+Exemple de requête (remplacer les valeurs fictives par celles du staging) :
+
+```bash
+curl -i --request POST "$SAMAFACTURE_BASE_URL/api/clients" \
+  --header "Authorization: Bearer $SAMAFACTURE_STAGING_TOKEN" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: staging-client-unique-20261129" \
+  --data '{"nom":"Client recette hors ligne A"}'
+```
+
+Pour le rejeu concurrent, exécuter exactement cette commande dans deux terminaux avec le même jeton, la même clé et le même corps. Ne pas poursuivre vers la production en cas de réponse inattendue, d'identifiants différents ou de doublon métier.
+
 ## 6. Vérifier les emails, les webhooks et les paiements
 
 - Les invitations et relances doivent arriver uniquement dans la boîte de test configurée.

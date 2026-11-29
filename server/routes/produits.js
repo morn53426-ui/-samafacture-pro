@@ -95,6 +95,7 @@ router.get('/', async (req, res, next) => {
  */
 router.post('/', idempotentCreate('produits'), async (req, res, next) => {
   let conn;
+  let ownsConnection = !req.idempotencyConnection;
   try {
     const { nom, type_catalogue, reference, prix_ht, prix_achat, tva, stock, stock_minimum, categorie, description, image } = req.body;
     if (!nom) return res.status(400).json({ error: 'Le nom du produit est obligatoire.' });
@@ -112,11 +113,12 @@ router.post('/', idempotentCreate('produits'), async (req, res, next) => {
     const quantity = stockManaged ? nonNegativeQuantity(stock) : 0;
     const minimumQuantity = stockManaged ? nonNegativeQuantity(stock_minimum) : 0;
 
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
+    ownsConnection = !req.idempotencyConnection;
+    conn = req.idempotencyConnection || await pool.getConnection();
+    if (ownsConnection) await conn.beginTransaction();
     const [[account]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.tenantId]);
     if (!account) {
-      await conn.rollback();
+      if (ownsConnection) await conn.rollback();
       return res.status(404).json({ error: 'Entreprise introuvable.' });
     }
     const [result] = await conn.query(
@@ -131,13 +133,13 @@ router.post('/', idempotentCreate('produits'), async (req, res, next) => {
       await initialiserStockEntrepotPrincipal(conn, req.tenantId, result.insertId, quantity);
     }
     const [rows] = await conn.query('SELECT * FROM produits WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
-    await conn.commit();
+    if (ownsConnection) await conn.commit();
     res.status(201).json({ produit: rows[0] });
   } catch (err) {
-    if (conn) await conn.rollback().catch(() => {});
+    if (conn && ownsConnection) await conn.rollback().catch(() => {});
     next(err);
   } finally {
-    if (conn) conn.release();
+    if (conn && ownsConnection) conn.release();
   }
 });
 
