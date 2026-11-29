@@ -139,6 +139,54 @@ test('deux réservations concurrentes ne créent qu’un seul checkout actif', a
   assert.equal(Number(count.total), 1);
 });
 
+test('la réconciliation du statut checkout limite les appels provider à un par fenêtre de 30 secondes', async () => {
+  const invoiceId = await createInvoice('Checkout throttle status polling');
+  const checkout = await reserve(invoiceId, 'status-throttle-', 'wave');
+  const providerRef = 'cos-status-throttle-test';
+
+  await pool.query(
+    "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente', updated_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?",
+    [providerRef, checkout.checkoutId, userId]
+  );
+  await pool.query(
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1)',
+    [userId, 'wave', encryptSecret(JSON.stringify({
+      WAVE_API_KEY: 'wave-api-key-test',
+      WAVE_SIGNING_SECRET: 'wave-webhook-secret-test'
+    })), 'live']
+  );
+
+  let providerCalls = 0;
+  const originalFetch = global.fetch;
+  global.fetch = async url => {
+    providerCalls++;
+    assert.equal(String(url), 'https://api.wave.com/v1/checkout/sessions/' + providerRef);
+    return {
+      ok: true,
+      json: async () => ({
+        id: providerRef,
+        client_reference: checkout.reference,
+        amount: String(checkout.remaining),
+        currency: 'XOF',
+        checkout_status: 'open',
+        payment_status: 'processing'
+      })
+    };
+  };
+  try {
+    const first = await paymentWebhooksRoutes.reconcileCheckoutByReference(checkout.reference, userId);
+    assert.equal(first, false, 'la session reste active tant que Wave la retourne ouverte');
+    assert.equal(providerCalls, 1);
+
+    const repeated = await paymentWebhooksRoutes.reconcileCheckoutByReference(checkout.reference, userId);
+    assert.equal(repeated, false);
+    assert.equal(providerCalls, 1,
+      'un second sondage immédiat ne doit pas effectuer un deuxième appel Wave');
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('un tenant ne peut pas réserver la facture d’une autre entreprise', async () => {
   const secondInvoice = await request(app)
     .post('/api/factures')
