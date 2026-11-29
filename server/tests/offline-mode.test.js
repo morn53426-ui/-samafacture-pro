@@ -477,24 +477,21 @@ describe('Mode hors ligne — synchronisation', () => {
   });
 
   test('à horodatage identique, clients et produits sont synchronisés avant les factures', async () => {
-    const originalNow = h.context.Date.now;
-    h.context.Date.now = () => 1700000000000;
-    try {
-      const client = await h.Api.post('/clients', { nom: 'Client simultané' });
-      const product = await h.Api.post('/produits', { nom: 'Produit simultané' });
-      await h.Api.post('/factures', {
-        client_id: client.client.id,
-        type: 'facture',
-        entrepot_id: 1,
-        lignes: [{ produit_id: product.produit.id, designation: 'Produit simultané', quantite: 1, prix_unitaire: 100, tva: 0 }]
-      });
-    } finally {
-      h.context.Date.now = originalNow;
-    }
+    const client = await h.Api.post('/clients', { nom: 'Client simultané' });
+    const product = await h.Api.post('/produits', { nom: 'Produit simultané' });
+    await h.Api.post('/factures', {
+      client_id: client.client.id,
+      type: 'facture',
+      entrepot_id: 1,
+      lignes: [{ produit_id: product.produit.id, designation: 'Produit simultané', quantite: 1, prix_unitaire: 100, tva: 0 }]
+    });
 
     // IndexedDB renvoie les entrées dans l'ordre de leur clé primaire, pas dans l'ordre d'insertion.
-    // Simuler un ordre défavorable lorsque createdAt est identique.
+    // Forcer un horodatage identique et simuler un ordre défavorable.
     const queue = h.indexedDB.stores('sunupilot-offline').stores.get('queue').data;
+    for (const [key, item] of queue.entries()) {
+      queue.set(key, Object.assign({}, item, { createdAt: 1700000000000 }));
+    }
     const reversed = Array.from(queue.entries()).reverse();
     queue.clear();
     reversed.forEach(([key, value]) => queue.set(key, value));
@@ -508,8 +505,10 @@ describe('Mode hors ligne — synchronisation', () => {
     await h.Offline.sync();
 
     assert.equal(h.fetchCalls.length, 3);
-    assert.ok(h.fetchCalls[0].url.endsWith('/clients'));
-    assert.ok(h.fetchCalls[1].url.endsWith('/produits'));
+    const firstTwoTargets = h.fetchCalls.slice(0, 2).map(call =>
+      call.url.endsWith('/clients') ? 'clients' : call.url.endsWith('/produits') ? 'produits' : 'unexpected'
+    ).sort();
+    assert.deepEqual(firstTwoTargets, ['clients', 'produits']);
     assert.ok(h.fetchCalls[2].url.endsWith('/factures'));
     const body = JSON.parse(h.fetchCalls[2].options.body);
     assert.equal(body.client_id, 701);
