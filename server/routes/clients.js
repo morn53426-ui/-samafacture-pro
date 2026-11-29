@@ -139,16 +139,20 @@ router.post('/', idempotentCreate('clients'), async (req, res, next) => {
     );
 
     const [rows] = await db.query('SELECT * FROM clients WHERE id = ?', [result.insertId]);
-    const publish = () => {
-      notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
-      queueWebhookEvent(req.tenantId, 'client.created', { client_id: rows[0].id, nom: rows[0].nom }).catch(err => console.warn('Webhook client.created ignoré :', err.message));
-    };
+    const webhookPayload = { client_id: rows[0].id, nom: rows[0].nom };
+    const notify = () => notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
     if (typeof req.idempotencyAfterCommit === 'function') {
-      req.idempotencyAfterCommit(publish);
+      // La livraison webhook est une donnée durable : elle doit être créée dans
+      // la transaction métier, pas dans un callback post-COMMIT qui peut être perdu
+      // si le processus s'arrête immédiatement après la validation.
+      await queueWebhookEvent(req.tenantId, 'client.created', webhookPayload, db);
+      req.idempotencyAfterCommit(notify);
       res.status(201).json({ client: rows[0] });
     } else {
       res.status(201).json({ client: rows[0] });
-      publish();
+      notify();
+      queueWebhookEvent(req.tenantId, 'client.created', webhookPayload)
+        .catch(err => console.warn('Webhook client.created ignoré :', err.message));
     }
   } catch (err) { next(err); }
 });
