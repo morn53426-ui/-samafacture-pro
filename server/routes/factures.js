@@ -17,6 +17,9 @@ const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
+const { findActiveInvoiceCheckout } = require('../services/invoice-checkout-lifecycle');
+const paymentWebhooksRoutes = require('./payment-webhooks');
+const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
@@ -716,8 +719,11 @@ router.post('/', async (req, res, next) => {
  *       404: { description: "Facture introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.put('/:id/statut', async (req, res, next) => {
-  const conn = await pool.getConnection();
+  let conn;
   try {
+    // Une réservation échue n'est libérée qu'après confirmation officielle du provider.
+    await reconcileInvoiceCheckoutsForInvoice(req.tenantId, req.params.id);
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     const [existingRows] = await conn.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
@@ -730,6 +736,16 @@ router.put('/:id/statut', async (req, res, next) => {
     }
 
     const { statut } = req.body;
+    if (statut === 'annulee') {
+      const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
+      if (activeCheckout) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Une session de paiement en ligne reste active ou son état doit être vérifié auprès du prestataire avant l’annulation.',
+          code: 'CHECKOUT_DEJA_ACTIF'
+        });
+      }
+    }
     const valides = ['en_attente', 'payee', 'en_retard', 'annulee'];
     if (!valides.includes(statut)) {
       await conn.rollback();
@@ -782,7 +798,7 @@ router.put('/:id/statut', async (req, res, next) => {
     await conn.rollback().catch(() => {});
     next(err);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -1412,6 +1428,10 @@ router.post('/:id/paiements', async (req, res, next) => {
       }
     }
 
+    // Réconcilier les checkouts arrivés à échéance avec le statut réel du prestataire
+    // avant de verrouiller la facture. En cas de statut inconnu, la réservation reste bloquante.
+    await reconcileInvoiceCheckoutsForInvoice(req.tenantId, req.params.id);
+
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [factureRows] = await conn.query(
@@ -1422,6 +1442,15 @@ router.post('/:id/paiements', async (req, res, next) => {
     if (!facture) {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture introuvable.' });
+    }
+
+    const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, facture.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active ou son état doit être vérifié auprès du prestataire avant un règlement manuel.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
     }
 
     // Second contrôle dans la transaction : deux appels concurrents peuvent avoir franchi
