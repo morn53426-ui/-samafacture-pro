@@ -212,7 +212,7 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
         // Le dry-run refuse volontairement un mandat réel, même "authorized".
         // Seul le faux fournisseur local et son statut dédié sont acceptés.
         const [mandateRows] = await conn.query(
-          `SELECT id, fournisseur, statut, revoked_at, expires_at
+          `SELECT id, fournisseur, statut, authorized_at, revoked_at, expires_at
              FROM saas_subscription_mandates
             WHERE subscription_id = ? AND user_id = ?
             ORDER BY created_at DESC, id DESC
