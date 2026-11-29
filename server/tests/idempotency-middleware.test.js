@@ -15,7 +15,7 @@ function createFakePool() {
   const rows = [];
   const clients = [];
   const queries = [];
-  const normalize = (sql) => sql.replace(/\\s+/g, ' ').trim();
+  const normalize = (sql) => sql.replace(/\s+/g, ' ').trim();
   const find = (source, userId, scope, key) =>
     source.find((row) => row.user_id === userId && row.scope === scope && row.idempotency_key === key);
 
@@ -217,6 +217,18 @@ describe('Idempotence transactionnelle des créations hors ligne', () => {
     assert.equal(pool.rows[0].statut, 'terminee');
     assert.deepEqual(JSON.parse(pool.rows[0].response_body), { client: { id: 101, nom: 'Client A' } });
     assert.deepEqual(pool.clients, [{ user_id: 5, nom: 'Client A' }]);
+  });
+
+  test('les effets annexes ne sont déclenchés qu’après le commit de la transaction', async () => {
+    const order = [];
+    const outcome = await run(middleware, makeRequest({ key: 'cle-unique-after-commit' }), (response, request) => {
+      request.idempotencyAfterCommit(() => {
+        order.push(pool.rows[0]?.statut === 'terminee' ? 'committed' : 'not-committed');
+      });
+      response.status(201).json({ client: { id: 111 } });
+    });
+    assert.equal(outcome.response.statusCode, 201);
+    assert.deepEqual(order, ['committed']);
   });
 
   test('un renvoi identique rejoue la réponse sans relancer la création métier', async () => {
