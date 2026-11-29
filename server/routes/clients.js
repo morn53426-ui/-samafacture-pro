@@ -139,9 +139,17 @@ router.post('/', idempotentCreate('clients'), async (req, res, next) => {
     );
 
     const [rows] = await db.query('SELECT * FROM clients WHERE id = ?', [result.insertId]);
-    res.status(201).json({ client: rows[0] });
-    notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
-    queueWebhookEvent(req.tenantId, 'client.created', { client_id: rows[0].id, nom: rows[0].nom }).catch(err => console.warn('Webhook client.created ignoré :', err.message));
+    const publish = () => {
+      notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
+      queueWebhookEvent(req.tenantId, 'client.created', { client_id: rows[0].id, nom: rows[0].nom }).catch(err => console.warn('Webhook client.created ignoré :', err.message));
+    };
+    if (typeof req.idempotencyAfterCommit === 'function') {
+      req.idempotencyAfterCommit(publish);
+      res.status(201).json({ client: rows[0] });
+    } else {
+      res.status(201).json({ client: rows[0] });
+      publish();
+    }
   } catch (err) { next(err); }
 });
 
