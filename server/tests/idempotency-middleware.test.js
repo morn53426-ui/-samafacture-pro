@@ -256,15 +256,19 @@ describe('Idempotence transactionnelle des créations hors ligne', () => {
   test('un arrêt brutal avant la réponse annule le reçu ET la création métier ; le renvoi peut créer une seule fois', async () => {
     const request = makeRequest({ key: 'cle-unique-crash-01' });
     const pendingResponse = makeResponse();
-    await middleware(request, pendingResponse, async () => {
-      await request.idempotencyConnection.query(
-        'INSERT INTO clients (user_id, nom) VALUES (?, ?)', [5, 'Client après crash']
-      );
-      // Simule la fermeture de la connexion MySQL lors de l'arrêt du worker,
-      // avant UPDATE du reçu et COMMIT.
-      await request.idempotencyConnection.rollback();
-      request.idempotencyConnection.release();
+    let simulatedCrash;
+    await middleware(request, pendingResponse, () => {
+      simulatedCrash = (async () => {
+        await request.idempotencyConnection.query(
+          'INSERT INTO clients (user_id, nom) VALUES (?, ?)', [5, 'Client après crash']
+        );
+        // Simule la fermeture de la connexion MySQL lors de l'arrêt du worker,
+        // avant UPDATE du reçu et COMMIT.
+        await request.idempotencyConnection.rollback();
+        request.idempotencyConnection.release();
+      })();
     });
+    await simulatedCrash;
 
     assert.equal(pool.rows.length, 0, 'le reçu non finalisé ne doit pas être commité');
     assert.equal(pool.clients.length, 0, 'la création métier non finalisée doit être annulée');
