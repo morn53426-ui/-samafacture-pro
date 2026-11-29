@@ -224,11 +224,16 @@ async function reconcileCheckoutRecord(checkout) {
   return false;
 }
 
-async function reconcileCheckoutByReference(reference) {
-  const [rows] = await pool.query(
-    'SELECT * FROM pro_invoice_checkouts WHERE reference_interne = ? LIMIT 1',
-    [reference]
-  );
+async function reconcileCheckoutByReference(reference, userId = null) {
+  const [rows] = userId
+    ? await pool.query(
+      'SELECT * FROM pro_invoice_checkouts WHERE reference_interne = ? AND user_id = ? LIMIT 1',
+      [reference, userId]
+    )
+    : await pool.query(
+      'SELECT * FROM pro_invoice_checkouts WHERE reference_interne = ? LIMIT 1',
+      [reference]
+    );
   const checkout = rows[0];
   if (!checkout) return false;
   try {
