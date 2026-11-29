@@ -135,11 +135,14 @@ async function creerFacturePaydunya({ amount, description, reference, storeName,
     })
   });
   const data = await res.json();
-  if (data.response_code !== '00') {
-    const error = new Error(data.response_text || data.description || 'Impossible de créer la facture PayDunya.');
-    // response_code != 00 est un rejet explicite du fournisseur ; à l'inverse,
-    // une erreur réseau/timeout sans réponse doit conserver la réservation locale.
-    error.providerRejected = true;
+  if (!res.ok || data.response_code !== '00') {
+    const error = new Error(data?.response_text || data?.description || 'Impossible de créer la facture PayDunya.');
+    // Un 5xx HTTP reste ambigu : le provider peut avoir créé la facture avant
+    // que la réponse soit perdue. Un rejet applicatif reçu en 2xx, ou un 4xx
+    // non transitoire, est au contraire une réponse explicite de refus.
+    error.providerRejected = (res.ok && data?.response_code !== '00') ||
+      (res.status >= 400 && res.status < 500 && ![408, 409, 425, 429].includes(res.status));
+    error.providerStatus = res.status;
     throw error;
   }
   return { checkoutUrl: data.response_text, token: data.token };
