@@ -65,7 +65,7 @@
       </div>
 
       <h3 style="margin-top:6px;">Articles</h3>
-      <table>
+      <table class="recurrent-lines-table">
         <thead><tr><th>Désignation</th><th style="width:100px;">Qté</th><th style="width:120px;">Prix U.</th><th style="width:80px;">TVA%</th><th></th></tr></thead>
         <tbody id="lignes-body"></tbody>
       </table>
@@ -215,17 +215,23 @@
     const row = document.createElement('tr');
     row.id = id;
     row.innerHTML = `
-      <td>
-        <select aria-label="Produit du catalogue (optionnel)" style="margin-bottom:4px;" onchange="applyProduit('${id}', this)">
-          <option value="">Produit du catalogue (optionnel)</option>
-          ${produitOptions}
-        </select>
-        <input type="text" class="ligne-designation" aria-label="Désignation de l’article" placeholder="Désignation" required />
+      <td class="recurrent-line-article">
+        <label class="recurrent-line-field" for="${id}-produit">
+          <span>Produit du catalogue (optionnel)</span>
+          <select id="${id}-produit" class="ligne-produit" aria-label="Produit du catalogue (optionnel)" onchange="applyProduit('${id}', this)">
+            <option value="">Sélectionner un produit</option>
+            ${produitOptions}
+          </select>
+        </label>
+        <label class="recurrent-line-field" for="${id}-designation">
+          <span>Désignation</span>
+          <input type="text" id="${id}-designation" class="ligne-designation" aria-label="Désignation de l’article" placeholder="Saisir la désignation" required />
+        </label>
       </td>
-      <td><input type="number" class="ligne-qte" aria-label="Quantité" value="1" min="0" step="1" /></td>
-      <td><input type="number" class="ligne-pu" aria-label="Prix unitaire" value="0" min="0" step="1" /></td>
-      <td><input type="number" class="ligne-tva" aria-label="TVA en pourcentage" value="0" min="0" max="100" step="1" /></td>
-      <td><button type="button" class="btn btn-sm btn-danger" aria-label="Supprimer la ligne ${ligneCount}" onclick="document.getElementById('${id}').remove()">${Icon('x')}</button></td>
+      <td data-label="Quantité"><input type="number" class="ligne-qte" aria-label="Quantité" value="1" min="0" step="1" /></td>
+      <td data-label="Prix unitaire"><input type="number" class="ligne-pu" aria-label="Prix unitaire" value="0" min="0" step="1" /></td>
+      <td data-label="TVA (%)"><input type="number" class="ligne-tva" aria-label="TVA en pourcentage" value="0" min="0" max="100" step="1" /></td>
+      <td class="recurrent-line-actions" data-label="Actions"><button type="button" class="btn btn-sm btn-danger" aria-label="Supprimer la ligne ${ligneCount}" onclick="document.getElementById('${id}').remove()">${Icon('x')}</button></td>
     `;
     document.getElementById('lignes-body').appendChild(row);
   }
