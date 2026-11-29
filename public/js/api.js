@@ -215,7 +215,11 @@ const Offline = (() => {
 
   async function queueItems() {
     const all = await tx('queue', 'readonly', (store) => store.getAll());
-    return (all || []).filter((item) => item.userId === userId()).sort((a, b) => a.createdAt - b.createdAt);
+    const syncPriority = { client: 0, produit: 0, depense: 1, facture: 2 };
+    return (all || []).filter((item) => item.userId === userId()).sort((a, b) =>
+      (a.createdAt - b.createdAt) ||
+      ((syncPriority[a.kind] ?? 99) - (syncPriority[b.kind] ?? 99))
+    );
   }
 
   async function refresh() {
