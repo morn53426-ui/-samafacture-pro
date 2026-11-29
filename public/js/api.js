@@ -312,6 +312,16 @@ const Offline = (() => {
     return maps;
   }
 
+  async function clearIdMapForUser(ownerUserId) {
+    const rows = await tx('idmap', 'readonly', (store) => store.getAll());
+    const prefix = String(ownerUserId || '') + ':';
+    for (const row of rows || []) {
+      if (String(row.key || '').startsWith(prefix)) {
+        await tx('idmap', 'readwrite', (store) => store.delete(row.key));
+      }
+    }
+  }
+
   async function runSync() {
     const token = Api.token();
     if (!token || !userId()) return { synced: 0, failed: 0 };
@@ -386,7 +396,7 @@ const Offline = (() => {
     state.syncing = false;
     await refresh();
     // La correspondance reste tant qu'un élément (même refusé) peut encore être renvoyé via « Réessayer ».
-    if (state.items.length === 0) await tx('idmap', 'readwrite', (store) => store.clear());
+    if (state.items.length === 0) await clearIdMapForUser(userId());
     return { synced, failed };
   }
 
