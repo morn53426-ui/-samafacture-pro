@@ -294,6 +294,124 @@ test('la réservation respecte les durées de session documentées par les prest
   assert.ok(Number(paydunyaExpiry.minutes_left) >= 1439 && Number(paydunyaExpiry.minutes_left) <= 1440);
 });
 
+test('un acompte en attente interdit la réservation d’un checkout', async () => {
+  const invoiceId = await createInvoice('Acompte en attente bloque checkout');
+  await pool.query(
+    "INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant, statut) VALUES (?, ?, ?, CURDATE(), ?, 'a_encaisser')",
+    [userId, invoiceId, 'ACP-CHECKOUT-' + Date.now(), 2000]
+  );
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await assert.rejects(
+      reserveInvoiceCheckout(connection, {
+        userId,
+        invoiceId,
+        provider: 'wave',
+        reference: ('pending-deposit-' + Date.now().toString(16)).padEnd(64, '0').slice(0, 64)
+      }),
+      error => error.code === 'ACOMPTE_EN_ATTENTE' && error.status === 409
+    );
+    await connection.rollback();
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const [[count]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM pro_invoice_checkouts WHERE user_id = ? AND facture_id = ?',
+    [userId, invoiceId]
+  );
+  assert.equal(Number(count.total), 0);
+});
+
+test('création et encaissement d’acompte sont bloqués par une session checkout active', async () => {
+  const invoiceId = await createInvoice('Checkout bloque acompte');
+  const checkout = await reserve(invoiceId, 'deposit-guard-', 'wave');
+
+  const createDeposit = await request(app)
+    .post('/api/pro/deposits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 1500 });
+  assert.equal(createDeposit.status, 409, createDeposit.text);
+  assert.equal(createDeposit.body.code, 'CHECKOUT_DEJA_ACTIF');
+
+  const [deposit] = await pool.query(
+    "INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant, statut) VALUES (?, ?, ?, CURDATE(), ?, 'a_encaisser')",
+    [userId, invoiceId, 'ACP-EXISTANT-' + Date.now(), 1500]
+  );
+
+  const receiveDeposit = await request(app)
+    .post('/api/pro/deposits/' + deposit.insertId + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ methode: 'especes', reference: 'TEST-ACOMPTE-CHECKOUT-ACTIF' });
+  assert.equal(receiveDeposit.status, 409, receiveDeposit.text);
+  assert.equal(receiveDeposit.body.code, 'CHECKOUT_DEJA_ACTIF');
+
+  const [[storedDeposit]] = await pool.query(
+    'SELECT statut FROM pro_acomptes WHERE id = ? AND user_id = ?',
+    [deposit.insertId, userId]
+  );
+  const [[invoice]] = await pool.query(
+    'SELECT montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, userId]
+  );
+  const [[checkoutRow]] = await pool.query(
+    'SELECT statut FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+    [checkout.checkoutId, userId]
+  );
+  assert.equal(storedDeposit.statut, 'a_encaisser');
+  assert.equal(Number(invoice.montant_paye), 0);
+  assert.equal(checkoutRow.statut, 'creation');
+});
+
+test('la comptabilisation d’un remboursement est bloquée pendant un checkout actif', async () => {
+  const invoiceId = await createInvoice('Checkout bloque remboursement');
+  const manualPayment = await request(app)
+    .post('/api/factures/' + invoiceId + '/paiements')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ montant: 5000, methode: 'especes', reference: 'TEST-PAIEMENT-AVANT-REMBOURSEMENT' });
+  assert.equal(manualPayment.status, 201, manualPayment.text);
+
+  const [[payment]] = await pool.query(
+    'SELECT id FROM paiements WHERE user_id = ? AND facture_id = ? ORDER BY id DESC LIMIT 1',
+    [userId, invoiceId]
+  );
+  assert.ok(payment?.id);
+  const [refund] = await pool.query(
+    "INSERT INTO pro_refund_requests (user_id, paiement_id, montant, motif, statut) VALUES (?, ?, ?, ?, 'approuve')",
+    [userId, payment.id, 1000, 'Remboursement test bloqué par checkout']
+  );
+
+  const checkout = await reserve(invoiceId, 'refund-guard-', 'wave');
+  const refundResponse = await request(app)
+    .put('/api/pro/refunds/' + refund.insertId + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'rembourse', reference_prestataire: 'REFUND-TEST-CHECKOUT-ACTIF' });
+
+  assert.equal(refundResponse.status, 409, refundResponse.text);
+  assert.equal(refundResponse.body.code, 'CHECKOUT_DEJA_ACTIF');
+
+  const [[storedRefund]] = await pool.query(
+    'SELECT statut FROM pro_refund_requests WHERE id = ? AND user_id = ?',
+    [refund.insertId, userId]
+  );
+  const [[storedInvoice]] = await pool.query(
+    'SELECT montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, userId]
+  );
+  const [[storedCheckout]] = await pool.query(
+    'SELECT statut FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+    [checkout.checkoutId, userId]
+  );
+  assert.equal(storedRefund.statut, 'approuve');
+  assert.equal(Number(storedInvoice.montant_paye), 5000);
+  assert.equal(storedCheckout.statut, 'creation');
+});
+
 test('une nouvelle réservation n’est possible qu’après expiration confirmée par Wave', async () => {
   const invoiceId = await createInvoice('Checkout libéré uniquement après confirmation provider');
   const oldCheckout = await reserve(invoiceId, 'confirmed-expiry-', 'wave');
