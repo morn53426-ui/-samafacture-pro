@@ -132,12 +132,13 @@ router.post('/', idempotentCreate('clients'), async (req, res, next) => {
     const { nom, email, telephone, whatsapp, adresse, notes, photo } = req.body;
     if (!nom) return res.status(400).json({ error: 'Le nom du client est obligatoire.' });
 
-    const [result] = await pool.query(
+    const db = req.idempotencyConnection || pool;
+    const [result] = await db.query(
       `INSERT INTO clients (user_id, nom, email, telephone, whatsapp, adresse, notes, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [req.tenantId, nom, email || null, telephone || null, whatsapp || null, adresse || null, notes || null, photo || null]
     );
 
-    const [rows] = await pool.query('SELECT * FROM clients WHERE id = ?', [result.insertId]);
+    const [rows] = await db.query('SELECT * FROM clients WHERE id = ?', [result.insertId]);
     res.status(201).json({ client: rows[0] });
     notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
     queueWebhookEvent(req.tenantId, 'client.created', { client_id: rows[0].id, nom: rows[0].nom }).catch(err => console.warn('Webhook client.created ignoré :', err.message));
