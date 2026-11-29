@@ -235,7 +235,23 @@ async function reconcileCheckoutByReference(reference, userId = null) {
       [reference]
     );
   const checkout = rows[0];
-  if (!checkout) return false;
+  if (!checkout || !['creation', 'en_attente'].includes(checkout.statut)) return false;
+
+  // La page de retour peut sonder le statut plusieurs fois par minute.
+  // Réserver atomiquement une fenêtre de réconciliation de 30 secondes évite
+  // de multiplier les requêtes API provider ou de dépasser leurs rate limits.
+  // updated_at sert de lease : une erreur réseau laisse la réservation métier
+  // active, mais autorise un nouvel essai après la fenêtre.
+  const [claim] = await pool.query(
+    `UPDATE pro_invoice_checkouts
+        SET updated_at = NOW()
+      WHERE id = ? AND user_id = ?
+        AND statut IN ('creation', 'en_attente')
+        AND updated_at <= DATE_SUB(NOW(), INTERVAL 30 SECOND)`,
+    [checkout.id, checkout.user_id]
+  );
+  if (!claim.affectedRows) return false;
+
   try {
     return await reconcileCheckoutRecord(checkout);
   } catch (err) {
