@@ -531,6 +531,39 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.match(blockedInvoice.error, /client|produit/i);
   });
 
+  test('la synchronisation d’un autre compte ne supprime pas les correspondances du premier compte', async () => {
+    const clientA = await h.Api.post('/clients', { nom: 'Client compte 7' });
+    await h.Api.post('/factures', {
+      client_id: clientA.client.id, type: 'facture', entrepot_id: 1,
+      lignes: [{ produit_id: null, designation: 'Service', quantite: 1, prix_unitaire: 5000, tva: 0 }]
+    });
+
+    h.setOnline(true);
+    h.fetchImpl = async (url) => (url.endsWith('/clients')
+      ? jsonResponse(201, { client: { id: 707 } })
+      : jsonResponse(409, { error: 'Refus temporaire de validation.' }));
+    await h.Offline.sync();
+    assert.equal(h.Offline.state.failed, 1, 'la facture du compte 7 reste à corriger');
+
+    h.localStorage.setItem('sf_user', JSON.stringify({ id: 8 }));
+    h.setOnline(false);
+    await h.Api.post('/clients', { nom: 'Client compte 8' });
+    h.setOnline(true);
+    h.fetchImpl = async () => jsonResponse(201, { client: { id: 808 } });
+    await h.Offline.sync();
+    assert.equal(h.Offline.state.items.length, 0, 'la file du compte 8 est vide après synchronisation');
+
+    h.localStorage.setItem('sf_user', JSON.stringify({ id: 7 }));
+    const failedInvoice = h.indexedDB.stores('sunupilot-offline').stores.get('queue').data.values().next().value;
+    failedInvoice.status = 'pending';
+    await h.Offline.sync();
+
+    assert.equal(h.fetchCalls.at(-1).url.endsWith('/factures'), true);
+    assert.equal(JSON.parse(h.fetchCalls.at(-1).options.body).client_id, 707,
+      'la correspondance du client compte 7 doit survivre à la synchronisation du compte 8');
+    assert.equal(h.Offline.state.pending, 0);
+  });
+
   test('si le réseau retombe en cours de synchronisation, rien n’est perdu et la même clé est réutilisée', async () => {
     await h.Api.post('/clients', { nom: 'A' });
     await h.Api.post('/clients', { nom: 'B' });
