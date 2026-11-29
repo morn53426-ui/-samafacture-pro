@@ -14,7 +14,7 @@ const { formatAmountWithCurrency, normalizeCurrency } = require('../utils/money-
 const { isEnterprisePlan } = require('../utils/plans');
 const { encryptEmailPayload, decryptEmailPayload } = require('../utils/email-outbox-crypto');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
-const { reserveInvoiceCheckout } = require('../services/invoice-checkout-lifecycle');
+const { reserveInvoiceCheckout, findActiveInvoiceCheckout } = require('../services/invoice-checkout-lifecycle');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice, reconcileCheckoutByReference } = paymentWebhooksRoutes;
 
@@ -307,6 +307,7 @@ router.post('/deposits', async (req, res, next) => {
   try {
     const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
     if (!amount) return res.status(400).json({ error: 'Le montant de l’acompte doit être positif.' });
+    await reconcileInvoiceCheckoutsForInvoice(uid, invoiceId);
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
@@ -314,6 +315,14 @@ router.post('/deposits', async (req, res, next) => {
     if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture finale introuvable ou non éligible.' });
+    }
+    const activeCheckout = await findActiveInvoiceCheckout(conn, uid, invoice.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active. Terminez ou faites réconcilier cette session avant de demander un acompte.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
     }
     const [[sum]] = await conn.query(
       "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut != 'annule'",
@@ -341,9 +350,19 @@ router.post('/deposits', async (req, res, next) => {
 });
 
 router.post('/deposits/:id/receive', async (req, res, next) => {
-  const conn = await pool.getConnection();
+  let conn;
   try {
     const uid = owner(req);
+    const [depositReferenceRows] = await pool.query(
+      'SELECT facture_id, statut FROM pro_acomptes WHERE id = ? AND user_id = ? LIMIT 1',
+      [req.params.id, uid]
+    );
+    const depositReference = depositReferenceRows[0];
+    if (!depositReference) return res.status(404).json({ error: 'Acompte introuvable.' });
+    if (depositReference.statut !== 'encaisse') {
+      await reconcileInvoiceCheckoutsForInvoice(uid, depositReference.facture_id);
+    }
+    conn = await pool.getConnection();
     const methode = String(req.body.methode || '').trim().slice(0, 50);
     const reference = String(req.body.reference || '').trim().slice(0, 190) || null;
     if (!methode) return res.status(400).json({ error: 'La méthode de règlement est obligatoire.' });
@@ -356,6 +375,14 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [deposit.facture_id, uid]);
     const invoice = invoiceRows[0];
     if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') { await conn.rollback(); return res.status(409).json({ error: 'La facture liée n’est plus disponible.' }); }
+    const activeCheckout = await findActiveInvoiceCheckout(conn, uid, invoice.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active. Le règlement de cet acompte est bloqué pour éviter un double encaissement.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
     const remaining = Math.max(0, Number(invoice.total) - Number(invoice.montant_paye));
     if (Number(deposit.montant) > remaining + 0.001) { await conn.rollback(); return res.status(409).json({ error: 'Le solde de la facture est devenu inférieur au montant de cet acompte.' }); }
     await conn.query(
@@ -374,7 +401,7 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     try { await conn.rollback(); } catch (_) {}
     next(err);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -593,6 +620,19 @@ router.put('/refunds/:id/status', async (req, res, next) => {
     const reference = String(req.body.reference_prestataire || '').trim().slice(0, 190) || null;
     if (statut === 'rembourse' && !reference) return res.status(400).json({ error: 'La référence du remboursement réellement exécuté est obligatoire.' });
 
+    if (statut === 'rembourse') {
+      const [paymentReferenceRows] = await pool.query(
+        `SELECT p.facture_id
+           FROM pro_refund_requests r
+           JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id
+          WHERE r.id = ? AND r.user_id = ? LIMIT 1`,
+        [req.params.id, owner(req)]
+      );
+      if (paymentReferenceRows[0]) {
+        await reconcileInvoiceCheckoutsForInvoice(owner(req), paymentReferenceRows[0].facture_id);
+      }
+    }
+
     if (statut !== 'rembourse') {
       const [result] = await pool.query(
         'UPDATE pro_refund_requests SET statut = ?, traite_par = ?, traite_le = NOW() WHERE id = ? AND user_id = ? AND statut = ?',
@@ -628,6 +668,14 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       if (!invoice || Number(invoice.montant_paye) + 0.001 < Number(refund.montant)) {
         await conn.rollback();
         return res.status(409).json({ error: 'Le montant remboursé dépasse les encaissements encore comptabilisés sur la facture.' });
+      }
+      const activeCheckout = await findActiveInvoiceCheckout(conn, owner(req), invoice.id);
+      if (activeCheckout) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Une session de paiement en ligne reste active. Confirmez son état auprès du prestataire avant de comptabiliser le remboursement.',
+          code: 'CHECKOUT_DEJA_ACTIF'
+        });
       }
       const remainingPaid = Math.max(0, Number(invoice.montant_paye) - Number(refund.montant));
       const [accountRows] = await conn.query(
