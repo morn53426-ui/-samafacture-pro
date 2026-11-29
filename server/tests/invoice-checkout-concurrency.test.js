@@ -294,6 +294,58 @@ test('la réservation respecte les durées de session documentées par les prest
   assert.ok(Number(paydunyaExpiry.minutes_left) >= 1439 && Number(paydunyaExpiry.minutes_left) <= 1440);
 });
 
+test('une nouvelle réservation n’est possible qu’après expiration confirmée par Wave', async () => {
+  const invoiceId = await createInvoice('Checkout libéré uniquement après confirmation provider');
+  const oldCheckout = await reserve(invoiceId, 'confirmed-expiry-', 'wave');
+  const providerRef = 'cos-confirmed-expiry-test';
+
+  await pool.query(
+    "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente', expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?",
+    [providerRef, oldCheckout.checkoutId, userId]
+  );
+  await pool.query(
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE credentials_enc = VALUES(credentials_enc), mode = VALUES(mode), actif = 1',
+    [userId, 'wave', encryptSecret(JSON.stringify({
+      WAVE_API_KEY: 'wave-api-key-test',
+      WAVE_SIGNING_SECRET: 'wave-webhook-secret-test'
+    })), 'live']
+  );
+
+  let providerCalls = 0;
+  const originalFetch = global.fetch;
+  global.fetch = async url => {
+    providerCalls++;
+    assert.equal(String(url), 'https://api.wave.com/v1/checkout/sessions/' + providerRef);
+    return {
+      ok: true,
+      json: async () => ({
+        id: providerRef,
+        client_reference: oldCheckout.reference,
+        amount: String(oldCheckout.remaining),
+        currency: 'XOF',
+        checkout_status: 'expired',
+        payment_status: 'cancelled'
+      })
+    };
+  };
+  try {
+    await paymentWebhooksRoutes.reconcileInvoiceCheckoutsForInvoice(userId, invoiceId);
+  } finally {
+    global.fetch = originalFetch;
+  }
+  assert.equal(providerCalls, 1, 'la réconciliation doit demander le statut réel au provider');
+
+  const [[expired]] = await pool.query(
+    'SELECT statut FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+    [oldCheckout.checkoutId, userId]
+  );
+  assert.equal(expired.statut, 'expiree');
+
+  const renewed = await reserve(invoiceId, 'confirmed-expiry-renewed-', 'wave');
+  assert.notEqual(renewed.checkoutId, oldCheckout.checkoutId,
+    'une nouvelle réservation est possible après confirmation de l’expiration distante');
+});
+
 test('une expiration locale seule ne libère pas le solde pour un paiement manuel ou une annulation', async () => {
   const invoiceId = await createInvoice('Checkout garde le verrou après expiration locale');
   const checkout = await reserve(invoiceId, 'c'.repeat(16));
