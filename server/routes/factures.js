@@ -17,7 +17,7 @@ const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
-const { findActiveInvoiceCheckout } = require('../services/invoice-checkout-lifecycle');
+const { findActiveInvoiceCheckout, findActiveInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
 
@@ -1450,6 +1450,15 @@ router.post('/:id/paiements', async (req, res, next) => {
       return res.status(409).json({
         error: 'Une session de paiement en ligne reste active ou son état doit être vérifié auprès du prestataire avant un règlement manuel.',
         code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
+
+    const activeCreditNote = await findActiveInvoiceCreditNote(conn, req.tenantId, facture.id);
+    if (activeCreditNote) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir non rejeté est lié à cette facture. Rejetez le brouillon ou traitez l’avoir avant d’enregistrer un règlement.',
+        code: 'AVOIR_EN_ATTENTE'
       });
     }
 
