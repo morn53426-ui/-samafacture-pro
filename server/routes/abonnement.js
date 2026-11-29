@@ -3,7 +3,7 @@ const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { captureException } = require('../config/monitoring');
 const {
-  waveConfigured, verifierSignatureWave, consulterSessionWave,
+  waveConfigured, paydunyaConfigured, verifierSignatureWave, consulterSessionWave,
   verifierHashPaydunya, confirmerFacturePaydunya
 } = require('../config/payments');
 
@@ -157,6 +157,22 @@ router.get('/statut/:reference', requireAuth, async (req, res, next) => {
         const [[refreshed]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [paiement.id]);
         paiement.statut = refreshed?.statut || paiement.statut;
       }
+    } else if (paiement.statut === 'en_attente' &&
+               paiement.fournisseur === 'paydunya' && paydunyaConfigured()) {
+      // Comme pour Wave, la page de retour peut réconcilier un IPN retardé.
+      // Seule la réponse authentique de l'API PayDunya permet de confirmer ou d'échouer.
+      const confirmation = await confirmerFacturePaydunya(paiement.reference);
+      const statutConfirme = String(confirmation?.status || '').toLowerCase();
+      if (confirmation?.response_code === '00' && statutConfirme === 'completed') {
+        const montantBrut = confirmation.invoice?.total_amount;
+        const montant = montantBrut !== undefined ? Number(montantBrut) : undefined;
+        await confirmerPaiement(paiement, montant);
+      } else if (confirmation?.response_code === '00' &&
+                 ['failed', 'cancelled', 'canceled'].includes(statutConfirme)) {
+        await marquerPaiementEchoue(paiement.id);
+      }
+      const [[refreshed]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [paiement.id]);
+      paiement.statut = refreshed?.statut || paiement.statut;
     }
 
     res.json({ statut: paiement.statut, plan: paiement.plan });
