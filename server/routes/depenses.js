@@ -1,6 +1,7 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
+const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { positiveNumber } = require('../utils/validation');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
@@ -88,7 +89,7 @@ router.get('/', async (req, res, next) => {
  *       201: { description: Dépense créée. }
  *       400: { description: Libellé ou montant manquant., content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
-router.post('/', async (req, res, next) => {
+router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
   let conn;
   try {
     const { libelle, montant, categorie, date_depense, notes } = req.body;

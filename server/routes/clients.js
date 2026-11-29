@@ -1,6 +1,7 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
+const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 const { notifierUtilisateur } = require('../realtime');
@@ -126,7 +127,7 @@ router.get('/:id', async (req, res, next) => {
  *         description: Nom manquant.
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } }
  */
-router.post('/', async (req, res, next) => {
+router.post('/', idempotentCreate('clients'), async (req, res, next) => {
   try {
     const { nom, email, telephone, whatsapp, adresse, notes, photo } = req.body;
     if (!nom) return res.status(400).json({ error: 'Le nom du client est obligatoire.' });

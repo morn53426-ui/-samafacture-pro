@@ -757,6 +757,53 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     }));
     assert.ok(longProduct.length >= 100,
       'La fixture doit exercer une désignation longue et réaliste.');
+
+    // Vérifier que le panneau interne défile réellement jusqu'aux actions de formulaire.
+    // Une capture prise uniquement en haut peut masquer un bouton Enregistrer inaccessible.
+    await page.$eval('#modal > .card', panel => {
+      panel.scrollTop = panel.scrollHeight;
+    });
+    const bottomControls = await page.evaluate(() => {
+      const panel = document.querySelector('#modal > .card');
+      const submit = document.querySelector('#recurrente-form button[type="submit"]');
+      const cancel = document.querySelector('#recurrente-form button[onclick="closeModal()"]');
+      if (!panel || !submit || !cancel) return { found: false };
+      const panelRect = panel.getBoundingClientRect();
+      const submitRect = submit.getBoundingClientRect();
+      const cancelRect = cancel.getBoundingClientRect();
+      const inside = rect => rect.top >= panelRect.top - 1 &&
+        rect.bottom <= panelRect.bottom + 1 &&
+        rect.top >= -1 && rect.bottom <= window.innerHeight + 1;
+      return {
+        found: true,
+        scrollHeight: panel.scrollHeight,
+        clientHeight: panel.clientHeight,
+        scrollTop: panel.scrollTop,
+        maxScrollTop: Math.max(0, panel.scrollHeight - panel.clientHeight),
+        submitText: submit.textContent.trim(),
+        submitVisible: inside(submitRect),
+        cancelVisible: inside(cancelRect),
+        panelBottom: panelRect.bottom,
+        viewportHeight: window.innerHeight
+      };
+    });
+
+    assert.equal(bottomControls.found, true,
+      'Les actions du formulaire doivent être présentes dans le panneau.');
+    assert.ok(bottomControls.scrollHeight > bottomControls.clientHeight,
+      'Le formulaire long doit rendre le panneau réellement défilable : ' + JSON.stringify(bottomControls));
+    assert.ok(bottomControls.scrollTop >= bottomControls.maxScrollTop - 1,
+      'Le panneau doit atteindre sa position basse : ' + JSON.stringify(bottomControls));
+    assert.equal(bottomControls.submitText, 'Enregistrer');
+    assert.equal(bottomControls.submitVisible, true,
+      'Le bouton Enregistrer doit être entièrement visible après défilement : ' + JSON.stringify(bottomControls));
+    assert.equal(bottomControls.cancelVisible, true,
+      'Le bouton Annuler doit être entièrement visible après défilement : ' + JSON.stringify(bottomControls));
+
+    await page.screenshot({
+      path: path.join(screenshots, 'factures-recurrentes-create-modal-bottom-' + viewport.name + '-' + DATASET + '.png'),
+      fullPage: false
+    });
     await page.screenshot({
       path: path.join(screenshots, 'factures-recurrentes-create-modal-' + viewport.name + '-' + DATASET + '.png'),
       fullPage: false
@@ -5559,7 +5606,8 @@ async function main() {
       accessibility,
       documentFlows,
       recurringInvoiceModalScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-' + viewport.name + '-' + DATASET + '.png'),
-      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.filter(viewport => viewport.width <= 640).length,
+      recurringInvoiceModalBottomScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-bottom-' + viewport.name + '-' + DATASET + '.png'),
+      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
       note: 'Captures du navigateur avec réponses API fictives injectées ; aucune donnée réelle n’est utilisée.'
     };
     fs.writeFileSync(path.join(OUTPUT_DIR, 'rapport-recette-visuelle.json'), JSON.stringify(report, null, 2));

@@ -1,6 +1,7 @@
 const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
+const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { positiveNumber, percentage, nonNegativeQuantity } = require('../utils/validation');
 const { normalizeCatalogueType, isStockManagedType } = require('../utils/catalogue-type');
@@ -92,7 +93,7 @@ router.get('/', async (req, res, next) => {
  *       201: { description: Produit créé. }
  *       400: { description: Nom manquant., content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
-router.post('/', async (req, res, next) => {
+router.post('/', idempotentCreate('produits'), async (req, res, next) => {
   let conn;
   try {
     const { nom, type_catalogue, reference, prix_ht, prix_achat, tva, stock, stock_minimum, categorie, description, image } = req.body;

@@ -331,7 +331,13 @@
     const btn = document.getElementById('submit-facture-btn');
     const restore = setButtonLoading(btn, 'Création en cours…');
     try {
-      const { facture } = await Api.post('/factures', payload);
+      const { facture, queued } = await Api.post('/factures', payload);
+      if (queued) {
+        // Enregistrée hors ligne : numéro provisoire, envoi automatique au retour de la connexion.
+        // Le message de confirmation est affiché par Api ; on laisse le temps de le lire.
+        setTimeout(() => { location.href = 'factures.html'; }, 1800);
+        return;
+      }
       location.href = `factures.html?highlight=${facture.id}`;
     } catch (err) {
       errorBox.innerHTML = `<div class="error-box">${escapeHtml(err.message)}</div>`;

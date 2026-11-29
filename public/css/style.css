@@ -8373,3 +8373,71 @@ body.info-page .lp-content{scroll-margin-top:100px}
   body.info-page .lp-header .brand{font-size:.9rem}
   body.info-page .lp-back-link{min-width:80px;padding:8px 10px}
 }
+
+/* ---------- Mode hors ligne : bandeau d'état (js/api.js) ----------
+   Affiché uniquement lorsque le réseau ou le serveur manque, ou qu'un élément attend sa
+   synchronisation. Fixé en bas de fenêtre, au-dessus de l'encoche basse (safe-area) ; les toasts
+   (z-index supérieur) peuvent le recouvrir quelques secondes. */
+.offline-bar {
+  position: fixed;
+  z-index: 290;
+  left: max(var(--space-4), env(safe-area-inset-left));
+  bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  width: min(520px, calc(100vw - 2 * var(--space-4)));
+  box-sizing: border-box;
+  background: var(--structural-dark-1);
+  color: #fff;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.offline-bar[hidden] { display: none; }
+.offline-bar-main {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+}
+.offline-bar-text { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.offline-bar-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.offline-bar-btn {
+  appearance: none; border: 1px solid rgba(255, 255, 255, 0.4); background: transparent; color: #fff;
+  font: inherit; font-weight: 600; padding: var(--space-2) var(--space-3); min-height: 36px;
+  border-radius: var(--radius-sm); cursor: pointer; touch-action: manipulation;
+  transition: transform 100ms var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.offline-bar-btn[hidden] { display: none; }
+.offline-bar-btn:active { transform: scale(0.97); }
+.offline-bar-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .offline-bar-btn:hover { background: rgba(255, 255, 255, 0.14); }
+}
+.offline-bar-list {
+  list-style: none; margin: 0; padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  max-height: min(40dvh, 280px); overflow-y: auto;
+}
+.offline-bar-list[hidden] { display: none; }
+.offline-bar-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.offline-bar-item { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.offline-bar-wait { opacity: 0.75; }
+.offline-bar-error { flex: 1 1 100%; color: #FFD3D5; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  .offline-bar { left: var(--space-4); width: calc(100vw - 2 * var(--space-4)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offline-bar-btn { transition: none; }
+}
+
+/* Ligne de facture créée hors ligne (js/billing-ui.js) : texte seul, sans actions. */
+.billing-invoice-row.is-offline-pending { cursor: default; }
+.billing-offline-note { display: block; font-size: 0.8rem; line-height: 1.4; color: var(--ink-soft, inherit); opacity: 0.8; overflow-wrap: anywhere; }
+
+/* Le bandeau hors ligne ne doit jamais apparaître sur une facture, un devis ou un PDF imprimé. */
+@media print {
+  .offline-bar { display: none !important; }
+}

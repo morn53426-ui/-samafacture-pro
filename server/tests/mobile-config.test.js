@@ -81,3 +81,40 @@ test('appId, appName, webDir et cleartext doivent être valides', () => {
   assert.ok(errors.some(error => error.includes('webDir')));
   assert.ok(errors.some(error => error.includes('cleartext')));
 });
+
+test('l’option iOS app-bound est désactivée par défaut (non testable sans appareil)', () => {
+  assert.notEqual(baseConfig.ios?.limitsNavigationsToAppBoundDomains, true);
+});
+
+test('activer l’option iOS app-bound exige WKAppBoundDomains avec le domaine dans Info.plist', () => {
+  const os = require('node:os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-mobile-'));
+  try {
+    fs.symlinkSync(path.join(mobileDir, '..', 'public'), path.join(tmp, 'public'));
+    const config = validConfig({ webDir: 'public', ios: { limitsNavigationsToAppBoundDomains: true } });
+
+    // Projet iOS pas encore généré.
+    let errors = validateCapacitorConfig(config, { mobileDir: tmp });
+    assert.ok(errors.some(error => error.includes('Info.plist est introuvable')));
+
+    const plistDir = path.join(tmp, 'ios', 'App', 'App');
+    fs.mkdirSync(plistDir, { recursive: true });
+    const plistPath = path.join(plistDir, 'Info.plist');
+
+    // Info.plist sans la déclaration.
+    fs.writeFileSync(plistPath, '<plist><dict></dict></plist>');
+    errors = validateCapacitorConfig(config, { mobileDir: tmp });
+    assert.ok(errors.some(error => error.includes('WKAppBoundDomains')));
+
+    // Mauvais domaine.
+    fs.writeFileSync(plistPath, '<plist><dict><key>WKAppBoundDomains</key><array><string>autre.sn</string></array></dict></plist>');
+    errors = validateCapacitorConfig(config, { mobileDir: tmp });
+    assert.ok(errors.some(error => error.includes('facturation.sama-cloud.sn')));
+
+    // Déclaration correcte.
+    fs.writeFileSync(plistPath, '<plist><dict><key>WKAppBoundDomains</key><array><string>facturation.sama-cloud.sn</string></array></dict></plist>');
+    assert.deepEqual(validateCapacitorConfig(config, { mobileDir: tmp }), []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
