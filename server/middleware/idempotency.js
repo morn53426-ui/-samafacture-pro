@@ -36,6 +36,7 @@ function idempotentCreate(scope) {
       released = true;
       conn.release();
     };
+    const afterCommitCallbacks = [];
     const rollback = async () => {
       if (!conn) return;
       try { await conn.rollback(); } finally { release(); }
@@ -116,6 +117,9 @@ function idempotentCreate(scope) {
       // transaction MySQL. Un arrêt du worker avant la réponse annule automatiquement
       // les deux au moment où MySQL ferme la connexion.
       req.idempotencyConnection = conn;
+      req.idempotencyAfterCommit = (callback) => {
+        if (typeof callback === 'function') afterCommitCallbacks.push(callback);
+      };
     } catch (err) {
       try { await rollback(); } catch (_) {}
       return next(err);
@@ -142,6 +146,11 @@ function idempotentCreate(scope) {
               throw new Error('Impossible de finaliser le reçu idempotence dans la transaction métier.');
             }
             await conn.commit();
+            for (const callback of afterCommitCallbacks) {
+              try { callback(); } catch (callbackError) {
+                console.error('Erreur après validation d’une création idempotente :', callbackError.message);
+              }
+            }
 
             // Après 30 jours, on efface le corps (qui peut contenir des données client),
             // mais on conserve indéfiniment la clé et son empreinte pour interdire un doublon.
