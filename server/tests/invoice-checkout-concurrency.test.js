@@ -164,12 +164,13 @@ test('la réconciliation du statut checkout limite les appels provider à un par
   global.fetch = async url => {
     providerCalls++;
     assert.equal(String(url), 'https://api.wave.com/v1/checkout/sessions/' + providerRef);
+    const isBusinessRetry = String(url).endsWith('/' + 'cos-invoice-throttle-test');
     return {
       ok: true,
       json: async () => ({
-        id: providerRef,
-        client_reference: checkout.reference,
-        amount: String(checkout.remaining),
+        id: isBusinessRetry ? 'cos-invoice-throttle-test' : providerRef,
+        client_reference: isBusinessRetry ? expiredCheckout.reference : checkout.reference,
+        amount: String(isBusinessRetry ? expiredCheckout.remaining : checkout.remaining),
         currency: 'XOF',
         checkout_status: 'open',
         payment_status: 'processing'
@@ -185,6 +186,21 @@ test('la réconciliation du statut checkout limite les appels provider à un par
     assert.equal(repeated, false);
     assert.equal(providerCalls, 1,
       'un second sondage immédiat ne doit pas effectuer un deuxième appel Wave');
+
+    const expiredInvoiceId = await createInvoice('Checkout throttle operation retry');
+    const expiredCheckout = await reserve(expiredInvoiceId, 'invoice-throttle-', 'wave');
+    const expiredProviderRef = 'cos-invoice-throttle-test';
+    await pool.query(
+      "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente', expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE), updated_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?",
+      [expiredProviderRef, expiredCheckout.checkoutId, userId]
+    );
+
+    const firstBusinessRetry = await paymentWebhooksRoutes.reconcileInvoiceCheckoutsForInvoice(userId, expiredInvoiceId);
+    const secondBusinessRetry = await paymentWebhooksRoutes.reconcileInvoiceCheckoutsForInvoice(userId, expiredInvoiceId);
+    assert.equal(firstBusinessRetry, undefined);
+    assert.equal(secondBusinessRetry, undefined);
+    assert.equal(providerCalls, 2,
+      'les opérations métier et le polling doivent partager le même bail de 30 secondes');
   } finally {
     global.fetch = originalFetch;
   }
