@@ -57,6 +57,9 @@ function createFakePool() {
         const receiptRows = txRows || rows;
         const businessRows = txClients || clients;
 
+        if (text.startsWith('SELECT id FROM users WHERE id = ? FOR UPDATE')) {
+          return [[{ id: params[0] }]];
+        }
         if (text.startsWith('INSERT INTO idempotency_receipts')) {
           const [user_id, scope, idempotency_key, request_hash] = params;
           if (find(receiptRows, user_id, scope, idempotency_key)) {
