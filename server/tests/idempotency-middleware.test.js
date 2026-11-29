@@ -181,13 +181,21 @@ describe('Idempotence des créations rejouées par le mode hors ligne', () => {
     assert.equal(pool.rows.length, 1);
   });
 
-  test('une connexion coupée avant la réponse ne laisse pas de réservation orpheline', async () => {
+  test('une coupure client pendant le traitement ne libère pas la réservation : le renvoi est rejoué sans doublon', async () => {
     const response = makeResponse();
     await middleware(makeRequest({ key: 'cle-unique-0006' }), response, () => {});
     assert.equal(pool.rows.length, 1);
-    response.emitClose();
+    response.emitClose(); // le téléphone perd le réseau, le serveur continue
     await tick();
-    assert.equal(pool.rows.length, 0);
+    assert.equal(pool.rows.length, 1, 'la réservation doit rester tant que le traitement n’a pas répondu');
+    created(response); // la création aboutit malgré la coupure
+    await tick();
+    assert.equal(pool.rows[0].statut, 'terminee');
+
+    const retry = await run(middleware, makeRequest({ key: 'cle-unique-0006' }), created);
+    assert.equal(retry.nextCalled, false, 'le renvoi ne doit pas relancer la création');
+    assert.equal(retry.response.statusCode, 201);
+    assert.equal(retry.response.headers['Idempotent-Replay'], 'true');
   });
 
   test('une réservation abandonnée depuis plus de deux minutes est reprise', async () => {

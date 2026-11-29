@@ -282,6 +282,13 @@ const Offline = (() => {
     return clone;
   }
 
+  function hasUnresolvedLocalRef(body, idmap) {
+    const isLocal = (id) => typeof id === 'string' && id.startsWith('local-') && !idmap[id];
+    if (!body) return false;
+    if (isLocal(body.client_id)) return true;
+    return Array.isArray(body.lignes) && body.lignes.some((line) => isLocal(line && line.produit_id));
+  }
+
   async function loadIdMap() {
     const rows = await tx('idmap', 'readonly', (store) => store.getAll());
     const map = {};
@@ -302,6 +309,15 @@ const Offline = (() => {
     render();
 
     for (const item of items) {
+      // Un client ou un produit créé hors ligne a été refusé (ou supprimé) : l'élément qui s'y rattache ne
+      // doit pas partir avec un identifiant local que le serveur ne connaît pas.
+      if (hasUnresolvedLocalRef(item.body, idmap)) {
+        item.status = 'failed';
+        item.error = 'Dépend d’un client ou d’un produit créé hors ligne qui n’a pas été enregistré. Corrigez ou supprimez-le d’abord.';
+        await tx('queue', 'readwrite', (store) => store.put(item));
+        failed++;
+        continue;
+      }
       const headers = {
         'Content-Type': 'application/json',
         'X-Requested-With': 'SamaFacturePro',
@@ -346,7 +362,8 @@ const Offline = (() => {
 
     state.syncing = false;
     await refresh();
-    if (state.pending === 0) await tx('idmap', 'readwrite', (store) => store.clear());
+    // La correspondance reste tant qu'un élément (même refusé) peut encore être renvoyé via « Réessayer ».
+    if (state.items.length === 0) await tx('idmap', 'readwrite', (store) => store.clear());
     return { synced, failed };
   }
 

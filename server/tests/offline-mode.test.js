@@ -470,6 +470,46 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.equal(h.fetchCalls.length, callsBefore, 'un élément en échec ne repart pas sans action de l’utilisateur');
   });
 
+  test('un élément qui dépend d’un client refusé n’est pas envoyé avec un identifiant local', async () => {
+    const client = await h.Api.post('/clients', { nom: 'Client refusé' });
+    await h.Api.post('/factures', {
+      client_id: client.client.id, type: 'facture', entrepot_id: 1,
+      lignes: [{ produit_id: null, designation: 'Service', quantite: 1, prix_unitaire: 5000, tva: 0 }]
+    });
+    h.setOnline(true);
+    h.fetchImpl = async () => jsonResponse(400, { error: 'Nom invalide.' });
+    await h.Offline.sync();
+
+    assert.equal(h.fetchCalls.length, 1, 'la facture ne doit pas partir tant que son client n’existe pas');
+    assert.equal(h.Offline.state.failed, 2);
+    assert.match(h.Offline.state.items.find((i) => i.kind === 'facture').error, /client|produit/i);
+  });
+
+  test('« Réessayer » une facture refusée garde la correspondance du client déjà synchronisé', async () => {
+    const client = await h.Api.post('/clients', { nom: 'Client OK' });
+    await h.Api.post('/factures', {
+      client_id: client.client.id, type: 'facture', entrepot_id: 1,
+      lignes: [{ produit_id: null, designation: 'Service', quantite: 1, prix_unitaire: 5000, tva: 0 }]
+    });
+    h.setOnline(true);
+    h.fetchImpl = async (url) => (url.endsWith('/clients')
+      ? jsonResponse(201, { client: { id: 42 } })
+      : jsonResponse(409, { error: 'Stock insuffisant.' }));
+    await h.Offline.sync();
+    assert.equal(h.Offline.state.failed, 1);
+
+    const failedId = h.Offline.state.items[0].id;
+    h.fetchImpl = async () => jsonResponse(201, { facture: { id: 9 } });
+    const before = h.fetchCalls.length;
+    // « Réessayer » : même chemin que le bouton du bandeau.
+    const row = h.indexedDB.stores('sunupilot-offline').stores.get('queue').data.get(failedId);
+    row.status = 'pending';
+    await h.Offline.sync();
+
+    assert.equal(h.fetchCalls.length, before + 1);
+    assert.equal(JSON.parse(h.fetchCalls[before].options.body).client_id, 42, 'le client_id doit rester remplacé par le vrai identifiant');
+  });
+
   test('une session expirée (401) met la synchronisation en pause sans rien supprimer', async () => {
     await h.Api.post('/clients', { nom: 'A' });
     h.setOnline(true);

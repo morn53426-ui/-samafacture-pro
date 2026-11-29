@@ -133,8 +133,10 @@ function idempotentCreate(scope) {
       }
       return originalJson(body);
     };
-    // Connexion coupée avant la réponse : ne pas laisser de réservation orpheline.
-    res.on('close', () => { if (!settled) { settled = true; release(); } });
+    // Connexion coupée avant la réponse : on NE libère PAS la réservation ici. Le traitement continue
+    // côté serveur et peut très bien aboutir (création validée) : libérer maintenant permettrait au renvoi
+    // de la file hors ligne de créer un doublon. res.json() finalise le reçu (terminee, ou libéré si échec) ;
+    // si le traitement ne répond jamais, la réservation devient reprenable après RESERVATION_STALE_SECONDS.
 
     next();
   };
