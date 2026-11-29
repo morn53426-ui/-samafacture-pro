@@ -155,14 +155,16 @@ test('deux POST concurrents avec la même clé ne créent qu’un client, un pro
 
 test('la même clé HTTP est isolée entre deux entreprises et leurs webhooks', async () => {
   const idempotencyKey = 'tenant-isolation-key-001';
+  const webhookIds = [];
   for (const tenant of [
-    { id: userId, token, url: 'https://webhook.invalid/tenant-one' },
-    { id: secondUserId, token: secondToken, url: 'https://webhook.invalid/tenant-two' }
+    { id: userId, url: 'https://webhook.invalid/tenant-one' },
+    { id: secondUserId, url: 'https://webhook.invalid/tenant-two' }
   ]) {
-    await pool.query(
+    const [insert] = await pool.query(
       'INSERT INTO pro_webhooks (user_id, url, secret_enc, evenements_json, actif) VALUES (?, ?, ?, ?, 1)',
       [tenant.id, tenant.url, 'secret-chiffre-de-test', JSON.stringify(['client.created'])]
     );
+    webhookIds.push(insert.insertId);
   }
 
   const createForTenant = (tenantToken, nom) => request(app)
@@ -204,8 +206,8 @@ test('la même clé HTTP est isolée entre deux entreprises et leurs webhooks', 
   assert.equal(clients.find(row => row.nom === 'Client société deuxième').user_id, secondUserId);
 
   const [deliveries] = await pool.query(
-    "SELECT user_id, payload_json FROM pro_webhook_deliveries WHERE evenement = 'client.created' AND user_id IN (?, ?)",
-    [userId, secondUserId]
+    "SELECT user_id, payload_json FROM pro_webhook_deliveries WHERE evenement = 'client.created' AND webhook_id IN (?, ?)",
+    webhookIds
   );
   assert.equal(deliveries.length, 2, 'chaque société doit recevoir uniquement sa livraison webhook');
   const deliveryByTenant = new Map(deliveries.map(row => [Number(row.user_id), JSON.parse(row.payload_json)]));
