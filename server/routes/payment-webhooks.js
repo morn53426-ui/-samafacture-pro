@@ -97,6 +97,13 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
       'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
       [totalPaid, newStatus, checkout.facture_id, checkout.user_id]
     );
+    // Le checkout encaisse le solde restant en entier. Annuler dans la même
+    // transaction les demandes d'acompte héritées qui auraient coexisté avec
+    // une ancienne session avant l'activation du verrou de réservation.
+    await conn.query(
+      "UPDATE pro_acomptes SET statut = 'annule' WHERE user_id = ? AND facture_id = ? AND statut = 'a_encaisser'",
+      [checkout.user_id, checkout.facture_id]
+    );
     await conn.query(
       "UPDATE pro_invoice_checkouts SET statut = 'payee', paiement_id = ?, paid_at = NOW(), updated_at = NOW() WHERE id = ?",
       [paymentRows[0].id, checkout.id]
