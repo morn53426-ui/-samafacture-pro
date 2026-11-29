@@ -499,6 +499,38 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.equal(h.Offline.state.pending, 0);
   });
 
+  test('la correspondance des identifiants locaux ne traverse jamais la frontière entre deux sociétés', async () => {
+    h.localStorage.setItem('sf_company_owner', '99');
+    const clientA = await h.Api.post('/clients', { nom: 'Client société A' });
+
+    h.localStorage.setItem('sf_company_owner', '100');
+    const productB = await h.Api.post('/produits', { nom: 'Produit société B' });
+
+    h.localStorage.setItem('sf_company_owner', '99');
+    await h.Api.post('/factures', {
+      client_id: clientA.client.id,
+      type: 'facture',
+      entrepot_id: 1,
+      lignes: [{ produit_id: productB.produit.id, designation: 'Produit société B', quantite: 1, prix_unitaire: 100, tva: 0 }]
+    });
+
+    h.setOnline(true);
+    h.fetchImpl = async (url) => {
+      if (url.endsWith('/clients')) return jsonResponse(201, { client: { id: 901 } });
+      if (url.endsWith('/produits')) return jsonResponse(201, { produit: { id: 902 } });
+      return jsonResponse(201, { facture: { id: 903 } });
+    };
+    await h.Offline.sync();
+
+    assert.equal(h.fetchCalls.length, 2, 'la facture A ne doit pas partir avec un produit créé dans B');
+    assert.equal(h.fetchCalls[0].options.headers['X-SF-Company-Owner'], '99');
+    assert.equal(h.fetchCalls[1].options.headers['X-SF-Company-Owner'], '100');
+    assert.equal(h.Offline.state.failed, 1);
+    const blockedInvoice = h.Offline.state.items.find((item) => item.kind === 'facture');
+    assert.equal(blockedInvoice.status, 'failed');
+    assert.match(blockedInvoice.error, /client ou produit/i);
+  });
+
   test('si le réseau retombe en cours de synchronisation, rien n’est perdu et la même clé est réutilisée', async () => {
     await h.Api.post('/clients', { nom: 'A' });
     await h.Api.post('/clients', { nom: 'B' });
