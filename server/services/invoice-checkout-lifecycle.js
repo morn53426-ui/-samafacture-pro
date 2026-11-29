@@ -28,13 +28,13 @@ async function findActiveInvoiceCheckout(connection, userId, invoiceId) {
   return rows[0] || null;
 }
 
-async function findActiveInvoiceCreditNote(connection, userId, invoiceId) {
+async function findDraftInvoiceCreditNote(connection, userId, invoiceId) {
   const [rows] = await connection.query(
     `SELECT id, statut, montant
        FROM pro_avoirs
       WHERE user_id = ?
         AND facture_id = ?
-        AND statut <> 'rejete'
+        AND statut = 'brouillon'
       ORDER BY created_at DESC, id DESC
       LIMIT 1`,
     [userId, invoiceId]
@@ -95,10 +95,10 @@ async function reserveInvoiceCheckout(connection, {
     );
   }
 
-  const pendingCreditNote = await findActiveInvoiceCreditNote(connection, userId, invoice.id);
-  if (pendingCreditNote) {
+  const draftCreditNote = await findDraftInvoiceCreditNote(connection, userId, invoice.id);
+  if (draftCreditNote) {
     throw checkoutConflict(
-      'Un avoir non rejeté est lié à cette facture. Rejetez le brouillon ou traitez l’avoir avant de créer un checkout.',
+      'Un avoir reste en brouillon sur cette facture. Rejetez-le ou validez-le avant de créer un checkout.',
       'AVOIR_EN_ATTENTE'
     );
   }
@@ -155,6 +155,6 @@ module.exports = {
   checkoutConflict,
   confirmedTerminalCheckoutStatus,
   findActiveInvoiceCheckout,
-  findActiveInvoiceCreditNote,
+  findDraftInvoiceCreditNote,
   reserveInvoiceCheckout
 };
