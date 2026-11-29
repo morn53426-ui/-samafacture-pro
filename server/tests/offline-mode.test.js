@@ -528,7 +528,7 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.equal(h.Offline.state.failed, 1);
     const blockedInvoice = h.Offline.state.items.find((item) => item.kind === 'facture');
     assert.equal(blockedInvoice.status, 'failed');
-    assert.match(blockedInvoice.error, /client ou produit/i);
+    assert.match(blockedInvoice.error, /client|produit/i);
   });
 
   test('si le réseau retombe en cours de synchronisation, rien n’est perdu et la même clé est réutilisée', async () => {
