@@ -81,6 +81,17 @@ async function reserveInvoiceCheckout(connection, {
     );
   }
 
+  const [[pendingCreditNotes]] = await connection.query(
+    "SELECT COUNT(*) AS count, COALESCE(SUM(montant), 0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'",
+    [userId, invoice.id]
+  );
+  if (Number(pendingCreditNotes.count) > 0) {
+    throw checkoutConflict(
+      'Un avoir non rejeté est lié à cette facture. Rejetez le brouillon ou traitez l’avoir avant de créer un checkout.',
+      'AVOIR_EN_ATTENTE'
+    );
+  }
+
   const [[pendingDeposits]] = await connection.query(
     "SELECT COUNT(*) AS count, COALESCE(SUM(montant), 0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut = 'a_encaisser'",
     [userId, invoice.id]
