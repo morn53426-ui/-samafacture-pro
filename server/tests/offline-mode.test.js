@@ -476,6 +476,29 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.equal(h.events.at(-1).type, 'sf:offline-synced');
   });
 
+  test('la synchronisation conserve la société d’origine de chaque saisie après un changement de société', async () => {
+    h.localStorage.setItem('sf_company_owner', '99');
+    const clientA = await h.Api.post('/clients', { nom: 'Client société A' });
+
+    h.localStorage.setItem('sf_company_owner', '100');
+    const productB = await h.Api.post('/produits', { nom: 'Produit société B' });
+
+    h.setOnline(true);
+    h.fetchImpl = async (url) => (url.endsWith('/clients')
+      ? jsonResponse(201, { client: { id: 901 } })
+      : jsonResponse(201, { produit: { id: 902 } }));
+    await h.Offline.sync();
+
+    assert.equal(h.fetchCalls.length, 2);
+    const clientRequest = h.fetchCalls.find((call) => call.url.endsWith('/clients'));
+    const productRequest = h.fetchCalls.find((call) => call.url.endsWith('/produits'));
+    assert.equal(clientRequest.options.headers['X-SF-Company-Owner'], '99');
+    assert.equal(productRequest.options.headers['X-SF-Company-Owner'], '100');
+    assert.equal(clientRequest.options.body.includes(clientA.client.nom), true);
+    assert.equal(productRequest.options.body.includes(productB.produit.nom), true);
+    assert.equal(h.Offline.state.pending, 0);
+  });
+
   test('si le réseau retombe en cours de synchronisation, rien n’est perdu et la même clé est réutilisée', async () => {
     await h.Api.post('/clients', { nom: 'A' });
     await h.Api.post('/clients', { nom: 'B' });
