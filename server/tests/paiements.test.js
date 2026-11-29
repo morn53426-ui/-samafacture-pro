@@ -456,6 +456,56 @@ describe("Paiements d'abonnement", () => {
     }
   });
 
+  test('le statut de secours PayDunya réconcilie une facture annulée avec l’API officielle', async () => {
+    const reference = 'paydunya-status-cancelled-' + Date.now();
+    const internalReference = 'internal-' + reference;
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'paydunya', ?, ?, 'en_attente')`,
+      [userId, reference, internalReference]
+    );
+    const originals = {
+      master: process.env.PAYDUNYA_MASTER_KEY,
+      private: process.env.PAYDUNYA_PRIVATE_KEY,
+      token: process.env.PAYDUNYA_TOKEN,
+      mode: process.env.PAYDUNYA_MODE,
+      fetch: global.fetch
+    };
+    process.env.PAYDUNYA_MASTER_KEY = 'test-master-key-status';
+    process.env.PAYDUNYA_PRIVATE_KEY = 'test-private-key-status';
+    process.env.PAYDUNYA_TOKEN = 'test-token-status';
+    process.env.PAYDUNYA_MODE = 'sandbox';
+    let providerCalls = 0;
+    global.fetch = async url => {
+      providerCalls += 1;
+      assert.equal(url, 'https://app.paydunya.com/sandbox-api/v1/checkout-invoice/confirm/' + encodeURIComponent(reference));
+      return { ok: true, json: async () => ({ response_code: '00', status: 'cancelled' }) };
+    };
+
+    try {
+      const response = await request(app)
+        .get('/api/abonnement/statut/' + internalReference)
+        .set('Authorization', 'Bearer ' + token);
+
+      assert.equal(response.status, 200, response.text);
+      assert.equal(response.body.statut, 'echouee');
+      assert.equal(providerCalls, 1);
+      const [[payment]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+      assert.equal(payment.statut, 'echouee');
+    } finally {
+      global.fetch = originals.fetch;
+      for (const [key, value] of [
+        ['PAYDUNYA_MASTER_KEY', originals.master],
+        ['PAYDUNYA_PRIVATE_KEY', originals.private],
+        ['PAYDUNYA_TOKEN', originals.token],
+        ['PAYDUNYA_MODE', originals.mode]
+      ]) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test('un IPN PayDunya avec statut annulé ne marque echouee qu’après confirmation serveur-à-serveur', async () => {
     const reference = 'paydunya-cancel-confirmed-' + Date.now();
     const [insert] = await pool.query(
@@ -479,9 +529,11 @@ describe("Paiements d'abonnement", () => {
     const hash = crypto.createHash('sha512').update(masterKey).digest('hex');
 
     try {
+      // L'IPN peut annoncer "completed" même si son contenu est falsifiable :
+      // la réponse serveur-à-serveur "cancelled" doit toujours gagner.
       const response = await request(app)
         .post('/api/abonnement/webhook/paydunya')
-        .send({ data: { status: 'cancelled', hash, invoice: { token: reference } } });
+        .send({ data: { status: 'completed', hash, invoice: { token: reference } } });
 
       assert.equal(response.status, 200, response.text);
       assert.equal(providerCalls, 1);
