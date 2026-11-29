@@ -362,6 +362,42 @@ describe('Mode hors ligne — factures en attente dans la liste', () => {
     assert.equal((await h.Api.get('/factures?type=facture&page=1&statut=payee')).factures.length, 1);
   });
 
+  test('les saisies hors ligne restent isolées entre deux sociétés du même utilisateur', async () => {
+    h.localStorage.setItem('sf_company_owner', '99');
+    await goOfflineWith('/clients', { clients: [{ id: 1, nom: 'Client société A' }] });
+    await goOfflineWith('/factures?type=facture&page=1', serverPage);
+
+    const clientA = await h.Api.post('/clients', { nom: 'Client A en attente' });
+    await h.Api.post('/factures', invoice('facture', clientA.client.id));
+
+    // Le même utilisateur bascule vers la société B ; ses propres copies sont chargées en ligne.
+    h.localStorage.setItem('sf_company_owner', '100');
+    h.setOnline(true);
+    const companyBInvoices = {
+      factures: [{ id: 20, numero: 'FAC-B-0001', total: 250, statut: 'payee' }]
+    };
+    h.fetchImpl = async (url) => url.includes('/clients')
+      ? jsonResponse(200, { clients: [{ id: 22, nom: 'Client société B' }] })
+      : jsonResponse(200, companyBInvoices);
+    await h.Api.get('/clients');
+    await h.Api.get('/factures?type=facture&page=1');
+    await tick();
+
+    h.setOnline(false);
+    h.fetchImpl = networkError;
+    const clientsB = await h.Api.get('/clients');
+    const invoicesB = await h.Api.get('/factures?type=facture&page=1');
+    assert.deepEqual(clientsB.clients.map((item) => item.nom), ['Client société B']);
+    assert.deepEqual(invoicesB.factures.map((item) => item.numero), ['FAC-B-0001']);
+
+    // En revenant sur A, ses deux saisies restent visibles dans la bonne société.
+    h.localStorage.setItem('sf_company_owner', '99');
+    const clientsA = await h.Api.get('/clients');
+    const invoicesA = await h.Api.get('/factures?type=facture&page=1');
+    assert.ok(clientsA.clients.some((item) => item.id === clientA.client.id));
+    assert.equal(invoicesA.factures[0].numero, 'BROUILLON-0001');
+  });
+
   test('le nom du client créé hors ligne est repris sur la ligne ; client inconnu → null', async () => {
     await goOfflineWith('/factures?type=facture&page=1', { factures: [], pagination: {} });
     const client = await h.Api.post('/clients', { nom: 'Awa Ndiaye' });
