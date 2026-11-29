@@ -668,6 +668,103 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       JSON.stringify({ ...diagnostic, apiRequests: page.__visualApiRequests, pageErrors }) +
       '; cause=' + error.message);
   }
+
+  if (pageDefinition.name === 'factures-recurrentes' && viewport.width <= 640) {
+    await page.click('.page-header > .btn-primary');
+    await page.waitForFunction(() => {
+      const dialog = document.getElementById('modal');
+      return dialog && getComputedStyle(dialog).display !== 'none';
+    }, { timeout: 5000 });
+
+    const initialRow = await page.evaluate(() => {
+      const table = document.querySelector('#lignes-body');
+      const row = table?.querySelector('tr');
+      const article = row?.querySelector('.recurrent-line-article');
+      const product = row?.querySelector('.ligne-produit');
+      const designation = row?.querySelector('.ligne-designation');
+      const quantity = row?.querySelector('.ligne-qte');
+      const price = row?.querySelector('.ligne-pu');
+      const vat = row?.querySelector('.ligne-tva');
+      const rect = element => {
+        const value = element?.getBoundingClientRect();
+        return value ? { left: value.left, right: value.right, top: value.top, bottom: value.bottom, width: value.width, height: value.height } : null;
+      };
+      return {
+        modalTitle: document.getElementById('modal-title')?.textContent.trim(),
+        overlayZ: Number.parseInt(getComputedStyle(document.getElementById('modal')).zIndex, 10) || 0,
+        topbarZ: Number.parseInt(getComputedStyle(document.querySelector('.app-topbar')).zIndex, 10) || 0,
+        panel: rect(document.querySelector('#modal > .card')),
+        article: rect(article),
+        product: rect(product),
+        designation: rect(designation),
+        quantity: rect(quantity),
+        price: rect(price),
+        vat: rect(vat),
+        rowDisplay: row ? getComputedStyle(row).display : '',
+        tableWidth: document.querySelector('.recurrent-lines-table')?.getBoundingClientRect().width || 0,
+        viewport: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        productOptions: product?.options.length || 0,
+        titleVisible: (() => {
+          const title = document.getElementById('modal-title');
+          const r = title?.getBoundingClientRect();
+          return Boolean(r && r.width > 0 && r.height > 0 && r.top >= -1 && r.bottom <= window.innerHeight + 1);
+        })()
+      };
+    });
+
+    assert.equal(initialRow.modalTitle, 'Nouvelle facture récurrente',
+      'La fenêtre de création récurrente doit être réellement ouverte.');
+    assert.ok(initialRow.overlayZ > initialRow.topbarZ,
+      'La fenêtre de création doit recouvrir le bandeau mobile : ' + JSON.stringify(initialRow));
+    assert.ok(initialRow.panel && initialRow.panel.width <= viewport.width + 1,
+      'Le panneau du formulaire doit tenir dans la largeur du téléphone : ' + JSON.stringify(initialRow));
+    assert.equal(initialRow.titleVisible, true,
+      'Le titre de la fenêtre doit rester visible à l’ouverture : ' + JSON.stringify(initialRow));
+    assert.equal(initialRow.rowDisplay, 'grid',
+      'La ligne d’article doit se transformer en carte sur téléphone : ' + JSON.stringify(initialRow));
+    assert.ok(initialRow.productOptions >= 2,
+      'Le catalogue de produits de test doit être chargé avant la sélection.');
+    assert.ok(initialRow.article && initialRow.product && initialRow.designation &&
+      initialRow.quantity && initialRow.price && initialRow.vat,
+      'Les cinq champs de la ligne doivent être présents.');
+    assert.ok(initialRow.product.bottom <= initialRow.designation.top + 1,
+      'Produit et Désignation doivent être empilés sans chevauchement : ' + JSON.stringify(initialRow));
+    assert.ok(initialRow.product.width <= initialRow.article.width + 1 &&
+      initialRow.designation.width <= initialRow.article.width + 1,
+      'Produit et Désignation doivent rester dans la largeur de leur carte.');
+    assert.ok(initialRow.tableWidth <= viewport.width + 1 &&
+      initialRow.documentWidth <= viewport.width + 1,
+      'Le formulaire ne doit pas créer de débordement horizontal : ' + JSON.stringify(initialRow));
+
+    await page.select('#l1-produit', '2');
+    const selectedProduct = await page.evaluate(() => ({
+      designation: document.querySelector('#l1-designation')?.value,
+      price: document.querySelector('#l1 .ligne-pu')?.value,
+      vat: document.querySelector('#l1 .ligne-tva')?.value
+    }));
+    assert.deepEqual(selectedProduct, {
+      designation: 'Prestation de démonstration',
+      price: '8500',
+      vat: '18'
+    }, 'La sélection du catalogue doit continuer à remplir la désignation, le prix et la TVA.');
+
+    // Capturer aussi le cas extrême d’une désignation issue d’un produit très long.
+    await page.select('#l1-produit', '1');
+    const longProduct = await page.$eval('#l1-designation', element => ({
+      length: element.value.length,
+      value: element.value
+    }));
+    assert.ok(longProduct.length >= 100,
+      'La fixture doit exercer une désignation longue et réaliste.');
+    await page.screenshot({
+      path: path.join(screenshots, 'factures-recurrentes-create-modal-' + viewport.name + '-' + DATASET + '.png'),
+      fullPage: false
+    });
+    await page.click('#modal button[onclick="closeModal()"]');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('modal')).display === 'none');
+  }
+
   if (pageDefinition.standaloneDocument && viewport.width <= 640) {
     await page.waitForFunction(() => {
       const qr = document.querySelector('.invoice-doc .sf-doc-footer img[alt="QR code de vérification"]');
@@ -5461,7 +5558,8 @@ async function main() {
       businessPagesDarkThemeZoom200,
       accessibility,
       documentFlows,
-      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0),
+      recurringInvoiceModalScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-' + viewport.name + '-' + DATASET + '.png'),
+      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.filter(viewport => viewport.width <= 640).length,
       note: 'Captures du navigateur avec réponses API fictives injectées ; aucune donnée réelle n’est utilisée.'
     };
     fs.writeFileSync(path.join(OUTPUT_DIR, 'rapport-recette-visuelle.json'), JSON.stringify(report, null, 2));
