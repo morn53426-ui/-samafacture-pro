@@ -93,7 +93,7 @@ async function createFixture({
         userId,
         isRealMandate ? 'wave' : 'simulation',
         'dry-run-mandate-' + subscriptionId,
-        isRealMandate ? 'authorized' : 'simulation_authorized',
+        isRealMandate ? 'authorized' : 'sim_authorized',
         mandate === 'revoked' ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
         mandate === 'expired' ? '2000-01-01 00:00:00' : null
       ]
