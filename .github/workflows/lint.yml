@@ -61,6 +61,9 @@ on:
       - 'server/tests/google-account-concurrency.test.js'
       - 'server/tests/register-concurrency.test.js'
       - 'server/tests/paiements.test.js'
+      - 'server/services/saas-subscription-simulation-runner.js'
+      - 'server/tests/saas-subscription-simulation-runner.test.js'
+      - 'server/config/scheduler.js'
       - 'server/tests/backup.test.js'
       - 'server/app.js'
       - 'server/utils/log-sanitizer.js'
@@ -164,6 +167,9 @@ jobs:
           server/tests/google-account-concurrency.test.js
           server/tests/register-concurrency.test.js
           server/tests/paiements.test.js
+          server/services/saas-subscription-simulation-runner.js
+          server/tests/saas-subscription-simulation-runner.test.js
+          server/config/scheduler.js
           server/tests/backup.test.js
           server/app.js
           server/utils/log-sanitizer.js
