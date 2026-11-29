@@ -39,7 +39,7 @@ async function reserveInvoiceCheckout(connection, {
   reference
 }) {
   const [rows] = await connection.query(
-    `SELECT id, numero, total, montant_paye, statut, type, devise, entreprise_nom
+    `SELECT id, numero, total, montant_paye, statut, type, devise
        FROM factures
       WHERE id = ? AND user_id = ?
       FOR UPDATE`,
