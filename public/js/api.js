@@ -236,7 +236,13 @@ const Offline = (() => {
     if (info.key === 'client' || info.key === 'produit') {
       const listKey = info.key === 'client' ? 'clients' : 'produits';
       if (!Array.isArray(data[listKey])) return data;
-      const mine = (await queueItems()).filter((item) => item.path === p && item.status === 'pending');
+      // Une même session peut gérer plusieurs sociétés. La file est commune au compte pour
+      // permettre une synchronisation globale, mais une liste métier ne doit afficher que les
+      // saisies faites dans la société actuellement sélectionnée.
+      const activeCompany = companyOwner();
+      const mine = (await queueItems()).filter((item) =>
+        item.path === p && item.status === 'pending' && (item.companyOwner || '') === activeCompany
+      );
       if (!mine.length) return data;
       return Object.assign({}, data, {
         [listKey]: data[listKey].concat(mine.map((item) => Object.assign({}, item.body, { id: item.id, offline_pending: true })))
@@ -249,7 +255,9 @@ const Offline = (() => {
       const params = new URLSearchParams(String(path).split('?')[1] || '');
       const wantedType = params.get('type') || 'facture';
       if (params.get('statut') || (Number(params.get('page')) || 1) !== 1) return data;
-      const items = await queueItems();
+      // Ne jamais mélanger les documents/clients hors ligne de deux sociétés du même utilisateur.
+      const activeCompany = companyOwner();
+      const items = (await queueItems()).filter((item) => (item.companyOwner || '') === activeCompany);
       const clientNames = {};
       items.filter((item) => item.kind === 'client').forEach((item) => { clientNames[item.id] = item.body && item.body.nom; });
       const known = await cacheRead('/clients?page=1');
