@@ -316,6 +316,81 @@ test('la réservation respecte les durées de session documentées par les prest
   assert.ok(Number(paydunyaExpiry.minutes_left) >= 1439 && Number(paydunyaExpiry.minutes_left) <= 1440);
 });
 
+test('un avoir non rejeté réserve le solde et ne peut pas être créé/validé pendant un checkout actif', async () => {
+  const reservedInvoiceId = await createInvoice('Avoir non rejeté bloque checkout');
+  await pool.query(
+    "INSERT INTO pro_avoirs (user_id, facture_id, numero, date_emission, montant, motif, statut) VALUES (?, ?, ?, CURDATE(), ?, ?, 'brouillon')",
+    [userId, reservedInvoiceId, 'AVR-RESERVE-' + Date.now(), 1500, 'Avoir en brouillon']
+  );
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await assert.rejects(
+      reserveInvoiceCheckout(connection, {
+        userId,
+        invoiceId: reservedInvoiceId,
+        provider: 'wave',
+        reference: ('credit-note-pending-' + Date.now().toString(16)).padEnd(64, '0').slice(0, 64)
+      }),
+      error => error.code === 'AVOIR_EN_ATTENTE' && error.status === 409
+    );
+    await connection.rollback();
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const [[reservedCount]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM pro_invoice_checkouts WHERE user_id = ? AND facture_id = ?',
+    [userId, reservedInvoiceId]
+  );
+  assert.equal(Number(reservedCount.total), 0);
+
+  const activeInvoiceId = await createInvoice('Checkout bloque création et validation avoir');
+  const checkout = await reserve(activeInvoiceId, 'credit-note-active-', 'wave');
+
+  const createCreditNote = await request(app)
+    .post('/api/pro/credit-notes')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: activeInvoiceId, montant: 1200, motif: 'Avoir test bloqué par checkout' });
+  assert.equal(createCreditNote.status, 409, createCreditNote.text);
+  assert.equal(createCreditNote.body.code, 'CHECKOUT_DEJA_ACTIF');
+
+  // Simuler un brouillon historique déjà créé avant l'ouverture de la session.
+  const [draft] = await pool.query(
+    "INSERT INTO pro_avoirs (user_id, facture_id, numero, date_emission, montant, motif, statut) VALUES (?, ?, ?, CURDATE(), ?, ?, 'brouillon')",
+    [userId, activeInvoiceId, 'AVR-HISTORIQUE-' + Date.now(), 800, 'Avoir historique']
+  );
+
+  const validateCreditNote = await request(app)
+    .put('/api/pro/credit-notes/' + draft.insertId + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'valide' });
+  assert.equal(validateCreditNote.status, 409, validateCreditNote.text);
+  assert.equal(validateCreditNote.body.code, 'CHECKOUT_DEJA_ACTIF');
+
+  const rejectCreditNote = await request(app)
+    .put('/api/pro/credit-notes/' + draft.insertId + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'rejete' });
+  assert.equal(rejectCreditNote.status, 200, rejectCreditNote.text);
+  assert.equal(rejectCreditNote.body.statut, 'rejete');
+
+  const [[draftAfter]] = await pool.query(
+    'SELECT statut FROM pro_avoirs WHERE id = ? AND user_id = ?',
+    [draft.insertId, userId]
+  );
+  const [[checkoutAfter]] = await pool.query(
+    'SELECT statut FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+    [checkout.checkoutId, userId]
+  );
+  assert.equal(draftAfter.statut, 'rejete');
+  assert.equal(checkoutAfter.statut, 'creation');
+});
+
 test('un acompte en attente interdit la réservation d’un checkout', async () => {
   const invoiceId = await createInvoice('Acompte en attente bloque checkout');
   await pool.query(
