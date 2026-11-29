@@ -2,7 +2,9 @@
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const request = require('supertest');
+const { encryptSecret } = require('../utils/pro-webhooks');
 const {
   app,
   pool,
@@ -41,14 +43,15 @@ async function reserve(invoiceId, suffix, provider = 'wave') {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
+    const reference = (suffix + Date.now().toString(16)).padEnd(64, '0').slice(0, 64);
     const result = await reserveInvoiceCheckout(connection, {
       userId,
       invoiceId,
       provider,
-      reference: (suffix + Date.now().toString(16)).padEnd(64, '0').slice(0, 64)
+      reference
     });
     await connection.commit();
-    return result;
+    return { ...result, reference };
   } catch (error) {
     await connection.rollback().catch(() => {});
     throw error;
@@ -240,6 +243,74 @@ test('une expiration locale seule ne libère pas le solde pour un paiement manue
     .set('Authorization', 'Bearer ' + token)
     .send({ montant: 100, methode: 'especes', reference: 'TEST-CHECKOUT-AFTER-CONFIRMATION' });
   assert.equal(nowAllowed.status, 201, nowAllowed.text);
+});
+
+test('un webhook Wave peut solder une session existante après désactivation du prestataire', async () => {
+  const invoiceId = await createInvoice('Webhook après désactivation gateway');
+  const reservation = await reserve(invoiceId, 'inactive-wave-', 'wave');
+  const providerRef = 'cos-disabled-gateway-test';
+  const webhookSecret = 'wave-webhook-secret-test-20261129';
+  const providerSession = {
+    id: providerRef,
+    client_reference: reservation.reference,
+    amount: String(reservation.remaining),
+    currency: 'XOF',
+    checkout_status: 'complete',
+    payment_status: 'succeeded',
+    transaction_id: 'T_DISABLED_GATEWAY_TEST'
+  };
+
+  await pool.query(
+    "UPDATE pro_invoice_checkouts SET reference_prestataire = ? WHERE id = ? AND user_id = ?",
+    [providerRef, reservation.checkoutId, userId]
+  );
+  await pool.query(
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 0)',
+    [userId, 'wave', encryptSecret(JSON.stringify({
+      WAVE_API_KEY: 'wave-api-key-test',
+      WAVE_SIGNING_SECRET: webhookSecret
+    })), 'live']
+  );
+
+  const event = {
+    id: 'EV_DISABLED_GATEWAY_TEST',
+    type: 'checkout.session.completed',
+    data: providerSession
+  };
+  const rawBody = JSON.stringify(event);
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = crypto.createHmac('sha256', webhookSecret)
+    .update(timestamp + rawBody)
+    .digest('hex');
+
+  const originalFetch = global.fetch;
+  global.fetch = async url => {
+    assert.equal(String(url), 'https://api.wave.com/v1/checkout/sessions/' + providerRef);
+    return { ok: true, json: async () => providerSession };
+  };
+  try {
+    const response = await request(app)
+      .post('/api/payment-webhooks/wave')
+      .set('Content-Type', 'application/json')
+      .set('Wave-Signature', 't=' + timestamp + ',v1=' + signature)
+      .send(rawBody);
+    assert.equal(response.status, 200, response.text);
+    assert.equal(response.body.received, true);
+  } finally {
+    global.fetch = originalFetch;
+  }
+
+  const [[checkout]] = await pool.query(
+    'SELECT statut FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+    [reservation.checkoutId, userId]
+  );
+  const [[invoice]] = await pool.query(
+    'SELECT statut, montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, userId]
+  );
+  assert.equal(checkout.statut, 'payee');
+  assert.equal(invoice.statut, 'payee');
+  assert.equal(Number(invoice.montant_paye), reservation.remaining);
 });
 
 test('seuls les statuts terminaux confirmés par Wave ou PayDunya libèrent la réservation', () => {
