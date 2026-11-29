@@ -18,7 +18,10 @@ async function credentialsFor(userId, provider) {
     'SELECT credentials_enc, mode, actif FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ? LIMIT 1',
     [userId, provider]
   );
-  if (!rows.length || !rows[0].actif) return null;
+  if (!rows.length) return null;
+  // L'indicateur actif bloque la création de nouvelles sessions dans
+  // professionnel.js, mais ne doit pas invalider une session déjà créée :
+  // ses webhooks et sa réconciliation doivent encore pouvoir aboutir.
   const credentials = JSON.parse(decryptSecret(rows[0].credentials_enc));
   return { ...credentials, PAYDUNYA_MODE: rows[0].mode || 'test' };
 }
