@@ -4,7 +4,6 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const request = require('supertest');
-const { encryptSecret } = require('../utils/pro-webhooks');
 const {
   app,
   pool,
@@ -13,6 +12,7 @@ const {
   nettoyerUtilisateur,
   teardownTestEnvironment
 } = require('./setup');
+const { encryptSecret } = require('../utils/pro-webhooks');
 const {
   reserveInvoiceCheckout,
   findActiveInvoiceCheckout,
