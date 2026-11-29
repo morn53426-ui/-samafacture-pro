@@ -30,6 +30,462 @@ function estEnLocal() {
   return ['localhost', '127.0.0.1'].includes(location.hostname);
 }
 
+// ---------- Mode hors ligne ----------
+// Objectif : l'application reste utilisable sans réseau ou quand le serveur est en panne.
+//  - Lecture : chaque réponse GET réussie est conservée dans IndexedDB ; si le serveur est
+//    injoignable, la dernière copie connue est servie (le bandeau indique que le réseau manque).
+//  - Écriture : seules les CRÉATIONS de clients, produits, dépenses, factures et devis sont mises en
+//    file d'attente sur l'appareil, puis envoyées dans l'ordre au retour du réseau. Chaque envoi
+//    porte une Idempotency-Key : un renvoi après une réponse perdue ne crée jamais de doublon.
+//  - Numérotation : une facture créée hors ligne reçoit un numéro PROVISOIRE (BROUILLON-0001) ; le
+//    numéro légal séquentiel n'est attribué que par le serveur, à la synchronisation (aucun trou).
+//  - Rien n'est supprimé sans action de l'utilisateur : un envoi refusé par le serveur reste visible
+//    dans la file avec son motif.
+// Sans IndexedDB (navigation privée de certains navigateurs), le comportement antérieur est conservé.
+const Offline = (() => {
+  const DB_NAME = 'sunupilot-offline';
+  const DB_VERSION = 1;
+  const QUEUE_LIMIT = 200;
+  const REQUEST_TIMEOUT_MS = 15000;
+  const RETRY_INTERVAL_MS = 30000;
+  const WRITE_TARGETS = {
+    '/clients': { key: 'client', label: 'Client' },
+    '/produits': { key: 'produit', label: 'Produit' },
+    '/depenses': { key: 'depense', label: 'Dépense' },
+    '/factures': { key: 'facture', label: 'Facture' }
+  };
+  // Réponses qui ne sont jamais conservées sur l'appareil : authentification, abonnement, paiements
+  // en cours, clés d'API et secrets, journaux d'audit, équipe et liens de partage.
+  const NEVER_CACHE = [
+    /^\/(admin|abonnement|public|portal|assistant|analytics|payment-webhooks|v1)(\/|$)/,
+    /^\/auth\/(?!me$)/,
+    /^\/pro\/(integrations|payment-links|payment-gateways|checkouts|audit|team|documents)(\/|$)/,
+    /^\/pro\/company-group\/invitations/,
+    /^\/pro\/clients\/[^/]+\/portal$/
+  ];
+
+  const MSG_OFFLINE_GENERIC = 'Vous êtes hors ligne et cette information n’a pas encore été chargée sur cet appareil. Reconnectez-vous une première fois pour la rendre disponible hors ligne.';
+  const MSG_ACTION_ONLINE = 'Cette action nécessite une connexion. Hors ligne, vous pouvez consulter les données déjà chargées et créer des factures, devis, clients, produits et dépenses.';
+  const MSG_STORAGE_FAILED = 'Impossible d’enregistrer cet élément sur l’appareil (espace de stockage plein ou navigation privée). Réessayez une fois la connexion rétablie.';
+
+  const state = { reachable: true, syncing: false, pending: 0, failed: 0, items: [], staleSince: null, authNeeded: false };
+  let dbPromise = null;
+  let retryTimer = null;
+
+  // ----- IndexedDB (promesses minimales) -----
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve) => {
+      try {
+        if (!('indexedDB' in window)) return resolve(null);
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('reads')) db.createObjectStore('reads', { keyPath: 'key' });
+          if (!db.objectStoreNames.contains('queue')) {
+            const queue = db.createObjectStore('queue', { keyPath: 'id' });
+            queue.createIndex('userId', 'userId');
+          }
+          if (!db.objectStoreNames.contains('idmap')) db.createObjectStore('idmap', { keyPath: 'key' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (_) { resolve(null); }
+    });
+    return dbPromise;
+  }
+
+  async function tx(store, mode, work) {
+    const db = await openDb();
+    if (!db) return undefined;
+    return new Promise((resolve) => {
+      let result;
+      try {
+        const transaction = db.transaction(store, mode);
+        const request = work(transaction.objectStore(store));
+        if (request) request.onsuccess = () => { result = request.result; };
+        transaction.oncomplete = () => resolve(result);
+        transaction.onerror = () => resolve(undefined);
+        transaction.onabort = () => resolve(undefined);
+      } catch (_) { resolve(undefined); }
+    });
+  }
+
+  // ----- Contexte (utilisateur et société actifs) -----
+  function userId() { const user = Api.currentUser(); return user && user.id != null ? String(user.id) : ''; }
+  function companyOwner() { return localStorage.getItem('sf_company_owner') || ''; }
+  function scope() { return userId() + ':' + companyOwner(); }
+  function pathOnly(path) { return String(path).split('?')[0]; }
+
+  function newKey() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    const bytes = new Uint8Array(16);
+    (window.crypto || {}).getRandomValues ? window.crypto.getRandomValues(bytes) : bytes.forEach((_, i) => { bytes[i] = Math.floor(Math.random() * 256); });
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // ----- Cache de lecture -----
+  function isCacheable(path) {
+    const p = pathOnly(path);
+    return !NEVER_CACHE.some((pattern) => pattern.test(p));
+  }
+
+  function cacheWrite(path, data) {
+    if (!userId() || !isCacheable(path)) return;
+    tx('reads', 'readwrite', (store) => store.put({ key: scope() + '|' + path, savedAt: Date.now(), data }));
+  }
+
+  async function cacheRead(path) {
+    if (!userId() || !isCacheable(path)) return null;
+    const row = await tx('reads', 'readonly', (store) => store.get(scope() + '|' + path));
+    return row || null;
+  }
+
+  // Appelé à la déconnexion : les copies de lecture (données de l'entreprise) ne restent pas sur
+  // l'appareil. La file d'attente n'est PAS purgée : ce sont les saisies de l'utilisateur qui n'ont
+  // pas encore été envoyées au serveur.
+  function clearReadCache() {
+    tx('reads', 'readwrite', (store) => store.clear());
+  }
+
+  // ----- File d'attente -----
+  function target(path, method) {
+    return method === 'POST' ? WRITE_TARGETS[pathOnly(path)] || null : null;
+  }
+  function canQueue(path, method) { return Boolean(target(path, method)); }
+
+  function nextProvisionalNumber() {
+    const storageKey = 'sf_offline_seq:' + userId();
+    let next = 1;
+    try { next = (Number(localStorage.getItem(storageKey)) || 0) + 1; localStorage.setItem(storageKey, String(next)); } catch (_) { /* quota */ }
+    return 'BROUILLON-' + String(next).padStart(4, '0');
+  }
+
+  function documentTotal(body) {
+    const lines = Array.isArray(body && body.lignes) ? body.lignes : [];
+    const subtotal = lines.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0), 0);
+    const vat = lines.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0) * ((Number(l.tva) || 0) / 100), 0);
+    return Math.round((subtotal - (Number(body.remise) || 0) + vat + (Number(body.frais_livraison) || 0)) * 100) / 100;
+  }
+
+  async function queueWrite(path, method, body, idempotencyKey) {
+    const info = target(path, method);
+    if (!info) throw new Error(MSG_ACTION_ONLINE);
+    if (!userId()) throw new Error(MSG_OFFLINE_GENERIC);
+    const current = await queueItems();
+    if (current.length >= QUEUE_LIMIT) {
+      throw new Error('Trop d’éléments sont en attente de synchronisation (' + QUEUE_LIMIT + '). Reconnectez-vous pour les envoyer avant d’en créer d’autres.');
+    }
+    const localId = 'local-' + newKey();
+    const isDoc = info.key === 'facture';
+    const item = {
+      id: localId,
+      userId: userId(),
+      companyOwner: companyOwner(),
+      path: pathOnly(path),
+      method,
+      body: body || {},
+      idempotencyKey,
+      createdAt: Date.now(),
+      status: 'pending',
+      error: null,
+      kind: info.key,
+      label: isDoc && body && body.type === 'devis' ? 'Devis' : info.label,
+      provisionalNumber: isDoc ? nextProvisionalNumber() : null,
+      summary: summarize(info.key, body || {})
+    };
+    const stored = await tx('queue', 'readwrite', (store) => store.put(item));
+    if (stored === undefined) throw new Error(MSG_STORAGE_FAILED);
+    await refresh();
+    scheduleRetry();
+    toast(item.provisionalNumber
+      ? item.label + ' enregistré(e) hors ligne sous le numéro provisoire ' + item.provisionalNumber + '. Le numéro définitif sera attribué à la synchronisation.'
+      : item.label + ' enregistré(e) hors ligne. Il sera envoyé dès que la connexion sera rétablie.', 'info');
+    const record = Object.assign({}, body || {}, { id: localId, offline_pending: true, numero: item.provisionalNumber });
+    return { queued: true, offline: true, local_id: localId, [info.key]: record };
+  }
+
+  function summarize(kind, body) {
+    if (kind === 'facture') return { total: documentTotal(body), date: body.date_emission || null, objet: body.objet || '' };
+    if (kind === 'depense') return { total: Number(body.montant) || 0, date: body.date_depense || null, objet: body.libelle || '' };
+    return { objet: body.nom || '' };
+  }
+
+  async function queueItems() {
+    const all = await tx('queue', 'readonly', (store) => store.getAll());
+    return (all || []).filter((item) => item.userId === userId()).sort((a, b) => a.createdAt - b.createdAt);
+  }
+
+  async function refresh() {
+    state.items = await queueItems();
+    state.pending = state.items.filter((item) => item.status === 'pending').length;
+    state.failed = state.items.filter((item) => item.status === 'failed').length;
+    render();
+  }
+
+  // Les éléments en attente sont ajoutés aux listes servies hors ligne pour que l'utilisateur
+  // puisse, par exemple, choisir un client créé hors ligne dans une nouvelle facture.
+  async function overlayPending(path, data) {
+    const p = pathOnly(path);
+    const info = WRITE_TARGETS[p];
+    if (!info || (info.key !== 'client' && info.key !== 'produit') || !data) return data;
+    const listKey = info.key === 'client' ? 'clients' : 'produits';
+    if (!Array.isArray(data[listKey])) return data;
+    const mine = (await queueItems()).filter((item) => item.path === p && item.status === 'pending');
+    if (!mine.length) return data;
+    return Object.assign({}, data, {
+      [listKey]: data[listKey].concat(mine.map((item) => Object.assign({}, item.body, { id: item.id, offline_pending: true })))
+    });
+  }
+
+  // ----- Synchronisation -----
+  function remap(body, idmap) {
+    const clone = JSON.parse(JSON.stringify(body || {}));
+    if (clone.client_id && idmap[clone.client_id]) clone.client_id = idmap[clone.client_id];
+    if (Array.isArray(clone.lignes)) {
+      clone.lignes.forEach((line) => { if (line.produit_id && idmap[line.produit_id]) line.produit_id = idmap[line.produit_id]; });
+    }
+    return clone;
+  }
+
+  async function loadIdMap() {
+    const rows = await tx('idmap', 'readonly', (store) => store.getAll());
+    const map = {};
+    (rows || []).forEach((row) => { map[row.localId] = row.realId; });
+    return map;
+  }
+
+  async function runSync() {
+    const token = Api.token();
+    if (!token || !userId()) return { synced: 0, failed: 0 };
+    const items = (await queueItems()).filter((item) => item.status === 'pending');
+    if (!items.length) return { synced: 0, failed: 0 };
+    const idmap = await loadIdMap();
+    let synced = 0;
+    let failed = 0;
+    state.syncing = true;
+    state.authNeeded = false;
+    render();
+
+    for (const item of items) {
+      const headers = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SamaFacturePro',
+        'Authorization': 'Bearer ' + token,
+        'Idempotency-Key': item.idempotencyKey
+      };
+      if (item.companyOwner) headers['X-SF-Company-Owner'] = item.companyOwner;
+      let res;
+      try {
+        res = await fetchWithTimeout(API_BASE + item.path, { method: item.method, headers, body: JSON.stringify(remap(item.body, idmap)) }, REQUEST_TIMEOUT_MS);
+      } catch (_) {
+        state.reachable = false;
+        break; // réseau ou serveur indisponible : on réessaiera plus tard, dans le même ordre
+      }
+      const type = res.headers.get('content-type') || '';
+      const isJson = type.includes('application/json');
+      if ([502, 503, 504].includes(res.status) && !isJson) { state.reachable = false; break; }
+      state.reachable = true;
+      let data = {};
+      if (isJson) { try { data = await res.json(); } catch (_) { /* corps vide */ } }
+
+      if (res.status === 401) { state.authNeeded = true; break; }
+      if (res.status === 409 && data.code === 'IDEMPOTENCY_EN_COURS') break;
+
+      if (res.ok) {
+        const created = data[(WRITE_TARGETS[item.path] || {}).key];
+        if (created && created.id != null) {
+          idmap[item.id] = created.id;
+          await tx('idmap', 'readwrite', (store) => store.put({ key: scope() + '|' + item.id, localId: item.id, realId: created.id }));
+        }
+        await tx('queue', 'readwrite', (store) => store.delete(item.id));
+        synced++;
+      } else {
+        // Refus définitif du serveur (validation, stock insuffisant, droits…) : on garde l'élément
+        // pour que l'utilisateur le corrige ou le supprime lui-même.
+        item.status = 'failed';
+        item.error = data.error || ('Erreur ' + res.status);
+        await tx('queue', 'readwrite', (store) => store.put(item));
+        failed++;
+      }
+    }
+
+    state.syncing = false;
+    await refresh();
+    if (state.pending === 0) await tx('idmap', 'readwrite', (store) => store.clear());
+    return { synced, failed };
+  }
+
+  async function sync() {
+    if (state.syncing || !userId()) return;
+    const run = async () => {
+      const result = await runSync();
+      if (result.synced > 0) {
+        toast(result.synced + ' élément' + (result.synced > 1 ? 's' : '') + ' synchronisé' + (result.synced > 1 ? 's' : '') + '. Actualisez la page pour voir les numéros définitifs.', 'success');
+        window.dispatchEvent(new CustomEvent('sf:offline-synced', { detail: result }));
+      }
+      if (result.failed > 0) toast(result.failed + ' élément' + (result.failed > 1 ? 's' : '') + ' refusé' + (result.failed > 1 ? 's' : '') + ' par le serveur : ouvrez le détail en bas de page.', 'error');
+      scheduleRetry();
+    };
+    // Un seul onglet synchronise à la fois ; l'Idempotency-Key protège de toute façon des doublons.
+    if (navigator.locks && navigator.locks.request) {
+      await navigator.locks.request('sunupilot-offline-sync', { ifAvailable: true }, async (lock) => { if (lock) await run(); });
+    } else {
+      await run();
+    }
+  }
+
+  // Tant que des éléments attendent, on réessaie régulièrement : si le serveur est tombé alors que le
+  // réseau fonctionne, l'événement « online » ne se déclenchera jamais.
+  function scheduleRetry() {
+    if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
+    if (state.pending > 0) {
+      retryTimer = setInterval(() => { if (navigator.onLine !== false && !document.hidden) sync(); }, RETRY_INTERVAL_MS);
+    }
+  }
+
+  async function discard(id) {
+    await tx('queue', 'readwrite', (store) => store.delete(id));
+    await refresh();
+  }
+  async function retry(id) {
+    const row = await tx('queue', 'readonly', (store) => store.get(id));
+    if (row) { row.status = 'pending'; row.error = null; await tx('queue', 'readwrite', (store) => store.put(row)); }
+    await refresh();
+    sync();
+  }
+
+  // ----- Réseau -----
+  async function fetchWithTimeout(url, options, ms) {
+    if (!ms || typeof AbortController === 'undefined') return fetch(url, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try { return await fetch(url, Object.assign({}, options, { signal: controller.signal })); }
+    finally { clearTimeout(timer); }
+  }
+
+  function toast(message, type) {
+    if (typeof showToast === 'function') showToast(message, type);
+  }
+
+  function markReachable(ok) {
+    if (state.reachable !== ok || (ok && state.staleSince)) {
+      state.reachable = ok;
+      if (ok) state.staleSince = null;
+      render();
+    }
+  }
+  function noteStale(savedAt) {
+    state.reachable = false;
+    state.staleSince = savedAt;
+    render();
+  }
+
+  // ----- Interface : bandeau d'état discret, avec détail déroulant -----
+  let bar = null;
+  function formatMoney(value) { return typeof formatMontant === 'function' ? formatMontant(value) : String(value); }
+
+  function ensureBar() {
+    if (bar || !document.body) return bar;
+    bar = document.createElement('div');
+    bar.className = 'offline-bar';
+    bar.hidden = true;
+    bar.innerHTML =
+      '<div class="offline-bar-main" role="status" aria-live="polite">' +
+        '<span class="offline-bar-text"></span>' +
+        '<span class="offline-bar-actions">' +
+          '<button type="button" class="offline-bar-btn" data-action="sync">Synchroniser</button>' +
+          '<button type="button" class="offline-bar-btn" data-action="details" aria-expanded="false">Détail</button>' +
+        '</span>' +
+      '</div>' +
+      '<ul class="offline-bar-list" hidden></ul>';
+    bar.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action]');
+      if (!button) return;
+      const action = button.dataset.action;
+      if (action === 'sync') sync();
+      if (action === 'details') {
+        const list = bar.querySelector('.offline-bar-list');
+        list.hidden = !list.hidden;
+        button.setAttribute('aria-expanded', String(!list.hidden));
+      }
+      if (action === 'discard' && window.confirm('Supprimer définitivement cet élément de l’appareil ? Il ne sera pas envoyé au serveur.')) discard(button.dataset.id);
+      if (action === 'retry') retry(button.dataset.id);
+    });
+    document.body.appendChild(bar);
+    return bar;
+  }
+
+  function render() {
+    if (!document.body) return;
+    const nothing = state.reachable && state.pending === 0 && state.failed === 0 && !state.syncing;
+    if (nothing && !bar) return;
+    ensureBar();
+    bar.hidden = nothing;
+    if (nothing) return;
+
+    const parts = [];
+    if (!state.reachable) parts.push(navigator.onLine === false ? 'Hors ligne' : 'Serveur injoignable');
+    if (state.staleSince) parts.push('données du ' + new Date(state.staleSince).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
+    if (state.syncing) parts.push('synchronisation en cours…');
+    else if (state.authNeeded) parts.push('reconnectez-vous pour synchroniser');
+    if (state.pending > 0 && !state.syncing) parts.push(state.pending + ' en attente');
+    if (state.failed > 0) parts.push(state.failed + ' à vérifier');
+    bar.querySelector('.offline-bar-text').textContent = parts.join(' · ');
+
+    bar.querySelector('[data-action="sync"]').hidden = state.pending === 0 || state.syncing;
+    bar.querySelector('[data-action="details"]').hidden = state.items.length === 0;
+
+    const list = bar.querySelector('.offline-bar-list');
+    list.textContent = '';
+    state.items.forEach((item) => {
+      const row = document.createElement('li');
+      const title = document.createElement('span');
+      title.className = 'offline-bar-item';
+      const totalText = item.summary && item.summary.total != null ? ' — ' + formatMoney(item.summary.total) : '';
+      title.textContent = item.label + (item.provisionalNumber ? ' ' + item.provisionalNumber : '') + (item.summary && item.summary.objet ? ' · ' + item.summary.objet : '') + totalText;
+      row.appendChild(title);
+      if (item.status === 'failed') {
+        const reason = document.createElement('span');
+        reason.className = 'offline-bar-error';
+        reason.textContent = item.error || 'Refusé par le serveur';
+        row.appendChild(reason);
+        [['retry', 'Réessayer'], ['discard', 'Supprimer']].forEach(([action, label]) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'offline-bar-btn';
+          button.dataset.action = action;
+          button.dataset.id = item.id;
+          button.textContent = label;
+          row.appendChild(button);
+        });
+      } else {
+        const wait = document.createElement('span');
+        wait.className = 'offline-bar-wait';
+        wait.textContent = 'en attente';
+        row.appendChild(wait);
+      }
+      list.appendChild(row);
+    });
+  }
+
+  async function init() {
+    window.addEventListener('online', () => { markReachable(true); sync(); });
+    window.addEventListener('offline', () => { state.reachable = false; render(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && state.pending > 0 && navigator.onLine !== false) sync(); });
+    if (navigator.onLine === false) state.reachable = false;
+    await refresh();
+    scheduleRetry();
+    if (state.pending > 0 && navigator.onLine !== false) sync();
+  }
+  // `Api` est déclaré plus bas dans ce fichier : l'initialisation attend la fin de son évaluation.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else Promise.resolve().then(init);
+
+  return { MSG_OFFLINE_GENERIC, MSG_ACTION_ONLINE, canQueue, queueWrite, newKey, cacheWrite, cacheRead, clearReadCache, overlayPending, fetchWithTimeout, markReachable, noteStale, sync, state, REQUEST_TIMEOUT_MS };
+})();
+
 const Api = {
   token() {
     return localStorage.getItem('sf_token');
@@ -43,6 +499,9 @@ const Api = {
     localStorage.removeItem('sf_token');
     localStorage.removeItem('sf_user');
     localStorage.removeItem('sf_company_owner');
+    // Les copies de lecture des données de l'entreprise ne restent pas sur l'appareil après
+    // déconnexion ; la file des saisies non envoyées est conservée (voir Offline.clearReadCache).
+    Offline.clearReadCache();
     // Best-effort : la déconnexion locale reste immédiate. Le jeton est capturé avant
     // effacement du stockage pour que le serveur puisse aussi révoquer les sessions Bearer.
     const headers = { 'X-Requested-With': 'SamaFacturePro' };
@@ -75,22 +534,63 @@ const Api = {
     const companyOwner = localStorage.getItem('sf_company_owner');
     if (companyOwner) headers['X-SF-Company-Owner'] = companyOwner;
 
+    // Création pouvant être mise en file d'attente hors ligne : la clé d'idempotence est fixée ici et
+    // reste la même pour l'envoi direct comme pour tout renvoi ultérieur depuis la file.
+    const queueable = Offline.canQueue(path, method);
+    let idempotencyKey = null;
+    if (queueable) {
+      idempotencyKey = Offline.newKey();
+      headers['Idempotency-Key'] = idempotencyKey;
+      // Le navigateur sait déjà qu'il n'y a pas de réseau : inutile d'attendre un échec.
+      if (navigator.onLine === false) return Offline.queueWrite(path, method, body, idempotencyKey);
+    }
+
+    // Lecture : si le serveur ne répond pas, la dernière copie connue est servie.
+    const serveFromCache = async () => {
+      const cached = await Offline.cacheRead(path);
+      if (!cached) return null;
+      Offline.noteStale(cached.savedAt);
+      return Offline.overlayPending(path, cached.data);
+    };
+
     let res;
     try {
-      res = await fetch(API_BASE + path, {
+      res = await Offline.fetchWithTimeout(API_BASE + path, {
         method,
         headers,
         body: body ? JSON.stringify(body) : undefined
-      });
+      }, (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0);
     } catch (networkErr) {
+      Offline.markReachable(false);
+      if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey);
+      if (method === 'GET') {
+        const fallback = await serveFromCache();
+        if (fallback) return fallback;
+      }
       // Le serveur n'est pas joignable. Message différent selon le contexte (voir
       // AUDIT_QUALITE.md §2.1) : en développement local, les indications techniques
       // (npm start, port...) aident réellement ; envoyées telles quelles à un vrai client en
       // production après une coupure réseau, elles ne veulent rien dire pour lui.
+      if (navigator.onLine === false) {
+        throw new Error(method === 'GET' ? Offline.MSG_OFFLINE_GENERIC : Offline.MSG_ACTION_ONLINE);
+      }
       throw new Error(estEnLocal()
         ? "Impossible de contacter le serveur SUNUPILOT. Vérifiez que le serveur Node est démarré (npm start) " +
           "et que vous accédez au site via http://localhost:4000 (et non via Live Server ou un autre port)."
         : "Impossible de contacter le serveur. Vérifiez votre connexion internet et réessayez dans un instant.");
+    }
+
+    // Serveur tombé derrière son proxy (502/503/504 sans corps JSON de l'application) : même
+    // traitement qu'un réseau coupé.
+    if ([502, 503, 504].includes(res.status) && !(res.headers.get('content-type') || '').includes('application/json')) {
+      Offline.markReachable(false);
+      if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey);
+      if (method === 'GET') {
+        const fallback = await serveFromCache();
+        if (fallback) return fallback;
+      }
+    } else {
+      Offline.markReachable(true);
     }
 
     const contentType = res.headers.get('content-type') || '';
@@ -119,6 +619,7 @@ const Api = {
     if (!res.ok) {
       throw new Error(data.error || `Erreur ${res.status} : une erreur est survenue.`);
     }
+    if (method === 'GET' && contentType.includes('application/json')) Offline.cacheWrite(path, data);
     return data;
   },
   get(path) { return this.request(path); },
