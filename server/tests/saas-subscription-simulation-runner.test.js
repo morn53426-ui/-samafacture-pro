@@ -32,7 +32,8 @@ after(async () => {
 async function createFixture({
   consent = 'active',
   mandate = 'simulation',
-  plan = 'pro'
+  plan = 'pro',
+  due = true
 } = {}) {
   const [userInsert] = await pool.query(
     'INSERT INTO users (nom, email, password_hash, entreprise_nom) VALUES (?, ?, ?, ?)',
@@ -41,13 +42,15 @@ async function createFixture({
   const userId = userInsert.insertId;
   createdUserIds.push(userId);
 
+  const renewalAtSql = due
+    ? 'DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)'
+    : 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY)';
   const [subscriptionInsert] = await pool.query(
     `INSERT INTO saas_subscriptions
        (user_id, plan, statut, amount, currency, interval_months, billing_anchor_day,
         billing_timezone, current_period_start, current_period_end, next_renewal_at, auto_renew_enabled)
      VALUES (?, ?, 'active', 15000, 'XOF', 1, 29, 'Africa/Dakar',
-             DATE_SUB(UTC_DATE(), INTERVAL 1 MONTH), UTC_DATE(),
-             DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE), 1)`,
+             DATE_SUB(UTC_DATE(), INTERVAL 1 MONTH), UTC_DATE(), ${renewalAtSql}, 1)`,
     [userId, plan]
   );
   const subscriptionId = subscriptionInsert.insertId;
@@ -116,7 +119,7 @@ async function withSimulationFlag(enabled, task, nodeEnv = 'test') {
 }
 
 test('la simulation est désactivée par défaut et ne crée aucune période', async () => {
-  const fixture = await createFixture();
+  const fixture = await createFixture({ due: false });
   await withSimulationFlag(false, async () => {
     const result = await runSaasSubscriptionDryRun();
     assert.equal(result.enabled, false);
@@ -131,7 +134,7 @@ test('la simulation est désactivée par défaut et ne crée aucune période', a
 });
 
 test('un environnement production reste bloqué même si le drapeau local est activé', async () => {
-  const fixture = await createFixture();
+  const fixture = await createFixture({ due: false });
   await withSimulationFlag(true, async () => {
     const result = await runSaasSubscriptionDryRun();
     assert.equal(result.enabled, false);
@@ -228,7 +231,8 @@ test('deux passages successifs ne créent jamais une seconde période ni tentati
     const second = await runSaasSubscriptionDryRun();
     assert.equal(first.simulated, 1);
     assert.equal(second.simulated, 0);
-    assert.equal(second.skipped, 1);
+    assert.equal(second.candidates, 0);
+    assert.equal(second.skipped, 0);
   });
 
   const [[counts]] = await pool.query(
