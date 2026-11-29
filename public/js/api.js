@@ -115,7 +115,8 @@ const Offline = (() => {
   // ----- Contexte (utilisateur et société actifs) -----
   function userId() { const user = Api.currentUser(); return user && user.id != null ? String(user.id) : ''; }
   function companyOwner() { return localStorage.getItem('sf_company_owner') || ''; }
-  function scope() { return userId() + ':' + companyOwner(); }
+  function scopeFor(ownerUserId, ownerCompany) { return String(ownerUserId || '') + ':' + String(ownerCompany || ''); }
+  function scope() { return scopeFor(userId(), companyOwner()); }
   function pathOnly(path) { return String(path).split('?')[0]; }
 
   function newKey() {
@@ -299,9 +300,16 @@ const Offline = (() => {
 
   async function loadIdMap() {
     const rows = await tx('idmap', 'readonly', (store) => store.getAll());
-    const map = {};
-    (rows || []).forEach((row) => { map[row.localId] = row.realId; });
-    return map;
+    const maps = {};
+    (rows || []).forEach((row) => {
+      const key = String(row.key || '');
+      const separator = key.lastIndexOf('|');
+      if (separator < 0 || !row.localId) return;
+      const ownerScope = key.slice(0, separator);
+      if (!maps[ownerScope]) maps[ownerScope] = {};
+      maps[ownerScope][row.localId] = row.realId;
+    });
+    return maps;
   }
 
   async function runSync() {
@@ -309,7 +317,7 @@ const Offline = (() => {
     if (!token || !userId()) return { synced: 0, failed: 0 };
     const items = (await queueItems()).filter((item) => item.status === 'pending');
     if (!items.length) return { synced: 0, failed: 0 };
-    const idmap = await loadIdMap();
+    const idmaps = await loadIdMap();
     let synced = 0;
     let failed = 0;
     state.syncing = true;
@@ -317,6 +325,11 @@ const Offline = (() => {
     render();
 
     for (const item of items) {
+      // Les correspondances sont strictement propres au compte ET à la société d'origine.
+      // La file est synchronisée globalement, mais un identifiant local d'une autre société
+      // ne doit jamais être remappé dans le corps d'une requête de cette société.
+      const itemScope = scopeFor(item.userId, item.companyOwner);
+      const idmap = idmaps[itemScope] || (idmaps[itemScope] = {});
       // Un client ou un produit créé hors ligne a été refusé (ou supprimé) : l'élément qui s'y rattache ne
       // doit pas partir avec un identifiant local que le serveur ne connaît pas.
       if (hasUnresolvedLocalRef(item.body, idmap)) {
@@ -354,7 +367,9 @@ const Offline = (() => {
         const created = data[(WRITE_TARGETS[item.path] || {}).key];
         if (created && created.id != null) {
           idmap[item.id] = created.id;
-          await tx('idmap', 'readwrite', (store) => store.put({ key: scope() + '|' + item.id, localId: item.id, realId: created.id }));
+          await tx('idmap', 'readwrite', (store) => store.put({
+            key: itemScope + '|' + item.id, localId: item.id, realId: created.id
+          }));
         }
         await tx('queue', 'readwrite', (store) => store.delete(item.id));
         synced++;
