@@ -82,7 +82,7 @@ async function createFixture({
   }
 
   if (mandate !== 'none') {
-    const isSimulation = mandate === 'simulation';
+    const isRealMandate = mandate === 'real';
     await pool.query(
       `INSERT INTO saas_subscription_mandates
          (subscription_id, user_id, fournisseur, provider_mandate_reference, statut,
@@ -91,9 +91,9 @@ async function createFixture({
       [
         subscriptionId,
         userId,
-        isSimulation ? 'simulation' : 'wave',
+        isRealMandate ? 'wave' : 'simulation',
         'dry-run-mandate-' + subscriptionId,
-        isSimulation ? 'simulation_authorized' : 'authorized',
+        isRealMandate ? 'authorized' : 'simulation_authorized',
         mandate === 'revoked' ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
         mandate === 'expired' ? '2000-01-01 00:00:00' : null
       ]
