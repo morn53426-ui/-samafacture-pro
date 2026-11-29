@@ -167,7 +167,7 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
         const mandate = mandateRows[0] || null;
         const mandateActive = !!mandate &&
           mandate.fournisseur === 'simulation' &&
-          mandate.statut === 'simulation_authorized' &&
+          mandate.statut === 'sim_authorized' &&
           !mandate.revoked_at &&
           (!mandate.expires_at || String(mandate.expires_at) > nowSql);
 
