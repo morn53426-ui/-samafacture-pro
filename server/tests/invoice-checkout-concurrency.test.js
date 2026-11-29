@@ -326,11 +326,11 @@ test('un webhook Wave peut solder une session existante après désactivation du
   );
   assert.equal(Number(paymentCount.total), 1, 'le rejeu du webhook ne doit pas créer un second paiement');
 
-  const [[event]] = await pool.query(
+  const [[eventRecord]] = await pool.query(
     "SELECT statut FROM pro_payment_webhook_events WHERE fournisseur = 'wave' AND event_id = ?",
     ['EV_DISABLED_GATEWAY_TEST']
   );
-  assert.equal(event.statut, 'traite', 'le webhook tardif et son rejeu doivent rester clôturés');
+  assert.equal(eventRecord.statut, 'traite', 'le webhook tardif et son rejeu doivent rester clôturés');
 });
 
 test('seuls les statuts terminaux confirmés par Wave ou PayDunya libèrent la réservation', () => {
