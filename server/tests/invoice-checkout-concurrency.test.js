@@ -1,0 +1,209 @@
+'use strict';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const request = require('supertest');
+const {
+  app,
+  pool,
+  setupTestDatabase,
+  emailDeTest,
+  nettoyerUtilisateur,
+  teardownTestEnvironment
+} = require('./setup');
+const {
+  reserveInvoiceCheckout,
+  findActiveInvoiceCheckout,
+  confirmedTerminalCheckoutStatus
+} = require('../services/invoice-checkout-lifecycle');
+
+let userId;
+let token;
+let clientId;
+
+async function createInvoice(label) {
+  const response = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      client_id: clientId,
+      type: 'facture',
+      lignes: [{ designation: label, quantite: 1, prix_unitaire: 10000, tva: 0 }]
+    });
+  assert.equal(response.status, 201, response.text);
+  return Number(response.body.facture.id);
+}
+
+async function reserve(invoiceId, suffix, provider = 'wave') {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await reserveInvoiceCheckout(connection, {
+      userId,
+      invoiceId,
+      provider,
+      reference: (suffix + Date.now().toString(16)).padEnd(64, '0').slice(0, 64)
+    });
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+before(async () => {
+  await setupTestDatabase();
+  const registration = await request(app)
+    .post('/api/auth/register')
+    .send({
+      nom: 'Checkout concurrency test',
+      email: emailDeTest('checkout-concurrency'),
+      password: 'motdepasse123',
+      acceptTerms: true
+    });
+  assert.equal(registration.status, 201, registration.text);
+  userId = Number(registration.body.user.id);
+  token = registration.body.token;
+
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Client checkout concurrency' });
+  assert.equal(client.status, 201, client.text);
+  clientId = Number(client.body.client.id);
+});
+
+after(async () => {
+  if (userId) await nettoyerUtilisateur(userId);
+  await teardownTestEnvironment();
+});
+
+test('deux réservations concurrentes ne créent qu’un seul checkout actif', async () => {
+  const invoiceId = await createInvoice('Checkout concurrent');
+  const attempts = await Promise.all([
+    reserve(invoiceId, 'a'.repeat(16)),
+    reserve(invoiceId, 'b'.repeat(16))
+  ].map(promise => promise.then(value => ({ ok: true, value })).catch(error => ({
+    ok: false,
+    code: error.code,
+    status: error.status
+  }))));
+
+  assert.deepEqual(attempts.map(result => result.ok).sort(), [false, true]);
+  const rejected = attempts.find(result => !result.ok);
+  assert.equal(rejected.code, 'CHECKOUT_DEJA_ACTIF');
+  assert.equal(rejected.status, 409);
+
+  const connection = await pool.getConnection();
+  try {
+    const active = await findActiveInvoiceCheckout(connection, userId, invoiceId);
+    assert.ok(active, 'une seule réservation active doit rester présente');
+  } finally {
+    connection.release();
+  }
+
+  const [[count]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_invoice_checkouts WHERE user_id = ? AND facture_id = ? AND statut IN ('creation', 'en_attente')",
+    [userId, invoiceId]
+  );
+  assert.equal(Number(count.total), 1);
+});
+
+test('la réservation respecte les durées de session documentées par les prestataires', async () => {
+  const waveInvoiceId = await createInvoice('Durée checkout Wave');
+  const paydunyaInvoiceId = await createInvoice('Durée checkout PayDunya');
+  const waveCheckout = await reserve(waveInvoiceId, 'wave-duration-', 'wave');
+  const paydunyaCheckout = await reserve(paydunyaInvoiceId, 'paydunya-duration-', 'paydunya');
+
+  assert.equal(waveCheckout.expiresInMinutes, 30);
+  assert.equal(paydunyaCheckout.expiresInMinutes, 24 * 60);
+
+  const [[waveExpiry]] = await pool.query(
+    'SELECT TIMESTAMPDIFF(MINUTE, NOW(), expire_at) AS minutes_left FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+    [waveCheckout.checkoutId, userId]
+  );
+  const [[paydunyaExpiry]] = await pool.query(
+    'SELECT TIMESTAMPDIFF(MINUTE, NOW(), expire_at) AS minutes_left FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+    [paydunyaCheckout.checkoutId, userId]
+  );
+
+  assert.ok(Number(waveExpiry.minutes_left) >= 29 && Number(waveExpiry.minutes_left) <= 30);
+  assert.ok(Number(paydunyaExpiry.minutes_left) >= 1439 && Number(paydunyaExpiry.minutes_left) <= 1440);
+});
+
+test('une expiration locale seule ne libère pas le solde pour un paiement manuel ou une annulation', async () => {
+  const invoiceId = await createInvoice('Checkout garde le verrou après expiration locale');
+  const checkout = await reserve(invoiceId, 'c'.repeat(16));
+
+  await pool.query(
+    "UPDATE pro_invoice_checkouts SET expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?",
+    [checkout.checkoutId, userId]
+  );
+
+  // Aucun identifiant prestataire ni identifiants de marchand n'ont été configurés
+  // dans ce scénario : la réconciliation ne peut donc pas confirmer l'expiration.
+  const manualPayment = await request(app)
+    .post('/api/factures/' + invoiceId + '/paiements')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ montant: 100, methode: 'especes', reference: 'TEST-CHECKOUT-UNCONFIRMED' });
+  assert.equal(manualPayment.status, 409, manualPayment.text);
+  assert.equal(manualPayment.body.code, 'CHECKOUT_DEJA_ACTIF');
+
+  const cancelInvoice = await request(app)
+    .put('/api/factures/' + invoiceId + '/statut')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'annulee' });
+  assert.equal(cancelInvoice.status, 409, cancelInvoice.text);
+  assert.equal(cancelInvoice.body.code, 'CHECKOUT_DEJA_ACTIF');
+
+  const [[invoice]] = await pool.query(
+    'SELECT statut, montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, userId]
+  );
+  assert.equal(invoice.statut, 'en_attente');
+  assert.equal(Number(invoice.montant_paye), 0);
+
+  // Simuler un statut terminal écrit uniquement après une confirmation provider.
+  await pool.query(
+    "UPDATE pro_invoice_checkouts SET statut = 'expiree' WHERE id = ? AND user_id = ?",
+    [checkout.checkoutId, userId]
+  );
+
+  const nowAllowed = await request(app)
+    .post('/api/factures/' + invoiceId + '/paiements')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ montant: 100, methode: 'especes', reference: 'TEST-CHECKOUT-AFTER-CONFIRMATION' });
+  assert.equal(nowAllowed.status, 201, nowAllowed.text);
+});
+
+test('seuls les statuts terminaux confirmés par Wave ou PayDunya libèrent la réservation', () => {
+  assert.equal(
+    confirmedTerminalCheckoutStatus('wave', { checkout_status: 'expired', payment_status: 'cancelled' }),
+    'expiree'
+  );
+  assert.equal(
+    confirmedTerminalCheckoutStatus('wave', { checkout_status: 'open', payment_status: 'cancelled' }),
+    null,
+    'un échec de tentative Wave peut être suivi d’une nouvelle tentative sur la même session'
+  );
+  assert.equal(
+    confirmedTerminalCheckoutStatus('wave', { checkout_status: 'complete', payment_status: 'succeeded' }),
+    null,
+    'une session payée doit être traitée comme un paiement, pas comme une simple expiration'
+  );
+  assert.equal(
+    confirmedTerminalCheckoutStatus('paydunya', { status: 'cancelled' }),
+    'expiree'
+  );
+  assert.equal(
+    confirmedTerminalCheckoutStatus('paydunya', { status: 'failed' }),
+    'expiree'
+  );
+  assert.equal(
+    confirmedTerminalCheckoutStatus('paydunya', { status: 'pending' }),
+    null
+  );
+});
