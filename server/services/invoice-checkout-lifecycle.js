@@ -28,6 +28,20 @@ async function findActiveInvoiceCheckout(connection, userId, invoiceId) {
   return rows[0] || null;
 }
 
+async function findActiveInvoiceCreditNote(connection, userId, invoiceId) {
+  const [rows] = await connection.query(
+    `SELECT id, statut, montant
+       FROM pro_avoirs
+      WHERE user_id = ?
+        AND facture_id = ?
+        AND statut <> 'rejete'
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1`,
+    [userId, invoiceId]
+  );
+  return rows[0] || null;
+}
+
 /**
  * Ne considérer comme terminal qu'un état explicitement confirmé par le
  * prestataire. Un échec de tentative Wave n'est pas terminal : la même session
@@ -81,11 +95,8 @@ async function reserveInvoiceCheckout(connection, {
     );
   }
 
-  const [[pendingCreditNotes]] = await connection.query(
-    "SELECT COUNT(*) AS count, COALESCE(SUM(montant), 0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'",
-    [userId, invoice.id]
-  );
-  if (Number(pendingCreditNotes.count) > 0) {
+  const pendingCreditNote = await findActiveInvoiceCreditNote(connection, userId, invoice.id);
+  if (pendingCreditNote) {
     throw checkoutConflict(
       'Un avoir non rejeté est lié à cette facture. Rejetez le brouillon ou traitez l’avoir avant de créer un checkout.',
       'AVOIR_EN_ATTENTE'
@@ -144,5 +155,6 @@ module.exports = {
   checkoutConflict,
   confirmedTerminalCheckoutStatus,
   findActiveInvoiceCheckout,
+  findActiveInvoiceCreditNote,
   reserveInvoiceCheckout
 };
