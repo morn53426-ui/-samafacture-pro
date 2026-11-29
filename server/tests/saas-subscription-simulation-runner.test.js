@@ -51,7 +51,7 @@ async function createFixture({
   const [subscriptionInsert] = await pool.query(
     `INSERT INTO saas_subscriptions
        (user_id, plan, statut, amount, currency, interval_months, billing_anchor_day,
-        billing_timezone, current_period_start, current_period_end, next_renewal_at, auto_renew_enabled)
+        billing_timezone, current_period_start, current_period_end, next_renewal_at, auto_renew_enabled, cancel_at_period_end)
      VALUES (?, ?, 'active', ?, 'XOF', 1, 29, 'Africa/Dakar',
              DATE_SUB(UTC_DATE(), INTERVAL 1 MONTH), UTC_DATE(), ${renewalAtSql}, 1, ?)`,
     [userId, plan, subscriptionAmount, cancelAtPeriodEnd ? 1 : 0]
