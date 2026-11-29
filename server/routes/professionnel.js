@@ -2560,11 +2560,16 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
       await audit(req, 'paiement.checkout_cree', 'facture', invoice.id, { fournisseur: provider, montant: remaining, reference_interne: reference });
       return res.status(201).json({ checkout_url: checkoutUrl, reference, fournisseur: provider, montant: remaining, devise: 'XOF', expires_in_minutes: expiresInMinutes });
     } catch (providerError) {
-      // Ne pas écraser un état final déjà posé par un traitement concurrent.
-      await pool.query(
-        "UPDATE pro_invoice_checkouts SET statut = 'echec' WHERE id = ? AND user_id = ? AND statut = 'creation'",
-        [checkoutId, uid]
-      );
+      if (providerError.providerRejected === true) {
+        // Un refus explicite permet une nouvelle tentative immédiate.
+        await pool.query(
+          "UPDATE pro_invoice_checkouts SET statut = 'echec' WHERE id = ? AND user_id = ? AND statut = 'creation'",
+          [checkoutId, uid]
+        );
+      }
+      // En cas de timeout, réponse 5xx ou réponse ambiguë, garder la réservation
+      // jusqu'à l'expiration maximale du lien : l'API peut avoir créé la session
+      // distante avant que notre serveur perde la réponse.
       throw providerError;
     }
   } catch (err) {
