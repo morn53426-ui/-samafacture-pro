@@ -33,7 +33,10 @@ async function createFixture({
   consent = 'active',
   mandate = 'simulation',
   plan = 'pro',
-  due = true
+  due = true,
+  subscriptionAmount = 15000,
+  consentAmount = 15000,
+  cancelAtPeriodEnd = false
 } = {}) {
   const [userInsert] = await pool.query(
     'INSERT INTO users (nom, email, password_hash, entreprise_nom) VALUES (?, ?, ?, ?)',
@@ -49,9 +52,9 @@ async function createFixture({
     `INSERT INTO saas_subscriptions
        (user_id, plan, statut, amount, currency, interval_months, billing_anchor_day,
         billing_timezone, current_period_start, current_period_end, next_renewal_at, auto_renew_enabled)
-     VALUES (?, ?, 'active', 15000, 'XOF', 1, 29, 'Africa/Dakar',
-             DATE_SUB(UTC_DATE(), INTERVAL 1 MONTH), UTC_DATE(), ${renewalAtSql}, 1)`,
-    [userId, plan]
+     VALUES (?, ?, 'active', ?, 'XOF', 1, 29, 'Africa/Dakar',
+             DATE_SUB(UTC_DATE(), INTERVAL 1 MONTH), UTC_DATE(), ${renewalAtSql}, 1, ?)`,
+    [userId, plan, subscriptionAmount, cancelAtPeriodEnd ? 1 : 0]
   );
   const subscriptionId = subscriptionInsert.insertId;
 
@@ -60,11 +63,12 @@ async function createFixture({
       `INSERT INTO saas_subscription_consents
          (subscription_id, user_id, consent_scope, opted_in, amount, currency, interval_months,
           terms_version, terms_sha256, terms_snapshot, consented_at, revoked_at)
-       VALUES (?, ?, 'auto_renewal', ?, 15000, 'XOF', 1, 'dry-run-test-v1', ?, ?, UTC_TIMESTAMP(), ?)`,
+       VALUES (?, ?, 'auto_renewal', ?, ?, 'XOF', 1, 'dry-run-test-v1', ?, ?, UTC_TIMESTAMP(), ?)`,
       [
         subscriptionId,
         userId,
         optedIn ? 1 : 0,
+        consentAmount,
         'a'.repeat(64),
         JSON.stringify({ test_fixture: true, opted_in: !!optedIn }),
         revokedAt
@@ -281,10 +285,31 @@ test('un consentement absent/révoqué ou un mandat réel, révoqué ou expiré 
   await withSimulationFlag(true, async () => {
     const result = await runSaasSubscriptionDryRun();
     assert.equal(result.simulated, 0);
-    assert.equal(result.skipped, fixtures.length);
+    assert.equal(result.candidates, 0);
+    assert.equal(result.skipped, 0);
   });
 
   for (const fixture of fixtures) {
+    const [[periods]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM saas_subscription_periods WHERE subscription_id = ?',
+      [fixture.subscriptionId]
+    );
+    assert.equal(Number(periods.total), 0);
+  }
+});
+
+
+test('un consentement dont le montant diffère ou une résiliation planifiée exclut le renouvellement simulé', async () => {
+  const mismatchedConsent = await createFixture({ consentAmount: 12000 });
+  const scheduledCancellation = await createFixture({ cancelAtPeriodEnd: true });
+
+  await withSimulationFlag(true, async () => {
+    const result = await runSaasSubscriptionDryRun();
+    assert.equal(result.candidates, 0);
+    assert.equal(result.simulated, 0);
+  });
+
+  for (const fixture of [mismatchedConsent, scheduledCancellation]) {
     const [[periods]] = await pool.query(
       'SELECT COUNT(*) AS total FROM saas_subscription_periods WHERE subscription_id = ?',
       [fixture.subscriptionId]
