@@ -109,6 +109,24 @@ function validateCapacitorConfig(config, options = {}) {
     }
   }
 
+  // Option iOS (désactivée par défaut) : les service workers du mode hors ligne ne fonctionnent dans
+  // WKWebView que si le domaine est déclaré « app-bound » dans Info.plist. Activer l'option sans cette
+  // déclaration empêcherait l'app de charger le site : on bloque donc la génération dans ce cas.
+  if (config.ios?.limitsNavigationsToAppBoundDomains === true && serverUrl) {
+    const plistPath = path.join(mobileDir, 'ios', 'App', 'App', 'Info.plist');
+    if (!fs.existsSync(plistPath)) {
+      errors.push('ios.limitsNavigationsToAppBoundDomains est activé mais ios/App/App/Info.plist est introuvable : exécutez npm run add:ios puis ajoutez WKAppBoundDomains (voir README, « Mode hors ligne »).');
+    } else {
+      const plist = fs.readFileSync(plistPath, 'utf8');
+      const host = serverUrl.hostname.toLowerCase();
+      const hasKey = plist.includes('<key>WKAppBoundDomains</key>');
+      const hasHost = plist.toLowerCase().includes('<string>' + host + '</string>');
+      if (!hasKey || !hasHost) {
+        errors.push('Info.plist doit contenir WKAppBoundDomains avec le domaine ' + host + ' (sinon l’app iOS ne chargera pas le site).');
+      }
+    }
+  }
+
   return errors;
 }
 
