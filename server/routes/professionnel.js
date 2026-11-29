@@ -255,11 +255,20 @@ router.post('/credit-notes', async (req, res, next) => {
   try {
     const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant), motif = String(req.body.motif || '').trim().slice(0, 500);
     if (!amount || !motif) return res.status(400).json({ error: 'Montant positif et motif obligatoires.' });
+    await reconcileInvoiceCheckoutsForInvoice(uid, invoiceId);
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
     const invoice = invoiceRows[0];
     if (!invoice) { await conn.rollback(); return res.status(404).json({ error: 'Facture introuvable.' }); }
+    const activeCheckout = await findActiveInvoiceCheckout(conn, uid, invoice.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active. Terminez ou faites réconcilier cette session avant de créer un avoir.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
     const [[sum]] = await conn.query("SELECT COALESCE(SUM(montant),0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'", [uid, invoiceId]);
     const available = Number(invoice.total) - Number(sum.total || 0);
     if (amount > available + 0.001) {
@@ -280,14 +289,63 @@ router.post('/credit-notes', async (req, res, next) => {
 });
 
 router.put('/credit-notes/:id/status', async (req, res, next) => {
+  let conn;
   try {
     const statut = req.body.statut;
     if (!['valide', 'rejete'].includes(statut)) return res.status(400).json({ error: 'Statut invalide.' });
-    const [result] = await pool.query('UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = ?', [statut, req.params.id, owner(req), 'brouillon']);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    const uid = owner(req);
+    const [referenceRows] = await pool.query(
+      'SELECT facture_id FROM pro_avoirs WHERE id = ? AND user_id = ? LIMIT 1',
+      [req.params.id, uid]
+    );
+    const reference = referenceRows[0];
+    if (!reference) return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+
+    // Un avoir peut être rejeté même si le paiement est en cours, car cela libère
+    // le montant réservé. Sa validation, elle, doit être sérialisée avec le checkout.
+    if (statut === 'valide') {
+      await reconcileInvoiceCheckoutsForInvoice(uid, reference.facture_id);
+    }
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [invoiceRows] = await conn.query(
+      'SELECT id FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
+      [reference.facture_id, uid]
+    );
+    if (!invoiceRows.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Facture introuvable.' });
+    }
+
+    if (statut === 'valide') {
+      const activeCheckout = await findActiveInvoiceCheckout(conn, uid, reference.facture_id);
+      if (activeCheckout) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Une session de paiement en ligne reste active. Faites réconcilier cette session avant de valider l’avoir.',
+          code: 'CHECKOUT_DEJA_ACTIF'
+        });
+      }
+    }
+
+    const [result] = await conn.query(
+      "UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = 'brouillon'",
+      [statut, req.params.id, uid]
+    );
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    }
+    await conn.commit();
     await audit(req, 'avoir.statut_modifie', 'avoir', req.params.id, { statut });
     res.json({ success: true, statut });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 
