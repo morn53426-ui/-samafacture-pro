@@ -81,6 +81,17 @@ async function reserveInvoiceCheckout(connection, {
     );
   }
 
+  const [[pendingDeposits]] = await connection.query(
+    "SELECT COUNT(*) AS count, COALESCE(SUM(montant), 0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut = 'a_encaisser'",
+    [userId, invoice.id]
+  );
+  if (Number(pendingDeposits.count) > 0) {
+    throw checkoutConflict(
+      'Un acompte reste à encaisser sur cette facture. Encaissez-le ou annulez sa demande avant de créer un checkout.',
+      'ACOMPTE_EN_ATTENTE'
+    );
+  }
+
   const remaining = Math.round((Number(invoice.total) - Number(invoice.montant_paye)) * 100) / 100;
   if (!Number.isFinite(remaining) || remaining <= 0) {
     throw checkoutConflict('Cette facture est déjà soldée.', 'FACTURE_DEJA_SOLDEE');
