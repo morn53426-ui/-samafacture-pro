@@ -14,6 +14,8 @@ const {
 
 let userId;
 let token;
+let secondUserId;
+let secondToken;
 
 before(async () => {
   await setupTestDatabase();
@@ -31,10 +33,26 @@ before(async () => {
   userId = registration.body.user.id;
   token = registration.body.token;
   assert.ok(userId && token, 'l’inscription de test doit fournir un utilisateur et un jeton');
+
+  const secondRegistration = await request(app)
+    .post('/api/auth/register')
+    .send({
+      nom: 'Deuxième société test idempotence',
+      email: emailDeTest('idempotency-routes-second'),
+      password: 'motdepasse123',
+      entreprise_nom: 'Deuxième société test',
+      acceptTerms: true
+    });
+  assert.equal(secondRegistration.status, 201, secondRegistration.text);
+  secondUserId = secondRegistration.body.user.id;
+  secondToken = secondRegistration.body.token;
+  assert.ok(secondUserId && secondToken, 'la deuxième société de test doit fournir un utilisateur et un jeton');
+  assert.notEqual(secondUserId, userId, 'les deux tests doivent utiliser des tenants distincts');
 });
 
 after(async () => {
   if (userId) await nettoyerUtilisateur(userId);
+  if (secondUserId) await nettoyerUtilisateur(secondUserId);
   await teardownTestEnvironment();
 });
 
@@ -133,4 +151,64 @@ test('deux POST concurrents avec la même clé ne créent qu’un client, un pro
     nameColumn: 'libelle',
     nameValue: 'Dépense concurrence idempotence'
   });
+});
+
+test('la même clé HTTP est isolée entre deux entreprises et leurs webhooks', async () => {
+  const idempotencyKey = 'tenant-isolation-key-001';
+  for (const tenant of [
+    { id: userId, token, url: 'https://webhook.invalid/tenant-one' },
+    { id: secondUserId, token: secondToken, url: 'https://webhook.invalid/tenant-two' }
+  ]) {
+    await pool.query(
+      'INSERT INTO pro_webhooks (user_id, url, secret_enc, evenements_json, actif) VALUES (?, ?, ?, ?, 1)',
+      [tenant.id, tenant.url, 'secret-chiffre-de-test', JSON.stringify(['client.created'])]
+    );
+  }
+
+  const createForTenant = (tenantToken, nom) => request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + tenantToken)
+    .set('Idempotency-Key', idempotencyKey)
+    .send({ nom });
+
+  const [first, second] = await Promise.all([
+    createForTenant(token, 'Client société première'),
+    createForTenant(secondToken, 'Client société deuxième')
+  ]);
+
+  assert.equal(first.status, 201, first.text);
+  assert.equal(second.status, 201, second.text);
+  assert.ok(first.body.client?.id && second.body.client?.id);
+  assert.notEqual(first.body.client.id, second.body.client.id,
+    'la deuxième entreprise doit recevoir son propre identifiant métier');
+  assert.equal(first.headers['idempotent-replay'], undefined,
+    'la première entreprise ne doit pas recevoir un rejeu de la deuxième');
+  assert.equal(second.headers['idempotent-replay'], undefined,
+    'la deuxième entreprise ne doit pas recevoir un rejeu de la première');
+
+  const [receipts] = await pool.query(
+    "SELECT user_id, response_status FROM idempotency_receipts WHERE scope = 'clients' AND idempotency_key = ?",
+    [idempotencyKey]
+  );
+  assert.equal(receipts.length, 2, 'chaque entreprise doit posséder son propre reçu');
+  assert.deepEqual(new Set(receipts.map(row => Number(row.user_id))), new Set([Number(userId), Number(secondUserId)]));
+
+  const [clients] = await pool.query(
+    'SELECT id, user_id, nom FROM clients WHERE id IN (?, ?)',
+    [first.body.client.id, second.body.client.id]
+  );
+  assert.equal(clients.length, 2);
+  assert.ok(clients.every(row => Number(row.user_id) === Number(userId) ||
+    Number(row.user_id) === Number(secondUserId)), 'chaque client doit rester lié à son tenant');
+  assert.equal(clients.find(row => row.nom === 'Client société première').user_id, userId);
+  assert.equal(clients.find(row => row.nom === 'Client société deuxième').user_id, secondUserId);
+
+  const [deliveries] = await pool.query(
+    "SELECT user_id, payload_json FROM pro_webhook_deliveries WHERE evenement = 'client.created' AND user_id IN (?, ?)",
+    [userId, secondUserId]
+  );
+  assert.equal(deliveries.length, 2, 'chaque société doit recevoir uniquement sa livraison webhook');
+  const deliveryByTenant = new Map(deliveries.map(row => [Number(row.user_id), JSON.parse(row.payload_json)]));
+  assert.equal(Number(deliveryByTenant.get(Number(userId)).client_id), Number(first.body.client.id));
+  assert.equal(Number(deliveryByTenant.get(Number(secondUserId)).client_id), Number(second.body.client.id));
 });
