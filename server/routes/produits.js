@@ -95,6 +95,7 @@ router.get('/', async (req, res, next) => {
  */
 router.post('/', idempotentCreate('produits'), async (req, res, next) => {
   let conn;
+  let ownsConnection = !req.idempotencyConnection;
   try {
     const { nom, type_catalogue, reference, prix_ht, prix_achat, tva, stock, stock_minimum, categorie, description, image } = req.body;
     if (!nom) return res.status(400).json({ error: 'Le nom du produit est obligatoire.' });
@@ -112,7 +113,7 @@ router.post('/', idempotentCreate('produits'), async (req, res, next) => {
     const quantity = stockManaged ? nonNegativeQuantity(stock) : 0;
     const minimumQuantity = stockManaged ? nonNegativeQuantity(stock_minimum) : 0;
 
-    const ownsConnection = !req.idempotencyConnection;
+    ownsConnection = !req.idempotencyConnection;
     conn = req.idempotencyConnection || await pool.getConnection();
     if (ownsConnection) await conn.beginTransaction();
     const [[account]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.tenantId]);
