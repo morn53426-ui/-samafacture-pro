@@ -66,6 +66,7 @@ on:
       - 'server/utils/log-sanitizer.js'
       - 'server/tests/log-sanitizer.test.js'
       - 'server/tests/mobile-config.test.js'
+      - 'server/tests/mobile-responsive-layout.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - '.github/workflows/lint.yml'
   push:
@@ -168,4 +169,5 @@ jobs:
           server/utils/log-sanitizer.js
           server/tests/log-sanitizer.test.js
           server/tests/mobile-config.test.js
+          server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js
