@@ -78,6 +78,7 @@ test('Wave : une recherche de réconciliation utilise client_reference et ne fai
 test('PayDunya : une réponse fonctionnelle négative est reconnue comme rejet explicite', async () => {
   await withFetchStub(async () => ({
     ok: true,
+    status: 200,
     json: async () => ({ response_code: '01', response_text: 'Invalid merchant configuration' })
   }), async () => {
     await assert.rejects(
@@ -97,6 +98,31 @@ test('PayDunya : une réponse fonctionnelle négative est reconnue comme rejet e
         }
       }),
       error => error.providerRejected === true
+    );
+  });
+
+  await withFetchStub(async () => ({
+    ok: false,
+    status: 503,
+    json: async () => ({ response_code: '01', response_text: 'Temporary provider failure' })
+  }), async () => {
+    await assert.rejects(
+      creerFacturePaydunya({
+        amount: 1000,
+        description: 'Facture test',
+        reference: 'paydunya-reference-test',
+        storeName: 'SamaFacture test',
+        returnUrl: 'https://staging.invalid/return',
+        cancelUrl: 'https://staging.invalid/cancel',
+        callbackUrl: 'https://staging.invalid/api/payment-webhooks/paydunya',
+        credentials: {
+          PAYDUNYA_MODE: 'test',
+          PAYDUNYA_MASTER_KEY: 'master-test',
+          PAYDUNYA_PRIVATE_KEY: 'private-test',
+          PAYDUNYA_TOKEN: 'token-test'
+        }
+      }),
+      error => error.providerRejected !== true && error.providerStatus === 503
     );
   });
 });
