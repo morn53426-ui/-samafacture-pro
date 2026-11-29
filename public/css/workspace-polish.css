@@ -275,3 +275,46 @@ body > .workspace-create-modal{z-index:1300!important}
     justify-content: center;
   }
 }
+
+
+/* La fenêtre de création de facture récurrente doit passer au-dessus du bandeau
+   de navigation fixe et rester utilisable avec le clavier tactile ouvert. */
+body > .recurrent-invoice-modal {
+  z-index: 1300 !important;
+}
+.recurrent-invoice-modal {
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.recurrent-invoice-modal > .card {
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 640px) {
+  .recurrent-invoice-modal {
+    align-items: flex-start !important;
+    justify-content: center !important;
+    padding: max(10px, env(safe-area-inset-top, 0px)) 10px max(10px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .recurrent-invoice-modal > .card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px);
+    margin: auto 0;
+    padding: 16px !important;
+  }
+  .recurrent-invoice-modal .grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  .recurrent-invoice-modal .recurrent-lines-table {
+    width: 100%;
+    max-width: 100%;
+  }
+}
