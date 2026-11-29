@@ -15,6 +15,8 @@ function createFakePool() {
   const rows = [];
   const clients = [];
   const queries = [];
+  const connections = [];
+  let failNextCommit = false;
   const normalize = (sql) => sql.replace(/\s+/g, ' ').trim();
   const find = (source, userId, scope, key) =>
     source.find((row) => row.user_id === userId && row.scope === scope && row.idempotency_key === key);
@@ -93,6 +95,10 @@ function createFakePool() {
         throw new Error('Requête connexion inattendue dans le test : ' + text);
       },
       async commit() {
+        if (failNextCommit) {
+          failNextCommit = false;
+          throw new Error('Commit MySQL simulé en échec');
+        }
         if (txRows) {
           rows.splice(0, rows.length, ...txRows.map((row) => ({ ...row })));
           clients.splice(0, clients.length, ...txClients.map((row) => ({ ...row })));
@@ -112,10 +118,20 @@ function createFakePool() {
       },
       get isReleased() { return released; }
     };
+    connections.push(connection);
     return connection;
   }
 
-  return { rows, clients, queries, query: poolQuery, getConnection };
+  return {
+    rows,
+    clients,
+    queries,
+    connections,
+    query: poolQuery,
+    getConnection,
+    get failNextCommit() { return failNextCommit; },
+    set failNextCommit(value) { failNextCommit = Boolean(value); }
+  };
 }
 
 const dbPath = require.resolve(path.join(__dirname, '..', 'config', 'db.js'));
@@ -217,6 +233,21 @@ describe('Idempotence transactionnelle des créations hors ligne', () => {
     assert.equal(pool.rows[0].statut, 'terminee');
     assert.deepEqual(JSON.parse(pool.rows[0].response_body), { client: { id: 101, nom: 'Client A' } });
     assert.deepEqual(pool.clients, [{ user_id: 5, nom: 'Client A' }]);
+  });
+
+  test('un échec de COMMIT ne renvoie jamais 201 et annule le reçu ainsi que la création métier', async () => {
+    pool.failNextCommit = true;
+    const outcome = await run(middleware, makeRequest({ key: 'cle-unique-commit-fail' }), (response, request) => {
+      request.idempotencyConnection.query(
+        'INSERT INTO clients (user_id, nom) VALUES (?, ?)', [5, 'Client commit refusé']
+      ).then(() => response.status(201).json({ client: { id: 112, nom: 'Client commit refusé' } }));
+    });
+
+    assert.equal(outcome.response.statusCode, 500);
+    assert.equal(pool.rows.length, 0, 'le reçu ne doit pas être conservé si COMMIT échoue');
+    assert.equal(pool.clients.length, 0, 'la création métier ne doit pas être conservée si COMMIT échoue');
+    assert.equal(pool.connections[0].rolledBack, true);
+    assert.equal(pool.connections[0].released, true);
   });
 
   test('les effets annexes ne sont déclenchés qu’après le commit de la transaction', async () => {
