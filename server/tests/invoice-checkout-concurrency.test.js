@@ -350,6 +350,42 @@ test('un avoir non rejeté réserve le solde et ne peut pas être créé/validé
   );
   assert.equal(Number(reservedCount.total), 0);
 
+  const manualPayment = await request(app)
+    .post('/api/factures/' + reservedInvoiceId + '/paiements')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ montant: 100, methode: 'especes', reference: 'TEST-PAIEMENT-AVOIR-EN-ATTENTE' });
+  assert.equal(manualPayment.status, 409, manualPayment.text);
+  assert.equal(manualPayment.body.code, 'AVOIR_EN_ATTENTE');
+
+  const createDeposit = await request(app)
+    .post('/api/pro/deposits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: reservedInvoiceId, montant: 500 });
+  assert.equal(createDeposit.status, 409, createDeposit.text);
+  assert.equal(createDeposit.body.code, 'AVOIR_EN_ATTENTE');
+
+  const [pendingDeposit] = await pool.query(
+    "INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant, statut) VALUES (?, ?, ?, CURDATE(), ?, 'a_encaisser')",
+    [userId, reservedInvoiceId, 'ACP-AVOIR-' + Date.now(), 500]
+  );
+  const receiveDeposit = await request(app)
+    .post('/api/pro/deposits/' + pendingDeposit.insertId + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ methode: 'especes', reference: 'TEST-ACOMPTE-AVOIR-EN-ATTENTE' });
+  assert.equal(receiveDeposit.status, 409, receiveDeposit.text);
+  assert.equal(receiveDeposit.body.code, 'AVOIR_EN_ATTENTE');
+
+  const [[reservedInvoice]] = await pool.query(
+    'SELECT montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [reservedInvoiceId, userId]
+  );
+  const [[reservedDepositAfter]] = await pool.query(
+    'SELECT statut FROM pro_acomptes WHERE id = ? AND user_id = ?',
+    [pendingDeposit.insertId, userId]
+  );
+  assert.equal(Number(reservedInvoice.montant_paye), 0);
+  assert.equal(reservedDepositAfter.statut, 'a_encaisser');
+
   const activeInvoiceId = await createInvoice('Checkout bloque création et validation avoir');
   const checkout = await reserve(activeInvoiceId, 'credit-note-active-', 'wave');
 
