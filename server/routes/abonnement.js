@@ -271,7 +271,7 @@ router.post('/webhook/wave', async (req, res) => {
   try {
     const event = req.body;
     if (event.event === 'checkout.session.completed' && event.data?.status === 'completed') {
-      const [rows] = await pool.query('SELECT * FROM abonnement_paiements WHERE reference = ?', [event.data.id]);
+      const [rows] = await pool.query("SELECT * FROM abonnement_paiements WHERE fournisseur = 'wave' AND reference = ?", [event.data.id]);
       if (rows[0]) {
         const montant = event.data.amount !== undefined ? Number(event.data.amount) : undefined;
         await confirmerPaiement(rows[0], montant);
@@ -314,7 +314,7 @@ router.post('/webhook/paydunya', async (req, res) => {
 
     if (data.status === 'completed') {
       const token = data.invoice?.token || data.token;
-      const [rows] = await pool.query('SELECT * FROM abonnement_paiements WHERE reference = ?', [token]);
+      const [rows] = await pool.query("SELECT * FROM abonnement_paiements WHERE fournisseur = 'paydunya' AND reference = ?", [token]);
       if (rows[0]) {
         // Le hash IPN n'authentifie pas le contenu de la notification (voir commentaire dans
         // config/payments.js) : on ne fait donc jamais confiance directement à data.status /
