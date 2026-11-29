@@ -47,6 +47,14 @@ function idempotentCreate(scope) {
       conn = await pool.getConnection();
       await conn.beginTransaction();
 
+      // Les routes produits et dépenses verrouillent déjà la ligne users avec FOR UPDATE.
+      // Acquérir ce verrou AVANT l'INSERT du reçu respecte le même ordre que la création
+      // métier : la vérification FK sur idempotency_receipts prend sinon un verrou partagé
+      // sur users, pouvant former un cycle avec le verrou exclusif pris ensuite par la route.
+      if (scope === 'produits' || scope === 'depenses') {
+        await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [tenantId]);
+      }
+
       try {
         await conn.query(
           `INSERT INTO idempotency_receipts (user_id, scope, idempotency_key, request_hash)
