@@ -73,10 +73,17 @@ async function assertConcurrentReplay({
   );
   assert.equal(Number(rows[0].total), 1,
     'une seule ligne métier doit exister pour deux POST concurrents avec la même clé');
+  return [first, second];
 }
 
 test('deux POST concurrents avec la même clé ne créent qu’un client, un produit et une dépense', async () => {
-  await assertConcurrentReplay({
+  // Un webhook actif doit recevoir un événement durable dans la transaction du client.
+  await pool.query(
+    'INSERT INTO pro_webhooks (user_id, url, secret_enc, evenements_json, actif) VALUES (?, ?, ?, ?, 1)',
+    [userId, 'https://webhook.invalid/test', 'secret-chiffre-de-test', JSON.stringify(['client.created'])]
+  );
+
+  const clientResult = await assertConcurrentReplay({
     path: '/api/clients',
     scope: 'clients',
     body: { nom: 'Client concurrence idempotence' },
@@ -85,6 +92,17 @@ test('deux POST concurrents avec la même clé ne créent qu’un client, un pro
     nameColumn: 'nom',
     nameValue: 'Client concurrence idempotence'
   });
+
+  const [clientFirst, clientSecond] = clientResult;
+  const [deliveries] = await pool.query(
+    "SELECT id, payload_json FROM pro_webhook_deliveries WHERE user_id = ? AND evenement = 'client.created'",
+    [userId]
+  );
+  assert.equal(deliveries.length, 1,
+    'un seul événement webhook durable doit être créé pour les deux POST concurrents');
+  const deliveredPayload = JSON.parse(deliveries[0].payload_json);
+  assert.equal(deliveredPayload.client_id, clientFirst.body.client.id);
+  assert.equal(clientFirst.body.client.id, clientSecond.body.client.id);
 
   await assertConcurrentReplay({
     path: '/api/produits',
