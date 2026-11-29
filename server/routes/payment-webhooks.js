@@ -36,7 +36,16 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
     );
     const checkout = checkoutRows[0];
     if (!checkout) { await conn.rollback(); return { ignored: true }; }
-    if (checkout.statut === 'payee') { await conn.commit(); return { duplicate: true }; }
+    if (checkout.statut === 'payee') {
+      if (eventId) {
+        await conn.query(
+          "UPDATE pro_payment_webhook_events SET statut = 'traite', processed_at = COALESCE(processed_at, NOW()) WHERE fournisseur = ? AND event_id = ?",
+          [checkout.fournisseur, String(eventId).slice(0, 190)]
+        );
+      }
+      await conn.commit();
+      return { duplicate: true };
+    }
 
     const [invoiceRows] = await conn.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
