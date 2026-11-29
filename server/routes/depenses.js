@@ -91,6 +91,7 @@ router.get('/', async (req, res, next) => {
  */
 router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
   let conn;
+  let ownsConnection = !req.idempotencyConnection;
   try {
     const { libelle, montant, categorie, date_depense, notes } = req.body;
     const modeReglement = req.body.mode_reglement === undefined ? 'caisse' : req.body.mode_reglement;
@@ -99,7 +100,7 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
       return res.status(400).json({ error: 'Le mode de règlement doit être caisse ou banque.', code: 'MODE_REGLEMENT_INVALIDE' });
     }
 
-    const ownsConnection = !req.idempotencyConnection;
+    ownsConnection = !req.idempotencyConnection;
     conn = req.idempotencyConnection || await pool.getConnection();
     if (ownsConnection) await conn.beginTransaction();
     const [[account]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.tenantId]);
