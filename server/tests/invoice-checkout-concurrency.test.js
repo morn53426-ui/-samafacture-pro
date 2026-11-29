@@ -20,6 +20,9 @@ const {
 let userId;
 let token;
 let clientId;
+let secondUserId;
+let secondToken;
+let secondClientId;
 
 async function createInvoice(label) {
   const response = await request(app)
@@ -74,10 +77,30 @@ before(async () => {
     .send({ nom: 'Client checkout concurrency' });
   assert.equal(client.status, 201, client.text);
   clientId = Number(client.body.client.id);
+
+  const secondRegistration = await request(app)
+    .post('/api/auth/register')
+    .send({
+      nom: 'Second tenant checkout test',
+      email: emailDeTest('checkout-concurrency-second'),
+      password: 'motdepasse123',
+      acceptTerms: true
+    });
+  assert.equal(secondRegistration.status, 201, secondRegistration.text);
+  secondUserId = Number(secondRegistration.body.user.id);
+  secondToken = secondRegistration.body.token;
+
+  const secondClient = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + secondToken)
+    .send({ nom: 'Second tenant client checkout' });
+  assert.equal(secondClient.status, 201, secondClient.text);
+  secondClientId = Number(secondClient.body.client.id);
 });
 
 after(async () => {
   if (userId) await nettoyerUtilisateur(userId);
+  if (secondUserId) await nettoyerUtilisateur(secondUserId);
   await teardownTestEnvironment();
 });
 
@@ -110,6 +133,46 @@ test('deux réservations concurrentes ne créent qu’un seul checkout actif', a
     [userId, invoiceId]
   );
   assert.equal(Number(count.total), 1);
+});
+
+test('un tenant ne peut pas réserver la facture d’une autre entreprise', async () => {
+  const secondInvoice = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + secondToken)
+    .send({
+      client_id: secondClientId,
+      type: 'facture',
+      lignes: [{ designation: 'Facture second tenant', quantite: 1, prix_unitaire: 10000, tva: 0 }]
+    });
+  assert.equal(secondInvoice.status, 201, secondInvoice.text);
+  const secondInvoiceId = Number(secondInvoice.body.facture.id);
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await assert.rejects(
+      reserveInvoiceCheckout(connection, {
+        userId,
+        invoiceId: secondInvoiceId,
+        provider: 'wave',
+        reference: ('tenant-cross-' + Date.now().toString(16)).padEnd(64, '0').slice(0, 64)
+      }),
+      error => error.code === 'FACTURE_INTROUVABLE' && error.status === 404
+    );
+    await connection.rollback();
+  } catch (error) {
+    await connection.rollback().catch(() => {});
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const [[reservationCount]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM pro_invoice_checkouts WHERE user_id = ? AND facture_id = ?',
+    [userId, secondInvoiceId]
+  );
+  assert.equal(Number(reservationCount.total), 0,
+    'aucune réservation ne doit être créée par un tenant étranger');
 });
 
 test('la réservation respecte les durées de session documentées par les prestataires', async () => {
