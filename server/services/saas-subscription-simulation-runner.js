@@ -114,8 +114,9 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
           [candidate.id, nowSql]
         );
         const subscription = subscriptionRows[0];
+        const anchorDay = Number(subscription?.billing_anchor_day);
         if (!subscription || !subscription.current_period_end ||
-            !Number.isInteger(Number(subscription.billing_anchor_day))) {
+            !Number.isInteger(anchorDay) || anchorDay < 1 || anchorDay > 31) {
           await conn.commit();
           skipped++;
           continue;
@@ -181,7 +182,7 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
           continue;
         }
 
-        const nextPeriod = nextMonthlyPeriod(periodStart, Number(subscription.billing_anchor_day));
+        const nextPeriod = nextMonthlyPeriod(periodStart, anchorDay);
         const periodIdempotencyKey = buildPeriodIdempotencyKey(subscription.id, periodStart);
         const [existingPeriods] = await conn.query(
           `SELECT id
