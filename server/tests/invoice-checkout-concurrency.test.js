@@ -149,7 +149,7 @@ test('la réconciliation du statut checkout limite les appels provider à un par
     [providerRef, checkout.checkoutId, userId]
   );
   await pool.query(
-    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1)',
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE credentials_enc = VALUES(credentials_enc), mode = VALUES(mode), actif = 1',
     [userId, 'wave', encryptSecret(JSON.stringify({
       WAVE_API_KEY: 'wave-api-key-test',
       WAVE_SIGNING_SECRET: 'wave-webhook-secret-test'
@@ -236,7 +236,7 @@ test('le statut checkout authentifié ne réconcilie jamais la session d’une a
     ['cos-tenant-reconcile-test', checkout.checkoutId, userId]
   );
   await pool.query(
-    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1)',
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE credentials_enc = VALUES(credentials_enc), mode = VALUES(mode), actif = 1',
     [userId, 'wave', encryptSecret(JSON.stringify({
       WAVE_API_KEY: 'wave-api-key-test',
       WAVE_SIGNING_SECRET: 'wave-webhook-secret-test'
@@ -359,7 +359,7 @@ test('un webhook Wave peut solder une session existante après désactivation du
     [providerRef, reservation.checkoutId, userId]
   );
   await pool.query(
-    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 0)',
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 0) ON DUPLICATE KEY UPDATE credentials_enc = VALUES(credentials_enc), mode = VALUES(mode), actif = 0',
     [userId, 'wave', encryptSecret(JSON.stringify({
       WAVE_API_KEY: 'wave-api-key-test',
       WAVE_SIGNING_SECRET: webhookSecret
