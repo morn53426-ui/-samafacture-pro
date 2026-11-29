@@ -130,6 +130,23 @@ test('la réservation respecte les durées d’expiration Wave et PayDunya', asy
   assert.ok(Number(paydunyaExpiry.minutes_left) >= 1444 && Number(paydunyaExpiry.minutes_left) <= 1445);
 });
 
+test('un ancien checkout PayDunya reste protégé après son ancienne échéance locale de 30 minutes', async () => {
+  const invoiceId = await createInvoice('Checkout PayDunya historique');
+  const reference = crypto.randomBytes(32).toString('hex');
+  await pool.query(
+    `INSERT INTO pro_invoice_checkouts
+      (user_id, facture_id, fournisseur, reference_interne, montant, devise, statut, expire_at, created_at)
+     VALUES (?, ?, 'paydunya', ?, 10000, 'XOF', 'en_attente',
+       DATE_SUB(NOW(), INTERVAL 1 MINUTE), DATE_SUB(NOW(), INTERVAL 30 MINUTE))`,
+    [userId, invoiceId, reference]
+  );
+
+  await assert.rejects(
+    reserve(invoiceId, 'wave'),
+    error => error.code === 'CHECKOUT_DEJA_ACTIF' && error.status === 409
+  );
+});
+
 test('un checkout actif bloque le paiement manuel et l’annulation de la facture', async () => {
   const invoiceId = await createInvoice('Checkout bloque les opérations');
   const checkout = await reserve(invoiceId, 'wave');
