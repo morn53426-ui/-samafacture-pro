@@ -103,8 +103,9 @@ before(async () => {
 });
 
 after(async () => {
-  // Les acomptes retiennent leurs factures via ON DELETE RESTRICT :
+  // Avoirs et acomptes retiennent leurs factures via ON DELETE RESTRICT :
   // nettoyer explicitement les fixtures avant la cascade utilisateur.
+  if (userId) await pool.query('DELETE FROM pro_avoirs WHERE user_id = ?', [userId]);
   if (userId) await pool.query('DELETE FROM pro_acomptes WHERE user_id = ?', [userId]);
   if (userId) await nettoyerUtilisateur(userId);
   if (secondUserId) await nettoyerUtilisateur(secondUserId);
