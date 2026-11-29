@@ -2,13 +2,14 @@ const express = require('express');
 const crypto = require('crypto');
 const { pool } = require('../config/db');
 const {
-  verifierSignatureWave, consulterSessionWave,
+  verifierSignatureWave, consulterSessionWave, chercherSessionsWave,
   verifierHashPaydunya, confirmerFacturePaydunya
 } = require('../config/payments');
 const { decryptSecret } = require('../utils/pro-webhooks');
 const { notifierUtilisateur } = require('../realtime');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
+const { confirmedTerminalCheckoutStatus } = require('../services/invoice-checkout-lifecycle');
 
 const router = express.Router();
 
@@ -112,10 +113,141 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
   return { ignored: true };
 }
 
+async function reconcileCheckoutRecord(checkout) {
+  if (!checkout || !['creation', 'en_attente'].includes(checkout.statut)) return false;
+  const credentials = await credentialsFor(checkout.user_id, checkout.fournisseur);
+  if (!credentials) return false;
+
+  if (checkout.fournisseur === 'wave') {
+    let session = null;
+    if (checkout.reference_prestataire) {
+      session = await consulterSessionWave(checkout.reference_prestataire, credentials);
+    } else {
+      const result = await chercherSessionsWave(checkout.reference_interne, credentials);
+      const matches = Array.isArray(result?.result)
+        ? result.result.filter(item => item.client_reference === checkout.reference_interne)
+        : [];
+      // Un résultat ambigu ne doit jamais libérer la facture ni choisir arbitrairement.
+      if (matches.length === 1) session = matches[0];
+      if (matches.length > 1) return false;
+    }
+
+    if (!session ||
+        String(session.client_reference || '') !== String(checkout.reference_interne) ||
+        String(session.currency || '').toUpperCase() !== String(checkout.devise || '').toUpperCase() ||
+        Math.abs(Number(session.amount) - Number(checkout.montant)) > 0.001 ||
+        (checkout.reference_prestataire && String(session.id) !== String(checkout.reference_prestataire))) {
+      return false;
+    }
+
+    if (session.id && !checkout.reference_prestataire) {
+      await pool.query(
+        "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, checkout_url = COALESCE(?, checkout_url), statut = 'en_attente' WHERE id = ? AND user_id = ? AND statut = 'creation'",
+        [String(session.id), session.wave_launch_url || null, checkout.id, checkout.user_id]
+      );
+    }
+
+    if (session.checkout_status === 'complete' && session.payment_status === 'succeeded') {
+      await applySuccessfulCheckout(
+        checkout.id,
+        String(session.transaction_id || session.id),
+        Number(session.amount),
+        'wave',
+        null,
+        session
+      );
+      return true;
+    }
+
+    const terminalStatus = confirmedTerminalCheckoutStatus('wave', session);
+    if (terminalStatus) {
+      await pool.query(
+        "UPDATE pro_invoice_checkouts SET statut = ?, updated_at = NOW() WHERE id = ? AND user_id = ? AND statut IN ('creation', 'en_attente')",
+        [terminalStatus, checkout.id, checkout.user_id]
+      );
+      return true;
+    }
+
+    if (session.checkout_status === 'open') {
+      await pool.query(
+        "UPDATE pro_invoice_checkouts SET statut = 'en_attente', updated_at = NOW() WHERE id = ? AND user_id = ? AND statut = 'creation'",
+        [checkout.id, checkout.user_id]
+      );
+    }
+    return false;
+  }
+
+  if (checkout.fournisseur === 'paydunya' && checkout.reference_prestataire) {
+    const confirmation = await confirmerFacturePaydunya(checkout.reference_prestataire, credentials);
+    if (!confirmation || String(confirmation.response_code || '') !== '00') return false;
+    const status = String(confirmation.status || '').toLowerCase();
+
+    if (status === 'completed') {
+      const confirmedAmount = Number(confirmation.invoice?.total_amount ?? confirmation.total_amount);
+      if (!Number.isFinite(confirmedAmount)) return false;
+      await applySuccessfulCheckout(
+        checkout.id,
+        String(checkout.reference_prestataire),
+        confirmedAmount,
+        'paydunya',
+        null,
+        confirmation
+      );
+      return true;
+    }
+
+    const terminalStatus = confirmedTerminalCheckoutStatus('paydunya', confirmation);
+    if (terminalStatus) {
+      await pool.query(
+        "UPDATE pro_invoice_checkouts SET statut = ?, updated_at = NOW() WHERE id = ? AND user_id = ? AND statut IN ('creation', 'en_attente')",
+        [terminalStatus, checkout.id, checkout.user_id]
+      );
+      return true;
+    }
+    return false;
+  }
+
+  // Sans token PayDunya (réponse réseau perdue), l'état est indéterminé.
+  // Garder la réservation active est plus sûr que risquer un second encaissement.
+  return false;
+}
+
+async function reconcileCheckoutByReference(reference) {
+  const [rows] = await pool.query(
+    'SELECT * FROM pro_invoice_checkouts WHERE reference_interne = ? LIMIT 1',
+    [reference]
+  );
+  const checkout = rows[0];
+  if (!checkout) return false;
+  try {
+    return await reconcileCheckoutRecord(checkout);
+  } catch (err) {
+    // Une erreur réseau/provider ne constitue jamais une confirmation d'expiration.
+    console.warn('Réconciliation checkout différée :', err.message);
+    return false;
+  }
+}
+
+async function reconcileInvoiceCheckoutsForInvoice(userId, invoiceId) {
+  const [rows] = await pool.query(
+    "SELECT * FROM pro_invoice_checkouts WHERE user_id = ? AND facture_id = ? AND statut IN ('creation', 'en_attente') AND expire_at IS NOT NULL AND expire_at <= NOW() ORDER BY created_at ASC, id ASC",
+    [userId, invoiceId]
+  );
+  for (const checkout of rows) {
+    try {
+      await reconcileCheckoutRecord(checkout);
+    } catch (err) {
+      // Fail closed : conserver la réservation si le statut provider est inconnu.
+      console.warn('Réconciliation checkout différée :', err.message);
+    }
+  }
+}
+
 router.get('/:reference/status', async (req, res, next) => {
   try {
     const reference = String(req.params.reference || '');
     if (!/^[a-f0-9]{64}$/.test(reference)) return res.status(404).json({ error: 'Session introuvable.' });
+    await reconcileCheckoutByReference(reference);
     const [rows] = await pool.query(
       'SELECT c.statut, c.montant, c.devise, c.fournisseur, c.created_at, c.paid_at, f.numero AS facture_numero, COALESCE(u.entreprise_nom, u.nom) AS entreprise_nom FROM pro_invoice_checkouts c JOIN factures f ON f.id = c.facture_id AND f.user_id = c.user_id JOIN users u ON u.id = c.user_id WHERE c.reference_interne = ? LIMIT 1',
       [reference]
@@ -205,5 +337,8 @@ router.post('/paydunya', async (req, res) => {
     res.status(500).json({ error: 'Notification PayDunya non traitée ; le prestataire peut réessayer.' });
   }
 });
+
+router.reconcileInvoiceCheckoutsForInvoice = reconcileInvoiceCheckoutsForInvoice;
+router.reconcileCheckoutByReference = reconcileCheckoutByReference;
 
 module.exports = router;
