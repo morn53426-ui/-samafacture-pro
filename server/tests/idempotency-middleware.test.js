@@ -365,7 +365,7 @@ describe('Idempotence transactionnelle des créations hors ligne', () => {
     assert.equal(otherScope.response.statusCode, 201);
   });
 
-  test('après expiration des 30 jours, la réponse est purgée mais la clé reste réservée contre les doublons', async () => {
+  test('quand le corps d’un reçu ancien a été purgé, la clé reste réservée contre les doublons', async () => {
     await run(middleware, makeRequest({ key: 'cle-unique-0010' }), created);
     pool.rows[0].response_body = null;
     const retry = await run(middleware, makeRequest({ key: 'cle-unique-0010' }), created);
