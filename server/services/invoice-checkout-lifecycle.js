@@ -85,6 +85,10 @@ async function reserveInvoiceCheckout(connection, {
   // Wave expire par défaut ses sessions après 30 minutes. PayDunya annule
   // automatiquement une facture restée PENDING après 24 heures.
   const expiresInMinutes = provider === 'paydunya' ? 24 * 60 : 30;
+  // Marge de sécurité entre l'horodatage local de réservation et la création
+  // effective chez le prestataire (appel réseau). Le verrou local ne doit jamais
+  // expirer avant que le lien distant cesse d'être payable.
+  const reservationExpiresInMinutes = expiresInMinutes + 5;
   const [companyRows] = await connection.query(
     'SELECT entreprise_nom FROM users WHERE id = ? LIMIT 1',
     [userId]
@@ -92,7 +96,7 @@ async function reserveInvoiceCheckout(connection, {
   const [inserted] = await connection.query(
     `INSERT INTO pro_invoice_checkouts
       (user_id, facture_id, fournisseur, reference_interne, montant, devise, statut, expire_at)
-     VALUES (?, ?, ?, ?, ?, 'XOF', 'creation', DATE_ADD(NOW(), INTERVAL ${expiresInMinutes} MINUTE))`,
+     VALUES (?, ?, ?, ?, ?, 'XOF', 'creation', DATE_ADD(NOW(), INTERVAL ${reservationExpiresInMinutes} MINUTE))`,
     [userId, invoice.id, provider, reference, remaining]
   );
 
