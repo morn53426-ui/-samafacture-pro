@@ -646,6 +646,11 @@ test('une expiration locale seule ne libère pas le solde pour un paiement manue
 test('un webhook Wave peut solder une session existante après désactivation du prestataire', async () => {
   const invoiceId = await createInvoice('Webhook après désactivation gateway');
   const reservation = await reserve(invoiceId, 'inactive-wave-', 'wave');
+  // Simuler un acompte hérité d'une ancienne version qui pouvait coexister avec un checkout.
+  const [legacyDeposit] = await pool.query(
+    "INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant, statut) VALUES (?, ?, ?, CURDATE(), ?, 'a_encaisser')",
+    [userId, invoiceId, 'ACP-LEGACY-CHECKOUT-' + Date.now(), 1000]
+  );
   const providerRef = 'cos-disabled-gateway-test';
   const webhookSecret = 'wave-webhook-secret-test-20261129';
   const providerSession = {
@@ -730,6 +735,13 @@ test('un webhook Wave peut solder une session existante après désactivation du
     [eventId]
   );
   assert.equal(eventRecord.statut, 'traite', 'le webhook tardif et son rejeu doivent rester clôturés');
+
+  const [[legacyDepositAfter]] = await pool.query(
+    'SELECT statut FROM pro_acomptes WHERE id = ? AND user_id = ?',
+    [legacyDeposit.insertId, userId]
+  );
+  assert.equal(legacyDepositAfter.statut, 'annule',
+    'un checkout qui solde le reste de facture doit annuler un acompte hérité encore à encaisser');
 });
 
 test('seuls les statuts terminaux confirmés par Wave ou PayDunya libèrent la réservation', () => {
