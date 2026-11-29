@@ -268,7 +268,7 @@ La fondation de la migration 010 (huit tables SaaS) et le simulateur pur du cale
 - Le worker ne s'active que lorsque `SAAS_SUBSCRIPTION_SIMULATION_ENABLED=true` **et** `NODE_ENV` vaut exactement `development` ou `test`. Le drapeau est `false` par défaut dans `.env.example`.
 - Il sélectionne uniquement les abonnements actifs, mensuels, arrivés à échéance et pour lesquels la période suivante n'a pas déjà été enregistrée.
 - Le dernier consentement `auto_renewal` doit être explicite, actif et non révoqué.
-- Le dernier mandat doit provenir du faux fournisseur `simulation`, avoir le statut `simulation_authorized` et ne pas être révoqué ou expiré. Un mandat réel au statut `authorized` est rejeté.
+- Le dernier mandat doit provenir du faux fournisseur `simulation`, avoir le statut `sim_authorized` et ne pas être révoqué ou expiré. Un mandat réel au statut `authorized` est rejeté.
 - Une transaction enregistre une période au statut `simulation`, une tentative au statut `simulated` avec `simulated=1`, et un événement d'audit. Les clés déterministes, les contraintes uniques et un verrou MySQL limitent les doublons.
 
 ### Limites qui restent strictes
