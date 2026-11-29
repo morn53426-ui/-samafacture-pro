@@ -318,8 +318,9 @@ test('un webhook Wave peut solder une session existante après désactivation du
     })), 'live']
   );
 
+  const eventId = 'EV_DISABLED_GATEWAY_TEST_' + Date.now();
   const event = {
-    id: 'EV_DISABLED_GATEWAY_TEST',
+    id: eventId,
     type: 'checkout.session.completed',
     data: providerSession
   };
@@ -374,7 +375,7 @@ test('un webhook Wave peut solder une session existante après désactivation du
 
   const [[eventRecord]] = await pool.query(
     "SELECT statut FROM pro_payment_webhook_events WHERE fournisseur = 'wave' AND event_id = ?",
-    ['EV_DISABLED_GATEWAY_TEST']
+    [eventId]
   );
   assert.equal(eventRecord.statut, 'traite', 'le webhook tardif et son rejeu doivent rester clôturés');
 });
