@@ -83,23 +83,74 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
     const nowSql = clock.now_sql;
 
     const [candidates] = await conn.query(
-      `SELECT id
-         FROM saas_subscriptions
-        WHERE statut = 'active'
-          AND auto_renew_enabled = 1
-          AND interval_months = 1
-          AND next_renewal_at IS NOT NULL
-          AND next_renewal_at <= ?
-          AND current_period_end IS NOT NULL
+      `SELECT s.id
+         FROM saas_subscriptions s
+        WHERE s.statut = 'active'
+          AND s.auto_renew_enabled = 1
+          AND s.cancel_at_period_end = 0
+          AND s.cancelled_at IS NULL
+          AND s.interval_months = 1
+          AND s.plan IN ('starter', 'pro', 'entreprise')
+          AND s.amount > 0
+          AND CHAR_LENGTH(TRIM(s.currency)) = 3
+          AND s.billing_anchor_day BETWEEN 1 AND 31
+          AND s.next_renewal_at IS NOT NULL
+          AND s.next_renewal_at <= ?
+          AND s.current_period_end IS NOT NULL
           AND NOT EXISTS (
             SELECT 1
               FROM saas_subscription_periods p
-             WHERE p.subscription_id = saas_subscriptions.id
-               AND p.period_start = saas_subscriptions.current_period_end
+             WHERE p.subscription_id = s.id
+               AND p.period_start = s.current_period_end
           )
-        ORDER BY next_renewal_at ASC, id ASC
+          AND EXISTS (
+            SELECT 1
+              FROM saas_subscription_consents c
+             WHERE c.subscription_id = s.id
+               AND c.user_id = s.user_id
+               AND c.consent_scope = 'auto_renewal'
+               AND c.opted_in = 1
+               AND c.consented_at IS NOT NULL
+               AND c.revoked_at IS NULL
+               AND c.amount = s.amount
+               AND UPPER(c.currency) = UPPER(s.currency)
+               AND c.interval_months = s.interval_months
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM saas_subscription_consents newer
+                  WHERE newer.subscription_id = c.subscription_id
+                    AND newer.user_id = c.user_id
+                    AND newer.consent_scope = c.consent_scope
+                    AND (
+                      newer.created_at > c.created_at
+                      OR (newer.created_at = c.created_at AND newer.id > c.id)
+                    )
+               )
+          )
+          AND EXISTS (
+            SELECT 1
+              FROM saas_subscription_mandates m
+             WHERE m.subscription_id = s.id
+               AND m.user_id = s.user_id
+               AND m.fournisseur = 'simulation'
+               AND m.statut = 'sim_authorized'
+               AND m.authorized_at IS NOT NULL
+               AND m.revoked_at IS NULL
+               AND (m.expires_at IS NULL OR m.expires_at > ?)
+               AND NOT EXISTS (
+                 SELECT 1
+                   FROM saas_subscription_mandates newer
+                  WHERE newer.subscription_id = m.subscription_id
+                    AND newer.user_id = m.user_id
+                    AND (
+                      newer.created_at > m.created_at
+                      OR (newer.created_at = m.created_at AND newer.id > m.id)
+                    )
+               )
+          )
+        ORDER BY s.next_renewal_at ASC, s.id ASC
         LIMIT ?`,
-      [nowSql, MAX_SUBSCRIPTIONS_PER_PASS]
+      [nowSql, nowSql, MAX_SUBSCRIPTIONS_PER_PASS]
     );
 
     let simulated = 0;
@@ -114,6 +165,8 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
             WHERE id = ?
               AND statut = 'active'
               AND auto_renew_enabled = 1
+              AND cancel_at_period_end = 0
+              AND cancelled_at IS NULL
               AND interval_months = 1
               AND next_renewal_at IS NOT NULL
               AND next_renewal_at <= ?
@@ -139,7 +192,7 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
         // On lit le dernier consentement (et non le dernier consentement actif) :
         // un opt-out plus récent doit neutraliser un ancien opt-in.
         const [consentRows] = await conn.query(
-          `SELECT opted_in, consented_at, revoked_at
+          `SELECT opted_in, consented_at, revoked_at, amount, currency, interval_months
              FROM saas_subscription_consents
             WHERE subscription_id = ? AND user_id = ? AND consent_scope = ?
             ORDER BY created_at DESC, id DESC
@@ -151,7 +204,10 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
         const consentActive = !!consent &&
           Number(consent.opted_in) === 1 &&
           !!consent.consented_at &&
-          !consent.revoked_at;
+          !consent.revoked_at &&
+          Number(consent.amount) === Number(subscription.amount) &&
+          String(consent.currency).toUpperCase() === String(subscription.currency).toUpperCase() &&
+          Number(consent.interval_months) === Number(subscription.interval_months);
 
         // Le dry-run refuse volontairement un mandat réel, même "authorized".
         // Seul le faux fournisseur local et son statut dédié sont acceptés.
@@ -168,6 +224,7 @@ async function runSaasSubscriptionDryRun({ database = pool } = {}) {
         const mandateActive = !!mandate &&
           mandate.fournisseur === 'simulation' &&
           mandate.statut === 'sim_authorized' &&
+          !!mandate.authorized_at &&
           !mandate.revoked_at &&
           (!mandate.expires_at || String(mandate.expires_at) > nowSql);
 
