@@ -328,6 +328,11 @@ test('les espaces entreprise isolent les clients, les factures et les permission
   assert.equal(creditList.status, 200, creditList.text);
   assert.equal(creditList.body.avoirs.some(row => Number(row.id) === Number(foreignCredit.insertId)), false,
     'la liste des avoirs B doit exclure un avoir référant une facture A');
+  const listedCredit = creditList.body.avoirs.find(row => Number(row.id) !== Number(foreignCredit.insertId));
+  if (listedCredit) {
+    assert.equal(listedCredit.comptabilisation_statut, 'non_comptabilise',
+      'les avoirs historiques doivent exposer leur état de comptabilisation');
+  }
 
   const crossTenantCreditStatus = await request(app)
     .put('/api/pro/credit-notes/' + foreignCredit.insertId + '/status')
