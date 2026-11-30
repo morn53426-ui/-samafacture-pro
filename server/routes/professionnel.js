@@ -255,6 +255,34 @@ router.get('/delivery-notes', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/**
+ * @openapi
+ * /pro/credit-notes:
+ *   get:
+ *     summary: Liste les avoirs du tenant courant
+ *     tags: [Professionnel]
+ *     responses:
+ *       200:
+ *         description: Avoirs, incluant les lignes détaillées lorsqu'elles existent.
+ *   post:
+ *     summary: Crée un avoir global en brouillon
+ *     tags: [Professionnel]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [facture_id, montant, motif]
+ *             properties:
+ *               facture_id: { type: integer }
+ *               montant: { type: number, format: double, description: Montant global TTC, avec au plus deux décimales }
+ *               motif: { type: string, maxLength: 500 }
+ *               date_emission: { type: string, format: date }
+ *     responses:
+ *       201: { description: Avoir créé en brouillon }
+ *       400: { description: Données invalides ou montant supérieur au disponible }
+ */
 router.get('/credit-notes', async (req, res, next) => {
   try {
     const [rows] = await pool.query('SELECT a.*, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? ORDER BY a.date_emission DESC, a.id DESC LIMIT 250', [owner(req)]);
@@ -291,6 +319,31 @@ router.post('/credit-notes', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /pro/credit-notes/{id}/status:
+ *   put:
+ *     summary: Valide ou rejette un avoir en brouillon
+ *     tags: [Professionnel]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [statut]
+ *             properties:
+ *               statut: { type: string, enum: [valide, rejete] }
+ *     responses:
+ *       200: { description: Statut modifié }
+ *       400: { description: Statut invalide }
+ *       404: { description: Avoir introuvable ou déjà traité }
+ */
 router.put('/credit-notes/:id/status', async (req, res, next) => {
   try {
     const statut = req.body.statut;
