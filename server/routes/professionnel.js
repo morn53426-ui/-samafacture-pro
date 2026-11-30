@@ -373,7 +373,8 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
     if (Number(credit.montant) > available + 0.001) {
       await conn.rollback();
       return res.status(409).json({
-        error: 'Le montant cumulé des avoirs dépasse désormais le total disponible de la facture.'
+        error: 'Le montant cumulé des avoirs dépasse désormais le total disponible de la facture.',
+        code: 'AVOIRS_TOTAL_DEPASSE'
       });
     }
     const [result] = await conn.query(
