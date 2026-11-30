@@ -2740,6 +2740,18 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   await groupPage.waitForFunction(() =>
     getComputedStyle(document.querySelector('.group-panel')).backgroundColor === 'rgb(26, 27, 46)'
   );
+  // Le rail a sa propre transition de 160 ms : attendre que la couleur du lien
+  // actif se stabilise avant d'en mesurer le contraste (sinon on lit une valeur
+  // intermédiaire entre le thème clair et le thème sombre).
+  await groupPage.waitForFunction(() => {
+    const nav = document.querySelector('#app-sidebar .nav-item.active');
+    if (!nav) return false;
+    const style = getComputedStyle(nav);
+    const signature = style.color + '|' + style.backgroundColor;
+    if (window.__navStyleSignature === signature) return true;
+    window.__navStyleSignature = signature;
+    return false;
+  });
   const dark = await readGroupTheme();
   assert.equal(dark.theme, 'dark', 'Le centre Entreprise doit appliquer le thème sombre sans rechargement.');
   assert.equal(dark.page, 'rgb(17, 18, 34)', 'Le fond du centre Entreprise doit suivre l’indigo profond du thème sombre SUNUPILOT.');

@@ -52,8 +52,8 @@ router.get('/', async (req, res, next) => {
 
     const baseSql = `
       SELECT c.*,
-        COALESCE(SUM(CASE WHEN f.type = 'facture' THEN f.total END), 0) as total_facture,
-        COALESCE(SUM(CASE WHEN f.type = 'facture' THEN f.montant_paye END), 0) as total_paye
+        COALESCE(SUM(CASE WHEN f.type = 'facture' AND f.statut <> 'annulee' THEN f.total END), 0) as total_facture,
+        COALESCE(SUM(CASE WHEN f.type = 'facture' AND f.statut <> 'annulee' THEN f.montant_paye END), 0) as total_paye
       FROM clients c
       LEFT JOIN factures f ON f.client_id = c.id AND f.user_id = c.user_id
       WHERE c.user_id = ?${q ? ' AND (c.nom LIKE ? OR c.email LIKE ? OR c.telephone LIKE ?)' : ''}

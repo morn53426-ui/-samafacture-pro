@@ -44,6 +44,25 @@ function round2(n) {
 }
 
 /**
+ * Valide un montant de paiement. Les nombres JS finis et les chaînes décimales
+ * (jusqu'à deux décimales) sont acceptés ; les booléens, tableaux, objets, valeurs
+ * vides, notations exponentielles/hexadécimales et montants non positifs sont rejetés.
+ * Cela évite que Number(true) ou Number('0x10') devienne un paiement valide.
+ */
+function parsePaymentAmount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? round2(value) : null;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
+    const parsed = Number(text);
+    return Number.isFinite(parsed) && parsed > 0 ? round2(parsed) : null;
+  }
+  return null;
+}
+
+/**
  * Insère toutes les lignes d'une facture/devis en UNE seule requête (multi-row INSERT) plutôt
  * qu'une requête par ligne — voir AMELIORATIONS_SCALABILITE.md. Sur une facture de 20 lignes,
  * c'est 1 aller-retour MySQL au lieu de 20 : à volume élevé (beaucoup de créations/duplications
@@ -170,25 +189,52 @@ function computeTotals(lignes, remise, frais_livraison) {
     ligneHTNetteCents: ligne.ligneHTCents - allocationsRemise[index].part
   }));
 
-  // La TVA est arrondie une seule fois au niveau du document (comme dans le calcul
-  // comptable précédent), plutôt que d'arrondir chaque ligne indépendamment.
+  // La TVA est arrondie une seule fois au niveau du document, puis répartie entre les
+  // lignes au prorata de leur TVA nette (méthode des plus grands restes). `total_ligne`
+  // est donc le HT net de remise + la TVA réellement attribuée à la ligne, et non le HT
+  // brut + une TVA calculée avant remise. Conséquence documentée et testée :
+  // SUM(total_ligne) = sous_total - remise + total_tva = total - frais_livraison.
+  // Les agrégats par produit ne surestiment ainsi plus le chiffre d'affaires lorsqu'une
+  // remise est appliquée, sans attribuer les frais de livraison (globaux) aux lignes.
   let totalTVANumerateur = 0n;
-  const computedLignes = lignesAvecRemise.map((ligne) => {
+  for (const ligne of lignesAvecRemise) {
     totalTVANumerateur += ligne.ligneHTNetteCents * ligne.tvaHundredths;
-    const totalLigneTVACents = roundBigIntDivision(
-      ligne.ligneHTCents * ligne.tvaHundredths,
-      taxScale
-    );
+  }
+  const totalTVACents = roundBigIntDivision(totalTVANumerateur, taxScale);
+
+  const tvaParLigne = lignesAvecRemise.map((ligne, index) => {
+    const numerateur = ligne.ligneHTNetteCents * ligne.tvaHundredths;
+    return {
+      index,
+      part: numerateur / taxScale,
+      reste: numerateur % taxScale
+    };
+  });
+  let centimesTvaRestants = totalTVACents -
+    tvaParLigne.reduce((sum, allocation) => sum + allocation.part, 0n);
+  const ordreTva = [...tvaParLigne].sort((a, b) => {
+    if (a.reste === b.reste) return a.index - b.index;
+    return a.reste > b.reste ? -1 : 1;
+  });
+  for (const allocation of ordreTva) {
+    if (centimesTvaRestants <= 0n) break;
+    allocation.part += 1n;
+    centimesTvaRestants -= 1n;
+  }
+  if (centimesTvaRestants !== 0n) {
+    throw new Error('Impossible de répartir la TVA au centime près.');
+  }
+
+  const computedLignes = lignesAvecRemise.map((ligne, index) => {
     const {
       ligneHTCents, tvaHundredths, ligneHTNetteCents, ...lignePublique
     } = ligne;
     return {
       ...lignePublique,
-      total_ligne: centsToAmount(ligneHTCents + totalLigneTVACents, 'Total de ligne')
+      total_ligne: centsToAmount(ligneHTNetteCents + tvaParLigne[index].part, 'Total de ligne')
     };
   });
 
-  const totalTVACents = roundBigIntDivision(totalTVANumerateur, taxScale);
   const totalCents = sousTotalCents - remiseCents + totalTVACents + frais.scaled;
   return {
     computedLignes,
@@ -1393,11 +1439,10 @@ router.post('/:id/paiements', async (req, res, next) => {
     }
 
     const { montant, methode, reference } = req.body;
-    montantNum = round2(Number(montant));
+    montantNum = parsePaymentAmount(montant);
     methodeValidee = typeof methode === 'string' ? methode.trim().slice(0, 50) : '';
     referenceValidee = optionalText(reference, 100);
-    if (!Number.isFinite(montantNum) || montantNum <= 0 ||
-        montantNum > 999999999999.99 || !methodeValidee) {
+    if (montantNum === null || montantNum > 999999999999.99 || !methodeValidee) {
       return res.status(400).json({ error: 'Montant positif (au centime) et méthode de paiement valides requis.' });
     }
 

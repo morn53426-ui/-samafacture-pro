@@ -23,6 +23,15 @@ const TERMS_VERSION = '2026-11-13';
 const PRIVACY_VERSION = '2026-11-13';
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
 
+// Validation d'email volontairement simple (pas de RFC complète) : elle rejette les
+// valeurs non textuelles et les formats manifestement invalides avant tout appel bcrypt
+// ou SQL, sans imposer de contrainte que les adresses réelles n'auraient pas.
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function normalizeEmail(value) {
+  return typeof value === 'string' ? value.trim().toLowerCase() : '';
+}
+
 // Un compte créé pour rejoindre une équipe ou un groupe de sociétés ne reçoit pas
 // un essai individuel concurrent : l'accès métier vient de l'entreprise invitante.
 async function hasPendingWorkspaceInvitation(email) {
@@ -203,8 +212,12 @@ router.post('/register', registerLimiter, async (req, res, next) => {
   try {
     const { nom, email, password, entreprise_nom, acceptTerms, plan } = req.body;
 
-    if (!nom || !email || !password) {
+    if (typeof nom !== 'string' || !nom.trim() || typeof email !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ error: 'Nom, email et mot de passe sont obligatoires.' });
+    }
+    const emailLower = normalizeEmail(email);
+    if (!EMAIL_PATTERN.test(emailLower)) {
+      return res.status(400).json({ error: 'Adresse email invalide.' });
     }
     if (acceptTerms !== true) {
       return res.status(400).json({ error: 'Vous devez accepter les conditions d’utilisation et confirmer avoir pris connaissance de la politique de confidentialité.' });
@@ -212,8 +225,10 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     if (password.length < 8) {
       return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
     }
+    if (entreprise_nom !== undefined && entreprise_nom !== null && typeof entreprise_nom !== 'string') {
+      return res.status(400).json({ error: 'Le nom de l’entreprise doit être une chaîne de caractères.' });
+    }
 
-    const emailLower = email.trim().toLowerCase();
     const requestedTrialPlan = plan === undefined ? null : normalizeTrialPlan(plan);
     if (plan !== undefined && !requestedTrialPlan) {
       return res.status(400).json({ error: 'Formule d’essai invalide. Choisissez Standard, Pro ou Entreprise.' });
@@ -235,7 +250,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version,
              plan, trial_plan, trial_started_at, trial_ends_at, trial_status)
            VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 DAY), 'trialing')`,
-          [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
+          [nom.trim(), emailLower, hash, (entreprise_nom || '').trim() || nom.trim(), TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
         );
       } else {
         // Rétrocompatibilité API : les anciens clients qui n'envoient pas de plan
@@ -243,7 +258,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
         [result] = await pool.query(
           `INSERT INTO users (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version)
            VALUES (?, ?, ?, ?, NOW(), ?, ?)`,
-          [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION]
+          [nom.trim(), emailLower, hash, (entreprise_nom || '').trim() || nom.trim(), TERMS_VERSION, PRIVACY_VERSION]
         );
       }
     } catch (err) {
@@ -296,11 +311,11 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 router.post('/login', loginLimiter, async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ error: 'Email et mot de passe requis.' });
     }
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
+    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [normalizeEmail(email)]);
     const user = rows[0];
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({ error: 'Email ou mot de passe incorrect.' });
@@ -510,9 +525,11 @@ router.post('/logout', (req, res, next) => {
 router.post('/mot-de-passe-oublie', resetLimiter, async (req, res, next) => {
   try {
     const { email } = req.body;
-    if (!email) return res.status(400).json({ error: 'Adresse email requise.' });
+    if (typeof email !== 'string' || !EMAIL_PATTERN.test(normalizeEmail(email))) {
+      return res.status(400).json({ error: 'Adresse email invalide.' });
+    }
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
+    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [normalizeEmail(email)]);
     const user = rows[0];
 
     // Réponse volontairement identique que le compte existe ou non, pour ne pas révéler
@@ -527,12 +544,17 @@ router.post('/mot-de-passe-oublie', resetLimiter, async (req, res, next) => {
       await pool.query('UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?', [tokenHash, expires, user.id]);
 
       const resetUrl = `${process.env.APP_URL || 'http://localhost:4000'}/reinitialiser-mot-de-passe.html?token=${rawToken}`;
-      await sendMail({
-        to: user.email,
-        subject: 'Réinitialisation de votre mot de passe SamaFacture Pro',
-        text: `Bonjour ${user.nom},\n\nVous avez demandé à réinitialiser votre mot de passe. Cliquez sur ce lien (valable 30 minutes) :\n${resetUrl}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet email.`,
-        html: `<p>Bonjour ${escapeHtmlEmail(user.nom)},</p><p>Vous avez demandé à réinitialiser votre mot de passe. Ce lien est valable 30 minutes :</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>`
-      });
+      try {
+        await sendMail({
+          to: user.email,
+          subject: 'Réinitialisation de votre mot de passe SamaFacture Pro',
+          text: `Bonjour ${user.nom},\n\nVous avez demandé à réinitialiser votre mot de passe. Cliquez sur ce lien (valable 30 minutes) :\n${resetUrl}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez cet email.`,
+          html: `<p>Bonjour ${escapeHtmlEmail(user.nom)},</p><p>Vous avez demandé à réinitialiser votre mot de passe. Ce lien est valable 30 minutes :</p><p><a href="${resetUrl}">${resetUrl}</a></p><p>Si vous n'êtes pas à l'origine de cette demande, ignorez cet email.</p>`
+        });
+      } catch (mailErr) {
+        // Ne pas révéler l'existence du compte ni l'échec SMTP.
+        console.error('Email de réinitialisation non envoyé.');
+      }
     }
 
     res.json(genericMessage);
@@ -563,10 +585,16 @@ router.post('/mot-de-passe-oublie', resetLimiter, async (req, res, next) => {
 router.post('/reinitialiser-mot-de-passe', async (req, res, next) => {
   try {
     const { token, password } = req.body;
-    if (!token || !password) return res.status(400).json({ error: 'Lien invalide.' });
+    if (typeof token !== 'string' || typeof password !== 'string' || !token.trim() || !password) {
+      return res.status(400).json({ error: 'Lien invalide.' });
+    }
     if (password.length < 8) return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
+    const tokenValue = token.trim();
+    if (!/^[a-f0-9]{64}$/i.test(tokenValue)) {
+      return res.status(400).json({ error: 'Ce lien de réinitialisation est invalide ou a expiré.' });
+    }
 
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const tokenHash = crypto.createHash('sha256').update(tokenValue).digest('hex');
     const [rows] = await pool.query(
       'SELECT * FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW()',
       [tokenHash]

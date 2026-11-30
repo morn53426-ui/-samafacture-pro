@@ -119,7 +119,12 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       validProducts = new Set(products.map(p => Number(p.id)));
     }
     const lines = inputLines.map(l => ({ ...l, produit_id: validProducts.has(Number(l.produit_id)) ? Number(l.produit_id) : null }));
-    const totals = computeTotals(lines, req.body.remise, req.body.frais_livraison);
+    let totals;
+    try {
+      totals = computeTotals(lines, req.body.remise, req.body.frais_livraison);
+    } catch (calculationError) {
+      return res.status(400).json({ error: calculationError.message || 'Les montants de la facture sont invalides.' });
+    }
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const quota = await reserveMonthlyInvoiceQuota(conn, uid);
@@ -148,7 +153,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     const numero = 'API-' + dateEmission.slice(0, 4) + '-' + crypto.randomBytes(5).toString('hex').toUpperCase();
     const [result] = await conn.query(
       'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, Number(req.body.frais_livraison) || 0, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, crypto.randomBytes(4).toString('hex').toUpperCase(), idempotencyKey]
+      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, crypto.randomBytes(4).toString('hex').toUpperCase(), idempotencyKey]
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await ajusterStockFacture(conn, result.insertId, uid, -1);

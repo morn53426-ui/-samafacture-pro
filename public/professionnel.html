@@ -617,7 +617,7 @@ el('link-form').addEventListener('submit', async e => {
     const result = await Api.post('/pro/payment-links', { facture_id: Number(el('link-invoice').value), montant: Number(el('link-amount').value), expire_jours: el('link-expiry').value || null });
     currentPaymentLink = result.url;
     el('new-payment-link').hidden = false;
-    el('new-payment-link').innerHTML = '<strong>Lien créé</strong><p><a href="' + escapeHtml(result.url) + '" target="_blank" rel="noopener">' + escapeHtml(result.url) + '</a></p><img alt="QR code de paiement" src="' + result.qr_code + '" style="width:180px;height:180px;object-fit:contain;" /><p class="pro-note">Demande de paiement à partager. Le paiement doit être confirmé via le prestataire ou enregistré manuellement après vérification.</p><button class="btn btn-sm btn-outline" type="button" onclick="copyPaymentLink()">Copier le lien</button>';
+    el('new-payment-link').innerHTML = '<strong>Lien créé</strong><p><a href="' + escapeHtml(result.url) + '" target="_blank" rel="noopener">' + escapeHtml(result.url) + '</a></p><img decoding="async" loading="lazy" alt="QR code de paiement" src="' + result.qr_code + '" style="width:180px;height:180px;object-fit:contain;" /><p class="pro-note">Demande de paiement à partager. Le paiement doit être confirmé via le prestataire ou enregistré manuellement après vérification.</p><button class="btn btn-sm btn-outline" type="button" onclick="copyPaymentLink()">Copier le lien</button>';
     await loadWorkspace();
   } catch (err) { alert(err.message); }
 });

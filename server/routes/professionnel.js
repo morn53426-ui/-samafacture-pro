@@ -21,8 +21,19 @@ router.use(requireAuth, resolveTenant, requirePermission);
 const owner = (req) => Number(req.tenantId);
 const actor = (req) => Number(req.actorId || req.user.id);
 const idOk = (value) => /^\d+$/.test(String(value || '')) && Number(value) > 0;
+// Parseur décimal strict : contrairement à Number(), il refuse '1e2', '0x10',
+// true, [], les chaînes vides et les valeurs à plus de deux décimales.
 const money = (value) => {
-  const amount = Number(value);
+  let amount;
+  if (typeof value === 'number') {
+    amount = value;
+  } else if (typeof value === 'string') {
+    const text = value.trim();
+    if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
+    amount = Number(text);
+  } else {
+    return null;
+  }
   if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999) return null;
   return Math.round((amount + Number.EPSILON) * 100) / 100;
 };

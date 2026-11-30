@@ -1358,8 +1358,8 @@
     const removeBtn = document.getElementById('logo-remove-btn');
     const mockLogo = document.getElementById('lp-mock-logo');
     if (currentLogo) {
-      preview.innerHTML = `<img src="${escapeHtml(currentLogo)}" alt="Logo" />`;
-      mockLogo.innerHTML = `<img src="${escapeHtml(currentLogo)}" alt="Logo" />`;
+      preview.innerHTML = `<img decoding="async" loading="lazy" src="${escapeHtml(currentLogo)}" alt="Logo" />`;
+      mockLogo.innerHTML = `<img decoding="async" loading="lazy" src="${escapeHtml(currentLogo)}" alt="Logo" />`;
       overlay.textContent = 'Changer';
       removeBtn.style.display = 'inline-flex';
     } else {
@@ -1402,7 +1402,7 @@
     const preview = document.getElementById('signature-preview');
     const removeBtn = document.getElementById('signature-remove-btn');
     if (currentSignature) {
-      preview.innerHTML = `<img src="${escapeHtml(currentSignature)}" alt="Signature" style="width:100%; height:100%; object-fit:contain;" />`;
+      preview.innerHTML = `<img decoding="async" loading="lazy" src="${escapeHtml(currentSignature)}" alt="Signature" style="width:100%; height:100%; object-fit:contain;" />`;
       removeBtn.style.display = 'inline-flex';
     } else {
       preview.innerHTML = `<span style="color:var(--ink-soft); font-size:0.7rem;">Aucune signature</span>`;

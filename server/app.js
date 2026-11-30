@@ -76,7 +76,13 @@ app.use((req, res, next) => {
 // Nécessaire si l'app tourne derrière un reverse proxy / load balancer (Nginx, etc.) en
 // production, pour que req.ip (utilisé par les limiteurs de requêtes) reflète la vraie
 // adresse du visiteur plutôt que celle du proxy.
-if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
+// Seules des valeurs explicitement positives activent la confiance : une variable définie
+// à "0", "false" ou "" ne doit pas faire confiance aveuglément à X-Forwarded-For, sinon un
+// client pourrait usurper son adresse et contourner les limiteurs de requêtes.
+const trustProxyValue = String(process.env.TRUST_PROXY || '').trim().toLowerCase();
+if (['1', 'true', 'yes'].includes(trustProxyValue)) {
+  app.set('trust proxy', 1);
+}
 
 app.use(compression()); // compresse les réponses (gzip/brotli) : bande passante et temps de réponse réduits
 
@@ -448,6 +454,9 @@ app.use((err, req, res, next) => {
   // de passe, un jeton, ou une donnée client sensible par erreur).
   console.error(`[${req.requestId || '-'}] [${req.method} ${sanitizeRequestTargetForLog(req.originalUrl || req.url)}]${req.user ? ` user#${req.user.id}` : ''}`, sanitizeErrorForLog(err));
   captureException(err);
+  // Si les en-têtes sont déjà partis, impossible de renvoyer un statut JSON : déléguer au
+  // gestionnaire final d'Express pour couper proprement la connexion.
+  if (res.headersSent) return next(err);
   if (isPoolSaturationError(err)) {
     res.setHeader('Retry-After', '2');
     return res.status(503).json({ error: 'Serveur temporairement surchargé, veuillez réessayer.' });
@@ -515,6 +524,7 @@ async function start() {
   }
 
   const server = http.createServer(app);
+  app.disable('x-powered-by');
   await initSocket(server);
   // En mode cluster (npm run start:cluster), le processus principal (cluster.js) est
   // celui qui écoute réellement sur PORT et redistribue les connexions aux workers via

@@ -16,12 +16,13 @@
 <link rel="apple-touch-icon" href="images/icon-192.png" />
 </head>
 <body>
+  <main>
   <div class="auth-wrap">
     <div id="auth-side-root"></div>
     <div class="auth-form-side">
       <div class="auth-form-card">
         <div class="auth-form-badge">
-          <div class="mark"><img src="images/icon-192.png" alt="" /></div>
+          <div class="mark"><img decoding="async" loading="lazy" src="images/icon-192.png" alt="" /></div>
           <span>Sunupilot</span>
         </div>
         <h2>Connexion à votre espace</h2>
@@ -41,7 +42,7 @@
           <div class="field">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <label for="password" style="margin-bottom:0;">Mot de passe</label>
-              <a href="mot-de-passe-oublie.html" style="font-size:0.8rem; color:var(--emerald); font-weight:600;">Mot de passe oublié ?</a>
+              <a href="mot-de-passe-oublie.html" style="font-size:0.8rem; color:var(--emerald); font-weight:600; display:inline-block; padding:12px 6px; margin:-12px -6px;">Mot de passe oublié ?</a>
             </div>
             <input type="password" id="password" name="password" autocomplete="current-password" required placeholder="••••••••" />
           </div>
@@ -53,6 +54,7 @@
       </div>
     </div>
   </div>
+  </main>
 
 <script src="js/api.js"></script>
 <script src="js/pwa.js"></script>

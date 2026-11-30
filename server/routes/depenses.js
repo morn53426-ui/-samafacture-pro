@@ -3,11 +3,32 @@ const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
-const { positiveNumber } = require('../utils/validation');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
+
+const MAX_EXPENSE_AMOUNT = 999999999999.99;
+
+/**
+ * Convertit un montant de dépense en nombre, ou retourne null si la valeur n'est pas
+ * un nombre positif/nul explicitement fourni. Les chaînes acceptées sont décimales
+ * (pas d'exposant ni d'hexadécimal) et limitées à deux décimales, comme la colonne
+ * MySQL DECIMAL(14,2). Cela évite qu'une valeur comme "abc" ou -5 soit silencieusement
+ * remplacée par 0 lors de l'insertion.
+ */
+function parseExpenseAmount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value >= 0 && value <= MAX_EXPENSE_AMOUNT ? value : null;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
+    const parsed = Number(text);
+    return Number.isFinite(parsed) && parsed <= MAX_EXPENSE_AMOUNT ? parsed : null;
+  }
+  return null;
+}
 
 /**
  * @openapi
@@ -95,7 +116,10 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
   try {
     const { libelle, montant, categorie, date_depense, notes } = req.body;
     const modeReglement = req.body.mode_reglement === undefined ? 'caisse' : req.body.mode_reglement;
-    if (!libelle || !montant) return res.status(400).json({ error: 'Le libellé et le montant sont obligatoires.' });
+    const montantNum = parseExpenseAmount(montant);
+    if (typeof libelle !== 'string' || !libelle.trim() || montantNum === null) {
+      return res.status(400).json({ error: 'Le libellé et un montant positif ou nul sont obligatoires.' });
+    }
     if (!['caisse', 'banque'].includes(modeReglement)) {
       return res.status(400).json({ error: 'Le mode de règlement doit être caisse ou banque.', code: 'MODE_REGLEMENT_INVALIDE' });
     }
@@ -110,7 +134,7 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
     }
     const [result] = await conn.query(
       `INSERT INTO depenses (user_id, libelle, montant, categorie, mode_reglement, date_depense, notes) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [req.tenantId, libelle, positiveNumber(montant, 0), categorie || null, modeReglement, date_depense || new Date().toISOString().slice(0, 10), notes || null]
+      [req.tenantId, libelle, montantNum, categorie || null, modeReglement, date_depense || new Date().toISOString().slice(0, 10), notes || null]
     );
     const [rows] = await conn.query('SELECT * FROM depenses WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
     if (ownsConnection) await conn.commit();
@@ -167,9 +191,17 @@ router.put('/:id', async (req, res, next) => {
       });
     }
     const { libelle, montant, categorie, date_depense, notes } = req.body;
-    if (libelle !== undefined && !String(libelle).trim()) {
+    if (libelle !== undefined && (typeof libelle !== 'string' || !libelle.trim())) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le libellé est obligatoire.' });
+    }
+    let montantNum = existing.montant;
+    if (montant !== undefined) {
+      montantNum = parseExpenseAmount(montant);
+      if (montantNum === null) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'Le montant doit être un nombre positif ou nul.' });
+      }
     }
     const modeReglement = req.body.mode_reglement === undefined
       ? (existing.mode_reglement || 'caisse')
@@ -181,8 +213,8 @@ router.put('/:id', async (req, res, next) => {
     await conn.query(
       'UPDATE depenses SET libelle=?, montant=?, categorie=?, mode_reglement=?, date_depense=?, notes=? WHERE id = ? AND user_id = ?',
       [
-        libelle !== undefined ? String(libelle).trim() : existing.libelle,
-        montant !== undefined ? positiveNumber(montant, existing.montant) : existing.montant,
+        libelle !== undefined ? libelle.trim() : existing.libelle,
+        montantNum,
         categorie ?? existing.categorie,
         modeReglement,
         date_depense ?? existing.date_depense,

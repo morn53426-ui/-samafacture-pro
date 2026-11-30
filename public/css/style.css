@@ -467,6 +467,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
   box-shadow: var(--shadow-card);
   padding: var(--space-5) var(--space-6);
   overflow-x: auto;
+  max-width: 100%;
   transition: box-shadow var(--dur-base) var(--ease-standard), transform var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard), opacity var(--dur-base) var(--ease-standard);
 }
 
@@ -931,7 +932,7 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 /* Flèches de navigation */
 .auth-slider-arrow {
   position: absolute; top: 50%; transform: translateY(-50%);
-  width: 42px; height: 42px; border-radius: 50%;
+  width: 44px; height: 44px; border-radius: 50%;
   background: rgba(255,255,255,0.14);
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(255,255,255,0.3);
@@ -949,6 +950,8 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 .auth-slider-dots { display: flex; gap: 8px; margin-top: 14px; }
 .auth-slider-dots .dot {
   width: 22px; height: 7px; border-radius: 999px;
+  padding: 19px 11px;
+  margin: -19px -11px;
   background: rgba(255,255,255,0.4);
   cursor: pointer;
   transform: scaleX(0.32);
@@ -1253,8 +1256,8 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 }
 
 .lp-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 20px 6vw; max-width: 1280px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 20px 6vw; max-width: 100%; width: 100%; box-sizing: border-box; margin: 0 auto; overflow: hidden;
 }
 .lp-header .brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; color: var(--navy-950); }
 .lp-header .brand img { width: 34px; height: 34px; border-radius: 8px; }
@@ -1361,15 +1364,20 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 6rem;
+  overflow-x: hidden;
+  max-width: 100vw;
 }
 
 body {
-  min-width: 320px;
-  overflow-x: clip;
+  min-width: 0;
+  max-width: 100vw;
+  overflow-x: hidden;
 }
 
 .app-shell {
   min-height: 100svh;
+  max-width: 100vw;
+  overflow-x: hidden;
 }
 
 .main-content,
@@ -1494,6 +1502,9 @@ img {
 
   .btn:not(:disabled):hover {
     transform: translateY(-1px);
+  }
+  .btn:not(:disabled):active {
+    transform: scale(0.97);
   }
 }
 
@@ -3507,7 +3518,7 @@ textarea { line-height: 1.55; }
 .app-topbar-account { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .app-topbar-avatar {
   display: grid; place-items: center; flex: 0 0 42px;
-  width: 42px; height: 42px; border-radius: 50%;
+  width: 44px; height: 44px; border-radius: 50%;
   background: linear-gradient(135deg, #0A7A45, #29265E);
   color: #fff; font-size: .85rem; font-weight: 800;
 }
@@ -3654,7 +3665,7 @@ thead th { background: #F2F6FD; color: #52627D; }
 .dashboard-client .avatar { width:34px; height:34px; font-size:.72rem; }
 .dashboard-client-name { min-width:0; overflow-wrap:anywhere; color:var(--navy-950); font-size:.75rem; font-weight:700; }
 .dashboard-client-contact { overflow-wrap:anywhere; color:var(--ink-soft); font-size:.67rem; }
-.dashboard-section { margin:0 0 17px; }
+.dashboard-section { margin:0 0 17px; max-width:100%; overflow-x:hidden; }
 .dashboard-section > .dashboard-panel-head { margin:0 0 12px; }
 .dashboard-chip {
   display:inline-flex; align-items:center; gap:7px;
@@ -3784,15 +3795,15 @@ thead th { background: #F2F6FD; color: #52627D; }
 .dashboard-table th:nth-child(5) { width:24%; text-align:right; }
 .dashboard-table td:nth-child(5) { text-align:right; font-weight:700; }
 @media (max-width:640px) {
-  .dashboard-table-wrap { overflow:visible; }
-  .dashboard-table { display:block; min-width:0 !important; table-layout:auto; }
+  .dashboard-table-wrap { overflow:auto; max-width:100%; }
+  .dashboard-table { display:block; min-width:0 !important; table-layout:auto; max-width:100%; }
   .dashboard-table thead { display:none; }
   .dashboard-table tbody { display:grid; gap:9px; }
   .dashboard-table tbody tr {
     display:grid;
     grid-template-columns:repeat(2,minmax(0,1fr));
     gap:9px 12px;
-    padding:12px;
+    padding:10px;
     border:1px solid var(--line);
     border-radius:11px;
     background:var(--paper);
@@ -7720,14 +7731,17 @@ a.btn .icon {
   .dashboard-modules {
     grid-template-columns: none;
     grid-auto-flow: column;
-    grid-auto-columns: min(84vw, 300px);
+    grid-auto-columns: min(70vw, 240px);
     gap: 10px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     scroll-snap-type: x proximity;
     scrollbar-width: thin;
-    padding: 2px 2px 10px;
+    padding: 0 0 10px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
   }
   .dashboard-modules:focus-visible {
     outline: 2px solid var(--emerald);
@@ -8231,6 +8245,28 @@ a.btn .icon {
   }
 }
 
+/* Nova : compactage A4 des devis longs pour éviter une page 4 ne contenant
+   que le panneau d'acceptation (même logique que le bloc Majesté ci-dessus). */
+@media print {
+  .invoice-doc.tpl-nova .sf-document-table th,
+  .invoice-doc.tpl-nova .sf-document-table td {
+    padding: 1px 5px !important;
+    font-size: 9pt !important;
+    line-height: 1.15 !important;
+  }
+  .invoice-doc.tpl-nova .sf-doc-tax { margin-top: 6px !important; padding: 5px 8px !important; }
+  .invoice-doc.tpl-nova .sf-total-row { padding: 3px 0 !important; }
+  .invoice-doc.tpl-nova .sf-doc-footer { margin-top: 12px !important; gap: 8px !important; }
+  .invoice-doc.tpl-nova .sf-doc-footer img[alt="QR code de vérification"] { width: 52px !important; height: 52px !important; }
+  .invoice-doc.tpl-nova .sf-doc-footer .stamp { width: 64px !important; height: 64px !important; }
+  .invoice-doc.tpl-nova .sf-doc-extras { margin-top: 6px !important; gap: 4px !important; }
+  .invoice-doc.tpl-nova .sf-extra-panel { padding: 6px 9px !important; }
+  .invoice-doc.tpl-nova .sf-acceptance-copy { margin-bottom: 6px !important; line-height: 1.35 !important; }
+  .invoice-doc.tpl-nova .sf-acceptance-grid { gap: 8px !important; }
+  .invoice-doc.tpl-nova .sf-sign-field { gap: 8px !important; }
+  .invoice-doc.tpl-nova .sf-sign-line { height: 14px !important; }
+}
+
 
 
 /* Accessibilité clavier : lien d'évitement visible uniquement à la navigation au focus. */
@@ -8440,4 +8476,12 @@ body.info-page .lp-content{scroll-margin-top:100px}
 /* Le bandeau hors ligne ne doit jamais apparaître sur une facture, un devis ou un PDF imprimé. */
 @media print {
   .offline-bar { display: none !important; }
+}
+
+/* Tailles minimales des cibles tactiles (accessibilite mobile) */
+@media (pointer: coarse) {
+  button, a, [role="button"], input[type="submit"], input[type="button"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

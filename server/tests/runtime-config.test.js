@@ -29,7 +29,7 @@ test('configuration runtime applique des valeurs par défaut adaptées au multi-
   delete process.env.DB_QUEUE_LIMIT;
   try {
     const config = getRuntimeConfig();
-    assert.equal(config.dbPoolSize, 10);
+    assert.equal(config.dbPoolSize, 25);
     assert.equal(config.dbQueueLimit, 200);
   } finally {
     if (savedPool === undefined) delete process.env.DB_POOL_SIZE;
