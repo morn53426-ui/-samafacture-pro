@@ -1,6 +1,6 @@
 # Audit — intégration comptable des avoirs et remboursements
 
-**Statut :** audit de conception complété par une fondation de schéma additive v26 ; aucune modification du comportement applicatif et aucune comptabilisation automatique des avoirs dans cette branche.  
+**Statut :** audit de conception complété par les fondations de schéma additives v26-v27 ; les avoirs historiques sont explicitement marqués `non_comptabilise`, sans modification du comportement applicatif ni comptabilisation automatique.  
 **Base d'analyse :** `main` au commit `a0b6da41210ecd90d61cfe470a92e1ae792542b1`.  
 **Périmètre :** avoirs, remboursements, écritures automatiques et synthèse de comptabilité.
 
