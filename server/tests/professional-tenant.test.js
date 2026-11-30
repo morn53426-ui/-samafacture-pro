@@ -329,6 +329,18 @@ test('les espaces entreprise isolent les clients, les factures et les permission
   assert.equal(creditList.body.avoirs.some(row => Number(row.id) === Number(foreignCredit.insertId)), false,
     'la liste des avoirs B doit exclure un avoir référant une facture A');
 
+  const crossTenantCreditStatus = await request(app)
+    .put('/api/pro/credit-notes/' + foreignCredit.insertId + '/status')
+    .set('Authorization', 'Bearer ' + ownerToken)
+    .send({ statut: 'valide' });
+  assert.equal(crossTenantCreditStatus.status, 404, crossTenantCreditStatus.text);
+  const [[crossTenantCreditRow]] = await pool.query(
+    'SELECT statut FROM pro_avoirs WHERE id = ?',
+    [foreignCredit.insertId]
+  );
+  assert.equal(crossTenantCreditRow.statut, 'brouillon',
+    'un tenant ne doit pas pouvoir valider un avoir rattaché à un autre tenant');
+
   // La fondation v26 doit exister sans modifier le contrat historique des avoirs.
   const [creditNoteLineTable] = await pool.query(
     `SELECT TABLE_NAME FROM information_schema.TABLES
