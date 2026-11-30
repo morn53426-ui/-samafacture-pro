@@ -357,7 +357,7 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
     // validation et contrôle du plafond. La jointure tenant est volontairement
     // explicite : une FK ne garantit pas que user_id corresponde des deux côtés.
     const [creditRows] = await conn.query(
-      'SELECT a.id, a.facture_id FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.id = ? AND a.user_id = ? AND a.statut = ? FOR UPDATE',
+      'SELECT a.id, a.facture_id, a.montant, f.total AS facture_total FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.id = ? AND a.user_id = ? AND a.statut = ? FOR UPDATE',
       [req.params.id, owner(req), 'brouillon']
     );
     const credit = creditRows[0];
@@ -365,7 +365,17 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
       await conn.rollback();
       return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
     }
-    await conn.query('SELECT id FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [credit.facture_id, owner(req)]);
+    const [[sum]] = await conn.query(
+      "SELECT COALESCE(SUM(montant), 0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete' AND id <> ?",
+      [owner(req), credit.facture_id, credit.id]
+    );
+    const available = Number(credit.facture_total) - Number(sum.total || 0);
+    if (Number(credit.montant) > available + 0.001) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Le montant cumulé des avoirs dépasse désormais le total disponible de la facture.'
+      });
+    }
     const [result] = await conn.query(
       'UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = ?',
       [statut, req.params.id, owner(req), 'brouillon']
