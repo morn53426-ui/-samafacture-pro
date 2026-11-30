@@ -99,12 +99,12 @@ describe('Intégrité des règlements de facture', () => {
     assert.equal(reused.body.code, 'IDEMPOTENCY_KEY_REUTILISEE');
   });
 
-  test('les montants de paiement sont normalisés au centime avant le calcul du solde', async () => {
+  test('les montants à deux décimales sont acceptés et le solde est calculé exactement', async () => {
     const facture = await createDocument('facture', 10.01);
     const first = await request(app)
       .post(`/api/factures/${facture.id}/paiements`)
       .set('Authorization', `Bearer ${token}`)
-      .send({ montant: 5.005, methode: 'Espèces' });
+      .send({ montant: 5.01, methode: 'Espèces' });
     assert.equal(first.status, 201, first.text);
     assert.equal(Number(first.body.facture.montant_paye), 5.01);
 

@@ -50,16 +50,15 @@ function round2(n) {
  * Cela évite que Number(true) ou Number('0x10') devienne un paiement valide.
  */
 function parsePaymentAmount(value) {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) && value > 0 ? round2(value) : null;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  // Un montant à plus de deux décimales est refusé au lieu d'être arrondi
+  // silencieusement : 5.005 ne doit pas devenir 5.01 sans information.
+  try {
+    const parsed = parseDecimalInput(value, { field: 'Montant du paiement', scale: 2, maxScaled: MAX_MONEY_CENTS });
+    return parsed.value > 0 ? parsed.value : null;
+  } catch {
+    return null;
   }
-  if (typeof value === 'string') {
-    const text = value.trim();
-    if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
-    const parsed = Number(text);
-    return Number.isFinite(parsed) && parsed > 0 ? round2(parsed) : null;
-  }
-  return null;
 }
 
 /**
@@ -782,13 +781,40 @@ router.put('/:id/statut', async (req, res, next) => {
       return res.status(400).json({ error: 'Statut invalide.' });
     }
 
-    if (statut === 'payee' &&
-        (existing.type !== 'facture' ||
-         round2(Number(existing.montant_paye)) < round2(Number(existing.total)))) {
+    // Machine à états : le statut ne doit jamais diverger du solde encaissé.
+    // Le même statut reste autorisé (idempotence), mais 'payee' → 'en_attente'
+    // et 'annulee' → 'payee' sont refusés à la source.
+    const TRANSITIONS_STATUT = {
+      en_attente: ['payee', 'en_retard', 'annulee'],
+      en_retard: ['en_attente', 'payee', 'annulee'],
+      payee: ['annulee'],
+      annulee: ['en_attente']
+    };
+    const statutActuel = String(existing.statut || '');
+    if (statutActuel !== statut && !(TRANSITIONS_STATUT[statutActuel] || []).includes(statut)) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: `Transition de statut refusée : ${statutActuel} → ${statut}.`,
+        code: 'TRANSITION_STATUT_INVALIDE'
+      });
+    }
+
+    const soldeRegle = existing.type === 'facture' &&
+      round2(Number(existing.montant_paye)) >= round2(Number(existing.total));
+
+    if (statut === 'payee' && (existing.type !== 'facture' || !soldeRegle)) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Impossible de marquer cette facture comme payée tant que son montant total n’a pas été encaissé et enregistré.',
         code: 'PAIEMENT_INCOMPLET'
+      });
+    }
+
+    if (['en_attente', 'en_retard'].includes(statut) && soldeRegle && statutActuel !== 'annulee') {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une facture entièrement encaissée ne peut pas repasser en attente ou en retard.',
+        code: 'SOLDE_REGLE'
       });
     }
 

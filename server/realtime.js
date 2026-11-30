@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const { pool } = require('./config/db');
 const { getRedisClient, isRedisConfigured, isRedisReady } = require('./config/redis');
 const { isEnterprisePlan } = require('./utils/plans');
+const { getSessionContext } = require('./utils/session');
 
 let io = null;
 let redisSub = null;
@@ -44,6 +45,23 @@ async function resolveSocketTenant(userId, requestedOwner, query = pool.query.bi
   }
 
   throw new Error('Adhésion à cette entreprise absente ou inactive.');
+}
+
+/**
+ * Applique la même bascule que requireAuth : un essai échu repasse l'utilisateur
+ * en plan gratuit avant que le socket ne rejoigne une salle métier. La requête
+ * de mise à jour reste idempotente (garde WHERE sur trial_status/date).
+ */
+async function appliquerExpirationEssai(account, userId, query = pool.query.bind(pool)) {
+  if (!account || Number(account.trial_expired) !== 1) return account;
+  await query(
+    `UPDATE users
+     SET plan = 'gratuit', trial_status = 'expired'
+     WHERE id = ? AND trial_status = 'trialing'
+       AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
+    [userId]
+  );
+  return { ...account, plan: 'gratuit', trial_status: 'expired' };
 }
 
 async function initSocket(httpServer) {
@@ -90,8 +108,18 @@ async function initSocket(httpServer) {
       const token = socket.handshake.auth?.token;
       if (!token) return next(new Error('Authentification requise.'));
       const payload = jwt.verify(token, process.env.JWT_SECRET);
-      if (!(await require('./utils/session').jetonEstValide(payload))) throw new Error('révoqué');
+      const session = await getSessionContext(payload);
+      if (!session) throw new Error('révoqué');
+      const account = await appliquerExpirationEssai(session, payload.id);
       socket.userId = Number(payload.id);
+      socket.user = {
+        ...payload,
+        plan: account.plan || 'gratuit',
+        trial_plan: account.trial_plan || null,
+        trial_status: account.trial_status || 'not_started',
+        trial_started_at: account.trial_started_at || null,
+        trial_ends_at: account.trial_ends_at || null
+      };
       socket.tenantId = await resolveSocketTenant(socket.userId, socket.handshake.auth?.companyOwner);
       next();
     } catch (err) {
@@ -121,4 +149,4 @@ function notifierUtilisateur(userId, event, payload) {
   io.to(`user:${userId}`).emit(event, payload);
 }
 
-module.exports = { initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant };
+module.exports = { initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant, appliquerExpirationEssai };

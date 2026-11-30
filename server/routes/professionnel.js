@@ -26,6 +26,10 @@ const idOk = (value) => /^\d+$/.test(String(value || '')) && Number(value) > 0;
 const money = (value) => {
   let amount;
   if (typeof value === 'number') {
+    // La forme textuelle d'un nombre JS révèle les décimales surnuméraires :
+    // 10.005 doit être refusé, pas arrondi silencieusement en 10.01.
+    const text = String(value);
+    if (!/^(0|[1-9]\d*)(?:\.\d{1,2})?$/.test(text)) return null;
     amount = value;
   } else if (typeof value === 'string') {
     const text = value.trim();
