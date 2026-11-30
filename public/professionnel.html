@@ -139,13 +139,13 @@
           <form id="credit-form" class="pro-form">
             <div class="field"><label for="credit-invoice">Facture d'origine *</label><select id="credit-invoice" required><option value="">Choisir une facture</option></select></div>
             <div class="pro-inline-fields">
-              <div class="field"><label for="credit-amount">Montant *</label><input id="credit-amount" type="number" min="0.01" step="0.01" required /></div>
+              <div class="field"><label for="credit-amount">Montant TTC *</label><input id="credit-amount" type="number" min="0.01" step="0.01" required aria-describedby="credit-amount-help" /><small id="credit-amount-help" class="field-help">Montant global TTC de l’avoir, plafonné au total de la facture.</small></div>
               <div class="field"><label for="credit-reason">Motif *</label><input id="credit-reason" required maxlength="500" /></div>
             </div>
             <button class="btn btn-outline" type="submit">Créer un avoir en brouillon</button>
           </form>
           <div id="credits-list" class="pro-list"></div>
-          <small class="pro-note">Un avoir est un document correctif distinct. Sa création ne supprime ni ne modifie la facture d'origine et ne déclenche pas de remboursement.</small>
+          <small class="pro-note">Un avoir est actuellement un document correctif global en TTC. Sa création ne supprime ni ne modifie la facture d'origine et ne déclenche pas de remboursement.</small>
         </div>
       </section>
 
