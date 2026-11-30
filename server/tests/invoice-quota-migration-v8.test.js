@@ -61,10 +61,10 @@ test('une base en version 7 reçoit la migration du quota sans bloquer les versi
 
   const child = runMigrationInNewProcess();
   assert.equal(child.error, undefined, child.error?.message);
-  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v7 → v25 a échoué.');
+  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v7 → v26 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 25, 'une base v7 doit exécuter toute la chaîne de migrations v8 à v25');
+  assert.equal(Number(meta.version), 26, 'une base v7 doit exécuter toute la chaîne de migrations v8 à v26');
 
   const [tables] = await pool.query(
     `SELECT TABLE_NAME FROM information_schema.TABLES
@@ -115,6 +115,11 @@ test('une base en version 7 reçoit la migration du quota sans bloquer les versi
      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_compta_facture_events'`
   );
   assert.equal(accountingEventsAfter.length, 1);
+  const [creditNoteLineTables] = await pool.query(
+    `SELECT TABLE_NAME FROM information_schema.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_avoir_lignes'`
+  );
+  assert.equal(creditNoteLineTables.length, 1, 'La migration v26 doit créer la table des lignes d’avoir.');
 });
 
 after(teardownTestEnvironment);
