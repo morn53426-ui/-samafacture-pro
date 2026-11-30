@@ -341,6 +341,18 @@ test('les espaces entreprise isolent les clients, les factures et les permission
   assert.equal(crossTenantCreditRow.statut, 'brouillon',
     'un tenant ne doit pas pouvoir valider un avoir rattaché à un autre tenant');
 
+  const [overLimitCredit] = await pool.query(
+    'INSERT INTO pro_avoirs (user_id, facture_id, numero, date_emission, montant, motif) VALUES (?, ?, ?, CURDATE(), ?, ?)',
+    [memberId, foreignInvoiceId, 'TENANT-AV-LIMIT-' + Date.now(), 5000, 'Contrôle du cumul à la validation']
+  );
+  const overLimitStatus = await request(app)
+    .put('/api/pro/credit-notes/' + overLimitCredit.insertId + '/status')
+    .set('Authorization', 'Bearer ' + memberToken)
+    .send({ statut: 'valide' });
+  assert.equal(overLimitStatus.status, 409, overLimitStatus.text);
+  const [[overLimitRow]] = await pool.query('SELECT statut FROM pro_avoirs WHERE id = ?', [overLimitCredit.insertId]);
+  assert.equal(overLimitRow.statut, 'brouillon');
+
   // La fondation v26 doit exister sans modifier le contrat historique des avoirs.
   const [creditNoteLineTable] = await pool.query(
     `SELECT TABLE_NAME FROM information_schema.TABLES
