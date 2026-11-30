@@ -17,7 +17,7 @@ Ajout d'une file Redis et d'un worker PDF séparé. Les routes `POST /api/factur
 Les fichiers PDF de jobs utilisent un volume Docker partagé sur un hôte unique. Pour une architecture multi-nœuds, remplacer ce stockage par S3/MinIO ou un stockage objet partagé avant de répartir les workers sur plusieurs machines.
 
 ## 5. Dimensionnement
-Les valeurs de production sont désormais explicitement configurables : `WEB_CONCURRENCY` et `DB_POOL_SIZE`. Les valeurs par défaut du compose sont volontairement modestes (2 workers et 10 connexions par worker) pour éviter une explosion du nombre de connexions MySQL. Le dimensionnement final doit respecter : nombre de conteneurs × workers × pool <= capacité MySQL, avec marge pour les tâches d'administration et workers.
+Les valeurs de production sont désormais explicitement configurables : `WEB_CONCURRENCY` et `DB_POOL_SIZE`. Les valeurs par défaut du compose sont volontairement modestes (2 workers et 25 connexions par worker) pour éviter une explosion du nombre de connexions MySQL. Le dimensionnement final doit respecter : nombre de conteneurs × workers × pool <= capacité MySQL, avec marge pour les tâches d'administration et workers.
 
 ### Architecture cible
 Nginx → plusieurs instances API → Redis partagé → MySQL → workers PDF. Les API restent stateless autant que possible.

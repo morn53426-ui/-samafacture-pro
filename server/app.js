@@ -326,25 +326,39 @@ if (docsActivesParDefaut) {
 // l'application nécessite une connexion, donc inutile (et non souhaitable) à indexer.
 const PUBLIC_PAGES = ['/', '/login.html', '/register.html', '/confidentialite.html', '/conditions.html', '/aide.html', '/support.html'];
 
+// Liste unique des chemins non indexables. La route générée et public/robots.txt
+// doivent rester synchronisés : un document client consulté par lien privé ne doit
+// jamais apparaître dans un moteur de recherche, même si la route statique est servie.
+const ROBOTS_DISALLOW_PATHS = [
+  '/api/',
+  '/dashboard.html',
+  '/clients.html',
+  '/produits.html',
+  '/factures.html',
+  '/devis.html',
+  '/factures-recurrentes.html',
+  '/nouvelle-facture.html',
+  '/facture-detail.html',
+  '/depenses.html',
+  '/rapports.html',
+  '/finances.html',
+  '/assistant-ia.html',
+  '/facture-ia.html',
+  '/abonnement.html',
+  '/parametres.html',
+  '/mot-de-passe-oublie.html',
+  '/reinitialiser-mot-de-passe.html',
+  '/abonnement-retour.html',
+  '/consulter.html',
+  '/verifier.html'
+];
+
 app.get('/robots.txt', (req, res) => {
   const appUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
   res.type('text/plain').send(
     `User-agent: *\n` +
     `Allow: /\n` +
-    `Disallow: /api/\n` +
-    `Disallow: /dashboard.html\n` +
-    `Disallow: /clients.html\n` +
-    `Disallow: /produits.html\n` +
-    `Disallow: /factures.html\n` +
-    `Disallow: /devis.html\n` +
-    `Disallow: /nouvelle-facture.html\n` +
-    `Disallow: /facture-detail.html\n` +
-    `Disallow: /depenses.html\n` +
-    `Disallow: /rapports.html\n` +
-    `Disallow: /parametres.html\n` +
-    `Disallow: /mot-de-passe-oublie.html\n` +
-    `Disallow: /reinitialiser-mot-de-passe.html\n` +
-    `Disallow: /abonnement-retour.html\n\n` +
+    `${ROBOTS_DISALLOW_PATHS.map(p => `Disallow: ${p}`).join('\n')}\n\n` +
     `Sitemap: ${appUrl}/sitemap.xml\n`
   );
 });

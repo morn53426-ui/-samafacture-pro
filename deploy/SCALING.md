@@ -7,12 +7,12 @@ Sur une seule machine de staging/production moyenne :
 - Nginx : 1 instance
 - API : 3 conteneurs
 - `WEB_CONCURRENCY=2` par conteneur
-- `DB_POOL_SIZE=10` par worker
+- `DB_POOL_SIZE=25` par worker
 - PDF worker : 2 conteneurs au départ
 - Redis : 1 instance dédiée, persistance activée
 - MySQL : 1 instance dédiée avec sauvegardes et surveillance
 
-Cela représente théoriquement jusqu'à `3 × 2 × 10 = 60` connexions MySQL côté API. Les workers PDF ont leur propre pool et doivent être inclus dans le calcul. Ne pas augmenter `DB_POOL_SIZE` sans mesurer l'utilisation de `max_connections`.
+Cela représente théoriquement jusqu'à `3 × 2 × 25 = 150` connexions MySQL côté API. Les workers PDF ont leur propre pool et doivent être inclus dans le calcul. Ne pas augmenter `DB_POOL_SIZE` sans mesurer l'utilisation de `max_connections`.
 
 ## Règle de calcul
 

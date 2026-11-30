@@ -18,9 +18,9 @@ function int(name, fallback) {
 
 // DB_POOL_SIZE : même valeur par défaut que server/config/db.js (via getRuntimeConfig()),
 // pour ne jamais diverger de ce que le serveur ouvre réellement en l'absence de variable
-// d'environnement explicite. Avant ce correctif, ce script utilisait un repli local de 10
-// alors que le serveur en utilise 20 par défaut — ce script pouvait donc annoncer PASS pour
-// un dimensionnement qui, en réalité, ouvrait deux fois plus de connexions MySQL.
+// d'environnement explicite. Le repli est désormais identique au runtime (25), aligné avec
+// le défaut Compose et la documentation de dimensionnement — le script ne peut plus annoncer
+// PASS pour un dimensionnement différent de celui du serveur.
 const workers = int('WEB_CONCURRENCY', Math.max(1, typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length));
 const pool = int('DB_POOL_SIZE', getRuntimeConfig().dbPoolSize);
 const pdfWorkers = int('PDF_WORKERS', 1);

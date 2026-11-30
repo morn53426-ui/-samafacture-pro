@@ -277,7 +277,7 @@ Sans cette configuration, tout continue de fonctionner normalement (comportement
 - **Mode cluster** (`npm run start:cluster`) : lance un processus par cœur CPU, avec redémarrage automatique en cas de plantage d'un worker.
 - **Compression gzip/brotli** des réponses HTTP.
 - **Requêtes SQL parallélisées** partout où c'est possible (tableau de bord, rapports, détail de facture) au lieu de s'exécuter une par une.
-- **Pool de connexions MySQL** réglable via `DB_POOL_SIZE` (20 par défaut).
+- **Pool de connexions MySQL** réglable via `DB_POOL_SIZE` (25 par défaut).
 - **Limitation de requêtes générale** (300/minute/IP en plus des limites spécifiques sur l'authentification) pour absorber un pic de trafic sans tomber.
 - **Mise en cache des fichiers statiques** (1 jour) en production (`NODE_ENV=production`).
 - **Arrêt propre** : les requêtes en cours se terminent avant l'arrêt du serveur, le pool MySQL est fermé proprement.

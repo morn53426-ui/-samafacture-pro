@@ -115,9 +115,9 @@ Le chemin de production est **Caddy (HTTPS) → Nginx (répartition) → réplic
 Profil de départ à mesurer sur votre VPS :
 
 - `WEB_CONCURRENCY=2` : deux processus Node par conteneur API.
-- `DB_POOL_SIZE=10` : dix connexions MySQL au maximum par processus.
+- `DB_POOL_SIZE=25` : vingt-cinq connexions MySQL au maximum par processus.
 - `DB_QUEUE_LIMIT=200` : file d'attente locale bornée par processus.
-- `DB_POOL_SIZE=10` est également appliqué à chaque worker PDF.
+- `DB_POOL_SIZE=25` est également appliqué à chaque worker PDF.
 
 Exemple pour trois conteneurs API et deux workers PDF :
 
@@ -133,7 +133,7 @@ Budget de connexions à vérifier avant d'augmenter les réplicas :
 + connexions réservées à l'administration et aux tâches système
 ```
 
-Avec le profil ci-dessus, les pools applicatifs peuvent ouvrir jusqu'à **80 connexions MySQL** (3 × 2 × 10 + 2 × 10), avant les connexions réservées. Ajustez `max_connections` et la mémoire MySQL en fonction du VPS ; augmenter le pool sans dimensionner MySQL déplace simplement le goulot d'étranglement. Mesurez le temps de réponse p95/p99, les connexions actives, la file d'attente et la mémoire avant chaque augmentation.
+Avec le profil ci-dessus, les pools applicatifs peuvent ouvrir jusqu'à **200 connexions MySQL** (3 × 2 × 25 + 2 × 25), avant les connexions réservées. Ajustez `max_connections` et la mémoire MySQL en fonction du VPS ; augmenter le pool sans dimensionner MySQL déplace simplement le goulot d'étranglement. Mesurez le temps de réponse p95/p99, les connexions actives, la file d'attente et la mémoire avant chaque augmentation.
 
 La génération PDF reste asynchrone et isolée de l'API. Augmentez le nombre de workers PDF séparément avec `--scale pdf-worker=N`, en gardant un budget MySQL et mémoire adapté à chaque worker. Les tests à forte charge doivent être exécutés sur un environnement de staging dédié, avec une machine de génération de charge séparée ; une configuration multi-instance n'est pas une garantie de capacité sans mesure sur l'infrastructure cible.
 
