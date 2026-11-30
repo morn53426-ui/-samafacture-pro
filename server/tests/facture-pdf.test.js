@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const request = require('supertest');
 const puppeteer = require('puppeteer');
+const jwt = require('jsonwebtoken');
+const { getTokenVersion } = require('../utils/session');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
 // GET /api/factures/:id/pdf (génération via Puppeteer, utils/pdf.js) n'était pas testé.
@@ -16,6 +18,56 @@ const TOUS_LES_MODELES_FACTURE = [
   'nova', 'nordique', 'luxe', 'tech', 'horizon',
   'eclipse', 'saphir', 'conseil', 'imperial', 'panorama', 'groupe', 'majeste'
 ];
+
+let domBrowser = null;
+
+/**
+ * Ouvre la vraie page de document utilisée par utils/pdf.js et extrait son texte
+ * rendu. Le PDF est généré depuis ce DOM ; vérifier ici les désignations longues,
+ * le total et les mentions légales évite qu'une troncature passe inaperçue avec
+ * de simples assertions sur la signature ou le MediaBox du fichier binaire.
+ */
+async function extraireTexteDocumentRendu(factureId, userId) {
+  const baseUrl = process.env.PDF_BASE_URL;
+  assert.ok(baseUrl, 'Le serveur HTTP de test doit être démarré (setupTestDatabase).');
+  const [rows] = await pool.query('SELECT id, email, role, nom FROM users WHERE id = ?', [userId]);
+  const user = rows[0];
+  assert.ok(user, 'Utilisateur de test introuvable.');
+  const token = jwt.sign(
+    { id: user.id, email: user.email, role: user.role, nom: user.nom, tv: (await getTokenVersion(user.id)) || 0 },
+    process.env.JWT_SECRET,
+    { expiresIn: '2m' }
+  );
+
+  if (!domBrowser) {
+    domBrowser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+  }
+  const browser = domBrowser;
+  let page;
+  try {
+    page = await browser.newPage();
+    await page.setViewport({ width: 1280, height: 900 });
+    await page.evaluateOnNewDocument((t, apiUrl) => {
+      localStorage.setItem('sf_token', t);
+      window.SAMAFACTURE_API_URL = apiUrl;
+    }, token, `${baseUrl}/api`);
+    await page.goto(`${baseUrl}/facture-detail.html?id=${factureId}`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await page.waitForFunction(() => window.__docReady === true, { timeout: 15000 });
+    await page.emulateMediaType('print');
+    return await page.evaluate(() => {
+      const doc = document.getElementById('doc');
+      return {
+        text: (doc && doc.innerText) || document.body.innerText || '',
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        rows: document.querySelectorAll('.sf-document-table tbody tr').length
+      };
+    });
+  } finally {
+    // Navigateur mutualisé entre les tests de lecture DOM, fermé dans after().
+    if (page) await page.close().catch(() => {});
+  }
+}
 
 describe('Génération PDF de facture', () => {
   let userIdA, tokenA, userIdB, tokenB, factureId, clientId;
@@ -50,6 +102,13 @@ describe('Génération PDF de facture', () => {
   after(async () => {
     await nettoyerUtilisateur(userIdA);
     await nettoyerUtilisateur(userIdB);
+    if (domBrowser) {
+      await domBrowser.close().catch(() => {});
+      domBrowser = null;
+    }
+    // Ferme aussi le navigateur partagé de utils/pdf.js et le serveur HTTP de test :
+    // sans cela, Chromium reste ouvert et les exécutions suivantes échouent en 502.
+    await teardownTestEnvironment();
   });
 
   test('télécharge un vrai PDF pour une facture existante', async () => {
@@ -664,6 +723,122 @@ describe('Génération PDF de facture', () => {
       'Les 28 lignes longues doivent produire une facture réellement multi-pages (pages=' + pageCount + ')');
     assert.ok(pageCount <= 3,
       'Le suivi du règlement et les compléments ne doivent pas créer une quatrième page isolée (pages=' + pageCount + ')');
+  });
+
+  test('le rendu contient les désignations longues, le total TTC et les mentions légales', async () => {
+    const [userRows] = await pool.query(
+      'SELECT entreprise_mentions_legales FROM users WHERE id = ?',
+      [userIdA]
+    );
+    const mentionsPrecedentes = userRows[0]?.entreprise_mentions_legales ?? null;
+    const mentions = 'Document commercial. NINEA : 123456789. RCCM : SN-DKR-2026-B-12345. Mentions légales étendues pour contrôle de troncature.';
+    try {
+      await pool.query(
+        'UPDATE users SET entreprise_mentions_legales = ? WHERE id = ?',
+        [mentions, userIdA]
+      );
+      const designations = [
+        'Mise en service et paramétrage complet des équipements informatiques et périphériques — lot 01',
+        'Formation des utilisateurs et accompagnement opérationnel sur site — lot 02'
+      ];
+      const facture = await request(app)
+        .post('/api/factures')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({
+          client_id: clientId,
+          type: 'facture',
+          objet: 'Contrôle de troncature du texte',
+          lignes: designations.map((designation, index) => ({
+            designation, quantite: 1, prix_unitaire: 12345 + index, tva: 18
+          }))
+        });
+      assert.equal(facture.status, 201, facture.text);
+
+      const rendu = await extraireTexteDocumentRendu(facture.body.facture.id, userIdA);
+      for (const designation of designations) {
+        assert.ok(rendu.text.includes(designation), `désignation absente du rendu : ${designation}`);
+      }
+      assert.match(rendu.text, /TOTAL/i, 'le libellé du total doit être présent');
+      const sansEspaces = rendu.text.replace(/\s/g, '');
+      assert.ok(
+        sansEspaces.includes(String(Math.round(Number(facture.body.facture.total)))),
+        'le total TTC doit être présent dans le rendu'
+      );
+      assert.ok(rendu.text.includes('NINEA : 123456789'), 'les mentions légales doivent être présentes');
+      assert.ok(
+        rendu.scrollWidth <= rendu.innerWidth + 2,
+        `aucun texte ne doit déborder horizontalement (${rendu.scrollWidth} > ${rendu.innerWidth})`
+      );
+    } finally {
+      await pool.query(
+        'UPDATE users SET entreprise_mentions_legales = ? WHERE id = ?',
+        [mentionsPrecedentes, userIdA]
+      );
+    }
+  });
+
+  test('Nova : devis de 28 lignes longues garde le panneau d’acceptation sur 3 pages maximum', async () => {
+    const [[templateBefore]] = await pool.query(
+      'SELECT facture_template FROM users WHERE id = ?',
+      [userIdA]
+    );
+    await pool.query('UPDATE users SET facture_template = ? WHERE id = ?', ['nova', userIdA]);
+    try {
+      const client = await request(app)
+        .post('/api/clients')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ nom: 'Client Nova Pagination' });
+      assert.equal(client.status, 201, client.text);
+      const lignes = Array.from({ length: 28 }, (_, index) => ({
+        designation: 'Lot de prestation et fournitures prévu au devis — ' +
+          String(index + 1).padStart(2, '0') +
+          ' — Départements et services régionaux de gestion commerciale',
+        quantite: index % 5 === 0 ? 2 : 1,
+        prix_unitaire: 10000 + index * 250,
+        tva: index % 4 === 0 ? 0 : 18
+      }));
+      const devis = await request(app)
+        .post('/api/factures')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({
+          client_id: client.body.client.id,
+          type: 'devis',
+          objet: 'Proposition commerciale détaillée — modèle Nova',
+          date_validite: '2026-12-17',
+          conditions_reglement: 'Offre valable 30 jours après accord du client.',
+          lignes
+        });
+      assert.equal(devis.status, 201, devis.text);
+
+      const res = await request(app)
+        .get(`/api/factures/${devis.body.facture.id}/pdf`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .buffer(true)
+        .parse((response, callback) => {
+          const chunks = [];
+          response.on('data', chunk => chunks.push(chunk));
+          response.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.body.subarray(0, 5).toString('latin1'), '%PDF-');
+      const pdfLatin1 = res.body.toString('latin1');
+      const mediaBox = pdfLatin1.match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/);
+      assert.ok(mediaBox, 'Le PDF Nova doit déclarer sa zone A4.');
+      const pageCount = (pdfLatin1.match(/\/Type\s*\/Page\b/g) || []).length;
+      assert.ok(pageCount >= 2, '28 lignes longues doivent produire plusieurs pages.');
+      assert.ok(pageCount <= 3, `Nova ne doit pas créer une quatrième page (pages=${pageCount}).`);
+
+      const rendu = await extraireTexteDocumentRendu(devis.body.facture.id, userIdA);
+      assert.equal(rendu.rows, 28, 'les 28 lignes doivent être présentes dans le rendu');
+      assert.ok(rendu.text.includes(lignes[0].designation), 'la première désignation doit être lisible');
+      assert.ok(rendu.text.includes(lignes[27].designation), 'la dernière désignation doit être lisible');
+      assert.match(rendu.text, /Bon pour accord/i, 'le panneau d’acceptation doit rester présent');
+    } finally {
+      await pool.query(
+        'UPDATE users SET facture_template = ? WHERE id = ?',
+        [templateBefore?.facture_template || 'classique', userIdA]
+      );
+    }
   });
 
   test("un devis (pas une facture) télécharge un PDF nommé 'devis-...'", async () => {
