@@ -573,7 +573,13 @@ async function runMigrations(conn) {
   }
 
   // v27 : état explicite des avoirs historiques non comptabilisés.
-  const creditNoteLegacyStatusPath = path.join(__dirname, '..', 'database', 'migrations', '016_credit_note_legacy_status.sql');
+  const [creditNoteStatusColumn] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_avoirs'
+       AND COLUMN_NAME = 'comptabilisation_statut'`
+  );
+  if (!creditNoteStatusColumn.length) {
+    const creditNoteLegacyStatusPath = path.join(__dirname, '..', 'database', 'migrations', '016_credit_note_legacy_status.sql');
   const creditNoteLegacyStatusSql = fs.readFileSync(creditNoteLegacyStatusPath, 'utf8');
   const creditNoteLegacyStatusStatements = creditNoteLegacyStatusSql
     .split(/\r?\n/)
@@ -582,8 +588,9 @@ async function runMigrations(conn) {
     .split(';')
     .map(statement => statement.trim())
     .filter(Boolean);
-  for (const statement of creditNoteLegacyStatusStatements) {
-    await conn.query(statement);
+    for (const statement of creditNoteLegacyStatusStatements) {
+      await conn.query(statement);
+    }
   }
 
 }

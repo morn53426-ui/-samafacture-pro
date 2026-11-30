@@ -247,7 +247,7 @@ test('les espaces entreprise isolent les clients, les factures et les permission
   assert.equal(forbiddenApiKeyCreation.status, 403,
     'un membre lecture seule ne doit pas obtenir integrations.manage');
 
-  const apiKeyToken = 'sf_live_' + 'd'.repeat(64);
+  const apiKeyToken = 'sf_live_' + crypto.randomBytes(32).toString('hex');
   const apiKeyHash = crypto.createHash('sha256').update(apiKeyToken).digest('hex');
   await pool.query(
     'INSERT INTO pro_api_keys (user_id, nom, token_hash, scopes_json) VALUES (?, ?, ?, ?)',
@@ -301,13 +301,13 @@ test('les espaces entreprise isolent les clients, les factures et les permission
     'INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant) VALUES (?, ?, ?, CURDATE(), ?)',
     [memberId, ownerInvoiceId, 'TENANT-AC-' + Date.now(), 100]
   );
-  foreignPaymentToken = 'b'.repeat(64);
+  foreignPaymentToken = crypto.randomBytes(32).toString('hex');
   const foreignPaymentTokenHash = crypto.createHash('sha256').update(foreignPaymentToken).digest('hex');
   const [foreignPaymentLink] = await pool.query(
     'INSERT INTO pro_payment_links (user_id, facture_id, token_hash, montant, devise) VALUES (?, ?, ?, ?, ?)',
     [memberId, ownerInvoiceId, foreignPaymentTokenHash, 100, 'FCFA']
   );
-  const checkoutReference = 'c'.repeat(64);
+  const checkoutReference = crypto.randomBytes(32).toString('hex');
   const [foreignCheckout] = await pool.query(
     'INSERT INTO pro_invoice_checkouts (user_id, facture_id, fournisseur, reference_interne, montant, devise, statut) VALUES (?, ?, ?, ?, ?, ?, ?)',
     [memberId, ownerInvoiceId, 'wave', checkoutReference, 100, 'XOF', 'en_attente']
@@ -348,7 +348,7 @@ test('les espaces entreprise isolent les clients, les factures et les permission
 
   const [overLimitCredit] = await pool.query(
     'INSERT INTO pro_avoirs (user_id, facture_id, numero, date_emission, montant, motif) VALUES (?, ?, ?, CURDATE(), ?, ?)',
-    [memberId, foreignInvoiceId, 'TENANT-AV-LIMIT-' + Date.now(), 5000, 'Contrôle du cumul à la validation']
+    [memberId, foreignInvoiceId, 'TENANT-AV-LIMIT-' + Date.now(), 5000.01, 'Contrôle du cumul à la validation']
   );
   const overLimitStatus = await request(app)
     .put('/api/pro/credit-notes/' + overLimitCredit.insertId + '/status')
