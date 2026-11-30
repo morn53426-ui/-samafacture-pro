@@ -5,7 +5,7 @@ const ROLE_PERMISSIONS = {
   proprietaire: ['*'],
   administrateur: ['*'],
   manager: ['dashboard.read', 'clients.read', 'clients.write', 'products.read', 'products.write', 'invoices.read', 'invoices.write', 'payments.read', 'payments.write', 'expenses.read', 'expenses.write', 'reports.read', 'documents.read', 'documents.write', 'sales.read', 'sales.write', 'purchasing.read', 'purchasing.write', 'inventory.read', 'inventory.write', 'accounting.read', 'accounting.write', 'cash.read', 'cash.write', 'team.read', 'crm.read', 'crm.write', 'localization.read', 'localization.write', 'audit.read'],
-  comptable: ['dashboard.read', 'clients.read', 'products.read', 'invoices.read', 'payments.read', 'payments.write', 'expenses.read', 'expenses.write', 'reports.read', 'accounting.read', 'accounting.write', 'documents.read', 'documents.write', 'audit.read'],
+  comptable: ['dashboard.read', 'clients.read', 'products.read', 'invoices.read', 'payments.read', 'payments.write', 'expenses.read', 'expenses.write', 'reports.read', 'accounting.read', 'accounting.write', 'documents.read', 'documents.write', 'sales.read', 'audit.read'],
   commercial: ['dashboard.read', 'clients.read', 'clients.write', 'products.read', 'invoices.read', 'invoices.write', 'sales.read', 'sales.write', 'crm.read', 'crm.write', 'documents.read'],
   caissier: ['dashboard.read', 'clients.read', 'invoices.read', 'payments.read', 'payments.write', 'cash.read', 'cash.write'],
   employe: ['dashboard.read', 'clients.read', 'products.read', 'invoices.read', 'sales.read'],
@@ -124,7 +124,11 @@ function permissionForRequest(req) {
     if (path.startsWith('/warehouses') || path.startsWith('/inventory')) return method === 'GET' ? 'inventory.read' : 'inventory.write';
     if (path.startsWith('/audit')) return 'audit.read';
     if (path.startsWith('/clients')) return method === 'GET' ? 'clients.read' : 'clients.write';
-    if (path.startsWith('/credit-notes')) return method === 'GET' ? 'sales.read' : 'invoices.write';
+    if (path.startsWith('/credit-notes')) {
+      if (method === 'GET') return 'sales.read';
+      if (path.endsWith('/status')) return 'accounting.write';
+      return 'sales.write';
+    }
     if (path.startsWith('/orders') || path.startsWith('/delivery-notes')) return method === 'GET' ? 'sales.read' : 'sales.write';
     return 'admin.only';
   }
