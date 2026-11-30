@@ -329,6 +329,39 @@ test('les espaces entreprise isolent les clients, les factures et les permission
   assert.equal(creditList.body.avoirs.some(row => Number(row.id) === Number(foreignCredit.insertId)), false,
     'la liste des avoirs B doit exclure un avoir référant une facture A');
 
+  // La fondation v26 doit exister sans modifier le contrat historique des avoirs.
+  const [creditNoteLineTable] = await pool.query(
+    `SELECT TABLE_NAME FROM information_schema.TABLES
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_avoir_lignes'`
+  );
+  assert.equal(creditNoteLineTable.length, 1, 'la table des lignes d’avoir doit être disponible');
+  const [creditNoteLineColumns] = await pool.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_avoir_lignes'`
+  );
+  assert.deepEqual(
+    creditNoteLineColumns.map(row => row.COLUMN_NAME).sort(),
+    ['avoir_id', 'compte_tva_code', 'compte_vente_code', 'created_at', 'designation',
+      'facture_ligne_id', 'id', 'montant_ht', 'montant_ttc', 'montant_tva', 'prix_unitaire',
+      'quantite', 'remise', 'taux_tva', 'user_id'].sort(),
+    'le schéma des lignes d’avoir doit rester complet et stable'
+  );
+  const [ownerCreditLine] = await pool.query(
+    `INSERT INTO pro_avoir_lignes
+      (user_id, avoir_id, facture_ligne_id, designation, quantite, prix_unitaire, remise,
+       taux_tva, montant_ht, montant_tva, montant_ttc)
+     VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [memberId, foreignCredit.insertId,
+      'Ligne d’avoir tenant B', 1, 100, 0, 18, 100, 18, 118]
+  );
+  const [[ownerCreditLineRow]] = await pool.query(
+    'SELECT user_id, avoir_id, montant_ttc FROM pro_avoir_lignes WHERE id = ?',
+    [ownerCreditLine.insertId]
+  );
+  assert.equal(Number(ownerCreditLineRow.user_id), Number(memberId));
+  assert.equal(Number(ownerCreditLineRow.avoir_id), Number(foreignCredit.insertId));
+  assert.equal(Number(ownerCreditLineRow.montant_ttc), 118);
+
   const depositList = await request(app)
     .get('/api/pro/deposits')
     .set('Authorization', 'Bearer ' + memberToken);
