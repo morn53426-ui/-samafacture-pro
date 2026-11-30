@@ -12,7 +12,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 25;
+const CURRENT_SCHEMA_VERSION = 26;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -554,6 +554,21 @@ async function runMigrations(conn) {
     .map(statement => statement.trim())
     .filter(Boolean);
   for (const statement of idempotencyStatements) {
+    await conn.query(statement);
+  }
+
+  // v26 : fondation additive des lignes d'avoirs. Aucun comportement métier
+  // n'est activé : les avoirs historiques et leur validation restent inchangés.
+  const creditNoteFoundationPath = path.join(__dirname, '..', 'database', 'migrations', '015_credit_note_accounting_foundation.sql');
+  const creditNoteFoundationSql = fs.readFileSync(creditNoteFoundationPath, 'utf8');
+  const creditNoteFoundationStatements = creditNoteFoundationSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of creditNoteFoundationStatements) {
     await conn.query(statement);
   }
 
