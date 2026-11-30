@@ -345,14 +345,44 @@ router.post('/credit-notes', async (req, res, next) => {
  *       404: { description: Avoir introuvable ou déjà traité }
  */
 router.put('/credit-notes/:id/status', async (req, res, next) => {
+  let conn;
   try {
     const statut = req.body.statut;
     if (!['valide', 'rejete'].includes(statut)) return res.status(400).json({ error: 'Statut invalide.' });
-    const [result] = await pool.query('UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = ?', [statut, req.params.id, owner(req), 'brouillon']);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // Verrouiller d'abord l'avoir puis sa facture source : la même séquence sera
+    // utilisée par les futurs postings comptables pour éviter une course entre
+    // validation et contrôle du plafond. La jointure tenant est volontairement
+    // explicite : une FK ne garantit pas que user_id corresponde des deux côtés.
+    const [creditRows] = await conn.query(
+      'SELECT a.id, a.facture_id FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.id = ? AND a.user_id = ? AND a.statut = ? FOR UPDATE',
+      [req.params.id, owner(req), 'brouillon']
+    );
+    const credit = creditRows[0];
+    if (!credit) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    }
+    await conn.query('SELECT id FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [credit.facture_id, owner(req)]);
+    const [result] = await conn.query(
+      'UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = ?',
+      [statut, req.params.id, owner(req), 'brouillon']
+    );
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    }
+    await conn.commit();
     await audit(req, 'avoir.statut_modifie', 'avoir', req.params.id, { statut });
     res.json({ success: true, statut });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) { try { await conn.rollback(); } catch (_) {} }
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 
