@@ -1202,6 +1202,9 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 
 
 .helper { font-size: 0.78rem; color: var(--ink-soft); margin-top: -8px; margin-bottom: 14px; }
+/* Dans un .field, les contrôles n'ont plus de marge basse : la marge négative ci-dessus
+   faisait remonter l'aide sur le bas du champ (texte rogné sous la liste déroulante). */
+.field .helper { display: block; margin-top: 6px; margin-bottom: 0; line-height: 1.5; }
 .error-box { background: var(--clay-light); color: var(--clay); padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.85rem; margin-bottom: 14px; }
 
 .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; flex-wrap: wrap; gap: 12px; }
