@@ -4,8 +4,8 @@ const request = require('supertest');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
-const { dispatchPendingEmails } = require('../email-outbox');
+// ./setup doit rester importé avant tout module qui charge config/db.js (email-outbox inclus) :
+// il fixe DB_NAME=samafacture_test avant la création du pool MySQL.
 const {
   app,
   pool,
@@ -14,6 +14,8 @@ const {
   nettoyerUtilisateur,
   teardownTestEnvironment
 } = require('./setup');
+const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
+const { dispatchPendingEmails } = require('../email-outbox');
 
 let groupOwnerId;
 let subsidiaryOwnerId;
