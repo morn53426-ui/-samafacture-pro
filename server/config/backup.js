@@ -50,7 +50,10 @@ async function runMysqldump(outputPath, encryptionKey = null) {
     process.env.DB_NAME || 'samafacture'
   ];
   const env = { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD || '' };
-  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Windows ne peut pas exécuter directement un script .cmd via spawn sans shell.
+  // Le chemin vient de la configuration locale (MYSQLDUMP_PATH), jamais d'une entrée HTTP.
+  const useShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
+  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'], shell: useShell });
   let stderr = '';
   dump.stderr.on('data', (chunk) => {
     if (stderr.length < 8192) stderr += chunk.toString().slice(0, 8192 - stderr.length);
