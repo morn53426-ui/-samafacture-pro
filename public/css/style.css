@@ -5911,6 +5911,13 @@ a.btn .icon {
 .invoice-doc .sf-document-table .sf-doc-line-total {
   white-space: normal;
 }
+/* Une quantité courte (8761) reste sur une ligne et l'en-tête « Qté » ne se coupe plus
+   (« Qt / é ») ; une quantité très longue garde le retour à la ligne pour ne pas déborder. */
+.invoice-doc .sf-document-table .sf-doc-qty:not(.sf-doc-qty-long) {
+  white-space: nowrap;
+  overflow-wrap: normal !important;
+}
+.invoice-doc .sf-document-table thead th:nth-child(2) { white-space: nowrap; }
 .invoice-doc .sf-doc-meta {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6106,7 +6113,7 @@ a.btn .icon {
 }
 .invoice-doc .sf-doc-legal-mentions { margin-top: 3px; }
 
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   /* Le tableau reste lisible dans un défilement interne sur téléphone ; l'impression
      A4 repasse à 100 % de largeur dans le bloc @media print ci-dessous. */
   .invoice-doc .sf-document-table {
@@ -7554,9 +7561,9 @@ a.btn .icon {
    les valeurs financières gardent des colonnes dédiées et les lignes restent indivisibles. */
 @media print {
   .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child { width: 50% !important; text-align: left; }
+  .invoice-doc .sf-document-table td:first-child { width: 48% !important; text-align: left; }
   .invoice-doc .sf-document-table th:nth-child(2),
-  .invoice-doc .sf-document-table td:nth-child(2) { width: 7% !important; text-align: right; }
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 9% !important; text-align: right; }
   .invoice-doc .sf-document-table th:nth-child(3),
   .invoice-doc .sf-document-table td:nth-child(3) { width: 15% !important; text-align: right; }
   .invoice-doc .sf-document-table th:nth-child(4),

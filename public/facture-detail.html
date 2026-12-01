@@ -27,13 +27,17 @@
   .toolbar { display:flex; justify-content:flex-end; gap:10px; margin-bottom:16px; }
   .invoice-doc, .invoice-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .invoice-doc { min-height: 297mm; box-sizing: border-box; }
-  @media (max-width: 640px) {
+  @media screen and (max-width: 640px) {
     .wrap { width: calc(100% - 16px); margin: 12px auto; }
     .invoice-doc { min-height: 0; }
     .toolbar { flex-wrap: wrap; }
   }
   @media print {
-    html, body { width: auto !important; min-width: 0 !important; background: #fff !important; }
+    /* Imprimer depuis un téléphone : la mise en page suivait la largeur de l'écran (≈ 390 px),
+       d'où colonne « Qté » coupée (8761 → « 87 / 61 »), montants sur deux lignes et document
+       trop haut qui rejetait QR code et règlement en page 2. On impose la largeur utile d'une
+       feuille A4 (210 mm − 2 × 12 mm de marge) : le navigateur réduit ensuite la page au papier. */
+    html, body { width: auto !important; min-width: 186mm !important; background: #fff !important; }
     body { margin: 0 !important; padding: 0 !important; }
     .toolbar { display: none !important; }
     .wrap { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
