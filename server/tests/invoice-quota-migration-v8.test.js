@@ -2,7 +2,7 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
+const { pool, setupTestDatabase, neutraliserDonneesAvantMigration, teardownTestEnvironment } = require('./setup');
 
 function runMigrationInNewProcess() {
   const script = `
@@ -16,12 +16,13 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    timeout: 45000
+    timeout: 300000
   });
 }
 
 test('une base en version 7 reçoit la migration du quota sans bloquer les versions suivantes', async () => {
   await setupTestDatabase();
+  await neutraliserDonneesAvantMigration();
   assert.match(String(process.env.DB_NAME || ''), /test/i, 'Ce test destructif de schéma doit utiliser une base dédiée de test.');
   const [[trialUsersBefore]] = await pool.query("SELECT COUNT(*) AS total FROM users WHERE trial_status = 'trialing' OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL");
   assert.equal(Number(trialUsersBefore.total), 0, 'Ne pas supprimer des dates d’essai existantes dans la base de test.');

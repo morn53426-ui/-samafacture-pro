@@ -16,6 +16,11 @@ const envKeys = [
   'RESTORE_IMPORT_LOG'
 ];
 const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
+// Le faux binaire mysql est un script /bin/sh : il n'est pas exécutable nativement
+// sous Windows. La CI Linux couvre ces trois scénarios avec le vrai chemin de spawn.
+const skipSpawnPosix = process.platform === 'win32'
+  ? 'Faux binaire mysql /bin/sh non exécutable sous Windows (couvert par la CI Linux).'
+  : false;
 
 describe('Protection de la restauration', () => {
   before(async () => {
@@ -53,7 +58,7 @@ describe('Protection de la restauration', () => {
     await fs.promises.rm(tempRoot, { recursive: true, force: true });
   });
 
-  test('refuse une base contenant des tables avant tout envoi de SQL', async () => {
+  test('refuse une base contenant des tables avant tout envoi de SQL', { skip: skipSpawnPosix }, async () => {
     process.env.RESTORE_TABLE_COUNT = '3';
     await fs.promises.unlink(importLog).catch(() => {});
 
@@ -79,7 +84,7 @@ describe('Protection de la restauration', () => {
       'aucune instruction SQL ne doit parvenir à MySQL si le CRC gzip est invalide');
   });
 
-  test('autorise la restauration lorsque la base cible est vide', async () => {
+  test('autorise la restauration lorsque la base cible est vide', { skip: skipSpawnPosix }, async () => {
     process.env.RESTORE_TABLE_COUNT = '0';
     await fs.promises.unlink(importLog).catch(() => {});
 
@@ -88,7 +93,7 @@ describe('Protection de la restauration', () => {
     assert.equal(await fs.promises.readFile(importLog, 'utf8'), 'import\n');
   });
 
-  test('un remplacement de base non vide exige le consentement explicite', async () => {
+  test('un remplacement de base non vide exige le consentement explicite', { skip: skipSpawnPosix }, async () => {
     process.env.RESTORE_TABLE_COUNT = '8';
     process.env.RESTORE_ALLOW_NON_EMPTY = 'true';
     await fs.promises.unlink(importLog).catch(() => {});

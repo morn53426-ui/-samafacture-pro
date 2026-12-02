@@ -169,6 +169,8 @@
 * { box-sizing: border-box; }
 
 html, body {
+  width: 100%;
+  max-width: 100vw;
   margin: 0;
   padding: 0;
   background: var(--cream);
@@ -269,7 +271,8 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
 .sidebar-overlay.show { display: block; }
 
 @media (max-width: 900px) {
-  .main-content { margin-left: 0; padding: 84px 18px 50px; }
+  .app-shell { width: 100%; max-width: 100vw; min-width: 0; overflow-x: clip; }
+  .main-content { flex: 1 1 0%; width: auto; max-width: 100vw; margin-left: 0; padding: 84px 18px 50px; }
   .mobile-toggle { display: flex; }
 
   /* Le logo + menu s'affichent verticalement, fixés en haut de l'écran (au lieu du tiroir latéral) */
@@ -316,7 +319,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
      exactement ce qui se produisait ici avec 72px, trop juste. Ne pas redescendre sous
      84px (valeur déjà utilisée par le bloc @media 900px ci-dessus) sans revérifier la
      hauteur réelle du bandeau sur un vrai appareil. */
-  .main-content { padding: 88px 12px 46px; }
+  .main-content { width: auto; max-width: 100vw; padding: 88px 12px 46px; }
   .grid-4 { grid-template-columns: 1fr 1fr; gap: 12px; }
   .card { padding: 16px; }
   .stat-card .stat-value { font-size: 1.3rem; }
@@ -646,7 +649,7 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
     border-color var(--dur-fast) var(--ease-standard),
     box-shadow var(--dur-fast) var(--ease-standard);
 }
-.btn:active { transform: scale(0.97); }
+.btn:active { transform: scale(0.97) !important; }
 
 /* Focus clavier accessible : visible uniquement à la navigation clavier (pas au clic
    souris, grâce à :focus-visible), sur fond clair comme sombre. */
@@ -875,7 +878,8 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 /* Petit écran : les modales s'ouvrent souvent avec un formulaire long (ex: fiche client) —
    on réduit la marge et on laisse défiler verticalement plutôt que de déborder de l'écran. */
 @media (max-width: 480px) {
-  [id$="modal"] > .card { max-height: 94vh; width: 94vw !important; }
+  [id$="modal"] > .card { max-height: 94vh; width: 94vw !important; max-width: calc(100vw - 20px); box-sizing: border-box; }
+  [id$="modal"] { width: 100%; max-width: 100vw; box-sizing: border-box; overflow-x: hidden; }
 }
 
 .auth-wrap {
@@ -4764,10 +4768,12 @@ input:focus, select:focus, textarea:focus {
 }
 .nav-item .ic { width: 18px; font-size: 18px; color: #BDB7AC; }
 .nav-item.active, .nav-item.active:hover {
-  color: #D7F0E3 !important; background: rgba(8,122,87,.19) !important;
-  box-shadow: inset 2px 0 0 #38A77E !important;
+  color: #FFFFFF !important; background: #087A57 !important;
+  box-shadow: inset 2px 0 0 #B7F2D2 !important;
 }
-.nav-item.active .ic { color: #8ED0B1 !important; background: transparent !important; }
+.nav-item.active .nav-label,
+.nav-item.active:hover .nav-label { color: #FFFFFF !important; }
+.nav-item.active .ic { color: #B7F2D2 !important; background: transparent !important; }
 .sidebar-promo {
   background: rgba(255,255,255,.045) !important; border: 1px solid rgba(255,255,255,.11);
   border-radius: 8px; box-shadow: none;
@@ -6219,6 +6225,18 @@ a.btn .icon {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  /* Le modèle Nova utilise un en-tête dense et des styles inline. En impression,
+     réduire uniquement ses espacements évite qu'un devis long ne bascule inutilement
+     sur une quatrième page, sans modifier l'aperçu écran ni les autres modèles. */
+  .invoice-doc.tpl-nova > div:first-child {
+    margin-bottom: 12px !important;
+    padding-top: 18px !important;
+    padding-bottom: 16px !important;
+  }
+  .invoice-doc.tpl-nova > div:nth-child(2) { margin-bottom: 12px !important; gap: 10px !important; }
+  .invoice-doc.tpl-nova > table th,
+  .invoice-doc.tpl-nova > table td { padding-top: 4px !important; padding-bottom: 4px !important; }
+  .invoice-doc.tpl-nova > div:nth-last-child(2) { margin-top: 10px !important; }
 }
 
 @media print {
@@ -7169,15 +7187,15 @@ a.btn .icon {
 
   body #app-sidebar.sidebar.is-collapsed .nav-item.active,
   body #app-sidebar.sidebar.is-collapsed .nav-item.active:hover {
-    border-color: #e4eaf2;
-    background: #f0f3f8;
-    color: #172a4b !important;
+    border-color: #07583F;
+    background: #087A57;
+    color: #FFFFFF !important;
     box-shadow: none !important;
   }
 
   body #app-sidebar.sidebar.is-collapsed .nav-item.active .ic {
-    background: #172a4b;
-    color: #fff !important;
+    background: #07583F;
+    color: #FFFFFF !important;
     box-shadow: 0 3px 8px rgba(23,42,75,.2);
   }
 
@@ -7306,8 +7324,8 @@ a.btn .icon {
 :root[data-theme="dark"] body #app-sidebar.sidebar.is-collapsed .nav-item.active,
 :root[data-theme="dark"] body #app-sidebar.sidebar.is-collapsed .nav-item.active:hover {
   border-color: var(--line) !important;
-  background: var(--emerald-light) !important;
-  color: var(--ink) !important;
+  background: #087A57 !important;
+  color: #FFFFFF !important;
   box-shadow: none !important;
 }
 :root[data-theme="dark"] body #app-sidebar.sidebar.is-collapsed .nav-item.active .ic {
@@ -7353,13 +7371,13 @@ a.btn .icon {
   :root:not([data-theme="light"]):not([data-theme="dark"]) body #app-sidebar.sidebar.is-collapsed .nav-item.active,
   :root:not([data-theme="light"]):not([data-theme="dark"]) body #app-sidebar.sidebar.is-collapsed .nav-item.active:hover {
     border-color: var(--line) !important;
-    background: var(--emerald-light) !important;
-    color: var(--ink) !important;
+    background: #087A57 !important;
+    color: #FFFFFF !important;
     box-shadow: none !important;
   }
   :root:not([data-theme="light"]):not([data-theme="dark"]) body #app-sidebar.sidebar.is-collapsed .nav-item.active .ic {
     background: transparent !important;
-    color: var(--emerald) !important;
+    color: #B7F2D2 !important;
     box-shadow: none !important;
   }
   @media (hover: hover) and (pointer: fine) {
@@ -7655,7 +7673,7 @@ a.btn .icon {
 }
 
 /* ==================== Raccourcis des modules Sunupilot ==================== */
-.dashboard-modules-section { margin: 0 0 17px; }
+.dashboard-modules-section { margin: 0 0 17px; min-width: 0; max-width: 100%; }
 .dashboard-modules {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -7733,6 +7751,8 @@ a.btn .icon {
     grid-auto-columns: min(84vw, 300px);
     gap: 10px;
     overflow-x: auto;
+    width: 100%;
+    max-width: 100%;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     scroll-snap-type: x proximity;

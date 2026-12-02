@@ -1554,6 +1554,10 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       return true;
     }).map((table) => table.getAttribute('aria-label') || table.id || table.className || 'table')
       .slice(0, 12);
+    const horizontalScrollContainers = Array.from(document.body.querySelectorAll('*')).filter((element) => {
+      const style = getComputedStyle(element);
+      return element.scrollWidth > element.clientWidth + 1 && /^(auto|scroll|overlay)$/.test(style.overflowX);
+    });
     const overflowElements = Array.from(document.body.querySelectorAll('*')).map((element) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
@@ -1563,6 +1567,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
           ? '.' + element.className.trim().split(/\s+/).slice(0, 3).join('.')
           : '');
       return {
+        element,
         selector,
         left: Math.round(rect.left * 10) / 10,
         right: Math.round(rect.right * 10) / 10,
@@ -1572,11 +1577,15 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       };
     }).filter((item) => item.width > 0 &&
       (item.right > window.innerWidth + 1 || item.left < -1) &&
-      item.position !== 'fixed' && item.position !== 'sticky')
+      item.position !== 'fixed' && item.position !== 'sticky' &&
+      !horizontalScrollContainers.some((container) => container.contains(item.element)))
       .sort((a, b) => b.right - a.right)
-      .slice(0, 16);
+      .slice(0, 16)
+      .map(({ element, ...diagnostic }) => diagnostic);
     return {
       viewport: window.innerWidth,
+      // Les éléments réellement hors écran restent listés pour le diagnostic ; les
+      // assertions ci-dessous conservent la mesure stricte du document et du body.
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
       page: location.pathname,

@@ -12,14 +12,13 @@ const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
 const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR } = require('../config/backup');
 const { preparerFluxGzip } = require('../restore-backup');
 
-const fakeDump = path.join(tempRoot, 'fake-mysqldump.sh');
+const fakeDump = path.join(tempRoot, process.platform === 'win32' ? 'fake-mysqldump.cmd' : 'fake-mysqldump.sh');
 
 function ecrireFauxDump(exitCode, delaySeconds = 0) {
-  fs.writeFileSync(
-    fakeDump,
-    `#!/bin/sh\nif [ ${delaySeconds} -gt 0 ]; then sleep ${delaySeconds}; fi\nprintf 'CREATE TABLE backup_test_fixture (id INT);\\n'\nexit ${exitCode}\n`,
-    { mode: 0o700 }
-  );
+  const script = process.platform === 'win32'
+    ? `@echo off\r\n${delaySeconds > 0 ? `powershell -NoProfile -Command "Start-Sleep -Seconds ${delaySeconds}"\r\n` : ''}echo CREATE TABLE backup_test_fixture (id INT);\r\nexit /b ${exitCode}\r\n`
+    : `#!/bin/sh\nif [ ${delaySeconds} -gt 0 ]; then sleep ${delaySeconds}; fi\nprintf 'CREATE TABLE backup_test_fixture (id INT);\\n'\nexit ${exitCode}\n`;
+  fs.writeFileSync(fakeDump, script, { mode: 0o700 });
   fs.chmodSync(fakeDump, 0o700);
 }
 
