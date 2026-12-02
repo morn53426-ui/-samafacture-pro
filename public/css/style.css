@@ -8544,15 +8544,15 @@ body.info-page .lp-content{scroll-margin-top:100px}
     min-width: 0;
   }
   .invoice-doc .sf-doc-footer img[alt="QR code de vérification"] {
-    width: 56px !important;
-    height: 56px !important;
-    flex: 0 0 56px;
+    width: 60px !important;
+    height: 60px !important;
+    flex: 0 0 60px;
   }
   .invoice-doc .sf-doc-footer .stamp {
-    width: 64px !important;
-    height: 64px !important;
-    flex: 0 0 64px;
-    font-size: 8pt !important;
+    width: 72px !important;
+    height: 72px !important;
+    flex: 0 0 72px;
+    font-size: 7pt !important;
     line-height: 1.1 !important;
   }
 }
