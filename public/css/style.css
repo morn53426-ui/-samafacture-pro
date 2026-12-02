@@ -634,7 +634,7 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 .ligne-input-sm {
   box-sizing: border-box;
   width: 100%;
-  min-width: 7.5rem;
+  min-width: 8rem;
   padding: 8px 6px !important;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -2787,15 +2787,21 @@ textarea { line-height: 1.55; }
   margin-bottom: 12px;
 }
 .invoice-lines-table {
-  min-width: 900px;
+  min-width: 64rem;
   table-layout: fixed;
 }
 @media (min-width: 641px) {
-  .invoice-lines-table th:nth-child(2) { width: 128px; }
-  .invoice-lines-table th:nth-child(3) { width: 176px; }
-  .invoice-lines-table th:nth-child(4) { width: 120px; }
-  .invoice-lines-table th:nth-child(5) { width: 176px; }
-  .invoice-lines-table th:nth-child(6) { width: 88px; }
+  .invoice-lines-table th:nth-child(2) { width: 9rem; }
+  .invoice-lines-table th:nth-child(3) { width: 12rem; }
+  .invoice-lines-table th:nth-child(4) { width: 9rem; }
+  .invoice-lines-table th:nth-child(5) { width: 11rem; }
+  .invoice-lines-table th:nth-child(6) { width: 6rem; }
+  .invoice-lines-table tbody td:nth-child(2),
+  .invoice-lines-table tbody td:nth-child(3),
+  .invoice-lines-table tbody td:nth-child(4) {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
 }
 .invoice-lines-table thead th { background: var(--surface-muted); }
 .invoice-summary-card {
