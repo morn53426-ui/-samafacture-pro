@@ -90,7 +90,16 @@ test('activer l’option iOS app-bound exige WKAppBoundDomains avec le domaine d
   const os = require('node:os');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-mobile-'));
   try {
-    fs.symlinkSync(path.join(mobileDir, '..', 'public'), path.join(tmp, 'public'));
+    const publicSource = path.join(mobileDir, '..', 'public');
+    const publicTarget = path.join(tmp, 'public');
+    if (process.platform === 'win32') {
+      // Les liens symboliques exigent souvent le mode développeur ou des privilèges
+      // administrateur sous Windows ; une copie suffit ici car le validateur ne lit
+      // que l’existence du répertoire webDir.
+      fs.cpSync(publicSource, publicTarget, { recursive: true });
+    } else {
+      fs.symlinkSync(publicSource, publicTarget);
+    }
     const config = validConfig({ webDir: 'public', ios: { limitsNavigationsToAppBoundDomains: true } });
 
     // Projet iOS pas encore généré.

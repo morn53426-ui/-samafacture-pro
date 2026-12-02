@@ -48,7 +48,15 @@ if (cluster.isPrimary) {
     process.env.SAMAFACTURE_SCHEMA_READY = '1';
 
     const available = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
-    const numWorkers = Math.max(1, Number(process.env.WEB_CONCURRENCY) || available);
+    // Ne jamais démarrer un worker par cœur sans plafond : dans un conteneur ou sur
+    // une machine disposant de nombreux cœurs, cela multiplierait les pools MySQL,
+    // les connexions Redis et la mémoire consommée. Le déploiement peut toujours
+    // augmenter explicitement WEB_CONCURRENCY, dans une limite raisonnable.
+    const requestedWorkers = Number(process.env.WEB_CONCURRENCY);
+    const configuredWorkers = Number.isInteger(requestedWorkers) && requestedWorkers > 0
+      ? requestedWorkers
+      : available;
+    const numWorkers = Math.min(32, Math.max(1, configuredWorkers));
     const PORT = process.env.PORT || 4000;
     console.log(`🧩 Mode cluster : démarrage de ${numWorkers} worker(s) (processus principal ${process.pid}).`);
 
