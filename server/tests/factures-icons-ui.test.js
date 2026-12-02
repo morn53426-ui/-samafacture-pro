@@ -78,3 +78,81 @@ describe('Facturation — cohérence de l’iconographie SVG', () => {
     assert.match(facturesPage, /data-icon="alert-circle"/);
   });
 });
+
+test('le moteur SVG rend et hydrate correctement les nouvelles icônes de facturation', () => {
+  const vm = require('node:vm');
+  const warnings = [];
+  const sandboxWindow = {};
+  const sandboxDocument = {
+    addEventListener() {},
+    createElement() {
+      const svgNode = {
+        attributes: {},
+        setAttribute(name, value) {
+          this.attributes[name] = value;
+        }
+      };
+      const holder = { firstElementChild: null };
+      Object.defineProperty(holder, 'innerHTML', {
+        set(html) {
+          const className = html.match(/<svg\\b[^>]*class="([^"]+)"/)?.[1] || '';
+          svgNode.attributes.class = className;
+          holder.firstElementChild = svgNode;
+        }
+      });
+      return holder;
+    }
+  };
+
+  vm.runInNewContext(iconSource, {
+    window: sandboxWindow,
+    document: sandboxDocument,
+    console: { warn(message) { warnings.push(message); } }
+  });
+
+  for (const name of ['wallet', 'file-check']) {
+    const svg = sandboxWindow.Icon(name);
+    assert.match(svg, /^<svg class="icon" viewBox="0 0 24 24"/);
+    assert.match(svg, /stroke="currentColor"/);
+    assert.match(svg, /stroke-width="1\\.8"/);
+    assert.match(svg, /aria-hidden="true"/);
+    assert.match(svg, /<path /);
+  }
+
+  const names = ['wallet', 'file-check'];
+  const elements = names.map((name) => {
+    const attributes = [
+      { name: 'class', value: 'ic billing-stat-icon' },
+      { name: 'data-icon', value: name },
+      { name: 'aria-label', value: name === 'wallet' ? 'Chiffre d’affaires' : 'Factures payées' }
+    ];
+    const values = Object.fromEntries(attributes.map(({ name: key, value }) => [key, value]));
+    return {
+      attributes,
+      getAttribute(name) {
+        return values[name] ?? null;
+      },
+      replacement: null,
+      replaceWith(node) {
+        this.replacement = node;
+      }
+    };
+  });
+
+  sandboxWindow.hydrateIcons({
+    querySelectorAll(selector) {
+      assert.equal(selector, 'i[data-icon]');
+      return elements;
+    }
+  });
+
+  for (const element of elements) {
+    assert.ok(element.replacement, 'Chaque icône statique doit être remplacée par un SVG.');
+    assert.match(element.replacement.attributes.class, /^icon ic billing-stat-icon$/);
+    assert.equal(element.replacement.attributes['aria-label'], element.getAttribute('aria-label'));
+    assert.equal(element.replacement.attributes['data-icon'], undefined,
+      'L’attribut de pilotage data-icon ne doit pas être reporté sur le SVG final.');
+  }
+
+  assert.deepEqual(warnings, [], 'Aucune icône valide ne doit produire un avertissement.');
+});
