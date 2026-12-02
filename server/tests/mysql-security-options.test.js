@@ -140,20 +140,20 @@ describe('Options de sécurité MySQL pour mysql2 3.26.0', () => {
     }
   });
 
-  test('refuse une configuration TLS et une clé RSA concurrentes', () => {
+  test('préfère TLS vérifié si une clé RSA Compose et une CA TLS sont toutes deux définies', () => {
     withTempDirectory(directory => {
       const caPath = path.join(directory, 'ca.pem');
       const keyPath = path.join(directory, 'public_key.pem');
       fs.writeFileSync(caPath, '-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----');
       fs.writeFileSync(keyPath, createRsaPublicKey());
 
-      assert.throws(
-        () => buildMysqlSecurityOptions({
-          DB_SSL_CA_PATH: caPath,
-          DB_SERVER_PUBLIC_KEY_PATH: keyPath
-        }),
-        /soit DB_SSL_CA_PATH, soit DB_SERVER_PUBLIC_KEY_PATH/
-      );
+      const options = buildMysqlSecurityOptions({
+        DB_SSL_CA_PATH: caPath,
+        DB_SERVER_PUBLIC_KEY_PATH: keyPath
+      });
+      assert.equal(options.ssl.ca, fs.readFileSync(caPath, 'utf8'));
+      assert.equal(options.ssl.rejectUnauthorized, true);
+      assert.equal(options.serverPublicKey, undefined);
     });
   });
 });
