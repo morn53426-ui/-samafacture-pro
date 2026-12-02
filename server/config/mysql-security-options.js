@@ -59,7 +59,7 @@ function buildMysqlSecurityOptions(env = process.env) {
       ssl.key = readPemFile(
         sslKeyPath,
         'Clé privée du client MySQL',
-        /-----BEGIN (?:RSA )?PRIVATE KEY-----[\s\S]+-----END (?:RSA )?PRIVATE KEY-----/
+        /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----[\s\S]+-----END (?:RSA |EC )?PRIVATE KEY-----/
       );
     }
 
