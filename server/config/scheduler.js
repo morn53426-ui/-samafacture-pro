@@ -4,6 +4,7 @@ const { sendMail, isSmtpConfigured } = require('./mailer');
 const { deliverPendingWebhooks } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { formatAmountWithCurrency, normalizeCurrency } = require('../utils/money-format');
+const { runSaasSubscriptionDryRun } = require('../services/saas-subscription-simulation-runner');
 
 /**
  * Marque comme "expirée" toute tentative de paiement d'abonnement restée bloquée en
@@ -340,6 +341,28 @@ async function executerRelancesAutomatiques() {
   }
 }
 
+/**
+ * Exécute une passe locale de simulation des échéances SaaS.
+ * Le service refuse toute exécution hors NODE_ENV=development/test et sans
+ * SAAS_SUBSCRIPTION_SIMULATION_ENABLED=true ; il n'appelle aucun prestataire.
+ */
+async function simulerRenouvellementsSaas() {
+  try {
+    const result = await runSaasSubscriptionDryRun();
+    if (result.simulated) {
+      console.log(`🧪 Renouvellement(s) SaaS simulé(s) : ${result.simulated} (aucun débit demandé).`);
+    }
+    if (result.limitReached) {
+      console.warn('⚠️  Limite de simulation SaaS atteinte ; le prochain passage traitera le reliquat.');
+    }
+    return result;
+  } catch (err) {
+    console.error('⚠️  Erreur de simulation des renouvellements SaaS :', err.message);
+    captureException(err);
+    return { enabled: true, simulated: 0, error: true };
+  }
+}
+
 async function livrerWebhooksEnAttente() {
   try {
     const count = await deliverPendingWebhooks();
@@ -358,11 +381,13 @@ function startScheduler() {
   executerRelancesAutomatiques();
   livrerWebhooksEnAttente();
   purgerAnalyticsAnciennes();
+  simulerRenouvellementsSaas();
   const timer = setInterval(() => {
     verifierFacturesRecurrentes();
     expirerPaiementsAbonnementEnAttente();
     executerRelancesAutomatiques();
     purgerAnalyticsAnciennes();
+    simulerRenouvellementsSaas();
   }, intervalMs);
   timer.unref(); // ne bloque pas l'arrêt propre du serveur
 
@@ -373,4 +398,4 @@ function startScheduler() {
   webhookTimer.unref();
 }
 
-module.exports = { startScheduler, purgerAnalyticsAnciennes, verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente, executerRelancesAutomatiques, livrerWebhooksEnAttente };
+module.exports = { startScheduler, purgerAnalyticsAnciennes, verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente, executerRelancesAutomatiques, livrerWebhooksEnAttente, simulerRenouvellementsSaas };

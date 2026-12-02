@@ -1202,6 +1202,9 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 
 
 .helper { font-size: 0.78rem; color: var(--ink-soft); margin-top: -8px; margin-bottom: 14px; }
+/* Dans un .field, les contrôles n'ont plus de marge basse : la marge négative ci-dessus
+   faisait remonter l'aide sur le bas du champ (texte rogné sous la liste déroulante). */
+.field .helper { display: block; margin-top: 6px; margin-bottom: 0; line-height: 1.5; }
 .error-box { background: var(--clay-light); color: var(--clay); padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.85rem; margin-bottom: 14px; }
 
 .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; flex-wrap: wrap; gap: 12px; }
@@ -5908,6 +5911,13 @@ a.btn .icon {
 .invoice-doc .sf-document-table .sf-doc-line-total {
   white-space: normal;
 }
+/* Une quantité courte (8761) reste sur une ligne et l'en-tête « Qté » ne se coupe plus
+   (« Qt / é ») ; une quantité très longue garde le retour à la ligne pour ne pas déborder. */
+.invoice-doc .sf-document-table .sf-doc-qty:not(.sf-doc-qty-long) {
+  white-space: nowrap;
+  overflow-wrap: normal !important;
+}
+.invoice-doc .sf-document-table thead th:nth-child(2) { white-space: nowrap; }
 .invoice-doc .sf-doc-meta {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6103,7 +6113,7 @@ a.btn .icon {
 }
 .invoice-doc .sf-doc-legal-mentions { margin-top: 3px; }
 
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   /* Le tableau reste lisible dans un défilement interne sur téléphone ; l'impression
      A4 repasse à 100 % de largeur dans le bloc @media print ci-dessous. */
   .invoice-doc .sf-document-table {
@@ -6145,6 +6155,11 @@ a.btn .icon {
   }
   .invoice-doc .sf-document-table thead { display: table-header-group !important; }
   .invoice-doc .sf-document-table tfoot { display: table-footer-group !important; }
+  /* Les libellés ::before appartiennent uniquement aux cartes d'aperçu mobile. */
+  .invoice-doc .sf-document-table tbody td::before {
+    content: none !important;
+    display: none !important;
+  }
   .invoice-doc .sf-document-table tr {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
@@ -6172,8 +6187,15 @@ a.btn .icon {
     break-after: avoid;
     page-break-after: avoid;
   }
-  .invoice-doc .sf-doc-extras { margin-top: 14px; }
-  .invoice-doc .sf-extra-panel { padding: 9px 11px; }
+  .invoice-doc .sf-doc-extras { margin-top: 8px; }
+  .invoice-doc .sf-extra-panel { padding: 6px 11px; }
+  /* Les mentions légales courtes ne doivent pas être rejetées seules sur une page suivante.
+     Compacter légèrement leur séparation en papier, sans réduire le corps du document. */
+  .invoice-doc .sf-doc-legal {
+    margin-top: 1px !important;
+    padding-top: 3px !important;
+    line-height: 1.25 !important;
+  }
   .invoice-doc .sf-total-row { padding: 4px 0; }
   .invoice-doc .sf-total-row.sf-total-grand { padding-top: 8px; }
   .invoice-doc img { max-width: 100% !important; }
@@ -7539,9 +7561,9 @@ a.btn .icon {
    les valeurs financières gardent des colonnes dédiées et les lignes restent indivisibles. */
 @media print {
   .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child { width: 50% !important; text-align: left; }
+  .invoice-doc .sf-document-table td:first-child { width: 48% !important; text-align: left; }
   .invoice-doc .sf-document-table th:nth-child(2),
-  .invoice-doc .sf-document-table td:nth-child(2) { width: 7% !important; text-align: right; }
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 9% !important; text-align: right; }
   .invoice-doc .sf-document-table th:nth-child(3),
   .invoice-doc .sf-document-table td:nth-child(3) { width: 15% !important; text-align: right; }
   .invoice-doc .sf-document-table th:nth-child(4),
@@ -7762,10 +7784,10 @@ a.btn .icon {
 }
 
 
-/* Aperçu mobile facture/devis : transformer les lignes en cartes pour rendre
-   les valeurs financières visibles sans défilement horizontal. L'impression
-   A4 conserve le tableau natif et ses cinq colonnes. */
-@media (max-width: 640px) {
+/* Aperçu mobile facture/devis : transformer les lignes en cartes uniquement
+   à l'écran pour rendre les valeurs financières visibles sans défilement horizontal.
+   Le média print conserve le tableau A4 natif et les réglages propres à chaque modèle. */
+@media screen and (max-width: 640px) {
   .invoice-doc .sf-document-table {
     display: block !important;
     box-sizing: border-box !important;
@@ -8360,4 +8382,82 @@ body.info-page .lp-content{scroll-margin-top:100px}
 @media(max-width:360px){
   body.info-page .lp-header .brand{font-size:.9rem}
   body.info-page .lp-back-link{min-width:80px;padding:8px 10px}
+}
+
+/* ---------- Mode hors ligne : bandeau d'état (js/api.js) ----------
+   Affiché uniquement lorsque le réseau ou le serveur manque, ou qu'un élément attend sa
+   synchronisation. Fixé en bas de fenêtre, au-dessus de l'encoche basse (safe-area) ; les toasts
+   (z-index supérieur) peuvent le recouvrir quelques secondes. */
+.offline-bar {
+  position: fixed;
+  z-index: 290;
+  left: max(var(--space-4), env(safe-area-inset-left));
+  bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  /* Largeur adaptée au contenu : une simple pastille « Hors ligne » ne s'étire plus sur 520 px. */
+  width: max-content;
+  max-width: min(520px, calc(100vw - 2 * var(--space-4)));
+  box-sizing: border-box;
+  background: var(--structural-dark-1);
+  color: #fff;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.offline-bar[hidden] { display: none; }
+.offline-bar-main {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+}
+.offline-bar-text { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.offline-bar-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.offline-bar-btn {
+  appearance: none; border: 1px solid rgba(255, 255, 255, 0.4); background: transparent; color: #fff;
+  font: inherit; font-weight: 600; padding: var(--space-2) var(--space-3); min-height: 36px;
+  border-radius: var(--radius-sm); cursor: pointer; touch-action: manipulation;
+  transition: transform 100ms var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.offline-bar-btn[hidden] { display: none; }
+.offline-bar-btn:active { transform: scale(0.97); }
+.offline-bar-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .offline-bar-btn:hover { background: rgba(255, 255, 255, 0.14); }
+}
+.offline-bar-list {
+  list-style: none; margin: 0; padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  max-height: min(40dvh, 280px); overflow-y: auto;
+}
+.offline-bar-list[hidden] { display: none; }
+.offline-bar-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.offline-bar-item { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.offline-bar-wait { opacity: 0.75; }
+.offline-bar-error { flex: 1 1 100%; color: #FFD3D5; overflow-wrap: anywhere; }
+/* Liste « Détail » ouverte : le bandeau reprend sa largeur complète. */
+.offline-bar:has(.offline-bar-list:not([hidden])) { width: min(520px, calc(100vw - 2 * var(--space-4))); }
+/* Ordinateur : le bandeau se place à droite du menu latéral (même couleur sombre, il paraissait
+   en sortir) au lieu de le recouvrir. */
+@media (min-width: 901px) {
+  .offline-bar { left: calc(var(--sidebar-w) + var(--space-4)); }
+  body.sidebar-collapsed .offline-bar { left: calc(var(--sidebar-collapsed-w) + var(--space-4)); }
+}
+@media (max-width: 480px) {
+  .offline-bar { left: var(--space-4); width: calc(100vw - 2 * var(--space-4)); max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offline-bar-btn { transition: none; }
+}
+
+/* Ligne de facture créée hors ligne (js/billing-ui.js) : texte seul, sans actions. */
+.billing-invoice-row.is-offline-pending { cursor: default; }
+.billing-offline-note { display: block; font-size: 0.8rem; line-height: 1.4; color: var(--ink-soft, inherit); opacity: 0.8; overflow-wrap: anywhere; }
+
+/* Le bandeau hors ligne ne doit jamais apparaître sur une facture, un devis ou un PDF imprimé. */
+@media print {
+  .offline-bar { display: none !important; }
 }

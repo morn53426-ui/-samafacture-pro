@@ -39,6 +39,8 @@ on:
       - 'server/routes/dashboard.js'
       - 'server/routes/rapports.js'
       - 'server/tests/professional-tenant.test.js'
+      - 'server/tests/refund-accounting-integrity.test.js'
+      - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
@@ -59,11 +61,15 @@ on:
       - 'server/tests/google-account-concurrency.test.js'
       - 'server/tests/register-concurrency.test.js'
       - 'server/tests/paiements.test.js'
+      - 'server/services/saas-subscription-simulation-runner.js'
+      - 'server/tests/saas-subscription-simulation-runner.test.js'
+      - 'server/config/scheduler.js'
       - 'server/tests/backup.test.js'
       - 'server/app.js'
       - 'server/utils/log-sanitizer.js'
       - 'server/tests/log-sanitizer.test.js'
       - 'server/tests/mobile-config.test.js'
+      - 'server/tests/mobile-responsive-layout.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - '.github/workflows/lint.yml'
   push:
@@ -139,6 +145,8 @@ jobs:
           server/routes/dashboard.js
           server/routes/rapports.js
           server/tests/professional-tenant.test.js
+          server/tests/refund-accounting-integrity.test.js
+          server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
@@ -159,9 +167,13 @@ jobs:
           server/tests/google-account-concurrency.test.js
           server/tests/register-concurrency.test.js
           server/tests/paiements.test.js
+          server/services/saas-subscription-simulation-runner.js
+          server/tests/saas-subscription-simulation-runner.test.js
+          server/config/scheduler.js
           server/tests/backup.test.js
           server/app.js
           server/utils/log-sanitizer.js
           server/tests/log-sanitizer.test.js
           server/tests/mobile-config.test.js
+          server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js

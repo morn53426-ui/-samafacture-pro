@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#29265E">
+  <title>Hors ligne — Sunupilot</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #171B26; --ink-soft: #5B6172; --bg: #F6F7F5; --card: #FFFFFF; --brand: #29265E; --line: #DDE1E8; }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #EDEFF5; --ink-soft: #9AA3B8; --bg: #12141C; --card: #1B1E29; --brand: #8D89E6; --line: #2E3242; }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; min-height: 100dvh; display: grid; place-items: center;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      background: var(--bg); color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5;
+    }
+    main { width: min(440px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px 24px; text-align: center; }
+    h1 { font-size: 1.25rem; margin: 0 0 8px; }
+    p { margin: 0 0 20px; color: var(--ink-soft); }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    a, button {
+      display: block; width: 100%; padding: 12px 16px; border-radius: 8px; font: inherit; font-size: 1rem; font-weight: 600;
+      text-decoration: none; cursor: pointer; touch-action: manipulation; transition: transform 100ms ease-out;
+    }
+    button { background: var(--brand); color: #fff; border: 0; }
+    a { color: var(--brand); border: 1px solid var(--line); background: transparent; }
+    button:active, a:active { transform: scale(0.98); }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { button, a { transition: none; } }
+  </style>
+</head>
+<body>
+  <main role="main">
+    <h1>Vous êtes hors ligne</h1>
+    <p>Cette page n'a pas encore été ouverte sur cet appareil. Les pages déjà consultées restent disponibles, et ce que vous saisissez est conservé puis synchronisé au retour de la connexion.</p>
+    <div class="actions">
+      <button type="button" id="retry">Réessayer</button>
+      <a href="/dashboard.html">Ouvrir le tableau de bord</a>
+    </div>
+  </main>
+  <script>
+    document.getElementById('retry').addEventListener('click', function () { location.reload(); });
+    window.addEventListener('online', function () { location.reload(); });
+  </script>
+</body>
+</html>

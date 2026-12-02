@@ -56,58 +56,75 @@ function assertPngIntegrity(png, label) {
   assert.equal(offset, png.length, label + ' ne doit contenir aucune donnée après IEND.');
 }
 
+// Banc d'essai du service worker : caches en mémoire, Request/Response minimaux, fetch scriptable.
 function loadServiceWorker({
   cacheNames = ['old-cache', 'sunupilot-shell-v9'],
   onAddAll = async () => {},
   onDelete = async () => true,
   onSkipWaiting = async () => {},
-  onClaim = async () => {}
+  onClaim = async () => {},
+  fetchImpl = async () => ({ status: 200, clone() { return this; } }),
+  stored = {}
 } = {}) {
   const handlers = new Map();
   const events = [];
+  const puts = [];
+  const origin = 'https://app.example.com';
+
+  class FakeResponse {
+    constructor(body, init = {}) { this.body = body; this.status = init.status || 200; this.type = init.type || 'default'; this.redirected = false; }
+    clone() { return this; }
+  }
+  const lookup = (request, options = {}) => {
+    const url = typeof request === 'string' ? request : request.url;
+    const parsed = new URL(url, origin);
+    return stored[parsed.pathname + (options.ignoreSearch ? '' : parsed.search)]
+      || (options.ignoreSearch ? Object.entries(stored).find(([key]) => key.split('?')[0] === parsed.pathname)?.[1] : undefined);
+  };
+  const makeCache = (name) => ({
+    addAll(files) { events.push('cache.addAll'); return onAddAll(files); },
+    match: async (request, options) => lookup(request, options),
+    put: async (request, response) => { puts.push({ cache: name, request: typeof request === 'string' ? request : request.url, response }); }
+  });
+
   const context = {
     Promise,
     URL,
+    Response: FakeResponse,
+    Error,
+    // Le délai de 6 s avant repli sur le cache est ramené à quelques millisecondes dans les tests.
+    setTimeout: (fn, ms) => setTimeout(fn, ms >= 1000 ? 5 : ms),
+    clearTimeout,
     self: {
-      addEventListener(type, listener) {
-        handlers.set(type, listener);
-      },
-      skipWaiting() {
-        events.push('skipWaiting');
-        return onSkipWaiting();
-      },
-      clients: {
-        claim() {
-          events.push('clients.claim');
-          return onClaim();
-        }
-      }
+      location: { origin },
+      addEventListener(type, listener) { handlers.set(type, listener); },
+      skipWaiting() { events.push('skipWaiting'); return onSkipWaiting(); },
+      clients: { claim() { events.push('clients.claim'); return onClaim(); } }
     },
     caches: {
-      open(name) {
-        events.push('caches.open:' + name);
-        return Promise.resolve({
-          addAll(files) {
-            events.push('cache.addAll');
-            return onAddAll(files);
-          }
-        });
-      },
-      keys() {
-        events.push('caches.keys');
-        return Promise.resolve(cacheNames);
-      },
-      delete(name) {
-        events.push('caches.delete:' + name);
-        return onDelete(name);
-      }
+      open(name) { events.push('caches.open:' + name); return Promise.resolve(makeCache(name)); },
+      match: async (request, options) => lookup(request, options),
+      keys() { events.push('caches.keys'); return Promise.resolve(cacheNames); },
+      delete(name) { events.push('caches.delete:' + name); return onDelete(name); }
     },
-    fetch: async () => ({ status: 200, clone() { return this; } })
+    fetch: (...args) => fetchImpl(...args)
   };
 
   vm.runInNewContext(serviceWorker, context, { filename: 'public/sw.js' });
-  return { handlers, events };
+
+  // Simule un événement fetch ; rend la réponse fournie à respondWith (ou null si non interceptée).
+  async function dispatchFetch(url, { method = 'GET', mode = 'cors', accept = '*/*' } = {}) {
+    const request = { url: new URL(url, origin).href, method, mode, headers: { get: (name) => (name.toLowerCase() === 'accept' ? accept : null) } };
+    let intercepted = null;
+    handlers.get('fetch')({ request, respondWith(promise) { intercepted = promise; } });
+    return intercepted ? await intercepted : null;
+  }
+
+  return { handlers, events, puts, dispatchFetch, FakeResponse };
 }
+
+const basicOk = (label = 'page') => ({ status: 200, type: 'basic', redirected: false, label, clone() { return this; } });
+const navigationOptions = { mode: 'navigate', accept: 'text/html' };
 
 describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
   test('le manifeste décrit une application installable dans son propre périmètre', () => {
@@ -164,7 +181,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     );
   });
 
-  test('le shell précaché ne référence que des ressources existantes et exclut HTML et API', () => {
+  test('le shell précaché ne référence que des ressources existantes, sans API ni page HTML hormis le repli hors ligne', () => {
     const match = serviceWorker.match(/const SHELL_FILES = \[([\s\S]*?)\];/);
     assert.ok(match, 'Le service worker doit déclarer SHELL_FILES.');
     const shellFiles = Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g), item => item[1]);
@@ -173,8 +190,9 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     for (const resource of shellFiles) {
       assert.ok(resource.startsWith('/') && !resource.startsWith('//'),
         'Chaque ressource du shell doit être une URL locale absolue : ' + resource);
-      assert.ok(!/\.html?(?:[?#]|$)/i.test(resource),
-        'Les pages HTML ne doivent pas être précachées : ' + resource);
+      if (/\.html?(?:[?#]|$)/i.test(resource)) {
+        assert.equal(resource, '/offline.html', 'Seule la page de repli hors ligne peut être précachée dans le shell : ' + resource);
+      }
       assert.ok(!resource.startsWith('/api/'),
         'Les données API ne doivent jamais être précachées : ' + resource);
       publicFile(resource.slice(1));
@@ -185,8 +203,12 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
       '/css/workspace-polish.css',
       '/js/api.js',
       '/js/sidebar.js',
+      '/js/icons.js',
+      '/js/theme.js',
+      '/js/tooltip.js',
       '/js/pwa.js',
       '/manifest.json',
+      '/offline.html',
       '/images/icon-192.png',
       '/images/icon-512.png',
       '/images/icon-maskable-512.png',
@@ -196,16 +218,103 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     }
   });
 
-  test('le service worker ignore les API et les requêtes non GET et ne met en cache que le shell', () => {
+  test('tous les scripts et styles chargés par les pages sont disponibles hors ligne', () => {
+    const match = serviceWorker.match(/const SHELL_FILES = \[([\s\S]*?)\];/);
+    const shellFiles = new Set(Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g), item => item[1]));
+    const used = new Set();
+    for (const file of fs.readdirSync(PUBLIC_DIR).filter(name => name.endsWith('.html'))) {
+      const html = fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
+      for (const ref of html.matchAll(/(?:src|href)="((?:js|css)\/[^"?#]+)/g)) used.add('/' + ref[1]);
+    }
+    // admin.js / admin.css ne servent qu'au centre administrateur de la plateforme, jamais hors ligne.
+    const adminOnly = new Set(['/js/admin.js', '/css/admin.css', '/js/google-auth.js', '/js/visitor-analytics.js']);
+    const missing = [...used].filter(resource => !shellFiles.has(resource) && !adminOnly.has(resource));
+    assert.deepEqual(missing, [], 'Ressources utilisées par les pages mais absentes du shell hors ligne : ' + missing.join(', '));
+  });
+
+  test('le service worker ne touche ni aux API, ni aux requêtes non GET, ni aux autres origines', async () => {
     assert.match(serviceWorker, /const CACHE_NAME = ['"]sunupilot-shell-v\d+['"]/);
-    assert.match(serviceWorker, /if \(url\.pathname\.startsWith\(['"]\/api\/['"]\)\) return/);
-    assert.match(serviceWorker, /if \(event\.request\.method !== ['"]GET['"]\) return/);
-    assert.match(serviceWorker, /if \(!SHELL_FILES\.includes\(url\.pathname\)\) return/);
-    assert.match(serviceWorker, /return cached \|\| network/);
-    assert.match(serviceWorker, /keys\.filter\(\(k\) => k !== CACHE_NAME\)/,
-      'L’activation doit purger les anciennes versions du cache.');
     assert.match(serviceWorker, /self\.skipWaiting\(\)/);
     assert.match(serviceWorker, /self\.clients\.claim\(\)/);
+    assert.match(serviceWorker, /!KNOWN_CACHES\.includes\(k\)/, 'L’activation doit purger les anciennes versions du cache.');
+
+    const sw = loadServiceWorker();
+    assert.equal(await sw.dispatchFetch('/api/clients'), null, '/api ne doit jamais être intercepté');
+    assert.equal(await sw.dispatchFetch('/api/factures?page=2'), null);
+    assert.equal(await sw.dispatchFetch('/factures.html', { method: 'POST', ...navigationOptions }), null);
+    assert.equal(await sw.dispatchFetch('https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'), null);
+    assert.equal(await sw.dispatchFetch('/robots.txt'), null, 'une ressource hors shell et hors dossiers statiques n’est pas interceptée');
+  });
+
+  test('page visitée : réseau d’abord, copie conservée pour le mode hors ligne', async () => {
+    const fresh = basicOk('fraîche');
+    const sw = loadServiceWorker({ fetchImpl: async () => fresh });
+    const response = await sw.dispatchFetch('/factures.html?page=2', navigationOptions);
+    assert.equal(response, fresh);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [['sunupilot-pages-v1', '/factures.html?page=2']]);
+  });
+
+  test('réseau coupé : la dernière copie de la page est servie', async () => {
+    const copy = basicOk('copie');
+    const sw = loadServiceWorker({
+      stored: { '/factures.html': copy },
+      fetchImpl: async () => { throw new TypeError('Failed to fetch'); }
+    });
+    assert.equal(await sw.dispatchFetch('/factures.html', navigationOptions), copy);
+  });
+
+  test('une page à paramètres (facture-detail.html?id=12) retombe sur la page de base en cache', async () => {
+    const copy = basicOk('détail');
+    const sw = loadServiceWorker({
+      stored: { '/facture-detail.html': copy },
+      fetchImpl: async () => { throw new TypeError('Failed to fetch'); }
+    });
+    assert.equal(await sw.dispatchFetch('/facture-detail.html?id=12', navigationOptions), copy);
+  });
+
+  test('page jamais visitée et réseau coupé : la page de repli hors ligne est affichée', async () => {
+    const fallback = basicOk('repli');
+    const sw = loadServiceWorker({
+      stored: { '/offline.html': fallback },
+      fetchImpl: async () => { throw new TypeError('Failed to fetch'); }
+    });
+    assert.equal(await sw.dispatchFetch('/rapports.html', navigationOptions), fallback);
+  });
+
+  test('serveur en panne (502/503/504) : la copie en cache est préférée ; sans copie, l’erreur du serveur est rendue telle quelle', async () => {
+    const copy = basicOk('copie');
+    for (const status of [502, 503, 504]) {
+      const down = { status, type: 'basic', redirected: false, clone() { return this; } };
+      const withCopy = loadServiceWorker({ stored: { '/dashboard.html': copy }, fetchImpl: async () => down });
+      assert.equal(await withCopy.dispatchFetch('/dashboard.html', navigationOptions), copy, 'statut ' + status);
+      const withoutCopy = loadServiceWorker({ fetchImpl: async () => down });
+      assert.equal(await withoutCopy.dispatchFetch('/dashboard.html', navigationOptions), down, 'statut ' + status);
+      assert.equal(withoutCopy.puts.length, 0, 'une page d’erreur ne doit jamais être mise en cache');
+    }
+  });
+
+  test('réseau qui ne répond plus : après le délai, la copie en cache est servie', async () => {
+    const copy = basicOk('copie');
+    const sw = loadServiceWorker({ stored: { '/clients.html': copy }, fetchImpl: () => new Promise(() => {}) });
+    assert.equal(await sw.dispatchFetch('/clients.html', navigationOptions), copy);
+  });
+
+  test('les redirections (ex. vers la connexion) et réponses non standard ne sont jamais conservées comme page', async () => {
+    const redirected = { status: 200, type: 'basic', redirected: true, clone() { return this; } };
+    const sw = loadServiceWorker({ fetchImpl: async () => redirected });
+    await sw.dispatchFetch('/dashboard.html', navigationOptions);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(sw.puts.length, 0);
+  });
+
+  test('ressource statique : réponse immédiate depuis le cache, rafraîchie en arrière-plan', async () => {
+    const cachedScript = { status: 200, label: 'ancien', clone() { return this; } };
+    const freshScript = { status: 200, label: 'nouveau', clone() { return this; } };
+    const sw = loadServiceWorker({ stored: { '/js/theme.js': cachedScript }, fetchImpl: async () => freshScript });
+    assert.equal(await sw.dispatchFetch('/js/theme.js'), cachedScript);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [['sunupilot-shell-v10', 'https://app.example.com/js/theme.js']]);
   });
 
   test('l’installation attend le précache complet avant de prendre le contrôle', async () => {
@@ -213,6 +322,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     const harness = loadServiceWorker({
       onAddAll: async (files) => {
         assert.ok(files.includes('/js/pwa.js'));
+        assert.ok(files.includes('/offline.html'));
         await Promise.resolve();
         precacheCompleted = true;
       },
@@ -227,13 +337,14 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     await installPromise;
 
     assert.deepEqual(harness.events, [
-      'caches.open:sunupilot-shell-v9',
+      'caches.open:sunupilot-shell-v10',
       'cache.addAll',
+      'caches.open:sunupilot-pages-v1',
       'skipWaiting'
     ]);
   });
 
-  test('un échec du précache fait échouer l’installation sans activer le service worker', async () => {
+  test('un échec du précache du shell fait échouer l’installation sans activer le service worker', async () => {
     const precacheError = new Error('précache incomplet');
     let skipWaitingCalled = false;
     const harness = loadServiceWorker({
@@ -248,11 +359,19 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     assert.ok(!harness.events.includes('skipWaiting'));
   });
 
-  test('l’activation attend le nettoyage des anciens caches et clients.claim', async () => {
+  test('un échec du préchargement des pages métier n’empêche pas l’installation', async () => {
+    const harness = loadServiceWorker({ fetchImpl: async () => { throw new TypeError('Failed to fetch'); } });
+    let installPromise;
+    harness.handlers.get('install')({ waitUntil(promise) { installPromise = promise; } });
+    await installPromise;
+    assert.ok(harness.events.includes('skipWaiting'));
+  });
+
+  test('l’activation purge les anciens caches, garde le shell et les pages courants, puis prend le contrôle', async () => {
     const deletedCaches = [];
     let claimCompleted = false;
     const harness = loadServiceWorker({
-      cacheNames: ['old-cache', 'sunupilot-shell-v4', 'sunupilot-shell-v5', 'sunupilot-shell-v6', 'sunupilot-shell-v8', 'sunupilot-shell-v9'],
+      cacheNames: ['old-cache', 'sunupilot-shell-v4', 'sunupilot-shell-v8', 'sunupilot-shell-v9', 'sunupilot-shell-v10', 'sunupilot-pages-v1'],
       onDelete: async (name) => {
         deletedCaches.push(name);
         await Promise.resolve();
@@ -267,8 +386,17 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
 
     await activatePromise;
 
-    assert.deepEqual(deletedCaches, ['old-cache', 'sunupilot-shell-v4', 'sunupilot-shell-v5', 'sunupilot-shell-v6', 'sunupilot-shell-v8']);
+    assert.deepEqual(deletedCaches, ['old-cache', 'sunupilot-shell-v4', 'sunupilot-shell-v8', 'sunupilot-shell-v9']);
     assert.equal(claimCompleted, true);
+  });
+
+  test('la page de repli hors ligne existe, rassure l’utilisateur et propose de réessayer', () => {
+    const html = fs.readFileSync(publicFile('offline.html'), 'utf8');
+    assert.match(html, /<html lang="fr">/);
+    assert.match(html, /hors ligne/i);
+    assert.match(html, /id="retry"/);
+    assert.match(html, /viewport-fit=cover/);
+    assert.doesNotMatch(html, /user-scalable=no|maximum-scale/);
   });
 
   test('le script gère l’installation native et enregistre le service worker sans bloquer la page', () => {

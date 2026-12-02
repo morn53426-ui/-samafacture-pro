@@ -1,5 +1,5 @@
-// Met en cache le shell statique pour accélérer l'interface ; les pages HTML et les données API
-// restent servies par le réseau et ne sont pas disponibles hors ligne.
+// Enregistre le service worker : shell statique et pages déjà visitées disponibles hors ligne (réseau
+// d'abord, copie locale en secours). Les données métier sont gérées par js/api.js (voir « Mode hors ligne »).
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});

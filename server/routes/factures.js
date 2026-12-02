@@ -574,6 +574,22 @@ router.post('/', async (req, res, next) => {
     if (dateValidite === undefined) {
       return res.status(400).json({ error: 'La date de validité du devis est invalide.' });
     }
+    // Les dates d'émission et d'échéance étaient insérées telles quelles : une échéance
+    // antérieure à l'émission (ex. émission 29/11, échéance 13/11) était acceptée.
+    const dateEmissionValide = optionalIsoDate(date_emission);
+    if (dateEmissionValide === undefined) {
+      return res.status(400).json({ error: 'La date d’émission est invalide.' });
+    }
+    const dateEcheanceValide = optionalIsoDate(date_echeance);
+    if (dateEcheanceValide === undefined) {
+      return res.status(400).json({ error: 'La date d’échéance est invalide.' });
+    }
+    if (dateEmissionValide && dateEcheanceValide && dateEcheanceValide < dateEmissionValide) {
+      return res.status(400).json({ error: 'La date d’échéance ne peut pas être antérieure à la date d’émission.' });
+    }
+    if (dateEmissionValide && dateValidite && dateValidite < dateEmissionValide) {
+      return res.status(400).json({ error: 'La date de validité du devis ne peut pas être antérieure à la date d’émission.' });
+    }
     const objetDocument = optionalText(objet, 190);
     const referenceDocument = optionalText(reference_externe, 100);
     const conditionsDocument = optionalText(conditions_reglement, 5000);
@@ -646,8 +662,8 @@ router.post('/', async (req, res, next) => {
       `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        req.tenantId, client_id, invoiceWarehouseId, numero, docType, date_emission || companyLocalDate,
-        date_echeance || null, dateValidite, objetDocument, referenceDocument, conditionsDocument,
+        req.tenantId, client_id, invoiceWarehouseId, numero, docType, dateEmissionValide || companyLocalDate,
+        dateEcheanceValide, dateValidite, objetDocument, referenceDocument, conditionsDocument,
         documentCurrency, remiseAppliquee, fraisLivraisonValides, mode_paiement || null,
         commentaires || null, sous_total, total_tva, total, verificationCode, idempotencyKey
       ]
