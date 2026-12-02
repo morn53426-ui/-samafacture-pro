@@ -34,3 +34,19 @@ test('les champs principaux du formulaire facture/devis ont un label HTML associ
     assert.ok(html.includes('id="' + id + '"'), 'Le contrôle #' + id + ' doit exister.');
   }
 });
+
+const styles = fs.readFileSync(
+  path.join(__dirname, '..', '..', 'public', 'css', 'style.css'),
+  'utf8'
+);
+
+test('les champs quantité, prix et TVA gardent la place nécessaire aux nombres à plusieurs chiffres', () => {
+  assert.match(styles, /\.ligne-input-sm\s*\{[^}]*min-width:\s*8rem;/s);
+  assert.match(styles, /\.ligne-pu\.ligne-input-sm\s*\{\s*min-width:\s*10\.5rem;/);
+  assert.match(styles, /\.invoice-lines-table\s*\{\s*min-width:\s*64rem;\s*table-layout:\s*fixed;/);
+  assert.match(styles, /\.invoice-lines-table th:nth-child\(2\) \{ width: 9rem; \}/);
+  assert.match(styles, /\.invoice-lines-table th:nth-child\(3\) \{ width: 12rem; \}/);
+  assert.match(styles, /\.invoice-lines-table th:nth-child\(4\) \{ width: 9rem; \}/);
+  assert.match(styles, /\.invoice-lines-table tbody td:nth-child\(2\),\s*\.invoice-lines-table tbody td:nth-child\(3\),\s*\.invoice-lines-table tbody td:nth-child\(4\)\s*\{\s*padding-left: 8px;\s*padding-right: 8px;/);
+  assert.match(styles, /\.invoice-editor-card \.invoice-lines-table \.ligne-input-sm\s*\{\s*width: 100%;\s*min-width: 0;/);
+});
