@@ -90,4 +90,35 @@ function buildMysqlSecurityOptions(env = process.env) {
   return {};
 }
 
-module.exports = { buildMysqlSecurityOptions };
+
+/**
+ * Options équivalentes pour les outils MySQL en ligne de commande (mysql,
+ * mysqldump). Le TLS vérifié est prioritaire ; sinon la clé RSA épinglée est
+ * transmise avec --server-public-key-path. Ne jamais activer --get-server-public-key.
+ */
+function buildMysqlCliSecurityArgs(env = process.env) {
+  const options = buildMysqlSecurityOptions(env);
+  const sslCaPath = getEnvPath(env, 'DB_SSL_CA_PATH');
+  const sslCertPath = getEnvPath(env, 'DB_SSL_CERT_PATH');
+  const sslKeyPath = getEnvPath(env, 'DB_SSL_KEY_PATH');
+  const serverPublicKeyPath = getEnvPath(env, 'DB_SERVER_PUBLIC_KEY_PATH');
+
+  if (options.ssl) {
+    const args = [
+      '--ssl-mode=VERIFY_IDENTITY',
+      `--ssl-ca=${sslCaPath}`
+    ];
+    if (sslCertPath && sslKeyPath) {
+      args.push(`--ssl-cert=${sslCertPath}`, `--ssl-key=${sslKeyPath}`);
+    }
+    return args;
+  }
+
+  if (options.serverPublicKey) {
+    return [`--server-public-key-path=${serverPublicKeyPath}`];
+  }
+
+  return [];
+}
+
+module.exports = { buildMysqlSecurityOptions, buildMysqlCliSecurityArgs };
