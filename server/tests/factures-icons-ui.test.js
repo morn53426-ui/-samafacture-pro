@@ -95,7 +95,7 @@ test('le moteur SVG rend et hydrate correctement les nouvelles icônes de factur
       const holder = { firstElementChild: null };
       Object.defineProperty(holder, 'innerHTML', {
         set(html) {
-          const className = html.match(/<svg\\b[^>]*class="([^"]+)"/)?.[1] || '';
+          const className = html.match(/<svg\b[^>]*class="([^"]+)"/)?.[1] || '';
           svgNode.attributes.class = className;
           holder.firstElementChild = svgNode;
         }
@@ -114,7 +114,7 @@ test('le moteur SVG rend et hydrate correctement les nouvelles icônes de factur
     const svg = sandboxWindow.Icon(name);
     assert.match(svg, /^<svg class="icon" viewBox="0 0 24 24"/);
     assert.match(svg, /stroke="currentColor"/);
-    assert.match(svg, /stroke-width="1\\.8"/);
+    assert.match(svg, /stroke-width="1\.8"/);
     assert.match(svg, /aria-hidden="true"/);
     assert.match(svg, /<path /);
   }
