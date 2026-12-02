@@ -43,7 +43,11 @@ test('le tableau réserve des colonnes aux valeurs et défile dans son conteneur
     assert.ok(css.includes(declaration), 'Colonne manquante : ' + declaration);
   }
 
-  const containerRule = cssRule('\n.invoice-lines-container {');
+  const containerStart = css.lastIndexOf('.invoice-lines-container {');
+  assert.notEqual(containerStart, -1, 'Le conteneur du tableau doit avoir sa propre règle.');
+  const containerOpen = css.indexOf('{', containerStart);
+  const containerClose = css.indexOf('}', containerOpen);
+  const containerRule = css.slice(containerOpen + 1, containerClose);
   assert.ok(containerRule.includes('overflow-x: auto;'));
   assert.ok(containerRule.includes('overscroll-behavior-x: contain;'));
 });
