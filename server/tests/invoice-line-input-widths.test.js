@@ -20,7 +20,7 @@ test('les champs numériques des lignes de facture ont une largeur minimale lisi
   const compactRule = cssRule('.ligne-input-sm {');
   assert.ok(compactRule.includes('box-sizing: border-box;'));
   assert.ok(compactRule.includes('width: 100%;'));
-  assert.ok(compactRule.includes('min-width: 7.5rem;'));
+  assert.ok(compactRule.includes('min-width: 8rem;'));
   assert.ok(compactRule.includes('font-variant-numeric: tabular-nums;'));
 
   const priceRule = cssRule('.ligne-pu.ligne-input-sm {');
@@ -29,19 +29,23 @@ test('les champs numériques des lignes de facture ont une largeur minimale lisi
 
 test('le tableau réserve des colonnes aux valeurs et défile dans son conteneur', () => {
   const tableRule = cssRule('.invoice-lines-table {');
-  assert.ok(tableRule.includes('min-width: 900px;'));
+  assert.ok(tableRule.includes('min-width: 64rem;'));
   assert.ok(tableRule.includes('table-layout: fixed;'));
 
   const expectedColumns = [
-    '.invoice-lines-table th:nth-child(2) { width: 128px; }',
-    '.invoice-lines-table th:nth-child(3) { width: 176px; }',
-    '.invoice-lines-table th:nth-child(4) { width: 120px; }',
-    '.invoice-lines-table th:nth-child(5) { width: 176px; }',
-    '.invoice-lines-table th:nth-child(6) { width: 88px; }'
+    '.invoice-lines-table th:nth-child(2) { width: 9rem; }',
+    '.invoice-lines-table th:nth-child(3) { width: 12rem; }',
+    '.invoice-lines-table th:nth-child(4) { width: 9rem; }',
+    '.invoice-lines-table th:nth-child(5) { width: 11rem; }',
+    '.invoice-lines-table th:nth-child(6) { width: 6rem; }'
   ];
   for (const declaration of expectedColumns) {
     assert.ok(css.includes(declaration), 'Colonne manquante : ' + declaration);
   }
+
+  assert.ok(css.includes(
+    '.invoice-lines-table tbody td:nth-child(2),\n  .invoice-lines-table tbody td:nth-child(3),\n  .invoice-lines-table tbody td:nth-child(4) {\n    padding-left: 8px;\n    padding-right: 8px;\n  }'
+  ), 'les colonnes numériques doivent réserver assez de largeur utile aux champs.');
 
   const containerStart = css.lastIndexOf('.invoice-lines-container {');
   assert.notEqual(containerStart, -1, 'Le conteneur du tableau doit avoir sa propre règle.');
