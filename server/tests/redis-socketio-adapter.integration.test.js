@@ -108,17 +108,21 @@ test('Redis adapter transmet un événement entre deux serveurs Socket.IO indép
     assert.equal(connectionState.connected, true, 'le navigateur doit être connecté au serveur Socket.IO B');
     await roomJoined;
 
-    // Laisser le client Redis subscriber finaliser son abonnement avant l'émission.
-    await new Promise(resolve => setTimeout(resolve, 100));
-
     const payload = { nonce, origin: 'server-A' };
-    instanceA.io.to(room).emit('redis-adapter-probe', payload);
-
-    await page.waitForFunction(
-      expected => window.receivedEvents.some(event => event.nonce === expected),
-      { timeout: 10000 },
-      nonce
-    );
+    // createAdapter initialise Pub/Sub de façon asynchrone ; réémettre le probe
+    // jusqu'à l'arrivée sur B évite un faux négatif dû uniquement à l'ordre de souscription.
+    const emitTimer = setInterval(() => {
+      instanceA.io.to(room).emit('redis-adapter-probe', payload);
+    }, 100);
+    try {
+      await page.waitForFunction(
+        expected => window.receivedEvents.some(event => event.nonce === expected),
+        { timeout: 10000 },
+        nonce
+      );
+    } finally {
+      clearInterval(emitTimer);
+    }
     const received = await page.evaluate(expected =>
       window.receivedEvents.find(event => event.nonce === expected) || null,
     nonce);
