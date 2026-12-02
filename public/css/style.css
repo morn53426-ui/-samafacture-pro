@@ -8560,7 +8560,8 @@ body.info-page .lp-content{scroll-margin-top:100px}
   .invoice-doc .sf-doc-footer .stamp {
     width: 72px !important;
     height: 72px !important;
-    flex: 0 0 72px;
+    /* Laisser la largeur CSS propre au modèle s'appliquer (ex. Majesté 64 px). */
+    flex: 0 0 auto;
     font-size: 7pt !important;
     line-height: 1.1 !important;
   }
