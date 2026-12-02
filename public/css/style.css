@@ -632,10 +632,14 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 /* Champs compacts des lignes de facture (quantité, prix unitaire, TVA) :
    moins de padding pour laisser la place à des valeurs à plusieurs chiffres. */
 .ligne-input-sm {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 7.5rem;
   padding: 8px 6px !important;
   text-align: right;
-  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
+.ligne-pu.ligne-input-sm { min-width: 10.5rem; }
 
 /* ==================== Composant Button ==================== */
 .btn {
@@ -2783,7 +2787,15 @@ textarea { line-height: 1.55; }
   margin-bottom: 12px;
 }
 .invoice-lines-table {
-  min-width: 600px;
+  min-width: 900px;
+  table-layout: fixed;
+}
+@media (min-width: 641px) {
+  .invoice-lines-table th:nth-child(2) { width: 128px; }
+  .invoice-lines-table th:nth-child(3) { width: 176px; }
+  .invoice-lines-table th:nth-child(4) { width: 120px; }
+  .invoice-lines-table th:nth-child(5) { width: 176px; }
+  .invoice-lines-table th:nth-child(6) { width: 88px; }
 }
 .invoice-lines-table thead th { background: var(--surface-muted); }
 .invoice-summary-card {
@@ -6407,6 +6419,9 @@ a.btn .icon {
 .invoice-lines-container {
   width: 100%;
   max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .ligne-mobile-field {
   display: contents;
@@ -6502,6 +6517,13 @@ a.btn .icon {
     min-width: 0;
     max-width: 100%;
     margin: 0;
+  }
+  .invoice-editor-card .invoice-lines-table .ligne-input-sm {
+    width: 100%;
+    min-width: 0;
+  }
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Prix unitaire"] {
+    grid-column: 1 / -1;
   }
   .invoice-editor-card .invoice-lines-table .ligne-total {
     display: flex;
