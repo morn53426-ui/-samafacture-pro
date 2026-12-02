@@ -8500,16 +8500,18 @@ body.info-page .lp-content{scroll-margin-top:100px}
 
   /* Largeurs explicites : « Qté » ne se coupe plus et les montants restent
      sur une ligne, même quand le navigateur imprime depuis un écran étroit. */
+  /* Reprendre la répartition A4 éprouvée : préserver la place des désignations
+     longues afin de ne pas repousser les totaux et mentions sur une page isolée. */
   .invoice-doc .sf-document-table th:nth-child(1),
-  .invoice-doc .sf-document-table td:nth-child(1) { width: 39% !important; }
+  .invoice-doc .sf-document-table td:nth-child(1) { width: 48% !important; }
   .invoice-doc .sf-document-table th:nth-child(2),
-  .invoice-doc .sf-document-table td:nth-child(2) { width: 11% !important; }
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 9% !important; }
   .invoice-doc .sf-document-table th:nth-child(3),
-  .invoice-doc .sf-document-table td:nth-child(3) { width: 19% !important; }
+  .invoice-doc .sf-document-table td:nth-child(3) { width: 15% !important; }
   .invoice-doc .sf-document-table th:nth-child(4),
-  .invoice-doc .sf-document-table td:nth-child(4) { width: 10% !important; }
+  .invoice-doc .sf-document-table td:nth-child(4) { width: 8% !important; }
   .invoice-doc .sf-document-table th:nth-child(5),
-  .invoice-doc .sf-document-table td:nth-child(5) { width: 21% !important; }
+  .invoice-doc .sf-document-table td:nth-child(5) { width: 20% !important; }
 
   .invoice-doc .sf-document-table thead th:nth-child(2),
   .invoice-doc .sf-document-table .sf-doc-qty:not(.sf-doc-qty-long),
