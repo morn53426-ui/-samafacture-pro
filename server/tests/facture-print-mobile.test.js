@@ -81,7 +81,7 @@ describe('Impression de facture depuis un écran étroit', () => {
       await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
       await page.emulateMediaType('print');
       const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true });
-      const pageCount = (Buffer.from(pdf).toString('latin1').match(/\/Type\s*\/Page\\b/g) || []).length;
+      const pageCount = (Buffer.from(pdf).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
       return await page.evaluate((pages) => {
         const doc = document.querySelector('.invoice-doc');
         const qte = document.querySelector('.sf-document-table .sf-doc-qty');
