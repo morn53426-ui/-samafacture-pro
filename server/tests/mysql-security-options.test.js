@@ -107,6 +107,39 @@ describe('Options de sécurité MySQL pour mysql2 3.26.0', () => {
     });
   });
 
+  test('le pool applicatif et la connexion de bootstrap utilisent les mêmes options sûres', () => {
+    const fs = require('node:fs');
+    const dbConfig = fs.readFileSync(path.resolve(__dirname, '../config/db.js'), 'utf8');
+    assert.match(dbConfig, /const mysqlSecurityOptions = buildMysqlSecurityOptions\(\)/);
+    assert.equal((dbConfig.match(/\.\.\.mysqlSecurityOptions/g) || []).length, 2);
+  });
+
+  test('Docker ne transmet jamais le volume MySQL complet à l’API ou au worker PDF', () => {
+    const fs = require('node:fs');
+    const compose = fs.readFileSync(path.resolve(__dirname, '../../docker-compose.yml'), 'utf8');
+    const serviceBlock = (name, nextName) => {
+      const start = compose.indexOf(`  ${name}:\n`);
+      const end = compose.indexOf(`\n  ${nextName}:\n`, start);
+      assert.notEqual(start, -1, `service ${name} introuvable`);
+      assert.notEqual(end, -1, `fin du service ${name} introuvable`);
+      return compose.slice(start, end);
+    };
+    const exporter = serviceBlock('mysql-auth-key-exporter', 'redis');
+    assert.match(exporter, /network_mode: none/);
+    assert.match(exporter, /read_only: true/);
+    assert.match(exporter, /cap_drop: \[ALL\]/);
+    assert.match(exporter, /mysql_data:\/mysql-data:ro/);
+    assert.match(exporter, /mysql_public_key:\/mysql-public-key/);
+
+    for (const [name, nextName] of [['app', 'pdf-worker'], ['pdf-worker', 'nginx']]) {
+      const service = serviceBlock(name, nextName);
+      assert.match(service, /DB_SERVER_PUBLIC_KEY_PATH: \/run\/mysql-auth\/public_key\.pem/);
+      assert.match(service, /mysql_public_key:\/run\/mysql-auth:ro/);
+      assert.doesNotMatch(service, /mysql_data:/);
+      assert.match(service, /mysql-auth-key-exporter:/);
+    }
+  });
+
   test('refuse une configuration TLS et une clé RSA concurrentes', () => {
     withTempDirectory(directory => {
       const caPath = path.join(directory, 'ca.pem');
