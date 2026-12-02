@@ -133,7 +133,7 @@ test('Redis adapter transmet un événement entre deux serveurs Socket.IO indép
     if (instanceA) await closeSocketServer(instanceA.io).catch(() => {});
     if (instanceB) await closeSocketServer(instanceB.io).catch(() => {});
     for (const client of [...(instanceA?.redisClients || []), ...(instanceB?.redisClients || [])]) {
-      if (client.isOpen) await client.quit().catch(() => {});
+      if (client.isOpen) await client.close().catch(() => {});
     }
   }
 });
