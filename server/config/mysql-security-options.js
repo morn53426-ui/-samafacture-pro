@@ -36,9 +36,7 @@ function buildMysqlSecurityOptions(env = process.env) {
   const sslCertPath = getEnvPath(env, 'DB_SSL_CERT_PATH');
   const sslKeyPath = getEnvPath(env, 'DB_SSL_KEY_PATH');
 
-  if (serverPublicKeyPath && sslCaPath) {
-    throw new Error('Configurez soit DB_SSL_CA_PATH, soit DB_SERVER_PUBLIC_KEY_PATH, pas les deux.');
-  }
+  // TLS authentifié est prioritaire si les deux valeurs sont définies (ex. Compose + .env).
   if (Boolean(sslCertPath) !== Boolean(sslKeyPath)) {
     throw new Error('DB_SSL_CERT_PATH et DB_SSL_KEY_PATH doivent être configurés ensemble.');
   }
