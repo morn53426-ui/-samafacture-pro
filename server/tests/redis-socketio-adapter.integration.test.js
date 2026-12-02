@@ -23,7 +23,7 @@ function closeSocketServer(io) {
   return new Promise(resolve => io.close(() => resolve()));
 }
 
-async function createRedisSocketInstance(redisUrl, html = null) {
+async function createRedisSocketInstance(redisUrl) {
   const httpServer = http.createServer();
   const io = new Server(httpServer, {
     serveClient: true,
@@ -65,7 +65,7 @@ test('Redis adapter transmet un événement entre deux serveurs Socket.IO indép
   try {
     [instanceA, instanceB] = await Promise.all([
       createRedisSocketInstance(redisUrl),
-      createRedisSocketInstance(redisUrl, html)
+      createRedisSocketInstance(redisUrl)
     ]);
 
     let resolveRoomJoined;
