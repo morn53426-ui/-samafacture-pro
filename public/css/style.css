@@ -8461,3 +8461,98 @@ body.info-page .lp-content{scroll-margin-top:100px}
 @media print {
   .offline-bar { display: none !important; }
 }
+
+
+/* ==========================================================================
+   Correctifs A4 — éviter les pages orphelines et stabiliser les colonnes.
+   Couvre également l'impression lancée depuis Safari/Chrome sur téléphone.
+   ========================================================================== */
+@media print {
+  /* La grille d'extensions doit rester fragmentable : Chromium ne doit pas
+     repousser les mentions légales seules sur une feuille supplémentaire. */
+  .invoice-doc .sf-doc-extras {
+    display: block !important;
+    margin-top: 10px !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  .invoice-doc .sf-doc-extras > * + * {
+    margin-top: 6px !important;
+  }
+  .invoice-doc .sf-payment-summary {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    break-after: avoid-page !important;
+    page-break-after: avoid !important;
+  }
+  .invoice-doc .sf-doc-legal {
+    display: block !important;
+    break-before: avoid-page !important;
+    page-break-before: avoid !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+    margin-top: 2px !important;
+    padding-top: 4px !important;
+    line-height: 1.25 !important;
+    widows: 2;
+    orphans: 2;
+  }
+
+  /* Largeurs explicites : « Qté » ne se coupe plus et les montants restent
+     sur une ligne, même quand le navigateur imprime depuis un écran étroit. */
+  .invoice-doc .sf-document-table th:nth-child(1),
+  .invoice-doc .sf-document-table td:nth-child(1) { width: 39% !important; }
+  .invoice-doc .sf-document-table th:nth-child(2),
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 11% !important; }
+  .invoice-doc .sf-document-table th:nth-child(3),
+  .invoice-doc .sf-document-table td:nth-child(3) { width: 19% !important; }
+  .invoice-doc .sf-document-table th:nth-child(4),
+  .invoice-doc .sf-document-table td:nth-child(4) { width: 10% !important; }
+  .invoice-doc .sf-document-table th:nth-child(5),
+  .invoice-doc .sf-document-table td:nth-child(5) { width: 21% !important; }
+
+  .invoice-doc .sf-document-table thead th:nth-child(2),
+  .invoice-doc .sf-document-table .sf-doc-qty:not(.sf-doc-qty-long),
+  .invoice-doc .sf-document-table .sf-doc-unit-price,
+  .invoice-doc .sf-document-table .sf-doc-tax-rate,
+  .invoice-doc .sf-document-table .sf-doc-line-total {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    hyphens: none !important;
+  }
+
+  /* Alignement cohérent du QR code et du tampon sur la même ligne. */
+  .invoice-doc .sf-doc-footer {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-end !important;
+    gap: 10px !important;
+    margin-top: 14px !important;
+  }
+  .invoice-doc .sf-doc-footer > :first-child {
+    flex: 1 1 55%;
+    max-width: 55%;
+    min-width: 0;
+  }
+  .invoice-doc .sf-doc-footer > :last-child {
+    display: flex !important;
+    flex: 0 0 auto;
+    align-items: flex-end !important;
+    gap: 10px !important;
+    max-width: 45%;
+    min-width: 0;
+  }
+  .invoice-doc .sf-doc-footer img[alt="QR code de vérification"] {
+    width: 56px !important;
+    height: 56px !important;
+    flex: 0 0 56px;
+  }
+  .invoice-doc .sf-doc-footer .stamp {
+    width: 64px !important;
+    height: 64px !important;
+    flex: 0 0 64px;
+    font-size: 8pt !important;
+    line-height: 1.1 !important;
+  }
+}
