@@ -102,14 +102,14 @@
       const stats = await Api.get('/dashboard');
       const cards = [
         {
-          icon: 'banknote',
+          icon: 'wallet',
           tone: 'tone-blue',
           label: 'Chiffre d’affaires',
           value: formatMontant(stats.chiffre_affaires || 0),
           meta: 'Activité facturée'
         },
         {
-          icon: 'check-circle',
+          icon: 'file-check',
           tone: 'tone-green',
           label: 'Factures payées',
           value: String(stats.factures_payees && stats.factures_payees.n != null ? stats.factures_payees.n : 0),
