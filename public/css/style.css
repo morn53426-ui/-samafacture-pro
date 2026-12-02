@@ -8482,8 +8482,8 @@ body.info-page .lp-content{scroll-margin-top:100px}
   .invoice-doc .sf-payment-summary {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    break-after: avoid-page !important;
-    page-break-after: avoid !important;
+    /* Ne pas solidariser le récapitulatif avec tous les panneaux suivants :
+       sur une facture longue, cela peut déplacer tout le bloc sur une page 4. */
   }
   .invoice-doc .sf-doc-legal {
     display: block !important;
