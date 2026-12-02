@@ -12,6 +12,7 @@ const {
   setupTestDatabase,
   emailDeTest,
   nettoyerUtilisateur,
+  neutraliserDonneesAvantMigration,
   teardownTestEnvironment
 } = require('./setup');
 const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
@@ -97,6 +98,7 @@ function runMigrationInNewProcess() {
 
 before(async () => {
   await setupTestDatabase();
+  await neutraliserDonneesAvantMigration();
   assert.match(String(process.env.DB_NAME || ''), /test/i,
     'La simulation d’upgrade destructif doit rester sur une base dédiée de test.');
 
