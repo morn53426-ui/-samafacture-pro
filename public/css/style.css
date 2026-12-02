@@ -8472,12 +8472,19 @@ body.info-page .lp-content{scroll-margin-top:100px}
      repousser les mentions légales seules sur une feuille supplémentaire. */
   .invoice-doc .sf-doc-extras {
     display: block !important;
-    margin-top: 10px !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
   }
+  /* Conserver les espacements compacts des modèles qui ont leurs propres règles. */
+  .invoice-doc .sf-doc-extras:not(.sf-doc-extras-platine):not(.sf-doc-extras-majeste) {
+    margin-top: 10px !important;
+  }
   .invoice-doc .sf-doc-extras > * + * {
     margin-top: 6px !important;
+  }
+  .invoice-doc .sf-doc-extras-platine > * + *,
+  .invoice-doc.tpl-majeste .sf-doc-extras-majeste > * + * {
+    margin-top: 4px !important;
   }
   .invoice-doc .sf-payment-summary {
     display: grid !important;
