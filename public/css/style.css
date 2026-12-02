@@ -8530,7 +8530,7 @@ body.info-page .lp-content{scroll-margin-top:100px}
     flex-wrap: nowrap !important;
     align-items: flex-end !important;
     gap: 10px !important;
-    margin-top: 14px !important;
+    /* Les modèles gardent leur marge de pied de page dédiée. */
   }
   .invoice-doc .sf-doc-footer > :first-child {
     flex: 1 1 55%;
