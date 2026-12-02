@@ -21,6 +21,10 @@ services:
   mysql-auth-key-exporter:
     image: busybox:1.36
     restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    network_mode: none
     depends_on:
       mysql:
         condition: service_healthy
@@ -40,7 +44,6 @@ services:
     volumes:
       - mysql_data:/mysql-data:ro
       - mysql_public_key:/mysql-public-key
-    networks: [samafacture_net]
 
   redis:
     image: redis:7-alpine
