@@ -140,6 +140,15 @@ describe('Options de sécurité MySQL pour mysql2 3.26.0', () => {
     }
   });
 
+  test('la CI épingle la clé RSA du service MySQL avant les tests', () => {
+    const fs = require('node:fs');
+    const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/test.yml'), 'utf8');
+    assert.match(workflow, /Caching_sha2_password_rsa_public_key/);
+    assert.match(workflow, /DB_SERVER_PUBLIC_KEY_PATH=\$KEY_PATH/);
+    assert.match(workflow, /crypto\.createPublicKey/);
+    assert.doesNotMatch(workflow, /allowPublicKeyRetrieval\s*[:=]\s*true/);
+  });
+
   test('préfère TLS vérifié si une clé RSA Compose et une CA TLS sont toutes deux définies', () => {
     withTempDirectory(directory => {
       const caPath = path.join(directory, 'ca.pem');
