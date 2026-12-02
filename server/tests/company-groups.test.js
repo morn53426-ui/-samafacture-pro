@@ -12,6 +12,7 @@ const {
   setupTestDatabase,
   emailDeTest,
   nettoyerUtilisateur,
+  neutraliserDonneesAvantMigration,
   teardownTestEnvironment
 } = require('./setup');
 const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
@@ -87,13 +88,17 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    timeout: 45000
+    // Les migrations v8 → v25 créent de nombreuses tables. Sur Windows, MySQL/WAMP
+    // synchronise chaque écriture sur disque et peut dépasser plusieurs minutes ; la CI
+    // Linux reste bien en dessous. Garder une borne explicite évite un blocage silencieux.
+    timeout: 300000
   });
 }
 
 
 before(async () => {
   await setupTestDatabase();
+  await neutraliserDonneesAvantMigration();
   assert.match(String(process.env.DB_NAME || ''), /test/i,
     'La simulation d’upgrade destructif doit rester sur une base dédiée de test.');
 

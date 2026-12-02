@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
+const { pool, setupTestDatabase, neutraliserDonneesAvantMigration, teardownTestEnvironment } = require('./setup');
 
 const createdUserIds = [];
 
@@ -21,7 +21,7 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    timeout: 45000
+    timeout: 300000
   });
 }
 
@@ -62,6 +62,7 @@ async function removeTestUser(userId) {
 
 before(async () => {
   await setupTestDatabase();
+  await neutraliserDonneesAvantMigration();
   assert.match(String(process.env.DB_NAME || ''), /test/i,
     'Les scénarios de migration doivent utiliser une base dédiée de test.');
 });
