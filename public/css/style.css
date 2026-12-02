@@ -8393,7 +8393,9 @@ body.info-page .lp-content{scroll-margin-top:100px}
   z-index: 290;
   left: max(var(--space-4), env(safe-area-inset-left));
   bottom: max(var(--space-4), env(safe-area-inset-bottom));
-  width: min(520px, calc(100vw - 2 * var(--space-4)));
+  /* Largeur adaptée au contenu : une simple pastille « Hors ligne » ne s'étire plus sur 520 px. */
+  width: max-content;
+  max-width: min(520px, calc(100vw - 2 * var(--space-4)));
   box-sizing: border-box;
   background: var(--structural-dark-1);
   color: #fff;
@@ -8436,8 +8438,16 @@ body.info-page .lp-content{scroll-margin-top:100px}
 .offline-bar-item { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .offline-bar-wait { opacity: 0.75; }
 .offline-bar-error { flex: 1 1 100%; color: #FFD3D5; overflow-wrap: anywhere; }
+/* Liste « Détail » ouverte : le bandeau reprend sa largeur complète. */
+.offline-bar:has(.offline-bar-list:not([hidden])) { width: min(520px, calc(100vw - 2 * var(--space-4))); }
+/* Ordinateur : le bandeau se place à droite du menu latéral (même couleur sombre, il paraissait
+   en sortir) au lieu de le recouvrir. */
+@media (min-width: 901px) {
+  .offline-bar { left: calc(var(--sidebar-w) + var(--space-4)); }
+  body.sidebar-collapsed .offline-bar { left: calc(var(--sidebar-collapsed-w) + var(--space-4)); }
+}
 @media (max-width: 480px) {
-  .offline-bar { left: var(--space-4); width: calc(100vw - 2 * var(--space-4)); }
+  .offline-bar { left: var(--space-4); width: calc(100vw - 2 * var(--space-4)); max-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .offline-bar-btn { transition: none; }
