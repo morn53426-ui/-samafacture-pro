@@ -27,18 +27,8 @@ async function createRedisSocketInstance(redisUrl, html = null) {
   const httpServer = http.createServer();
   const io = new Server(httpServer, {
     serveClient: true,
-    transports: ['websocket']
-  });
-  // Laisser Engine.IO traiter /socket.io/* ; le petit handler HTTP ne sert que /.
-  httpServer.on('request', (req, res) => {
-    if (req.url.startsWith('/socket.io/')) return;
-    if (req.url !== '/') {
-      res.writeHead(404);
-      res.end('Not found');
-      return;
-    }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(html || '<!doctype html><html><body>Socket.IO probe</body></html>');
+    transports: ['websocket'],
+    cors: { origin: '*' }
   });
   const pub = createClient({ url: redisUrl });
   const sub = pub.duplicate();
@@ -69,21 +59,6 @@ test('Redis adapter transmet un événement entre deux serveurs Socket.IO indép
 
   const nonce = crypto.randomUUID();
   const room = 'redis-adapter-integration:' + nonce;
-  const html = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Socket.IO Redis integration</title></head>
-  <body>
-    <script src="/socket.io/socket.io.js"></script>
-    <script>
-      window.receivedEvents = [];
-      const socket = io({ transports: ['websocket'] });
-      socket.on('connect', () => { window.socketConnected = true; });
-      socket.on('connect_error', error => { window.socketError = error.message; });
-      socket.on('redis-adapter-probe', payload => window.receivedEvents.push(payload));
-    </script>
-  </body>
-</html>`;
-
   let browser = null;
   let instanceA = null;
   let instanceB = null;
@@ -109,7 +84,20 @@ test('Redis adapter transmet un événement entre deux serveurs Socket.IO indép
       args: ['--no-sandbox', '--disable-setuid-sandbox']
     });
     const page = await browser.newPage();
-    await page.goto(instanceB.url, { waitUntil: 'domcontentloaded', timeout: 10000 });
+    await page.setContent(`<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Socket.IO Redis integration</title></head>
+  <body>
+    <script src="${instanceB.url}/socket.io/socket.io.js"></script>
+    <script>
+      window.receivedEvents = [];
+      const socket = io('${instanceB.url}', { transports: ['websocket'] });
+      socket.on('connect', () => { window.socketConnected = true; });
+      socket.on('connect_error', error => { window.socketError = error.message; });
+      socket.on('redis-adapter-probe', payload => window.receivedEvents.push(payload));
+    </script>
+  </body>
+</html>`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.socketConnected === true || window.socketError, {
       timeout: 10000
     });
