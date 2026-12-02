@@ -24,7 +24,14 @@ function closeSocketServer(io) {
 }
 
 async function createRedisSocketInstance(redisUrl, html = null) {
-  const httpServer = http.createServer((req, res) => {
+  const httpServer = http.createServer();
+  const io = new Server(httpServer, {
+    serveClient: true,
+    transports: ['websocket']
+  });
+  // Laisser Engine.IO traiter /socket.io/* ; le petit handler HTTP ne sert que /.
+  httpServer.on('request', (req, res) => {
+    if (req.url.startsWith('/socket.io/')) return;
     if (req.url !== '/') {
       res.writeHead(404);
       res.end('Not found');
@@ -32,10 +39,6 @@ async function createRedisSocketInstance(redisUrl, html = null) {
     }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(html || '<!doctype html><html><body>Socket.IO probe</body></html>');
-  });
-  const io = new Server(httpServer, {
-    serveClient: true,
-    transports: ['websocket']
   });
   const pub = createClient({ url: redisUrl });
   const sub = pub.duplicate();
