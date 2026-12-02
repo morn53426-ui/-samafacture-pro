@@ -5,6 +5,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
 const { pool } = require('./db');
+const { buildMysqlCliSecurityArgs } = require('./mysql-security-options');
 const { captureException } = require('./monitoring');
 
 const BACKUP_DIR = process.env.BACKUP_DIR
@@ -37,6 +38,7 @@ function isBackupEnabled() {
 async function runMysqldump(outputPath, encryptionKey = null) {
   const bin = process.env.MYSQLDUMP_PATH || 'mysqldump';
   const args = [
+    ...buildMysqlCliSecurityArgs(),
     `--host=${process.env.DB_HOST || 'localhost'}`,
     `--port=${process.env.DB_PORT || 3306}`,
     `--user=${process.env.DB_USER || 'root'}`,

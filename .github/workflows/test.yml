@@ -126,6 +126,39 @@ jobs:
           "$BROWSER_PATH" --version
           echo "PUPPETEER_EXECUTABLE_PATH=$BROWSER_PATH" >> "$GITHUB_ENV"
 
+      - name: Extraire et valider la clé RSA publique MySQL du service CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY_DIR="$RUNNER_TEMP/samafacture-mysql-auth"
+          KEY_PATH="$KEY_DIR/public_key.pem"
+          mkdir -p "$KEY_DIR"
+
+          # Lit uniquement la clé PUBLIQUE exposée par MySQL ; jamais sa clé privée.
+          docker run --rm --network host --entrypoint mysql mysql:8.0 \
+            --host=127.0.0.1 --port=3306 --user=root --password=root \
+            --batch --raw --skip-column-names \
+            --execute="SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME = 'Caching_sha2_password_rsa_public_key'" \
+            > "$KEY_PATH"
+
+          if [ ! -s "$KEY_PATH" ]; then
+            echo "MySQL n'a pas fourni sa clé publique RSA caching_sha2_password." >&2
+            exit 1
+          fi
+
+          node - "$KEY_PATH" <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const key = crypto.createPublicKey(fs.readFileSync(process.argv[2], 'utf8'));
+          if (key.asymmetricKeyType !== 'rsa') {
+            throw new Error('La clé publique MySQL retournée n’est pas une clé RSA.');
+          }
+          console.log('Clé publique RSA MySQL du runner validée.');
+          NODE
+
+          chmod 0600 "$KEY_PATH"
+          echo "DB_SERVER_PUBLIC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
       - name: Diagnostiquer et bloquer les dépendances vulnérables
         working-directory: server
         run: |
@@ -180,6 +213,7 @@ jobs:
         timeout-minutes: 8
         run: |
           docker run --rm --network host \
+            --volume "$DB_SERVER_PUBLIC_KEY_PATH:/run/mysql-auth/public_key.pem:ro" \
             --env RUN_REAL_RESTORE_SMOKE=true \
             --env NODE_ENV=test \
             --env DB_HOST=127.0.0.1 \
@@ -187,6 +221,7 @@ jobs:
             --env DB_USER=root \
             --env DB_PASSWORD=root \
             --env DB_NAME=samafacture_test \
+            --env DB_SERVER_PUBLIC_KEY_PATH=/run/mysql-auth/public_key.pem \
             --env JWT_SECRET=ci-secret-ne-pas-utiliser-en-production \
             --entrypoint /bin/sh \
             samafacture-pro:ci \
