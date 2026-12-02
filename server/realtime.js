@@ -108,7 +108,7 @@ async function initSocket(httpServer) {
 }
 
 async function closeSocket() {
-  if (redisSub?.isOpen) await redisSub.quit();
+  if (redisSub?.isOpen) await redisSub.close();
   redisSub = null;
   if (io) await new Promise(resolve => io.close(resolve));
   io = null;
