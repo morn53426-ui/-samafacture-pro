@@ -25,7 +25,12 @@ describe('Impression de facture depuis un écran étroit', () => {
       .send({ nom: 'Testeur impression mobile', email: emailDeTest('print-mobile'), password: 'motdepasse123', acceptTerms: true });
     userId = reg.body.user.id;
     token = reg.body.token;
-    await pool.query("UPDATE users SET facture_template = 'institution' WHERE id = ?", [userId]);
+    // Des coordonnées réelles activent le bloc légal qui était auparavant rejeté
+    // seul sur une seconde page par certains moteurs d'impression mobiles.
+    await pool.query(
+      "UPDATE users SET facture_template = 'institution', entreprise_ninea = ?, entreprise_rccm = ?, entreprise_telephone = ?, entreprise_email = ? WHERE id = ?",
+      ['123456789', 'SN-DKR-2026-B-00001', '+221 77 000 00 00', 'facturation@example.test', userId]
+    );
 
     const client = await request(app)
       .post('/api/clients')
@@ -75,7 +80,9 @@ describe('Impression de facture depuis un écran étroit', () => {
       await page.waitForFunction(() => window.__docReady === true, { timeout: 15000 });
       await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
       await page.emulateMediaType('print');
-      return await page.evaluate(() => {
+      const pdf = await page.pdf({ format: 'A4', preferCSSPageSize: true, printBackground: true });
+      const pageCount = (Buffer.from(pdf).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
+      return await page.evaluate((pages) => {
         const doc = document.querySelector('.invoice-doc');
         const qte = document.querySelector('.sf-document-table .sf-doc-qty');
         const entete = document.querySelector('.sf-document-table thead th:nth-child(2)');
@@ -93,11 +100,12 @@ describe('Impression de facture depuis un écran étroit', () => {
         return {
           largeurDocument: Math.round(doc.getBoundingClientRect().width),
           hauteurDocument: Math.round(doc.getBoundingClientRect().height),
+          pages,
           lignesQuantite: lignes(qte),
           lignesEnteteQte: lignes(entete),
           lignesMontant: lignes(montant)
         };
-      });
+      }, pageCount);
     } finally {
       await page.close();
     }
@@ -115,6 +123,10 @@ describe('Impression de facture depuis un écran étroit', () => {
         'La quantité 8761 ne doit jamais être coupée sur plusieurs lignes (« 87 / 61 »).');
       assert.equal(telephone.lignesEnteteQte, 1, 'L’en-tête « Qté » ne doit pas être coupé (« Qt / é »).');
       assert.equal(telephone.lignesMontant, 1, 'Un montant de ligne ne doit pas passer sur deux lignes.');
+      assert.equal(telephone.pages, 1,
+        'Une facture courte avec NINEA, téléphone et e-mail ne doit pas créer une deuxième page presque vide.');
+      assert.equal(a4.pages, 1,
+        'Le même document imprimé sur une largeur A4 doit tenir sur une seule page.');
       assert.ok(Math.abs(telephone.hauteurDocument - a4.hauteurDocument) <= 3,
         `Le document imprimé depuis un téléphone doit avoir la même hauteur qu’en A4 (téléphone=${telephone.hauteurDocument}, A4=${a4.hauteurDocument}).`);
     } finally {
