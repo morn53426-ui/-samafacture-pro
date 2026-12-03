@@ -140,7 +140,8 @@ async function creerFacturePaydunya({ amount, description, reference, storeName,
     // Un 5xx HTTP reste ambigu : le provider peut avoir créé la facture avant
     // que la réponse soit perdue. Un rejet applicatif reçu en 2xx, ou un 4xx
     // non transitoire, est au contraire une réponse explicite de refus.
-    error.providerRejected = (res.ok && data?.response_code !== '00') ||
+    const responseCode = String(data?.response_code ?? '').trim();
+    error.providerRejected = (res.ok && responseCode !== '' && responseCode !== '00') ||
       (res.status >= 400 && res.status < 500 && ![408, 409, 425, 429].includes(res.status));
     error.providerStatus = res.status;
     throw error;
