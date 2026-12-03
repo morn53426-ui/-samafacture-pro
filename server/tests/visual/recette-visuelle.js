@@ -5799,6 +5799,11 @@ async function verifyTopbarMobileTouch(browser, baseUrl, fixtures) {
     );
     assert.equal(localizationHref, 'internationalisation.html',
       'Le raccourci tactile Pays, langue et devise doit conserver sa destination.');
+    await page.tap('.app-topbar-localization');
+    await page.waitForFunction(() =>
+      location.pathname.endsWith('/internationalisation.html')
+    , { timeout: 10000 });
+    await page.waitForSelector('#save-localization', { timeout: 10000 });
 
     return {
       viewport: initial.viewport,
