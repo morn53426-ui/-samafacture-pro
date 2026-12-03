@@ -202,6 +202,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
       '/css/style.css',
       '/css/workspace-polish.css',
       '/js/api.js',
+      '/js/decimal-input.js',
       '/js/sidebar.js',
       '/js/icons.js',
       '/js/theme.js',
