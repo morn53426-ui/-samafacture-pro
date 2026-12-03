@@ -1758,7 +1758,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
             };
           })()
         : null,
-      invoiceLineLayout: location.pathname.includes('nouvelle-facture') && window.innerWidth <= 640
+      invoiceLineLayout: location.pathname.includes('nouvelle-facture') && window.innerWidth <= 900
         ? (() => {
             const table = document.querySelector('.invoice-lines-table');
             const wrapper = table?.closest('.invoice-lines-container');
@@ -1778,6 +1778,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
               wrapperWidth: wrapper.getBoundingClientRect().width,
               scrollWidth: wrapper.scrollWidth,
               clientWidth: wrapper.clientWidth,
+              tableScrollWidth: table.scrollWidth,
+              tableClientWidth: table.clientWidth,
+              rowDisplay: getComputedStyle(row).display,
               overlaps,
               sameCell: designation.closest('td') === quantity.closest('td'),
               designationColumnWidth: designation.closest('td').getBoundingClientRect().width,
@@ -1885,7 +1888,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         'Les aperçus de modèles doivent rester assez larges sur mobile : ' + JSON.stringify(gallery));
     }
   }
-  if (pageDefinition.name === 'nouvelle-facture' && viewport.width <= 640) {
+  if (pageDefinition.name === 'nouvelle-facture' && viewport.width <= 900) {
     const layout = metrics.invoiceLineLayout;
     assert.equal(layout?.found, true,
       'La ligne d’article doit afficher ses champs à ' + viewport.width + 'px.');
@@ -1896,7 +1899,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     assert.ok(layout.designationColumnWidth >= 180 && layout.quantityColumnWidth >= 75,
       'Les champs doivent conserver une largeur utilisable dans la fiche mobile : ' + JSON.stringify(layout));
     assert.equal(layout.quantityLabel, 'Quantité',
-      'Le champ quantité doit garder son libellé sur mobile : ' + JSON.stringify(layout));
+      'Le champ quantité doit garder son libellé sur tablette et mobile : ' + JSON.stringify(layout));
+    assert.equal(layout.rowDisplay, 'grid',
+      'Chaque ligne doit être présentée en fiche sur tablette et mobile : ' + JSON.stringify(layout));
     const accessibleLineFields = await page.$eval('.invoice-lines-table tbody tr', row => {
       const fields = [
         ['.ligne-designation', 'Désignation'],
