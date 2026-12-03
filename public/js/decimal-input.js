@@ -5,7 +5,7 @@
     const raw = String(value ?? '').trim();
     if (raw === '') return { valid: true, value: 0, error: '' };
 
-    if (!/^\\d+(?:[.,]\\d{1,2})?$/.test(raw)) {
+    if (!/^\d+(?:[.,]\d{1,2})?$/.test(raw)) {
       return {
         valid: false,
         value: null,
