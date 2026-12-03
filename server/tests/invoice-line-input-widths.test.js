@@ -58,7 +58,9 @@ test('le tableau réserve des colonnes aux valeurs et défile dans son conteneur
   assert.ok(containerRule.includes('overscroll-behavior-x: contain;'));
 });
 
-test('la présentation mobile réinitialise les largeurs et donne toute la ligne au prix unitaire', () => {
+test('la présentation tablette et mobile réinitialise les largeurs et donne toute la ligne au prix unitaire', () => {
+  assert.ok(css.includes('@media (max-width: 900px) {\\n  .invoice-editor-card .invoice-lines-container > .invoice-lines-table'),
+    'La présentation en fiches doit aussi être activée sur tablette.');
   assert.ok(css.includes(
     '.invoice-editor-card .invoice-lines-table .ligne-input-sm {\n    width: 100%;\n    min-width: 0;\n  }'
   ));
