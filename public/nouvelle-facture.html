@@ -82,7 +82,7 @@
         <div class="invoice-section-heading invoice-lines-heading"><span class="ic"><i class="ic" data-icon="file-stack"></i></span><div><h3>Articles</h3><p>Ajoutez les prestations ou produits facturés.</p></div></div>
         <div class="invoice-lines-container" role="region" aria-label="Articles du document">
           <table class="invoice-lines-table">
-            <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA%</th><th>Total</th><th>Action</th></tr></thead>
+            <thead><tr><th>Produit du catalogue</th><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA%</th><th>Total</th><th>Action</th></tr></thead>
             <tbody id="lignes-body"></tbody>
           </table>
         </div>
@@ -203,18 +203,16 @@
     const row = document.createElement('tr');
     row.id = id;
     row.innerHTML = `
-      <td class="ligne-designation-cell">
-        <div class="ligne-mobile-field">
-          <label class="ligne-mobile-label" for="${id}-produit">Produit ou service du catalogue</label>
-          <select id="${id}-produit" class="ligne-produit" style="margin-bottom:4px;" onchange="applyProduit('${id}', this)">
-            <option value="">Produit ou service du catalogue (optionnel)</option>
-            ${produitOptions}
-          </select>
-        </div>
-        <div class="ligne-mobile-field">
-          <label class="ligne-mobile-label" for="${id}-designation">Désignation</label>
-          <input id="${id}-designation" type="text" class="ligne-designation" placeholder="Désignation" autocomplete="off" />
-        </div>
+      <td data-label="Produit" class="ligne-produit-cell">
+        <label class="ligne-mobile-label" for="${id}-produit">Produit ou service du catalogue (optionnel)</label>
+        <select id="${id}-produit" class="ligne-produit" onchange="applyProduit('${id}', this)">
+          <option value="">Sélectionner un produit ou service</option>
+          ${produitOptions}
+        </select>
+      </td>
+      <td data-label="Désignation" class="ligne-designation-cell">
+        <label class="ligne-mobile-label" for="${id}-designation">Désignation</label>
+        <input id="${id}-designation" type="text" class="ligne-designation" placeholder="Désignation de l'article ou de la prestation" autocomplete="off" />
       </td>
       <td data-label="Quantité">
         <div class="ligne-mobile-field">
