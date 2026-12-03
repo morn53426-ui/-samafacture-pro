@@ -2,10 +2,12 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const {
   creerSessionWave,
   chercherSessionsWave,
-  creerFacturePaydunya
+  creerFacturePaydunya,
+  verifierSignatureWave
 } = require('../config/payments');
 const {
   confirmedTerminalCheckoutStatus
@@ -20,6 +22,22 @@ async function withFetchStub(handler, callback) {
     global.fetch = originalFetch;
   }
 }
+
+test('Wave : accepte une signature v1 valide parmi plusieurs pendant une rotation de secret', () => {
+  const signingSecret = 'wave-signing-secret-rotation-test';
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const rawBody = '{"id":"EV_ROTATION_TEST","type":"checkout.session.completed"}';
+  const validSignature = crypto.createHmac('sha256', signingSecret)
+    .update(timestamp + rawBody)
+    .digest('hex');
+  const header = 't=' + timestamp + ',v1=' + validSignature + ',v1=' + '0'.repeat(64);
+
+  assert.equal(verifierSignatureWave(rawBody, header, signingSecret), true);
+  assert.equal(
+    verifierSignatureWave(rawBody, 't=' + timestamp + ',v1=' + '0'.repeat(64), signingSecret),
+    false
+  );
+});
 
 test('Wave : un rejet HTTP 4xx explicite est distingué d’une réponse ambiguë', async () => {
   await withFetchStub(async () => ({
