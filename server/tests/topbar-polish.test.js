@@ -37,6 +37,15 @@ test('la barre Sunupilot conserve les contrôles et leurs comportements existant
 
 test('la finition CSS préserve le clavier, le tactile, le thème sombre et les animations réduites sans toucher au centre Entreprise', () => {
   assert.match(styles, /SUNUPILOT — finition de la barre d’outils/);
+  const polishLayer = styles.slice(styles.indexOf('SUNUPILOT — finition de la barre d’outils'));
+  assert.ok(
+    polishLayer.includes('body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > strong'),
+    'Seul le nom du compte doit recevoir le traitement de troncature.'
+  );
+  assert.ok(
+    !polishLayer.includes('body:not(.enterprise-console-shell) .app-topbar-account strong'),
+    'Le panneau de notifications ne doit pas hériter du nowrap du nom de compte.'
+  );
   for (const selector of [
     'body:not(.enterprise-console-shell) .app-topbar-search:focus-within',
     'body:not(.enterprise-console-shell) .app-notification-toggle:focus-visible',
