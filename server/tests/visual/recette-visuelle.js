@@ -1803,7 +1803,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     for (const field of numericCases) {
       for (const value of field.values) {
         await page.focus(field.selector);
-        await page.keyboard.press('Control+A');
+        await page.keyboard.down('Control');
+        await page.keyboard.press('A');
+        await page.keyboard.up('Control');
         await page.keyboard.type(value);
         const rendered = await page.$eval(field.selector, element => {
           const style = getComputedStyle(element);
