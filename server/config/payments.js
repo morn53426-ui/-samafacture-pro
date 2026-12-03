@@ -30,7 +30,14 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.message || "Impossible de créer la session de paiement Wave.");
+    const error = new Error(data?.message || "Impossible de créer la session de paiement Wave.");
+    // Une réponse 4xx de validation/authentification confirme que Wave a rejeté
+    // la requête. Un timeout, un 5xx ou un conflit restent ambigus : une session
+    // peut avoir été créée malgré la perte de la réponse HTTP.
+    error.providerRejected = res.status >= 400 && res.status < 500 &&
+      ![408, 409, 425, 429].includes(res.status);
+    error.providerStatus = res.status;
+    throw error;
   }
   return { checkoutUrl: data.wave_launch_url, sessionId: data.id };
 }
@@ -68,6 +75,18 @@ function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process
 /** Consulte l'état d'une session Wave directement auprès de Wave (vérification de secours). */
 async function consulterSessionWave(sessionId, credentials = process.env) {
   const res = await fetch(`https://api.wave.com/v1/checkout/sessions/${sessionId}`, {
+    headers: { Authorization: `Bearer ${credentials.WAVE_API_KEY}` },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+/** Recherche une session par notre référence client pour récupérer une réponse Wave perdue. */
+async function chercherSessionsWave(reference, credentials = process.env) {
+  const url = new URL('https://api.wave.com/v1/checkout/sessions/search');
+  url.searchParams.set('client_reference', String(reference));
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${credentials.WAVE_API_KEY}` },
     signal: AbortSignal.timeout(15000)
   });
@@ -116,8 +135,15 @@ async function creerFacturePaydunya({ amount, description, reference, storeName,
     })
   });
   const data = await res.json();
-  if (data.response_code !== '00') {
-    throw new Error(data.response_text || data.description || 'Impossible de créer la facture PayDunya.');
+  if (!res.ok || data.response_code !== '00') {
+    const error = new Error(data?.response_text || data?.description || 'Impossible de créer la facture PayDunya.');
+    // Un 5xx HTTP reste ambigu : le provider peut avoir créé la facture avant
+    // que la réponse soit perdue. Un rejet applicatif reçu en 2xx, ou un 4xx
+    // non transitoire, est au contraire une réponse explicite de refus.
+    error.providerRejected = (res.ok && data?.response_code !== '00') ||
+      (res.status >= 400 && res.status < 500 && ![408, 409, 425, 429].includes(res.status));
+    error.providerStatus = res.status;
+    throw error;
   }
   return { checkoutUrl: data.response_text, token: data.token };
 }
@@ -157,6 +183,6 @@ async function confirmerFacturePaydunya(token, credentials = process.env) {
 
 module.exports = {
   waveConfigured, paydunyaConfigured,
-  creerSessionWave, verifierSignatureWave, consulterSessionWave,
+  creerSessionWave, verifierSignatureWave, consulterSessionWave, chercherSessionsWave,
   creerFacturePaydunya, verifierHashPaydunya, confirmerFacturePaydunya
 };
