@@ -813,9 +813,18 @@ test('PayDunya : le webhook confirme le montant distant et son rejeu ne double p
       'un montant confirmé différent du solde attendu ne doit pas créditer la facture');
 
     confirmedAmount = reservation.remaining;
+    // PayDunya livre ses IPN en application/x-www-form-urlencoded avec le
+    // champ "data" contenant le JSON de notification : tester le format réel,
+    // et pas seulement un corps JSON simplifié propre aux tests.
     const accepted = await request(app)
       .post('/api/payment-webhooks/paydunya')
-      .send({ data: { invoice: { token: providerToken }, hash: webhookHash } });
+      .type('form')
+      .send({
+        data: JSON.stringify({
+          invoice: { token: providerToken },
+          hash: webhookHash
+        })
+      });
     assert.equal(accepted.status, 200, accepted.text);
     assert.equal(accepted.body.received, true);
 
