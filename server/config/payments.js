@@ -54,10 +54,10 @@ function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process
     if (separator === -1) return acc;
     const key = part.slice(0, separator).trim();
     const value = part.slice(separator + 1).trim();
-    if (!acc[key]) acc[key] = [];
+    if (!Object.hasOwn(acc, key)) acc[key] = [];
     acc[key].push(value);
     return acc;
-  }, {});
+  }, Object.create(null));
   const timestamp = parts.t?.[0];
   const signatures = parts.v1 || [];
   if (!timestamp || signatures.length === 0 || !/^[0-9]+$/.test(timestamp)) return false;
