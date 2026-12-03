@@ -35,14 +35,14 @@ test('la barre Sunupilot conserve les contrôles et leurs comportements existant
   assert.match(theme, /localStorage\.setItem\(STORAGE_KEY, theme\)/);
 });
 
-test('la finition CSS préserve le clavier, le tactile, le thème sombre et les animations réduites', () => {
+test('la finition CSS préserve le clavier, le tactile, le thème sombre et les animations réduites sans toucher au centre Entreprise', () => {
   assert.match(styles, /SUNUPILOT — finition de la barre d’outils/);
   for (const selector of [
     'body:not(.enterprise-console-shell) .app-topbar-search:focus-within',
-    '.app-notification-toggle:focus-visible',
-    '.app-topbar-quick-actions .theme-toggle-btn:focus-visible',
-    '.app-topbar-localization:focus-visible',
-    '.app-topbar-logout:focus-visible',
+    'body:not(.enterprise-console-shell) .app-notification-toggle:focus-visible',
+    'body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:focus-visible',
+    'body:not(.enterprise-console-shell) .app-topbar-localization:focus-visible',
+    'body:not(.enterprise-console-shell) .app-topbar-logout:focus-visible',
     ':root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar',
     '@media (hover: hover) and (pointer: fine)',
     '@media (pointer: coarse)',
@@ -50,5 +50,14 @@ test('la finition CSS préserve le clavier, le tactile, le thème sombre et les 
   ]) {
     assert.ok(styles.includes(selector), 'Règle de finition manquante : ' + selector);
   }
-  assert.match(styles, /\.app-topbar-search input\s*\{\s*font-size:\s*16px;/);
+
+  assert.match(
+    styles,
+    /body:not\(\.enterprise-console-shell\) \.app-topbar-search input\s*\{\s*font-size:\s*16px;/
+  );
+  assert.match(
+    styles,
+    /body:not\(\.enterprise-console-shell\) \.app-topbar \{/,
+    'La modernisation doit être limitée à la barre standard.'
+  );
 });
