@@ -6417,7 +6417,7 @@ a.btn .icon {
 
 
 
-/* Création de facture/devis : présenter chaque ligne comme une fiche sur mobile.
+/* Création de facture/devis : présenter chaque ligne comme une fiche sur tablette et mobile.
    Les champs restent tous visibles, avec des libellés explicites, sans écrasement ni défilement latéral. */
 .invoice-builder-grid,
 .invoice-editor-card,
@@ -6445,7 +6445,7 @@ a.btn .icon {
   white-space: nowrap;
   border: 0;
 }
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .invoice-editor-card .invoice-lines-container > .invoice-lines-table {
     display: block;
     width: 100% !important;
