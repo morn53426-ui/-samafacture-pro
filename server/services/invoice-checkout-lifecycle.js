@@ -57,7 +57,9 @@ function confirmedTerminalCheckoutStatus(provider, providerState) {
 
   if (normalizedProvider === 'paydunya') {
     const status = String(providerState.status || '').toLowerCase();
-    return ['cancelled', 'failed'].includes(status) ? 'expiree' : null;
+    // La documentation PayDunya utilise les deux graphies anglaises selon la langue :
+    // `cancelled` (FR) et `canceled` (EN). Les deux indiquent une fin confirmée.
+    return ['cancelled', 'canceled', 'failed'].includes(status) ? 'expiree' : null;
   }
 
   return null;
