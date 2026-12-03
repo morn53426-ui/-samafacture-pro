@@ -1792,6 +1792,127 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       'La fiche article doit tenir sur la largeur du téléphone, sans défilement latéral : ' +
       JSON.stringify(layout));
   }
+
+  if (pageDefinition.name === 'nouvelle-facture') {
+    await page.waitForSelector('#l1 .ligne-qte', { timeout: 5000 });
+    const numericCases = [
+      { selector: '#l1 .ligne-qte', label: 'Quantité', values: ['123', '1234', '12345', '1234567'] },
+      { selector: '#l1 .ligne-pu', label: 'Prix unitaire', values: ['123', '1234', '12345', '7654321'] },
+      { selector: '#l1 .ligne-tva', label: 'TVA', values: ['18', '100'] }
+    ];
+    for (const field of numericCases) {
+      for (const value of field.values) {
+        await page.focus(field.selector);
+        await page.keyboard.down('Control');
+        await page.keyboard.press('A');
+        await page.keyboard.up('Control');
+        await page.keyboard.type(value);
+        const rendered = await page.$eval(field.selector, element => {
+          const style = getComputedStyle(element);
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d');
+          context.font = style.font;
+          const textWidth = context.measureText(element.value).width;
+          const horizontalPadding =
+            (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+          const letterSpacing = parseFloat(style.letterSpacing) || 0;
+          const letterSpacingWidth = Math.max(0, element.value.length - 1) * letterSpacing;
+          // Réserver l'espace des commandes natives d'un input number (flèches haut/bas).
+          const nativeControlSpace = element.type === 'number' ? 18 : 0;
+          return {
+            value: element.value,
+            width: element.getBoundingClientRect().width,
+            height: element.getBoundingClientRect().height,
+            availableTextWidth: element.clientWidth - horizontalPadding - nativeControlSpace,
+            requiredTextWidth: textWidth + letterSpacingWidth,
+            minWidth: style.minWidth,
+            fontSize: style.fontSize
+          };
+        });
+        assert.equal(rendered.value, value,
+          field.label + ' doit conserver exactement la valeur saisie à ' + viewport.width + 'px : ' +
+          JSON.stringify(rendered));
+        assert.ok(rendered.width >= 70 && rendered.height >= 32,
+          field.label + ' doit rester un champ visible et utilisable à ' + viewport.width + 'px : ' +
+          JSON.stringify(rendered));
+        assert.ok(rendered.availableTextWidth >= rendered.requiredTextWidth + 2,
+          field.label + ' ne doit pas couper les ' + value.length + ' chiffres saisis à ' +
+          viewport.width + 'px : ' + JSON.stringify(rendered));
+      }
+    }
+    await page.$eval('.invoice-lines-container', element => { element.scrollLeft = 0; });
+    await page.$eval('#l1', element => element.scrollIntoView({ block: 'center' }));
+    await page.screenshot({
+      path: path.join(screenshots,
+        'nouvelle-facture-numeric-values-' + viewport.name + '-' + DATASET + '.png'),
+      fullPage: true,
+      captureBeyondViewport: true
+    });
+
+    // Compléter les simples tailles CSS par une véritable émulation tactile mobile Chromium.
+    // Cela exerce le viewport mobile, le DPR élevé et les événements de toucher, sans prétendre
+    // remplacer une validation Safari/iOS sur matériel physique.
+    if (viewport.width === 390) {
+      await page.setViewport({
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true
+      });
+      await page.goto(baseUrl + '/' + pageDefinition.file, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#l1 .ligne-qte', { timeout: 10000 });
+
+      const mobileTouchCases = [
+        { selector: '#l1 .ligne-qte', label: 'Quantité', value: '1234567' },
+        { selector: '#l1 .ligne-pu', label: 'Prix unitaire', value: '7654321' },
+        { selector: '#l1 .ligne-tva', label: 'TVA', value: '100' }
+      ];
+      for (const field of mobileTouchCases) {
+        await page.tap(field.selector);
+        await page.keyboard.down('Control');
+        await page.keyboard.press('A');
+        await page.keyboard.up('Control');
+        await page.keyboard.type(field.value);
+        const rendered = await page.$eval(field.selector, element => {
+          const style = getComputedStyle(element);
+          const canvas = document.createElement('canvas');
+          const context = canvas.getContext('2d');
+          context.font = style.font;
+          const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+          const nativeControls = element.type === 'number' ? 18 : 0;
+          return {
+            value: element.value,
+            width: element.getBoundingClientRect().width,
+            height: element.getBoundingClientRect().height,
+            availableTextWidth: element.clientWidth - padding - nativeControls,
+            requiredTextWidth: context.measureText(element.value).width
+          };
+        });
+        assert.equal(rendered.value, field.value,
+          'Émulation tactile : ' + field.label + ' doit conserver la valeur : ' + JSON.stringify(rendered));
+        assert.ok(rendered.width >= 70 && rendered.height >= 32,
+          'Émulation tactile : ' + field.label + ' doit rester utilisable : ' + JSON.stringify(rendered));
+        assert.ok(rendered.availableTextWidth >= rendered.requiredTextWidth + 2,
+          'Émulation tactile : ' + field.label + ' ne doit pas couper les chiffres : ' + JSON.stringify(rendered));
+      }
+      const mobileMeta = await page.evaluate(() => ({
+        viewport: window.innerWidth,
+        dpr: window.devicePixelRatio,
+        touch: navigator.maxTouchPoints > 0,
+        isMobile: matchMedia('(pointer: coarse)').matches
+      }));
+      assert.deepEqual(mobileMeta, { viewport: 390, dpr: 3, touch: true, isMobile: true },
+        'Le test doit bien fonctionner sous émulation mobile tactile haute densité : ' + JSON.stringify(mobileMeta));
+
+      await page.$eval('#l1', element => element.scrollIntoView({ block: 'center' }));
+      await page.screenshot({
+        path: path.join(screenshots, 'nouvelle-facture-numeric-values-mobile-touch-dpr3-' + DATASET + '.png'),
+        fullPage: true,
+        captureBeyondViewport: true
+      });
+    }
+  }
   assert.equal(metrics.xssMarker, false, 'Une donnée de test ne doit pas exécuter de script.');
   if (pageDefinition.name === 'finances') {
     const financeLabels = await page.$$eval('#stats-grid .stat-label', elements =>
@@ -5616,7 +5737,9 @@ async function main() {
       documentFlows,
       recurringInvoiceModalScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-' + viewport.name + '-' + DATASET + '.png'),
       recurringInvoiceModalBottomScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-bottom-' + viewport.name + '-' + DATASET + '.png'),
-      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
+      invoiceNumericInputScreenshots: VIEWPORTS.map(viewport => 'nouvelle-facture-numeric-values-' + viewport.name + '-' + DATASET + '.png'),
+      invoiceNumericTouchScreenshot: 'nouvelle-facture-numeric-values-mobile-touch-dpr3-' + DATASET + '.png',
+      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.length + 1 + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
       note: 'Captures du navigateur avec réponses API fictives injectées ; aucune donnée réelle n’est utilisée.'
     };
     fs.writeFileSync(path.join(OUTPUT_DIR, 'rapport-recette-visuelle.json'), JSON.stringify(report, null, 2));
