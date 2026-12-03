@@ -125,6 +125,30 @@ test('PayDunya : une réponse fonctionnelle négative est reconnue comme rejet e
       error => error.providerRejected !== true && error.providerStatus === 503
     );
   });
+  await withFetchStub(async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ response_text: 'Unexpected gateway response without a response code' })
+  }), async () => {
+    await assert.rejects(
+      creerFacturePaydunya({
+        amount: 1000,
+        description: 'Facture test',
+        reference: 'paydunya-ambiguous-reference-test',
+        storeName: 'SamaFacture test',
+        returnUrl: 'https://staging.invalid/return',
+        cancelUrl: 'https://staging.invalid/cancel',
+        callbackUrl: 'https://staging.invalid/api/payment-webhooks/paydunya',
+        credentials: {
+          PAYDUNYA_MODE: 'test',
+          PAYDUNYA_MASTER_KEY: 'master-test',
+          PAYDUNYA_PRIVATE_KEY: 'private-test',
+          PAYDUNYA_TOKEN: 'token-test'
+        }
+      }),
+      error => error.providerRejected !== true && error.providerStatus === 200
+    );
+  });
 });
 
 test('seul un état terminal confirmé par le prestataire libère un checkout', () => {
