@@ -8614,3 +8614,196 @@ body.info-page .lp-content{scroll-margin-top:100px}
     line-height: 1.1 !important;
   }
 }
+
+/* ==========================================================================
+   SUNUPILOT — finition de la barre d’outils (2026-12)
+   Couche visuelle réservée à la barre standard. Le centre Entreprise possède
+   son propre bandeau fixe : il est explicitement exclu pour éviter tout effet
+   de bord. Contrôles, identifiants, liens et handlers restent inchangés.
+   ========================================================================== */
+body:not(.enterprise-console-shell) .app-topbar {
+  margin: 0 0 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+
+body:not(.enterprise-console-shell) .app-topbar-search {
+  flex: 1 1 380px;
+  width: min(700px, 68%);
+  min-width: 220px;
+  border-color: var(--line);
+  background: var(--surface-muted, var(--cream));
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+body:not(.enterprise-console-shell) .app-topbar-search:focus-within {
+  border-color: var(--emerald);
+  box-shadow: 0 0 0 3px rgba(8, 122, 87, .12);
+}
+body:not(.enterprise-console-shell) .app-topbar-search button {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+body:not(.enterprise-console-shell) .app-topbar-account {
+  flex: 0 0 auto;
+  gap: 10px;
+  min-width: 0;
+}
+body:not(.enterprise-console-shell) .app-topbar-avatar {
+  flex-shrink: 0;
+  border: 2px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) {
+  min-width: 0;
+}
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > strong {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > small {
+  line-height: 1.4;
+}
+
+body:not(.enterprise-console-shell) .app-notification-toggle,
+body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn,
+body:not(.enterprise-console-shell) .app-topbar-localization,
+body:not(.enterprise-console-shell) .app-topbar-logout,
+body:not(.enterprise-console-shell) .app-topbar-search button {
+  touch-action: manipulation;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 120ms ease-out;
+}
+body:not(.enterprise-console-shell) .app-notification-toggle:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-localization:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-logout:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-search button:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 3px;
+}
+
+body:not(.enterprise-console-shell) .app-topbar-logout {
+  border-color: rgba(181, 66, 66, .2);
+  background: rgba(181, 66, 66, .045);
+  color: #A33D3D;
+  font-weight: 650;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body:not(.enterprise-console-shell) .app-topbar-search:hover {
+    border-color: rgba(8, 122, 87, .32);
+  }
+  body:not(.enterprise-console-shell) .app-notification-toggle:hover,
+  body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:hover,
+  body:not(.enterprise-console-shell) .app-topbar-localization:hover {
+    border-color: rgba(8, 122, 87, .28);
+    background: var(--emerald-light);
+    color: var(--emerald);
+  }
+  body:not(.enterprise-console-shell) .app-topbar-logout:hover {
+    border-color: rgba(181, 66, 66, .34);
+    background: rgba(181, 66, 66, .09);
+    color: #8E3030;
+  }
+}
+body:not(.enterprise-console-shell) .app-notification-toggle:active,
+body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:active,
+body:not(.enterprise-console-shell) .app-topbar-localization:active,
+body:not(.enterprise-console-shell) .app-topbar-logout:active,
+body:not(.enterprise-console-shell) .app-topbar-search button:active {
+  transform: scale(.97);
+}
+
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar {
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-search {
+  background: var(--surface-muted, #202C43);
+}
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-search:focus-within {
+  border-color: #91CDB0;
+  box-shadow: 0 0 0 3px rgba(145, 205, 176, .12);
+}
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-logout {
+  border-color: rgba(240, 162, 162, .25);
+  background: rgba(181, 66, 66, .12);
+  color: #F0A2A2;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-logout:hover {
+    border-color: rgba(240, 162, 162, .42);
+    background: rgba(181, 66, 66, .2);
+    color: #FFD0D0;
+  }
+}
+
+@media (max-width: 900px) {
+  body:not(.enterprise-console-shell) .app-topbar {
+    margin: 0 0 22px;
+    padding: 12px 14px;
+    min-height: 68px;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-search {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-account {
+    margin-left: auto;
+    gap: 6px;
+  }
+}
+@media (max-width: 640px) {
+  body:not(.enterprise-console-shell) .app-topbar {
+    gap: 10px;
+    padding: 10px;
+    margin-bottom: 19px;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) {
+    display: none;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > strong {
+    max-width: none;
+  }
+}
+@media (max-width: 380px) {
+  body:not(.enterprise-console-shell) .app-topbar-account {
+    gap: 0;
+    flex-wrap: nowrap;
+  }
+}
+@media (pointer: coarse) {
+  body:not(.enterprise-console-shell) .app-topbar-search input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not(.enterprise-console-shell) .app-topbar-search,
+  body:not(.enterprise-console-shell) .app-notification-toggle,
+  body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn,
+  body:not(.enterprise-console-shell) .app-topbar-localization,
+  body:not(.enterprise-console-shell) .app-topbar-logout,
+  body:not(.enterprise-console-shell) .app-topbar-search button {
+    transition: none;
+  }
+  body:not(.enterprise-console-shell) .app-notification-toggle:active,
+  body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:active,
+  body:not(.enterprise-console-shell) .app-topbar-localization:active,
+  body:not(.enterprise-console-shell) .app-topbar-logout:active,
+  body:not(.enterprise-console-shell) .app-topbar-search button:active {
+    transform: none;
+  }
+}
