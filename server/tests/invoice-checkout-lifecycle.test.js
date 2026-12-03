@@ -142,6 +142,7 @@ test('seul un état terminal confirmé par le prestataire libère un checkout', 
     null
   );
   assert.equal(confirmedTerminalCheckoutStatus('paydunya', { status: 'cancelled' }), 'expiree');
+  assert.equal(confirmedTerminalCheckoutStatus('paydunya', { status: 'canceled' }), 'expiree');
   assert.equal(confirmedTerminalCheckoutStatus('paydunya', { status: 'failed' }), 'expiree');
   assert.equal(confirmedTerminalCheckoutStatus('paydunya', { status: 'pending' }), null);
 });
