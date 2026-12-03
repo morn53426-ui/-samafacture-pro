@@ -1714,6 +1714,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
       rootGeometry,
+      overflowCandidates,
       fixedOverflowElements,
       page: location.pathname,
       xssMarker: window.__visualXss || false,
