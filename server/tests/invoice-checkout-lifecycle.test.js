@@ -36,6 +36,15 @@ test('Wave : valide la rotation multi-signatures et la fenêtre temporelle docum
 
   assert.equal(verifierSignatureWave(rawBody, rotatedHeader, signingSecret), true);
   assert.equal(
+    verifierSignatureWave(
+      rawBody,
+      't=' + currentTimestamp + ',constructor=ignored,__proto__=ignored,v1=' + validSignature,
+      signingSecret
+    ),
+    true,
+    'les noms de champs hérités de Object ne doivent pas perturber le parseur'
+  );
+  assert.equal(
     verifierSignatureWave(rawBody, 't=' + currentTimestamp + ',v1=' + '0'.repeat(64), signingSecret),
     false
   );
