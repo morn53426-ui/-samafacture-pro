@@ -47,21 +47,32 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
  *  fenêtre d'une éventuelle attaque par rejeu si une requête signée venait à être interceptée. */
 function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process.env.WAVE_SIGNING_SECRET) {
   if (!signatureHeader) return false;
-  const parts = Object.fromEntries(signatureHeader.split(',').map(p => p.split('=')));
-  const { t: timestamp, v1: signature } = parts;
-  if (!timestamp || !signature) return false;
+  // Wave peut inclure plusieurs valeurs v1 pendant une rotation de secret.
+  // Conserver toutes les signatures au lieu d'écraser les clés dupliquées dans un objet.
+  const parts = signatureHeader.split(',').reduce((acc, part) => {
+    const separator = part.indexOf('=');
+    if (separator === -1) return acc;
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(value);
+    return acc;
+  }, {});
+  const timestamp = parts.t?.[0];
+  const signatures = parts.v1 || [];
+  if (!timestamp || signatures.length === 0 || !/^\\d+$/.test(timestamp)) return false;
 
   const expected = crypto
     .createHmac('sha256', signingSecret)
     .update(timestamp + rawBody)
     .digest('hex');
-
-  let valid;
-  try {
-    valid = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
-  } catch {
-    return false;
-  }
+  const expectedBytes = Buffer.from(expected, 'hex');
+  const valid = signatures.some(signature => {
+    if (!/^[a-f0-9]{64}$/i.test(signature)) return false;
+    const receivedBytes = Buffer.from(signature, 'hex');
+    return receivedBytes.length === expectedBytes.length &&
+      crypto.timingSafeEqual(expectedBytes, receivedBytes);
+  });
   if (!valid) return false;
 
   const tsMs = Number(timestamp) * (String(timestamp).length <= 10 ? 1000 : 1);
