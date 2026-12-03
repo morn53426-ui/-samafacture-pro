@@ -60,7 +60,7 @@ function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process
   }, {});
   const timestamp = parts.t?.[0];
   const signatures = parts.v1 || [];
-  if (!timestamp || signatures.length === 0 || !/^\\d+$/.test(timestamp)) return false;
+  if (!timestamp || signatures.length === 0 || !/^[0-9]+$/.test(timestamp)) return false;
 
   const expected = crypto
     .createHmac('sha256', signingSecret)
