@@ -65,11 +65,15 @@ test('la présentation mobile réinitialise les largeurs et donne toute la ligne
   ));
 });
 
-test('les trois champs restent numériques et conservent le recalcul existant', () => {
+test('la quantité et le prix restent numériques tandis que la TVA accepte les décimales localisées', () => {
   const rowTemplate = html.slice(html.indexOf('function addLigne()'), html.indexOf('function applyProduit'));
   assert.ok(rowTemplate.includes('id="${id}-quantite" type="number" class="ligne-qte ligne-input-sm"'));
   assert.ok(rowTemplate.includes('id="${id}-prix" type="number" class="ligne-pu ligne-input-sm"'));
-  assert.ok(rowTemplate.includes('id="${id}-tva" type="number" class="ligne-tva ligne-input-sm"'));
+  assert.ok(rowTemplate.includes('id="${id}-tva" type="text" class="ligne-tva ligne-input-sm"'));
+  assert.ok(rowTemplate.includes('inputmode="decimal" maxlength="6"'));
+  assert.ok(html.includes('js/decimal-input.js'));
+  assert.ok(html.includes('parseTvaPercent(tvaInput.value)'));
+  assert.ok(html.includes('tvaInput.setCustomValidity'));
   assert.ok(html.includes('function getLignes()'));
   assert.ok(html.includes('function recalc()'));
 });
