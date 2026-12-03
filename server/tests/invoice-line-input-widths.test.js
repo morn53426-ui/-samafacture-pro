@@ -29,15 +29,17 @@ test('les champs numériques des lignes de facture ont une largeur minimale lisi
 
 test('le tableau réserve des colonnes aux valeurs et défile dans son conteneur', () => {
   const tableRule = cssRule('.invoice-lines-table {');
-  assert.ok(tableRule.includes('min-width: 64rem;'));
+  assert.ok(tableRule.includes('min-width: 75rem;'));
   assert.ok(tableRule.includes('table-layout: fixed;'));
 
   const expectedColumns = [
-    '.invoice-lines-table th:nth-child(2) { width: 9rem; }',
-    '.invoice-lines-table th:nth-child(3) { width: 12rem; }',
-    '.invoice-lines-table th:nth-child(4) { width: 9rem; }',
-    '.invoice-lines-table th:nth-child(5) { width: 11rem; }',
-    '.invoice-lines-table th:nth-child(6) { width: 6rem; }'
+    '.invoice-lines-table th:nth-child(1) { width: 16rem; }',
+    '.invoice-lines-table th:nth-child(2) { width: 18rem; }',
+    '.invoice-lines-table th:nth-child(3) { width: 7rem; }',
+    '.invoice-lines-table th:nth-child(4) { width: 11rem; }',
+    '.invoice-lines-table th:nth-child(5) { width: 7rem; }',
+    '.invoice-lines-table th:nth-child(6) { width: 10rem; }',
+    '.invoice-lines-table th:nth-child(7) { width: 6rem; }'
   ];
   for (const declaration of expectedColumns) {
     assert.ok(css.includes(declaration), 'Colonne manquante : ' + declaration);
@@ -60,9 +62,13 @@ test('la présentation mobile réinitialise les largeurs et donne toute la ligne
   assert.ok(css.includes(
     '.invoice-editor-card .invoice-lines-table .ligne-input-sm {\n    width: 100%;\n    min-width: 0;\n  }'
   ));
-  assert.ok(css.includes(
-    '.invoice-editor-card .invoice-lines-table tbody td[data-label="Prix unitaire"] {\n    grid-column: 1 / -1;\n  }'
-  ));
+  for (const label of ['Produit', 'Désignation', 'Prix unitaire']) {
+    assert.ok(
+      css.includes('.invoice-editor-card .invoice-lines-table tbody td[data-label="' + label + '"] {\n    grid-column: 1 / -1;\n  }') ||
+      (label === 'Produit' && css.includes('.invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"],')),
+      'Le champ ' + label + ' doit disposer de toute la largeur sur mobile.'
+    );
+  }
 });
 
 test('la quantité et le prix restent numériques tandis que la TVA accepte les décimales localisées', () => {
@@ -70,6 +76,11 @@ test('la quantité et le prix restent numériques tandis que la TVA accepte les 
   assert.ok(rowTemplate.includes('id="${id}-quantite" type="number" class="ligne-qte ligne-input-sm"'));
   assert.ok(rowTemplate.includes('id="${id}-prix" type="number" class="ligne-pu ligne-input-sm"'));
   assert.ok(rowTemplate.includes('id="${id}-tva" type="text" class="ligne-tva ligne-input-sm"'));
+  assert.match(
+    rowTemplate,
+    /<td data-label="Produit"[^>]*>[\\s\\S]*?class="ligne-produit"[\\s\\S]*?<\\/td>\\s*<td data-label="Désignation"[^>]*>[\\s\\S]*?class="ligne-designation"[\\s\\S]*?<\\/td>/
+  );
+  assert.match(html, /<th>Produit du catalogue<\\/th><th>Désignation<\\/th>/);
   assert.ok(rowTemplate.includes('inputmode="decimal" maxlength="6"'));
   assert.ok(html.includes('js/decimal-input.js'));
   assert.ok(html.includes('parseTvaPercent(tvaInput.value)'));
