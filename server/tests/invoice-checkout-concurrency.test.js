@@ -749,6 +749,114 @@ test('un webhook Wave peut solder une session existante après désactivation du
     'un checkout qui solde le reste de facture doit annuler un acompte hérité encore à encaisser');
 });
 
+test('PayDunya : le webhook confirme le montant distant et son rejeu ne double pas le paiement', async () => {
+  const invoiceId = await createInvoice('Webhook PayDunya idempotent');
+  const reservation = await reserve(invoiceId, 'paydunya-webhook-', 'paydunya');
+  const providerToken = 'token-paydunya-webhook-' + Date.now();
+  const masterKey = 'master-key-paydunya-test-' + Date.now();
+  const webhookHash = crypto.createHash('sha512').update(masterKey).digest('hex');
+  const eventId = 'paydunya-' + providerToken;
+
+  await pool.query(
+    "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente' WHERE id = ? AND user_id = ?",
+    [providerToken, reservation.checkoutId, userId]
+  );
+  await pool.query(
+    'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE credentials_enc = VALUES(credentials_enc), mode = VALUES(mode), actif = 1',
+    [userId, 'paydunya', encryptSecret(JSON.stringify({
+      PAYDUNYA_MASTER_KEY: masterKey,
+      PAYDUNYA_PRIVATE_KEY: 'private-key-test-paydunya',
+      PAYDUNYA_TOKEN: 'token-test-paydunya'
+    })), 'test']
+  );
+
+  let providerCalls = 0;
+  let confirmedAmount = reservation.remaining - 1;
+  const originalFetch = global.fetch;
+  try {
+    global.fetch = async (url, options = {}) => {
+      providerCalls++;
+      assert.equal(
+        String(url),
+        'https://app.paydunya.com/sandbox-api/v1/checkout-invoice/confirm/' + encodeURIComponent(providerToken),
+        'la confirmation doit rester sur l’API sandbox PayDunya'
+      );
+      assert.equal(options.headers?.['PAYDUNYA-MASTER-KEY'], masterKey);
+      assert.equal(options.headers?.['PAYDUNYA-PRIVATE-KEY'], 'private-key-test-paydunya');
+      assert.equal(options.headers?.['PAYDUNYA-TOKEN'], 'token-test-paydunya');
+      return {
+        ok: true,
+        json: async () => ({
+          response_code: '00',
+          status: 'completed',
+          invoice: { total_amount: confirmedAmount }
+        })
+      };
+    };
+
+    const forged = await request(app)
+      .post('/api/payment-webhooks/paydunya')
+      .send({ data: { invoice: { token: providerToken }, hash: 'hash-invalide' } });
+    assert.equal(forged.status, 401, forged.text);
+    assert.equal(providerCalls, 0,
+      'un hash IPN invalide ne doit jamais déclencher un appel de confirmation');
+
+    const wrongAmount = await request(app)
+      .post('/api/payment-webhooks/paydunya')
+      .send({ data: { invoice: { token: providerToken }, hash: webhookHash } });
+    assert.equal(wrongAmount.status, 500, wrongAmount.text);
+    const [[invoiceAfterWrongAmount]] = await pool.query(
+      'SELECT montant_paye FROM factures WHERE id = ? AND user_id = ?',
+      [invoiceId, userId]
+    );
+    assert.equal(Number(invoiceAfterWrongAmount.montant_paye), 0,
+      'un montant confirmé différent du solde attendu ne doit pas créditer la facture');
+
+    confirmedAmount = reservation.remaining;
+    const accepted = await request(app)
+      .post('/api/payment-webhooks/paydunya')
+      .send({ data: { invoice: { token: providerToken }, hash: webhookHash } });
+    assert.equal(accepted.status, 200, accepted.text);
+    assert.equal(accepted.body.received, true);
+
+    const duplicate = await request(app)
+      .post('/api/payment-webhooks/paydunya')
+      .send({ data: { invoice: { token: providerToken }, hash: webhookHash } });
+    assert.equal(duplicate.status, 200, duplicate.text);
+    assert.equal(duplicate.body.duplicate, true);
+    assert.equal(providerCalls, 3,
+      'chaque IPN signé interroge PayDunya, mais le rejeu ne doit pas recréer un paiement');
+
+    const [[checkout]] = await pool.query(
+      'SELECT statut FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+      [reservation.checkoutId, userId]
+    );
+    const [[invoice]] = await pool.query(
+      'SELECT statut, montant_paye FROM factures WHERE id = ? AND user_id = ?',
+      [invoiceId, userId]
+    );
+    const [[paymentCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM paiements WHERE user_id = ? AND facture_id = ?',
+      [userId, invoiceId]
+    );
+    const [[eventRecord]] = await pool.query(
+      "SELECT statut FROM pro_payment_webhook_events WHERE fournisseur = 'paydunya' AND event_id = ?",
+      [eventId]
+    );
+    assert.equal(checkout.statut, 'payee');
+    assert.equal(invoice.statut, 'payee');
+    assert.equal(Number(invoice.montant_paye), reservation.remaining);
+    assert.equal(Number(paymentCount.total), 1);
+    assert.equal(eventRecord.statut, 'traite');
+  } finally {
+    global.fetch = originalFetch;
+    await pool.query(
+      "DELETE FROM pro_payment_webhook_events WHERE fournisseur = 'paydunya' AND event_id = ?",
+      [eventId]
+    );
+  }
+});
+
 test('seuls les statuts terminaux confirmés par Wave ou PayDunya libèrent la réservation', () => {
   assert.equal(
     confirmedTerminalCheckoutStatus('wave', { checkout_status: 'expired', payment_status: 'cancelled' }),
