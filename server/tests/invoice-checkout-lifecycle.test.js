@@ -23,19 +23,35 @@ async function withFetchStub(handler, callback) {
   }
 }
 
-test('Wave : accepte une signature v1 valide parmi plusieurs pendant une rotation de secret', () => {
+test('Wave : valide la rotation multi-signatures et la fenêtre temporelle documentée', () => {
   const signingSecret = 'wave-signing-secret-rotation-test';
-  const timestamp = String(Math.floor(Date.now() / 1000));
   const rawBody = '{"id":"EV_ROTATION_TEST","type":"checkout.session.completed"}';
-  const validSignature = crypto.createHmac('sha256', signingSecret)
+  const sign = timestamp => crypto.createHmac('sha256', signingSecret)
     .update(timestamp + rawBody)
     .digest('hex');
-  const header = 't=' + timestamp + ',v1=' + validSignature + ',v1=' + '0'.repeat(64);
 
-  assert.equal(verifierSignatureWave(rawBody, header, signingSecret), true);
+  const currentTimestamp = String(Math.floor(Date.now() / 1000));
+  const validSignature = sign(currentTimestamp);
+  const rotatedHeader = 't=' + currentTimestamp + ',v1=' + validSignature + ',v1=' + '0'.repeat(64);
+
+  assert.equal(verifierSignatureWave(rawBody, rotatedHeader, signingSecret), true);
   assert.equal(
-    verifierSignatureWave(rawBody, 't=' + timestamp + ',v1=' + '0'.repeat(64), signingSecret),
+    verifierSignatureWave(rawBody, 't=' + currentTimestamp + ',v1=' + '0'.repeat(64), signingSecret),
     false
+  );
+
+  const futureTimestamp = String(Math.floor(Date.now() / 1000) + 31);
+  assert.equal(
+    verifierSignatureWave(rawBody, 't=' + futureTimestamp + ',v1=' + sign(futureTimestamp), signingSecret),
+    false,
+    'un horodatage à plus de 30 secondes dans le futur doit être rejeté'
+  );
+
+  const expiredTimestamp = String(Math.floor(Date.now() / 1000) - 301);
+  assert.equal(
+    verifierSignatureWave(rawBody, 't=' + expiredTimestamp + ',v1=' + sign(expiredTimestamp), signingSecret),
+    false,
+    'un horodatage de plus de cinq minutes dans le passé doit être rejeté'
   );
 });
 
