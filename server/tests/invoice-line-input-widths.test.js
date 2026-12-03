@@ -62,13 +62,15 @@ test('la présentation mobile réinitialise les largeurs et donne toute la ligne
   assert.ok(css.includes(
     '.invoice-editor-card .invoice-lines-table .ligne-input-sm {\n    width: 100%;\n    min-width: 0;\n  }'
   ));
-  for (const label of ['Produit', 'Désignation', 'Prix unitaire']) {
-    assert.ok(
-      css.includes('.invoice-editor-card .invoice-lines-table tbody td[data-label="' + label + '"] {\n    grid-column: 1 / -1;\n  }') ||
-      (label === 'Produit' && css.includes('.invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"],')),
-      'Le champ ' + label + ' doit disposer de toute la largeur sur mobile.'
-    );
-  }
+  assert.ok(css.includes(
+    '.invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"],\n  .invoice-editor-card .invoice-lines-table tbody td[data-label="Désignation"] {\n    grid-column: 1 / -1;\n  }'
+  ), 'Produit et désignation doivent être présentés sur une ligne complète, chacun dans sa cellule.');
+  assert.ok(css.includes(
+    '.invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"]::before,\n  .invoice-editor-card .invoice-lines-table tbody td[data-label="Désignation"]::before {\n    display: none;\n  }'
+  ), 'Les libellés explicites ne doivent pas être doublés par les pseudo-libellés des cellules.');
+  assert.ok(css.includes(
+    '.invoice-editor-card .invoice-lines-table tbody td[data-label="Prix unitaire"] {\n    grid-column: 1 / -1;\n  }'
+  ));
 });
 
 test('la quantité et le prix restent numériques tandis que la TVA accepte les décimales localisées', () => {
@@ -76,11 +78,16 @@ test('la quantité et le prix restent numériques tandis que la TVA accepte les 
   assert.ok(rowTemplate.includes('id="${id}-quantite" type="number" class="ligne-qte ligne-input-sm"'));
   assert.ok(rowTemplate.includes('id="${id}-prix" type="number" class="ligne-pu ligne-input-sm"'));
   assert.ok(rowTemplate.includes('id="${id}-tva" type="text" class="ligne-tva ligne-input-sm"'));
-  assert.match(
-    rowTemplate,
-    /<td data-label="Produit"[^>]*>[\\s\\S]*?class="ligne-produit"[\\s\\S]*?<\\/td>\\s*<td data-label="Désignation"[^>]*>[\\s\\S]*?class="ligne-designation"[\\s\\S]*?<\\/td>/
-  );
-  assert.match(html, /<th>Produit du catalogue<\\/th><th>Désignation<\\/th>/);
+  const productCellStart = rowTemplate.indexOf('<td data-label="Produit"');
+  const productCellEnd = rowTemplate.indexOf('</td>', productCellStart);
+  const designationCellStart = rowTemplate.indexOf('<td data-label="Désignation"');
+  const designationCellEnd = rowTemplate.indexOf('</td>', designationCellStart);
+  assert.ok(productCellStart >= 0 && productCellEnd > productCellStart);
+  assert.ok(designationCellStart > productCellEnd,
+    'Le produit du catalogue et la désignation doivent être dans deux cellules distinctes.');
+  assert.ok(rowTemplate.slice(productCellStart, productCellEnd).includes('class="ligne-produit"'));
+  assert.ok(rowTemplate.slice(designationCellStart, designationCellEnd).includes('class="ligne-designation"'));
+  assert.ok(html.includes('<th>Produit du catalogue</th><th>Désignation</th>'));
   assert.ok(rowTemplate.includes('inputmode="decimal" maxlength="6"'));
   assert.ok(html.includes('js/decimal-input.js'));
   assert.ok(html.includes('parseTvaPercent(tvaInput.value)'));
