@@ -30,7 +30,11 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.message || "Impossible de créer la session de paiement Wave.");
+    const error = new Error(data?.message || "Impossible de créer la session de paiement Wave.");
+    // Un 4xx est un refus explicite du prestataire. Un 5xx peut être ambigu :
+    // le prestataire a pu créer la session avant de renvoyer une erreur.
+    error.providerRejected = res.status >= 400 && res.status < 500;
+    throw error;
   }
   return { checkoutUrl: data.wave_launch_url, sessionId: data.id };
 }
@@ -117,7 +121,11 @@ async function creerFacturePaydunya({ amount, description, reference, storeName,
   });
   const data = await res.json();
   if (data.response_code !== '00') {
-    throw new Error(data.response_text || data.description || 'Impossible de créer la facture PayDunya.');
+    const error = new Error(data.response_text || data.description || 'Impossible de créer la facture PayDunya.');
+    // Un code de réponse explicite signifie que la création a été refusée.
+    // Une réponse malformée ou vide reste ambiguë et conserve la réservation.
+    error.providerRejected = typeof data.response_code === 'string';
+    throw error;
   }
   return { checkoutUrl: data.response_text, token: data.token };
 }
