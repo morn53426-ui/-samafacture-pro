@@ -46,7 +46,7 @@ test('le tableau réserve des colonnes aux valeurs et défile dans son conteneur
   }
 
   assert.ok(css.includes(
-    '.invoice-lines-table tbody td:nth-child(2),\n  .invoice-lines-table tbody td:nth-child(3),\n  .invoice-lines-table tbody td:nth-child(4) {\n    padding-left: 8px;\n    padding-right: 8px;\n  }'
+    '.invoice-lines-table tbody td:nth-child(3),\n  .invoice-lines-table tbody td:nth-child(4),\n  .invoice-lines-table tbody td:nth-child(5) {\n    padding-left: 8px;\n    padding-right: 8px;\n  }'
   ), 'les colonnes numériques doivent réserver assez de largeur utile aux champs.');
 
   const containerStart = css.lastIndexOf('.invoice-lines-container {');
