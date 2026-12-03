@@ -75,6 +75,11 @@ before(async () => {
   userId = Number(registration.body.user.id);
   token = registration.body.token;
 
+  // Ces scénarios portent sur les verrous de checkout, pas sur le quota mensuel.
+  // Les factures sont créées via l'API dans plusieurs tests : utiliser le plan Pro
+  // uniquement pour ce compte de test évite qu'un plafond Gratuit interrompe la recette.
+  await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [userId]);
+
   const client = await request(app)
     .post('/api/clients')
     .set('Authorization', 'Bearer ' + token)
