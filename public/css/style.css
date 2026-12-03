@@ -8667,7 +8667,7 @@ body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > str
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-body:not(.enterprise-console-shell) .app-topbar-account small {
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > small {
   line-height: 1.4;
 }
 
