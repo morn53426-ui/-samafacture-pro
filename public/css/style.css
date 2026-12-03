@@ -8661,7 +8661,7 @@ body:not(.enterprise-console-shell) .app-topbar-avatar {
 body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) {
   min-width: 0;
 }
-body:not(.enterprise-console-shell) .app-topbar-account strong {
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > strong {
   max-width: 190px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8775,7 +8775,7 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) {
     display: none;
   }
-  body:not(.enterprise-console-shell) .app-topbar-account strong {
+  body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > strong {
     max-width: none;
   }
 }
