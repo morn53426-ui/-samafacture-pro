@@ -43,6 +43,14 @@ test('la finition CSS préserve le clavier, le tactile, le thème sombre et les 
     'Seul le nom du compte doit recevoir le traitement de troncature.'
   );
   assert.ok(
+    polishLayer.includes('body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > small'),
+    'Seul le rôle du compte doit recevoir la hauteur de ligne personnalisée.'
+  );
+  assert.ok(
+    !polishLayer.includes('body:not(.enterprise-console-shell) .app-topbar-account small'),
+    'Le résumé du panneau de notifications ne doit pas hériter du style du rôle.'
+  );
+  assert.ok(
     !polishLayer.includes('body:not(.enterprise-console-shell) .app-topbar-account strong'),
     'Le panneau de notifications ne doit pas hériter du nowrap du nom de compte.'
   );
