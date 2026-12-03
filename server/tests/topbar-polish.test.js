@@ -1,0 +1,54 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..', '..');
+const sidebar = fs.readFileSync(path.join(root, 'public', 'js', 'sidebar.js'), 'utf8');
+const theme = fs.readFileSync(path.join(root, 'public', 'js', 'theme.js'), 'utf8');
+const styles = fs.readFileSync(path.join(root, 'public', 'css', 'style.css'), 'utf8');
+
+test('la barre Sunupilot conserve les contrôles et leurs comportements existants', () => {
+  const start = sidebar.indexOf('function renderTopbar(');
+  const end = sidebar.indexOf('\nlet workspaceNotifications', start);
+  assert.ok(start >= 0 && end > start, 'renderTopbar doit rester présent.');
+  const template = sidebar.slice(start, end);
+
+  for (const contract of [
+    'class="app-topbar-search"',
+    'id="workspace-search"',
+    'onsubmit="return submitWorkspaceSearch(event)"',
+    'id="workspace-notification-toggle"',
+    'onclick="toggleWorkspaceNotifications(event)"',
+    'id="workspace-notification-panel"',
+    'SamaTheme.boutonHtml(\'-topbar\')',
+    'href="internationalisation.html"',
+    'class="app-topbar-logout"',
+    'Api.clearSession(); location.href=\'login.html\';'
+  ]) {
+    assert.ok(template.includes(contract), 'Contrat barre d’outils manquant : ' + contract);
+  }
+
+  assert.match(template, /aria-expanded="false"/);
+  assert.match(template, /aria-label="Pays, langue et devise"/);
+  assert.match(theme, /function boutonHtml\(idSuffixe\)/);
+  assert.match(theme, /localStorage\.setItem\(STORAGE_KEY, theme\)/);
+});
+
+test('la finition CSS préserve le clavier, le tactile, le thème sombre et les animations réduites', () => {
+  assert.match(styles, /SUNUPILOT — finition de la barre d’outils/);
+  for (const selector of [
+    '.app-topbar-search:focus-within',
+    '.app-notification-toggle:focus-visible',
+    '.app-topbar-quick-actions .theme-toggle-btn:focus-visible',
+    '.app-topbar-localization:focus-visible',
+    '.app-topbar-logout:focus-visible',
+    ':root[data-theme="dark"] .app-topbar',
+    '@media (hover: hover) and (pointer: fine)',
+    '@media (pointer: coarse)',
+    '@media (prefers-reduced-motion: reduce)'
+  ]) {
+    assert.ok(styles.includes(selector), 'Règle de finition manquante : ' + selector);
+  }
+  assert.match(styles, /\.app-topbar-search input\s*\{\s*font-size:\s*16px;/);
+});
