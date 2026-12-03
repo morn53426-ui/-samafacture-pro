@@ -1589,7 +1589,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         selector: element.tagName.toLowerCase() +
           (element.id ? '#' + element.id : '') +
           (typeof element.className === 'string' && element.className.trim()
-            ? '.' + element.className.trim().split(/\\s+/).slice(0, 3).join('.')
+            ? '.' + element.className.trim().split(/\s+/).slice(0, 3).join('.')
             : ''),
         left: Math.round(rect.left * 10) / 10,
         right: Math.round(rect.right * 10) / 10,
@@ -1615,7 +1615,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         return {
           selector: element.tagName.toLowerCase() + (element.id ? '#' + element.id : '') +
             (typeof element.className === 'string' && element.className.trim()
-              ? '.' + element.className.trim().split(/\\s+/).slice(0, 3).join('.')
+              ? '.' + element.className.trim().split(/\s+/).slice(0, 3).join('.')
               : ''),
           left: Math.round(rect.left * 10) / 10,
           right: Math.round(rect.right * 10) / 10,
