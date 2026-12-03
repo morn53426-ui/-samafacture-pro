@@ -38,12 +38,12 @@ test('la barre Sunupilot conserve les contrôles et leurs comportements existant
 test('la finition CSS préserve le clavier, le tactile, le thème sombre et les animations réduites', () => {
   assert.match(styles, /SUNUPILOT — finition de la barre d’outils/);
   for (const selector of [
-    '.app-topbar-search:focus-within',
+    'body:not(.enterprise-console-shell) .app-topbar-search:focus-within',
     '.app-notification-toggle:focus-visible',
     '.app-topbar-quick-actions .theme-toggle-btn:focus-visible',
     '.app-topbar-localization:focus-visible',
     '.app-topbar-logout:focus-visible',
-    ':root[data-theme="dark"] .app-topbar',
+    ':root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar',
     '@media (hover: hover) and (pointer: fine)',
     '@media (pointer: coarse)',
     '@media (prefers-reduced-motion: reduce)'
