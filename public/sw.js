@@ -1,5 +1,5 @@
 // v10 : mode hors ligne — pages HTML disponibles sans réseau et tous les scripts/styles du shell.
-const CACHE_NAME = 'sunupilot-shell-v10';
+const CACHE_NAME = 'sunupilot-shell-v11';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
@@ -15,6 +15,7 @@ const SHELL_FILES = [
   '/css/workspace-polish.css',
   '/css/enterprise-workspace.css',
   '/js/api.js',
+  '/js/decimal-input.js',
   '/js/sidebar.js',
   '/js/icons.js',
   '/js/theme.js',
