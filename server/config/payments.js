@@ -42,9 +42,9 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
   return { checkoutUrl: data.wave_launch_url, sessionId: data.id };
 }
 
-/** Vérifie la signature d'un webhook Wave (header Wave-Signature: t=...,v1=...). Rejette
- *  aussi une signature techniquement valide mais trop ancienne (> 5 min), pour limiter la
- *  fenêtre d'une éventuelle attaque par rejeu si une requête signée venait à être interceptée. */
+/** Vérifie la signature d'un webhook Wave (header Wave-Signature: t=...,v1=...).
+ *  Rejette également les timestamps de plus de 5 min dans le passé ou 30 s dans le futur,
+ *  conformément à la fenêtre anti-rejeu documentée par Wave. */
 function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process.env.WAVE_SIGNING_SECRET) {
   if (!signatureHeader) return false;
   // Wave peut inclure plusieurs valeurs v1 pendant une rotation de secret.
@@ -75,9 +75,14 @@ function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process
   });
   if (!valid) return false;
 
-  const tsMs = Number(timestamp) * (String(timestamp).length <= 10 ? 1000 : 1);
-  if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
-    console.warn('⚠️  Webhook Wave avec une signature valide mais un horodatage trop ancien/futur — ignoré.');
+  const timestampSeconds = Number(timestamp);
+  const tsMs = timestampSeconds * 1000;
+  const nowMs = Date.now();
+  if (!Number.isSafeInteger(timestampSeconds) ||
+      !Number.isFinite(tsMs) ||
+      tsMs < nowMs - 5 * 60 * 1000 ||
+      tsMs > nowMs + 30 * 1000) {
+    console.warn('⚠️  Webhook Wave avec un horodatage hors de la fenêtre autorisée — ignoré.');
     return false;
   }
   return true;
