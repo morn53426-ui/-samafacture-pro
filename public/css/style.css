@@ -2787,18 +2787,20 @@ textarea { line-height: 1.55; }
   margin-bottom: 12px;
 }
 .invoice-lines-table {
-  min-width: 64rem;
+  min-width: 75rem;
   table-layout: fixed;
 }
 @media (min-width: 641px) {
-  .invoice-lines-table th:nth-child(2) { width: 9rem; }
-  .invoice-lines-table th:nth-child(3) { width: 12rem; }
-  .invoice-lines-table th:nth-child(4) { width: 9rem; }
-  .invoice-lines-table th:nth-child(5) { width: 11rem; }
-  .invoice-lines-table th:nth-child(6) { width: 6rem; }
-  .invoice-lines-table tbody td:nth-child(2),
+  .invoice-lines-table th:nth-child(1) { width: 16rem; }
+  .invoice-lines-table th:nth-child(2) { width: 18rem; }
+  .invoice-lines-table th:nth-child(3) { width: 7rem; }
+  .invoice-lines-table th:nth-child(4) { width: 11rem; }
+  .invoice-lines-table th:nth-child(5) { width: 7rem; }
+  .invoice-lines-table th:nth-child(6) { width: 10rem; }
+  .invoice-lines-table th:nth-child(7) { width: 6rem; }
   .invoice-lines-table tbody td:nth-child(3),
-  .invoice-lines-table tbody td:nth-child(4) {
+  .invoice-lines-table tbody td:nth-child(4),
+  .invoice-lines-table tbody td:nth-child(5) {
     padding-left: 8px;
     padding-right: 8px;
   }
@@ -6491,20 +6493,16 @@ a.btn .icon {
     line-height: 1.35;
     text-transform: uppercase;
   }
-  .invoice-editor-card .invoice-lines-table tbody td:first-child {
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"],
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Désignation"] {
     grid-column: 1 / -1;
-  }
-  .invoice-editor-card .invoice-lines-table .ligne-mobile-field {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 5px;
   }
   .invoice-editor-card .invoice-lines-table .ligne-mobile-label {
     position: static;
+    display: block;
     width: auto;
     height: auto;
-    margin: 0;
+    margin: 0 0 5px;
     padding: 0;
     overflow: visible;
     clip: auto;
