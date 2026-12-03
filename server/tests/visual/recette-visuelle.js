@@ -1582,12 +1582,58 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       .sort((a, b) => b.right - a.right)
       .slice(0, 16)
       .map(({ element, ...diagnostic }) => diagnostic);
+    const fixedOverflowElements = Array.from(document.body.querySelectorAll('*')).map((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        selector: element.tagName.toLowerCase() +
+          (element.id ? '#' + element.id : '') +
+          (typeof element.className === 'string' && element.className.trim()
+            ? '.' + element.className.trim().split(/\\s+/).slice(0, 3).join('.')
+            : ''),
+        left: Math.round(rect.left * 10) / 10,
+        right: Math.round(rect.right * 10) / 10,
+        width: Math.round(rect.width * 10) / 10,
+        position: style.position,
+        transform: style.transform,
+        overflowX: style.overflowX
+      };
+    }).filter((item) => item.width > 0 &&
+      (item.right > window.innerWidth + 1 || item.left < -1) &&
+      (item.position === 'fixed' || item.position === 'sticky'))
+      .sort((a, b) => b.right - a.right)
+      .slice(0, 20);
+    const rootGeometry = {
+      documentClient: document.documentElement.clientWidth,
+      documentScroll: document.documentElement.scrollWidth,
+      bodyClient: document.body.clientWidth,
+      bodyScroll: document.body.scrollWidth,
+      bodyOverflowX: getComputedStyle(document.body).overflowX,
+      htmlOverflowX: getComputedStyle(document.documentElement).overflowX,
+      directChildren: Array.from(document.body.children).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          selector: element.tagName.toLowerCase() + (element.id ? '#' + element.id : '') +
+            (typeof element.className === 'string' && element.className.trim()
+              ? '.' + element.className.trim().split(/\\s+/).slice(0, 3).join('.')
+              : ''),
+          left: Math.round(rect.left * 10) / 10,
+          right: Math.round(rect.right * 10) / 10,
+          width: Math.round(rect.width * 10) / 10,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+          position: getComputedStyle(element).position
+        };
+      })
+    };
     return {
       viewport: window.innerWidth,
       // Les éléments réellement hors écran restent listés pour le diagnostic ; les
       // assertions ci-dessous conservent la mesure stricte du document et du body.
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
+      rootGeometry,
+      fixedOverflowElements,
       page: location.pathname,
       xssMarker: window.__visualXss || false,
       invoiceLabels: location.pathname.includes('dashboard') && window.innerWidth <= 640
