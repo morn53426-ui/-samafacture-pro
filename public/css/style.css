@@ -6493,6 +6493,10 @@ a.btn .icon {
     line-height: 1.35;
     text-transform: uppercase;
   }
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"]::before,
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Désignation"]::before {
+    display: none;
+  }
   .invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"],
   .invoice-editor-card .invoice-lines-table tbody td[data-label="Désignation"] {
     grid-column: 1 / -1;
