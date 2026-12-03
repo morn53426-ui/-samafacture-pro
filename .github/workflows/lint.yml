@@ -20,6 +20,7 @@ on:
       - 'public/js/admin.js'
       - 'public/js/visitor-analytics.js'
       - 'public/js/theme.js'
+      - 'public/js/decimal-input.js'
       - 'server/routes/admin.js'
       - 'server/routes/analytics.js'
       - 'server/utils/sunupilot-analytics.js'
@@ -59,6 +60,8 @@ on:
       - 'server/tests/company-groups.test.js'
       - 'server/tests/invoice-quota-migration-v8.test.js'
       - 'server/tests/facture-pdf.test.js'
+      - 'server/tests/invoice-line-input-widths.test.js'
+      - 'server/tests/invoice-tax-input-validation.test.js'
       - 'server/config/backup.js'
       - 'server/tests/restore-backup-roundtrip.test.js'
       - 'server/tests/auth.test.js'
@@ -122,6 +125,7 @@ jobs:
           public/js/admin.js
           public/js/visitor-analytics.js
           public/js/theme.js
+          public/js/decimal-input.js
           server/routes/admin.js
           server/routes/analytics.js
           server/utils/sunupilot-analytics.js
@@ -170,6 +174,8 @@ jobs:
           server/tests/company-groups.test.js
           server/tests/invoice-quota-migration-v8.test.js
           server/tests/facture-pdf.test.js
+          server/tests/invoice-line-input-widths.test.js
+          server/tests/invoice-tax-input-validation.test.js
           server/config/backup.js
           server/tests/restore-backup-roundtrip.test.js
           server/tests/auth.test.js
