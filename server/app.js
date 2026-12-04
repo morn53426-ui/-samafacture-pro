@@ -110,6 +110,13 @@ app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  // Les réponses d'authentification contiennent un jeton dans le corps JSON
+  // (compatibilité mobile) et posent le cookie de session : elles ne doivent
+  // jamais être conservées par un navigateur, un proxy ou un cache disque.
+  if (req.path === '/api/auth' || req.path.startsWith('/api/auth/')) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+  }
   // Content-Security-Policy — voir AUDIT_PRODUCTION.md §2.4 et SECURITY_REPORT.md pour le détail
   // des choix ci-dessous. Autorise explicitement les 3 origines externes réellement chargées par
   // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
