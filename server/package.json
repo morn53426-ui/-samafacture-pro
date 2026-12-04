@@ -14,7 +14,7 @@
     "backup": "node backup-now.js",
     "restore": "node restore-backup.js",
     "test": "node --test \"tests/*.test.js\"",
-    "lint": "eslint ../eslint.config.mjs ../server ../public/js",
+    "lint": "npx --yes --package=eslint@10.15.0 eslint ../eslint.config.mjs ../server ../public/js",
     "smoke:staging": "node scripts/staging-smoke.js",
     "test:visual": "node tests/visual/recette-visuelle.js"
   },
