@@ -2791,12 +2791,12 @@ textarea { line-height: 1.55; }
   table-layout: fixed;
 }
 @media (min-width: 1181px) {
-  .invoice-lines-table th:nth-child(1) { width: 19%; }
-  .invoice-lines-table th:nth-child(2) { width: 23%; }
-  .invoice-lines-table th:nth-child(3) { width: 9%; }
-  .invoice-lines-table th:nth-child(4) { width: 16%; }
+  .invoice-lines-table th:nth-child(1) { width: 17%; }
+  .invoice-lines-table th:nth-child(2) { width: 21%; }
+  .invoice-lines-table th:nth-child(3) { width: 11%; }
+  .invoice-lines-table th:nth-child(4) { width: 17%; }
   .invoice-lines-table th:nth-child(5) { width: 9%; }
-  .invoice-lines-table th:nth-child(6) { width: 16%; }
+  .invoice-lines-table th:nth-child(6) { width: 17%; }
   .invoice-lines-table th:nth-child(7) { width: 8%; }
   .invoice-lines-table tbody td { min-width: 0; }
   .invoice-lines-table tbody td:nth-child(3),
