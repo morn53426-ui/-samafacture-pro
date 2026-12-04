@@ -11,6 +11,11 @@ const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, 'manifest.json
 const serviceWorker = fs.readFileSync(path.join(PUBLIC_DIR, 'sw.js'), 'utf8');
 const pwaScript = fs.readFileSync(path.join(PUBLIC_DIR, 'js/pwa.js'), 'utf8');
 
+// Les noms de cache sont lus depuis sw.js plutôt que recopiés : un bump de version
+// ne doit pas casser les tests, il doit seulement être vérifié par le format.
+const CACHE_NAME = (serviceWorker.match(/const CACHE_NAME = ['"]([^'"]+)['"]/) || [])[1];
+const PAGES_CACHE = (serviceWorker.match(/const PAGES_CACHE = ['"]([^'"]+)['"]/) || [])[1];
+
 function publicFile(relativePath) {
   const absolute = path.resolve(PUBLIC_DIR, relativePath);
   assert.ok(
@@ -314,7 +319,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     const sw = loadServiceWorker({ stored: { '/js/theme.js': cachedScript }, fetchImpl: async () => freshScript });
     assert.equal(await sw.dispatchFetch('/js/theme.js'), cachedScript);
     await new Promise(resolve => setTimeout(resolve, 5));
-    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [['sunupilot-shell-v10', 'https://app.example.com/js/theme.js']]);
+    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [[CACHE_NAME, 'https://app.example.com/js/theme.js']]);
   });
 
   test('l’installation attend le précache complet avant de prendre le contrôle', async () => {
@@ -337,9 +342,9 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     await installPromise;
 
     assert.deepEqual(harness.events, [
-      'caches.open:sunupilot-shell-v10',
+      'caches.open:' + CACHE_NAME,
       'cache.addAll',
-      'caches.open:sunupilot-pages-v1',
+      'caches.open:' + PAGES_CACHE,
       'skipWaiting'
     ]);
   });
@@ -370,8 +375,9 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
   test('l’activation purge les anciens caches, garde le shell et les pages courants, puis prend le contrôle', async () => {
     const deletedCaches = [];
     let claimCompleted = false;
+    const anciensCaches = ['old-cache', 'sunupilot-shell-v4', 'sunupilot-shell-v8', 'sunupilot-shell-v9', 'sunupilot-shell-v10'];
     const harness = loadServiceWorker({
-      cacheNames: ['old-cache', 'sunupilot-shell-v4', 'sunupilot-shell-v8', 'sunupilot-shell-v9', 'sunupilot-shell-v10', 'sunupilot-pages-v1'],
+      cacheNames: [...anciensCaches, CACHE_NAME, PAGES_CACHE],
       onDelete: async (name) => {
         deletedCaches.push(name);
         await Promise.resolve();
@@ -386,7 +392,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
 
     await activatePromise;
 
-    assert.deepEqual(deletedCaches, ['old-cache', 'sunupilot-shell-v4', 'sunupilot-shell-v8', 'sunupilot-shell-v9']);
+    assert.deepEqual(deletedCaches, anciensCaches.filter(name => name !== CACHE_NAME));
     assert.equal(claimCompleted, true);
   });
 

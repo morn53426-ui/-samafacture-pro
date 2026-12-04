@@ -4,8 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const publicDir = path.join(__dirname, '..', '..', 'public');
-const css = fs.readFileSync(path.join(publicDir, 'css', 'style.css'), 'utf8');
-const html = fs.readFileSync(path.join(publicDir, 'nouvelle-facture.html'), 'utf8');
+// Normalise les fins de ligne : le dépôt est développé sous Windows (CRLF avec
+// core.autocrlf=true) et la CI sous Linux (LF). Les assertions multi-lignes
+// ci-dessous doivent être identiques dans les deux environnements.
+function lireTexte(chemin) {
+  return fs.readFileSync(chemin, 'utf8').replace(/\r\n/g, '\n');
+}
+const css = lireTexte(path.join(publicDir, 'css', 'style.css'));
+const html = lireTexte(path.join(publicDir, 'nouvelle-facture.html'));
 
 function cssRule(selector) {
   const start = css.indexOf(selector);

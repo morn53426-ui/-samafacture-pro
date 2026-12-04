@@ -411,7 +411,15 @@ app.use(express.static(PUBLIC_DIR, {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       return;
     }
-    if (/\.(?:css|js|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/.test(lower)) {
+    // CSS/JS : pas de nom de fichier hashé aujourd'hui, donc `max-age=86400`
+    // pouvait servir un ancien style pendant 24 h — y compris au service worker
+    // qui précache le shell. On revalide systématiquement (ETag → 304 si
+    // inchangé) jusqu'à ce que les assets soient versionnés par leur nom.
+    if (/\.(?:css|js)$/.test(lower)) {
+      res.setHeader('Cache-Control', 'no-cache');
+      return;
+    }
+    if (/\.(?:png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/.test(lower)) {
       res.setHeader('Cache-Control', process.env.NODE_ENV === 'production'
         ? 'public, max-age=86400'
         : 'no-cache');
