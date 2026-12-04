@@ -1582,12 +1582,140 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       .sort((a, b) => b.right - a.right)
       .slice(0, 16)
       .map(({ element, ...diagnostic }) => diagnostic);
+    const fixedOverflowElements = Array.from(document.body.querySelectorAll('*')).map((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        selector: element.tagName.toLowerCase() +
+          (element.id ? '#' + element.id : '') +
+          (typeof element.className === 'string' && element.className.trim()
+            ? '.' + element.className.trim().split(/\s+/).slice(0, 3).join('.')
+            : ''),
+        left: Math.round(rect.left * 10) / 10,
+        right: Math.round(rect.right * 10) / 10,
+        width: Math.round(rect.width * 10) / 10,
+        position: style.position,
+        transform: style.transform,
+        overflowX: style.overflowX
+      };
+    }).filter((item) => item.width > 0 &&
+      (item.right > window.innerWidth + 1 || item.left < -1) &&
+      (item.position === 'fixed' || item.position === 'sticky'))
+      .sort((a, b) => b.right - a.right)
+      .slice(0, 20);
+    const selectorFor = (element) => element.tagName.toLowerCase() +
+      (element.id ? '#' + element.id : '') +
+      (typeof element.className === 'string' && element.className.trim()
+        ? '.' + element.className.trim().split(/\\s+/).slice(0, 3).join('.')
+        : '');
+    const pseudoGeometry = (element, pseudo) => {
+      const style = getComputedStyle(element, pseudo);
+      if (style.display === 'none' || style.content === 'none' || style.content === 'normal') return null;
+      return {
+        pseudo,
+        content: style.content,
+        display: style.display,
+        position: style.position,
+        left: style.left,
+        right: style.right,
+        width: style.width,
+        minWidth: style.minWidth,
+        maxWidth: style.maxWidth,
+        transform: style.transform,
+        overflowX: style.overflowX
+      };
+    };
+    const rootGeometry = {
+      htmlRect: (() => {
+        const rect = document.documentElement.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: rect.width, clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth };
+      })(),
+      bodyRect: (() => {
+        const rect = document.body.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: rect.width, clientWidth: document.body.clientWidth, scrollWidth: document.body.scrollWidth };
+      })(),
+      documentClient: document.documentElement.clientWidth,
+      documentScroll: document.documentElement.scrollWidth,
+      bodyClient: document.body.clientWidth,
+      bodyScroll: document.body.scrollWidth,
+      bodyOverflowX: getComputedStyle(document.body).overflowX,
+      htmlOverflowX: getComputedStyle(document.documentElement).overflowX,
+      keyElements: ['.app-shell', '.main-content', '.invoice-lines-container', '.invoice-lines-table', '#app-sidebar', '.sidebar']
+        .map((selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return { selector, found: false };
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            selector,
+            found: true,
+            left: Math.round(rect.left * 10) / 10,
+            right: Math.round(rect.right * 10) / 10,
+            width: Math.round(rect.width * 10) / 10,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+            position: style.position,
+            overflowX: style.overflowX,
+            transform: style.transform,
+            before: pseudoGeometry(element, '::before'),
+            after: pseudoGeometry(element, '::after')
+          };
+        }),
+      rootPseudos: [
+        { selector: 'html', element: document.documentElement },
+        { selector: 'body', element: document.body }
+      ].flatMap(({ selector, element }) => ['::before', '::after'].map((pseudo) => ({
+        selector,
+        ...pseudoGeometry(element, pseudo)
+      })).filter(item => item.content)),
+      directChildren: Array.from(document.body.children).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          selector: selectorFor(element),
+          left: Math.round(rect.left * 10) / 10,
+          right: Math.round(rect.right * 10) / 10,
+          width: Math.round(rect.width * 10) / 10,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+          position: getComputedStyle(element).position
+        };
+      })
+    };
+    const overflowCandidates = Array.from(document.querySelectorAll('html, body, body *')).map((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const scrollExcess = element.scrollWidth - element.clientWidth;
+      const leftExcess = Math.max(0, -rect.left);
+      const rightExcess = Math.max(0, rect.right - window.innerWidth);
+      return {
+        selector: selectorFor(element),
+        left: Math.round(rect.left * 10) / 10,
+        right: Math.round(rect.right * 10) / 10,
+        width: Math.round(rect.width * 10) / 10,
+        position: style.position,
+        overflowX: style.overflowX,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        scrollExcess,
+        leftExcess: Math.round(leftExcess * 10) / 10,
+        rightExcess: Math.round(rightExcess * 10) / 10,
+        transform: style.transform,
+        parent: element.parentElement ? selectorFor(element.parentElement) : ''
+      };
+    }).filter(item => item.width > 0 &&
+      (item.leftExcess > 1 || item.rightExcess > 1 || item.scrollExcess > 24))
+      .sort((a, b) => Math.max(b.rightExcess, b.leftExcess, b.scrollExcess) -
+        Math.max(a.rightExcess, a.leftExcess, a.scrollExcess))
+      .slice(0, 30);
     return {
       viewport: window.innerWidth,
       // Les éléments réellement hors écran restent listés pour le diagnostic ; les
       // assertions ci-dessous conservent la mesure stricte du document et du body.
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
+      rootGeometry,
+      overflowCandidates,
+      fixedOverflowElements,
       page: location.pathname,
       xssMarker: window.__visualXss || false,
       invoiceLabels: location.pathname.includes('dashboard') && window.innerWidth <= 640
@@ -1630,7 +1758,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
             };
           })()
         : null,
-      invoiceLineLayout: location.pathname.includes('nouvelle-facture') && window.innerWidth <= 640
+      invoiceLineLayout: location.pathname.includes('nouvelle-facture') && window.innerWidth <= 900
         ? (() => {
             const table = document.querySelector('.invoice-lines-table');
             const wrapper = table?.closest('.invoice-lines-container');
@@ -1650,6 +1778,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
               wrapperWidth: wrapper.getBoundingClientRect().width,
               scrollWidth: wrapper.scrollWidth,
               clientWidth: wrapper.clientWidth,
+              tableScrollWidth: table.scrollWidth,
+              tableClientWidth: table.clientWidth,
+              rowDisplay: getComputedStyle(row).display,
               overlaps,
               sameCell: designation.closest('td') === quantity.closest('td'),
               designationColumnWidth: designation.closest('td').getBoundingClientRect().width,
@@ -1757,7 +1888,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         'Les aperçus de modèles doivent rester assez larges sur mobile : ' + JSON.stringify(gallery));
     }
   }
-  if (pageDefinition.name === 'nouvelle-facture' && viewport.width <= 640) {
+  if (pageDefinition.name === 'nouvelle-facture' && viewport.width <= 900) {
     const layout = metrics.invoiceLineLayout;
     assert.equal(layout?.found, true,
       'La ligne d’article doit afficher ses champs à ' + viewport.width + 'px.');
@@ -1768,7 +1899,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     assert.ok(layout.designationColumnWidth >= 180 && layout.quantityColumnWidth >= 75,
       'Les champs doivent conserver une largeur utilisable dans la fiche mobile : ' + JSON.stringify(layout));
     assert.equal(layout.quantityLabel, 'Quantité',
-      'Le champ quantité doit garder son libellé sur mobile : ' + JSON.stringify(layout));
+      'Le champ quantité doit garder son libellé sur tablette et mobile : ' + JSON.stringify(layout));
+    assert.equal(layout.rowDisplay, 'grid',
+      'Chaque ligne doit être présentée en fiche sur tablette et mobile : ' + JSON.stringify(layout));
     const accessibleLineFields = await page.$eval('.invoice-lines-table tbody tr', row => {
       const fields = [
         ['.ligne-designation', 'Désignation'],
