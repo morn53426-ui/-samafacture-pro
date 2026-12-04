@@ -26,19 +26,19 @@ test('les champs numériques des lignes de facture peuvent se réduire dans leur
 
 });
 
-test('le tableau réserve des colonnes aux valeurs et défile dans son conteneur', () => {
+test('le tableau réserve assez de largeur aux champs numériques et défile dans son conteneur', () => {
   const tableRule = cssRule('.invoice-lines-table {');
   assert.ok(tableRule.includes('width: 100%;'));
   assert.ok(tableRule.includes('min-width: 0;'));
   assert.ok(tableRule.includes('table-layout: fixed;'));
 
   const expectedColumns = [
-    '.invoice-lines-table th:nth-child(1) { width: 19%; }',
-    '.invoice-lines-table th:nth-child(2) { width: 23%; }',
-    '.invoice-lines-table th:nth-child(3) { width: 9%; }',
-    '.invoice-lines-table th:nth-child(4) { width: 16%; }',
+    '.invoice-lines-table th:nth-child(1) { width: 17%; }',
+    '.invoice-lines-table th:nth-child(2) { width: 21%; }',
+    '.invoice-lines-table th:nth-child(3) { width: 11%; }',
+    '.invoice-lines-table th:nth-child(4) { width: 17%; }',
     '.invoice-lines-table th:nth-child(5) { width: 9%; }',
-    '.invoice-lines-table th:nth-child(6) { width: 16%; }',
+    '.invoice-lines-table th:nth-child(6) { width: 17%; }',
     '.invoice-lines-table th:nth-child(7) { width: 8%; }'
   ];
   for (const declaration of expectedColumns) {
