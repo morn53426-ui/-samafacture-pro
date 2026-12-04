@@ -1582,12 +1582,140 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       .sort((a, b) => b.right - a.right)
       .slice(0, 16)
       .map(({ element, ...diagnostic }) => diagnostic);
+    const fixedOverflowElements = Array.from(document.body.querySelectorAll('*')).map((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        selector: element.tagName.toLowerCase() +
+          (element.id ? '#' + element.id : '') +
+          (typeof element.className === 'string' && element.className.trim()
+            ? '.' + element.className.trim().split(/\s+/).slice(0, 3).join('.')
+            : ''),
+        left: Math.round(rect.left * 10) / 10,
+        right: Math.round(rect.right * 10) / 10,
+        width: Math.round(rect.width * 10) / 10,
+        position: style.position,
+        transform: style.transform,
+        overflowX: style.overflowX
+      };
+    }).filter((item) => item.width > 0 &&
+      (item.right > window.innerWidth + 1 || item.left < -1) &&
+      (item.position === 'fixed' || item.position === 'sticky'))
+      .sort((a, b) => b.right - a.right)
+      .slice(0, 20);
+    const selectorFor = (element) => element.tagName.toLowerCase() +
+      (element.id ? '#' + element.id : '') +
+      (typeof element.className === 'string' && element.className.trim()
+        ? '.' + element.className.trim().split(/\\s+/).slice(0, 3).join('.')
+        : '');
+    const pseudoGeometry = (element, pseudo) => {
+      const style = getComputedStyle(element, pseudo);
+      if (style.display === 'none' || style.content === 'none' || style.content === 'normal') return null;
+      return {
+        pseudo,
+        content: style.content,
+        display: style.display,
+        position: style.position,
+        left: style.left,
+        right: style.right,
+        width: style.width,
+        minWidth: style.minWidth,
+        maxWidth: style.maxWidth,
+        transform: style.transform,
+        overflowX: style.overflowX
+      };
+    };
+    const rootGeometry = {
+      htmlRect: (() => {
+        const rect = document.documentElement.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: rect.width, clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth };
+      })(),
+      bodyRect: (() => {
+        const rect = document.body.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, width: rect.width, clientWidth: document.body.clientWidth, scrollWidth: document.body.scrollWidth };
+      })(),
+      documentClient: document.documentElement.clientWidth,
+      documentScroll: document.documentElement.scrollWidth,
+      bodyClient: document.body.clientWidth,
+      bodyScroll: document.body.scrollWidth,
+      bodyOverflowX: getComputedStyle(document.body).overflowX,
+      htmlOverflowX: getComputedStyle(document.documentElement).overflowX,
+      keyElements: ['.app-shell', '.main-content', '.invoice-lines-container', '.invoice-lines-table', '#app-sidebar', '.sidebar']
+        .map((selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return { selector, found: false };
+          const rect = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return {
+            selector,
+            found: true,
+            left: Math.round(rect.left * 10) / 10,
+            right: Math.round(rect.right * 10) / 10,
+            width: Math.round(rect.width * 10) / 10,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth,
+            position: style.position,
+            overflowX: style.overflowX,
+            transform: style.transform,
+            before: pseudoGeometry(element, '::before'),
+            after: pseudoGeometry(element, '::after')
+          };
+        }),
+      rootPseudos: [
+        { selector: 'html', element: document.documentElement },
+        { selector: 'body', element: document.body }
+      ].flatMap(({ selector, element }) => ['::before', '::after'].map((pseudo) => ({
+        selector,
+        ...pseudoGeometry(element, pseudo)
+      })).filter(item => item.content)),
+      directChildren: Array.from(document.body.children).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          selector: selectorFor(element),
+          left: Math.round(rect.left * 10) / 10,
+          right: Math.round(rect.right * 10) / 10,
+          width: Math.round(rect.width * 10) / 10,
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+          position: getComputedStyle(element).position
+        };
+      })
+    };
+    const overflowCandidates = Array.from(document.querySelectorAll('html, body, body *')).map((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const scrollExcess = element.scrollWidth - element.clientWidth;
+      const leftExcess = Math.max(0, -rect.left);
+      const rightExcess = Math.max(0, rect.right - window.innerWidth);
+      return {
+        selector: selectorFor(element),
+        left: Math.round(rect.left * 10) / 10,
+        right: Math.round(rect.right * 10) / 10,
+        width: Math.round(rect.width * 10) / 10,
+        position: style.position,
+        overflowX: style.overflowX,
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        scrollExcess,
+        leftExcess: Math.round(leftExcess * 10) / 10,
+        rightExcess: Math.round(rightExcess * 10) / 10,
+        transform: style.transform,
+        parent: element.parentElement ? selectorFor(element.parentElement) : ''
+      };
+    }).filter(item => item.width > 0 &&
+      (item.leftExcess > 1 || item.rightExcess > 1 || item.scrollExcess > 24))
+      .sort((a, b) => Math.max(b.rightExcess, b.leftExcess, b.scrollExcess) -
+        Math.max(a.rightExcess, a.leftExcess, a.scrollExcess))
+      .slice(0, 30);
     return {
       viewport: window.innerWidth,
       // Les éléments réellement hors écran restent listés pour le diagnostic ; les
       // assertions ci-dessous conservent la mesure stricte du document et du body.
       document: document.documentElement.scrollWidth,
       body: document.body.scrollWidth,
+      rootGeometry,
+      overflowCandidates,
+      fixedOverflowElements,
       page: location.pathname,
       xssMarker: window.__visualXss || false,
       invoiceLabels: location.pathname.includes('dashboard') && window.innerWidth <= 640
@@ -1630,7 +1758,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
             };
           })()
         : null,
-      invoiceLineLayout: location.pathname.includes('nouvelle-facture') && window.innerWidth <= 640
+      invoiceLineLayout: location.pathname.includes('nouvelle-facture') && window.innerWidth <= 900
         ? (() => {
             const table = document.querySelector('.invoice-lines-table');
             const wrapper = table?.closest('.invoice-lines-container');
@@ -1650,6 +1778,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
               wrapperWidth: wrapper.getBoundingClientRect().width,
               scrollWidth: wrapper.scrollWidth,
               clientWidth: wrapper.clientWidth,
+              tableScrollWidth: table.scrollWidth,
+              tableClientWidth: table.clientWidth,
+              rowDisplay: getComputedStyle(row).display,
               overlaps,
               sameCell: designation.closest('td') === quantity.closest('td'),
               designationColumnWidth: designation.closest('td').getBoundingClientRect().width,
@@ -1757,7 +1888,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         'Les aperçus de modèles doivent rester assez larges sur mobile : ' + JSON.stringify(gallery));
     }
   }
-  if (pageDefinition.name === 'nouvelle-facture' && viewport.width <= 640) {
+  if (pageDefinition.name === 'nouvelle-facture' && viewport.width <= 900) {
     const layout = metrics.invoiceLineLayout;
     assert.equal(layout?.found, true,
       'La ligne d’article doit afficher ses champs à ' + viewport.width + 'px.');
@@ -1768,7 +1899,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     assert.ok(layout.designationColumnWidth >= 180 && layout.quantityColumnWidth >= 75,
       'Les champs doivent conserver une largeur utilisable dans la fiche mobile : ' + JSON.stringify(layout));
     assert.equal(layout.quantityLabel, 'Quantité',
-      'Le champ quantité doit garder son libellé sur mobile : ' + JSON.stringify(layout));
+      'Le champ quantité doit garder son libellé sur tablette et mobile : ' + JSON.stringify(layout));
+    assert.equal(layout.rowDisplay, 'grid',
+      'Chaque ligne doit être présentée en fiche sur tablette et mobile : ' + JSON.stringify(layout));
     const accessibleLineFields = await page.$eval('.invoice-lines-table tbody tr', row => {
       const fields = [
         ['.ligne-designation', 'Désignation'],
@@ -5669,6 +5802,159 @@ async function capturePublicPages(browser, baseUrl, fixtures, screenshotsDir) {
   return captures;
 }
 
+
+async function verifyTopbarMobileTouch(browser, baseUrl, fixtures) {
+  const page = await preparePage(browser, baseUrl, fixtures, false);
+  const viewport = { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
+  const screenshot = 'sunupilot-topbar-mobile-touch-390-dpr3.png';
+
+  try {
+    await page.setViewport(viewport);
+    await page.goto(baseUrl + '/dashboard.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#workspace-notification-toggle', { timeout: 10000 });
+    await page.waitForSelector('#dernieres-factures-body tr:not(.row-skeleton)', { timeout: 15000 });
+
+    const initial = await page.evaluate(() => {
+      const definitions = [
+        { name: 'notifications', selector: '#workspace-notification-toggle' },
+        { name: 'theme', selector: '.app-topbar-quick-actions .theme-toggle-btn' },
+        { name: 'localization', selector: '.app-topbar-localization' },
+        { name: 'logout', selector: '.app-topbar-logout' }
+      ];
+      const search = document.querySelector('.app-topbar-search input');
+      return {
+        viewport: window.innerWidth,
+        height: window.innerHeight,
+        dpr: window.devicePixelRatio,
+        touch: navigator.maxTouchPoints > 0,
+        coarsePointer: window.matchMedia('(pointer: coarse)').matches,
+        documentWidth: document.documentElement.scrollWidth,
+        searchFontSize: search ? Number.parseFloat(getComputedStyle(search).fontSize) : 0,
+        controls: definitions.map(definition => {
+          const element = document.querySelector(definition.selector);
+          const rect = element?.getBoundingClientRect();
+          return {
+            name: definition.name,
+            found: Boolean(element),
+            label: element?.getAttribute('aria-label') || '',
+            width: rect ? Math.round(rect.width * 10) / 10 : 0,
+            height: rect ? Math.round(rect.height * 10) / 10 : 0,
+            left: rect ? Math.round(rect.left * 10) / 10 : -1,
+            right: rect ? Math.round(rect.right * 10) / 10 : -1,
+            top: rect ? Math.round(rect.top * 10) / 10 : -1,
+            bottom: rect ? Math.round(rect.bottom * 10) / 10 : -1
+          };
+        })
+      };
+    });
+
+    assert.equal(initial.viewport, viewport.width, 'La barre doit être testée sur 390 px CSS.');
+    assert.equal(initial.height, viewport.height, 'La hauteur mobile doit être de 844 px.');
+    assert.equal(initial.dpr, 3, 'La recette doit simuler un écran mobile haute densité.');
+    assert.equal(initial.touch, true, 'Chromium doit exposer les événements tactiles.');
+    assert.equal(initial.coarsePointer, true, 'La recette doit utiliser un pointeur tactile.');
+    assert.ok(initial.documentWidth <= initial.viewport + 1,
+      'La barre ne doit pas élargir la page sur mobile : ' + JSON.stringify(initial));
+    assert.equal(initial.searchFontSize, 16,
+      'Le champ de recherche doit conserver 16 px pour éviter le zoom automatique des navigateurs mobiles.');
+
+    for (const control of initial.controls) {
+      assert.equal(control.found, true, 'Commande supérieure absente : ' + control.name);
+      assert.ok(control.label.length > 0, 'Commande supérieure sans nom accessible : ' + control.name);
+      assert.ok(control.width >= 44 && control.height >= 44,
+        'La cible tactile doit mesurer au moins 44 × 44 px : ' + JSON.stringify(control));
+      assert.ok(control.left >= -1 && control.right <= initial.viewport + 1 &&
+        control.top >= -1 && control.bottom <= initial.height + 1,
+        'La commande tactile doit rester entièrement visible : ' + JSON.stringify(control));
+    }
+
+    const initialTheme = await page.evaluate(() =>
+      document.documentElement.getAttribute('data-theme')
+    );
+    await page.tap('.app-topbar-quick-actions .theme-toggle-btn');
+    await page.waitForFunction(previousTheme =>
+      document.documentElement.getAttribute('data-theme') !== previousTheme
+    , { timeout: 5000 }, initialTheme);
+    const changedTheme = await page.evaluate(() =>
+      document.documentElement.getAttribute('data-theme')
+    );
+    assert.notEqual(changedTheme, initialTheme,
+      'Le bouton de thème doit réagir à un appui tactile.');
+
+    await page.tap('#workspace-notification-toggle');
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('workspace-notification-panel');
+      return panel && !panel.hidden;
+    }, { timeout: 5000 });
+    const notificationPanel = await page.$eval('#workspace-notification-panel', element => {
+      const rect = element.getBoundingClientRect();
+      const visual = window.visualViewport;
+      const left = visual ? visual.offsetLeft : 0;
+      const top = visual ? visual.offsetTop : 0;
+      const right = left + (visual ? visual.width : window.innerWidth);
+      const bottom = top + (visual ? visual.height : window.innerHeight);
+      return {
+        visible: !element.hidden,
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        viewportLeft: left,
+        viewportRight: right,
+        viewportTop: top,
+        viewportBottom: bottom,
+        height: rect.height
+      };
+    });
+    assert.equal(notificationPanel.visible, true,
+      'Un appui tactile doit ouvrir le centre de notifications.');
+    assert.ok(notificationPanel.height > 0 &&
+      notificationPanel.left >= notificationPanel.viewportLeft - 1 &&
+      notificationPanel.right <= notificationPanel.viewportRight + 1 &&
+      notificationPanel.top >= notificationPanel.viewportTop - 1 &&
+      notificationPanel.bottom <= notificationPanel.viewportBottom + 1,
+      'Le panneau de notifications doit rester dans le viewport mobile : ' +
+      JSON.stringify(notificationPanel));
+
+    await page.screenshot({
+      path: path.join(OUTPUT_DIR, screenshot),
+      fullPage: false
+    });
+
+    await page.tap('#workspace-notification-toggle');
+    await page.waitForFunction(() => {
+      const panel = document.getElementById('workspace-notification-panel');
+      return panel && panel.hidden;
+    }, { timeout: 5000 });
+
+    const localizationHref = await page.$eval('.app-topbar-localization', element =>
+      element.getAttribute('href')
+    );
+    assert.equal(localizationHref, 'internationalisation.html',
+      'Le raccourci tactile Pays, langue et devise doit conserver sa destination.');
+    await page.tap('.app-topbar-localization');
+    await page.waitForFunction(() =>
+      location.pathname.endsWith('/internationalisation.html')
+    , { timeout: 10000 });
+    await page.waitForSelector('#save-localization', { timeout: 10000 });
+
+    return {
+      viewport: initial.viewport,
+      height: initial.height,
+      deviceScaleFactor: initial.dpr,
+      touch: initial.touch,
+      searchFontSize: initial.searchFontSize,
+      targetMinimum: '44x44',
+      controls: initial.controls,
+      themeChanged: changedTheme,
+      notificationPanel,
+      screenshot
+    };
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   if (!['worst', 'normal', 'empty'].includes(DATASET)) {
     throw new Error('VISUAL_DATASET doit valoir worst, normal ou empty.');
@@ -5713,6 +5999,7 @@ async function main() {
     const businessLightThemeDesktop = await verifyBusinessPagesLightThemeDesktop(browser, baseUrl, fixtures);
     const businessDarkThemeMobile = await verifyBusinessPagesDarkThemeMobile(browser, baseUrl, fixtures);
     const businessLightThemeMobile = await verifyBusinessPagesLightThemeMobile(browser, baseUrl, fixtures);
+    const topbarMobileTouch = await verifyTopbarMobileTouch(browser, baseUrl, fixtures);
     const businessPagesZoom200 = await verifyBusinessPagesZoom200(browser, baseUrl, fixtures);
     const businessPagesDarkThemeZoom200 = await verifyBusinessPagesDarkThemeZoom200(browser, baseUrl, fixtures);
     const accessibility = await verifyBusinessPagesAccessibility(browser, baseUrl, fixtures);
@@ -5731,6 +6018,7 @@ async function main() {
       businessLightThemeDesktop,
       businessDarkThemeMobile,
       businessLightThemeMobile,
+      topbarMobileTouch,
       businessPagesZoom200,
       businessPagesDarkThemeZoom200,
       accessibility,
