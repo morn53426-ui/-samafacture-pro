@@ -49,7 +49,12 @@
       'Merci pour votre confiance.'
     ].join('\n');
 
-    const telephone = normaliserTelephoneWhatsApp(doc.client_whatsapp || doc.client_telephone, doc.client_pays_code);
+    // Un champ WhatsApp renseigné mais mal formaté ne doit pas empêcher l'usage
+    // du téléphone principal, dès lors que celui-ci est un numéro exploitable.
+    const telephone = [
+      doc.client_whatsapp,
+      doc.client_telephone
+    ].map(value => normaliserTelephoneWhatsApp(value, doc.client_pays_code)).find(Boolean) || '';
     const destination = telephone ? 'https://wa.me/' + telephone : 'https://wa.me/';
     return {
       telephone,
