@@ -79,6 +79,10 @@ test('la présentation tablette et mobile réinitialise les largeurs et donne to
   assert.ok(css.includes(
     '.invoice-editor-card .invoice-lines-table tbody td[data-label="Prix unitaire"] {\n    grid-column: 1 / -1;\n  }'
   ));
+  assert.ok(css.includes('tbody td[data-label="Quantité"],\n  .invoice-editor-card .invoice-lines-table tbody td[data-label="TVA (%)"]'),
+    'Les cellules Qté et TVA doivent conserver une largeur utilisable sur mobile.');
+  assert.ok(css.includes('tbody td[data-label="Quantité"] .ligne-mobile-field,\n  .invoice-editor-card .invoice-lines-table tbody td[data-label="TVA (%)"] .ligne-mobile-field'),
+    'Les wrappers des champs Qté et TVA doivent empêcher la compression du contrôle.');
 });
 
 test('la quantité et le prix restent numériques tandis que la TVA accepte les décimales localisées', () => {
