@@ -128,7 +128,11 @@ async function genererPdfFacture(factureId, user) {
     // Ne pas attendre networkidle0 : le document émet une mesure analytique asynchrone.
     // Le signal __docReady ci-dessous, puis le décodage explicite des polices et images,
     // constituent les vrais critères de disponibilité du PDF.
-    await page.goto(`${baseUrl}/facture-detail.html?id=${factureId}`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    // Le premier rendu peut démarrer Chromium et charger les polices : sur une
+    // machine froide, 20 s est insuffisant alors que les rendus suivants passent.
+    // Garder un délai borné, sans attendre networkidle (les analytics restent
+    // volontairement asynchrones).
+    await page.goto(`${baseUrl}/facture-detail.html?id=${factureId}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
 
     // La facture est chargée en JS après la navigation (appel à /api/factures/:id) :
     // on attend le signal explicite window.__docReady plutôt qu'un délai fixe ou un
