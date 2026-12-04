@@ -1,6 +1,18 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
-const { resolveSocketTenant } = require('../realtime');
+const { resolveSocketTenant, getSocketRecoveryOptions } = require('../realtime');
+
+describe('Récupération de session Socket.IO', () => {
+  test('reste active uniquement avec l’adaptateur mémoire local', () => {
+    assert.deepEqual(
+      getSocketRecoveryOptions({ clusterWorker: false, redisAdapterEnabled: false }),
+      { connectionStateRecovery: { maxDisconnectionDuration: 120000, skipMiddlewares: false } }
+    );
+    assert.deepEqual(getSocketRecoveryOptions({ clusterWorker: true, redisAdapterEnabled: false }), {});
+    assert.deepEqual(getSocketRecoveryOptions({ clusterWorker: false, redisAdapterEnabled: true }), {});
+    assert.deepEqual(getSocketRecoveryOptions({ clusterWorker: true, redisAdapterEnabled: true }), {});
+  });
+});
 
 describe('Reconnexion des notifications lors du changement d’entreprise', () => {
   test('la page Professionnel déclenche un changement de salle et le sidebar recrée le socket', () => {
