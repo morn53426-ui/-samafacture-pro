@@ -174,7 +174,7 @@ async function runMigrations(conn) {
   // v18 : marqueur transactionnel pour reprendre une seule fois la ventilation des stocks historiques.
   // v19 : historique des contrepassations et réactivations comptables des factures.
   // v20 : mode de règlement des dépenses (caisse 571 / banque 521).
-  // v21 : état et dates UTC de l'essai gratuit de 15 jours, sans attribution rétroactive.
+  // v21 : état et dates UTC de l'essai gratuit de 7 jours, sans attribution rétroactive.
   // v22 : les événements comptables de facture ne doivent pas être supprimés en cascade par une suppression de facture.
   // v23 : correspondances comptables propres à chaque entreprise, pour ventes et catégories de dépenses.
   // v24 : statistiques de fréquentation pseudonymisées pour le centre administrateur Sunupilot.
