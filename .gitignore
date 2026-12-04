@@ -1,6 +1,9 @@
 # Secrets — ne jamais committer
 .env
+.env.staging
+.env.*.local
 server/.env
+server/.env.staging
 
 # Dépendances
 node_modules/
