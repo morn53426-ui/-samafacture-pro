@@ -78,6 +78,7 @@ on:
       - 'server/tests/log-sanitizer.test.js'
       - 'server/tests/mobile-config.test.js'
       - 'server/tests/mobile-responsive-layout.test.js'
+      - 'server/tests/stock.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - '.github/workflows/lint.yml'
   push:
