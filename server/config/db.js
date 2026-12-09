@@ -663,8 +663,17 @@ async function runMigrations(conn) {
     await conn.query(statement);
   }
 
-  // v28 : une note reste un événement append-only ; details_json ne modifie aucune
-  // ligne existante et permet de conserver le texte déjà masqué avec son événement.
+  // v28 : migration 017, détails JSON des événements append-only de dossier.
+  // Le contrôle préalable rend l'application idempotente sur les redémarrages.
+  const caseEventDetailsPath = path.join(__dirname, '..', 'database', 'migrations', '017_security_case_event_details.sql');
+  const caseEventDetailsSql = fs.readFileSync(caseEventDetailsPath, 'utf8');
+  const caseEventDetailsStatements = caseEventDetailsSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
   const [caseEventDetailsColumns] = await conn.query(
     `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE()
@@ -672,7 +681,9 @@ async function runMigrations(conn) {
         AND COLUMN_NAME = 'details_json'`
   );
   if (Number(caseEventDetailsColumns[0].n) === 0) {
-    await conn.query('ALTER TABLE pro_security_case_events ADD COLUMN details_json JSON NULL AFTER to_status');
+    for (const statement of caseEventDetailsStatements) {
+      await conn.query(statement);
+    }
   }
 }
 
