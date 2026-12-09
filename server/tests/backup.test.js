@@ -9,7 +9,7 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'samafacture-backup-test-
 process.env.BACKUP_DIR = path.join(tempRoot, 'backups');
 
 const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
-const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR } = require('../config/backup');
+const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR, shouldUseShellForMysqldump } = require('../config/backup');
 const { preparerFluxGzip, restaurer } = require('../restore-backup');
 
 const fakeDump = path.join(tempRoot, process.platform === 'win32' ? 'fake-mysqldump.cmd' : 'fake-mysqldump.sh');
@@ -31,6 +31,14 @@ describe('Sauvegardes automatiques', () => {
   after(async () => {
     await teardownTestEnvironment();
     fs.rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  test('active le shell uniquement pour les wrappers mysqldump .cmd/.bat sous Windows', () => {
+    assert.equal(shouldUseShellForMysqldump('C:\\Program Files\\MySQL\\mysqldump.cmd', 'win32'), true);
+    assert.equal(shouldUseShellForMysqldump('C:\\tools\\mysqldump.BAT', 'win32'), true);
+    assert.equal(shouldUseShellForMysqldump('C:\\Program Files\\MySQL\\mysqldump.exe', 'win32'), false);
+    assert.equal(shouldUseShellForMysqldump('/usr/bin/mysqldump', 'linux'), false);
+    assert.equal(shouldUseShellForMysqldump('mysqldump.cmd', 'linux'), false);
   });
 
   test('protège le répertoire et les fichiers de sauvegarde par des permissions privées', async (t) => {
