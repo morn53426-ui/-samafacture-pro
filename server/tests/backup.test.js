@@ -10,7 +10,7 @@ process.env.BACKUP_DIR = path.join(tempRoot, 'backups');
 
 const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
 const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR } = require('../config/backup');
-const { preparerFluxGzip } = require('../restore-backup');
+const { preparerFluxGzip, restaurer } = require('../restore-backup');
 
 const fakeDump = path.join(tempRoot, process.platform === 'win32' ? 'fake-mysqldump.cmd' : 'fake-mysqldump.sh');
 
@@ -164,27 +164,28 @@ describe('Sauvegardes automatiques', () => {
       delete process.env.BACKUP_ENCRYPTION_KEY;
     }
   });
-  test('une rétention invalide ne supprime pas les sauvegardes existantes', async () => {
-    const savedRetention = process.env.BACKUP_RETENTION_DAYS;
+  test('une nouvelle sauvegarde conserve les archives historiques sans limite d’âge', async () => {
     const savedKey = process.env.BACKUP_ENCRYPTION_KEY;
     const savedMode = process.env.NODE_ENV;
     const savedDumpPath = process.env.MYSQLDUMP_PATH;
     const archiveExistante = path.join(BACKUP_DIR, 'samafacture-protection-retention.sql.gz');
 
-    process.env.BACKUP_RETENTION_DAYS = '-1';
     process.env.NODE_ENV = 'test';
     delete process.env.BACKUP_ENCRYPTION_KEY;
     ecrireFauxDump(0);
     process.env.MYSQLDUMP_PATH = fakeDump;
-    await fs.promises.writeFile(archiveExistante, 'archive de test', { mode: 0o600 });
+    await fs.promises.writeFile(archiveExistante, 'archive historique', { mode: 0o600 });
+    const dateAncienne = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+    await fs.promises.utimes(archiveExistante, dateAncienne, dateAncienne);
 
     try {
       await effectuerSauvegarde();
-      await fs.promises.access(archiveExistante, fs.constants.R_OK);
+      const archiveStat = await fs.promises.stat(archiveExistante);
+      assert.equal(archiveStat.size, Buffer.byteLength('archive historique'));
+      assert.ok(archiveStat.mtimeMs < Date.now() - 14 * 24 * 60 * 60 * 1000,
+        'une archive vieille de plus de 14 jours doit rester intacte');
     } finally {
       await fs.promises.unlink(archiveExistante).catch(() => {});
-      if (savedRetention === undefined) delete process.env.BACKUP_RETENTION_DAYS;
-      else process.env.BACKUP_RETENTION_DAYS = savedRetention;
       if (savedKey === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
       else process.env.BACKUP_ENCRYPTION_KEY = savedKey;
       if (savedMode === undefined) delete process.env.NODE_ENV;
@@ -194,6 +195,36 @@ describe('Sauvegardes automatiques', () => {
     }
   });
 
+
+  test('la production interdit le contournement du contrôle de base cible vide', async () => {
+    const keys = [
+      'NODE_ENV', 'RESTORE_ALLOW_NON_EMPTY', 'DB_USER', 'DB_PASSWORD',
+      'DB_MIGRATION_USER', 'DB_MIGRATION_PASSWORD', 'DB_NAME'
+    ];
+    const original = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+    const sourcePath = path.join(tempRoot, 'restore-production-guard.sql.gz');
+    try {
+      process.env.NODE_ENV = 'production';
+      process.env.RESTORE_ALLOW_NON_EMPTY = 'true';
+      process.env.DB_USER = 'runtime_user';
+      process.env.DB_PASSWORD = 'runtime-password-test';
+      process.env.DB_MIGRATION_USER = 'migration_user';
+      process.env.DB_MIGRATION_PASSWORD = 'migration-password-test';
+      process.env.DB_NAME = 'restore_guard_test';
+      await fs.promises.writeFile(sourcePath, 'fixture de test', { mode: 0o600 });
+
+      await assert.rejects(
+        restaurer(sourcePath),
+        /RESTORE_ALLOW_NON_EMPTY=true est interdit en production/
+      );
+    } finally {
+      await fs.promises.unlink(sourcePath).catch(() => {});
+      for (const [key, value] of Object.entries(original)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
 
   test('la sauvegarde production refuse de réutiliser le compte runtime', async () => {
     const keys = [
