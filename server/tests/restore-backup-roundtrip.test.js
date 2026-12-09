@@ -58,7 +58,7 @@ test('sauvegarde chiffrée et restauration complète via les vrais clients MySQL
     );
 
     // Le garde-fou de sauvegarde exige les protections du registre d'audit.
-    // Construire la base source avec la migration officielle 014 évite de tester
+    // Construire la base source avec la migration officielle 015 évite de tester
     // une sauvegarde artificiellement incomplète et vérifie aussi l'export des triggers.
     const sourceConnection = await mysql.createConnection({
       host: process.env.DB_HOST || '127.0.0.1',
