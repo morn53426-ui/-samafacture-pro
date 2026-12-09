@@ -55,7 +55,7 @@ La chaîne HMAC et les triggers augmentent la résistance à l'altération, mais
 
 ## Rollback
 
-Le script `server/database/rollbacks/014_audit_ledger.down.sql` retire uniquement les triggers d'immuabilité après arrêt des versions applicatives qui écrivent dans le registre. Il conserve les tables, les événements et les têtes de chaîne. Il n'existe volontairement aucune instruction de suppression des preuves dans ce rollback.
+Le script `server/database/rollbacks/015_audit_ledger.down.sql` retire uniquement les triggers d'immuabilité après arrêt des versions applicatives qui écrivent dans le registre. Il conserve les tables, les événements et les têtes de chaîne. Il n'existe volontairement aucune instruction de suppression des preuves dans ce rollback.
 
 ## Couverture fonctionnelle du premier lot
 
