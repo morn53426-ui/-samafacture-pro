@@ -3045,6 +3045,21 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     if (![orderId, lineId, productId].every(value => Number.isSafeInteger(value) && value > 0)) {
       return res.status(400).json({ error: 'Commande, ligne et produit doivent être valides.' });
     }
+
+    // Vérifier l'accès au document avant de regarder le produit demandé.
+    // Cela préserve le 404 tenant-scoped pour une commande/ligne étrangère ou absente,
+    // sans changer l'ordre des verrous exclusifs dans la transaction (produit, commande, ligne).
+    const [visibleOrders] = await pool.query(
+      'SELECT id FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? LIMIT 1',
+      [orderId, uid]
+    );
+    if (!visibleOrders.length) return res.status(404).json({ error: 'Commande fournisseur introuvable.' });
+    const [visibleLines] = await pool.query(
+      'SELECT id FROM pro_commandes_fournisseurs_lignes WHERE id = ? AND commande_id = ? AND user_id = ? LIMIT 1',
+      [lineId, orderId, uid]
+    );
+    if (!visibleLines.length) return res.status(404).json({ error: 'Ligne de commande introuvable.' });
+
     conn = await pool.getConnection();
     await conn.beginTransaction();
     // Ordre partagé avec DELETE /produits : produit, commande, puis ligne.
