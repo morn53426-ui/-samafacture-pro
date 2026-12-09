@@ -2,7 +2,7 @@ name: ESLint — JavaScript modifié
 
 on:
   pull_request:
-    branches: [main, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
+    branches: [main, 'fix/deps-exceljs-unzipper-20261209', 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
     paths:
       - 'eslint.config.mjs'
       - 'public/js/sidebar.js'
@@ -48,6 +48,8 @@ on:
       - 'server/tests/refund-accounting-integrity.test.js'
       - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
+      - 'server/utils/free-trial.js'
+      - 'server/tests/free-trial.test.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
       - 'server/routes/factures.js'
@@ -162,6 +164,8 @@ jobs:
           server/tests/refund-accounting-integrity.test.js
           server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
+          server/utils/free-trial.js
+          server/tests/free-trial.test.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
           server/routes/factures.js

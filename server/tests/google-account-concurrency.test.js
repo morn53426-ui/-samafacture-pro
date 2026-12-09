@@ -6,6 +6,7 @@ const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { OAuth2Client } = require('google-auth-library');
+const { TRIAL_DAYS } = require('../utils/free-trial');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
@@ -193,4 +194,32 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     assert.equal(rows.length, 1);
     assert.ok([googleIdA, googleIdB].includes(rows[0].google_id));
   });
+
+  test('un nouveau compte Google avec une formule choisie reçoit un essai de sept jours', async t => {
+    const email = emailDeTest('google-trial-seven-days');
+    emailsCreated.push(email);
+    const googleId = 'google-trial-' + Date.now();
+    const payload = { sub: googleId, email, name: 'Test Google Trial', email_verified: true };
+    t.mock.method(OAuth2Client.prototype, 'verifyIdToken', async ({ idToken }) => ({
+      getPayload: () => idToken === 'credential-trial' ? payload : null
+    }));
+
+    const response = await request(app).post('/api/auth/google').send({
+      credential: 'credential-trial',
+      acceptTerms: true,
+      plan: 'entreprise'
+    });
+
+    assert.equal(response.status, 200, response.text);
+    assert.equal(response.body.user.plan, 'entreprise');
+    assert.equal(response.body.user.trial_plan, 'entreprise');
+    assert.equal(response.body.user.trial_status, 'trialing');
+
+    const [[duration]] = await pool.query(
+      'SELECT TIMESTAMPDIFF(SECOND, trial_started_at, trial_ends_at) AS seconds FROM users WHERE email = ?',
+      [email]
+    );
+    assert.equal(Number(duration.seconds), TRIAL_DAYS * 24 * 60 * 60);
+  });
+
 });
