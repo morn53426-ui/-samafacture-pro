@@ -3056,7 +3056,9 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     );
     if (!products.length) {
       await conn.rollback();
-      return res.status(400).json({ error: 'Le produit sélectionné n’appartient pas à cette entreprise.' });
+      // Ne pas révéler si le produit existe dans un autre tenant.
+      // Le verrou reste pris avant commande/ligne pour conserver l'ordre anti-deadlock.
+      return res.status(404).json({ error: 'Produit introuvable.' });
     }
     if (products[0].type_catalogue === 'service') {
       await conn.rollback();
