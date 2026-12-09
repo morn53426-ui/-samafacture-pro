@@ -12,7 +12,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 27;
+const CURRENT_SCHEMA_VERSION = 28;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -640,6 +640,7 @@ async function runMigrations(conn) {
   }
 
   // v27 : alertes tenant-aware et suivi append-only des décisions d'investigation.
+  // v28 : détails JSON des événements d'investigation pour les affectations et notes masquées.
   // Le registre d'audit occupe déjà la migration 015 ; le lot sécurité prend donc 016.
   const securityAlertsPath = path.join(__dirname, '..', 'database', 'migrations', '016_security_alerts_cases.sql');
   const securityAlertsSql = fs.readFileSync(securityAlertsPath, 'utf8');
@@ -662,7 +663,17 @@ async function runMigrations(conn) {
     await conn.query(statement);
   }
 
-
+  // v28 : une note reste un événement append-only ; details_json ne modifie aucune
+  // ligne existante et permet de conserver le texte déjà masqué avec son événement.
+  const [caseEventDetailsColumns] = await conn.query(
+    `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'pro_security_case_events'
+        AND COLUMN_NAME = 'details_json'`
+  );
+  if (Number(caseEventDetailsColumns[0].n) === 0) {
+    await conn.query('ALTER TABLE pro_security_case_events ADD COLUMN details_json JSON NULL AFTER to_status');
+  }
 }
 
 module.exports = { pool, initDatabase };
