@@ -90,6 +90,71 @@ before(async () => {
   );
 });
 
+test('transition de dossier et nouveau signal simultanés : état cohérent sans deadlock', async () => {
+  const account = await createAccount('security-case-lock-order');
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await appendAuditEvent({
+      tenantId: account.id,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.login.failed',
+      category: 'security',
+      severity: 'medium',
+      entityType: 'account',
+      entityId: String(account.id),
+      outcome: 'failure',
+      metadata: { auth_method: 'password', reason: 'invalid_credentials' }
+    });
+  }
+
+  const visibleAlerts = await request(app).get('/api/pro/security-alerts').set(auth(account.token));
+  assert.equal(visibleAlerts.status, 200, visibleAlerts.text);
+  const alert = visibleAlerts.body.alerts.find(item => item.rule_code === 'auth.login.failed.threshold');
+  assert.ok(alert, 'cinq événements doivent créer une alerte tenant-scoped');
+
+  const createdCase = await request(app)
+    .post('/api/pro/security-cases')
+    .set(auth(account.token))
+    .send({ alert_id: Number(alert.id) });
+  assert.equal(createdCase.status, 201, createdCase.text);
+
+  const [transition, sixthSignal] = await Promise.all([
+    request(app)
+      .put('/api/pro/security-cases/' + createdCase.body.id + '/status')
+      .set(auth(account.token))
+      .send({ status: 'resolved' }),
+    appendAuditEvent({
+      tenantId: account.id,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.login.failed',
+      category: 'security',
+      severity: 'medium',
+      entityType: 'account',
+      entityId: String(account.id),
+      outcome: 'failure',
+      metadata: { auth_method: 'password', reason: 'invalid_credentials' }
+    })
+  ]);
+
+  assert.equal(transition.status, 200, transition.text);
+  assert.ok(sixthSignal.id);
+  const [[storedAlert]] = await pool.query(
+    'SELECT status FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ?',
+    [alert.id, account.id]
+  );
+  const [[storedCase]] = await pool.query(
+    'SELECT status FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ?',
+    [createdCase.body.id, account.id]
+  );
+  assert.ok(
+    (storedAlert.status === 'resolved' && storedCase.status === 'resolved') ||
+    (storedAlert.status === 'open' && storedCase.status === 'open'),
+    'alerte et dossier doivent refléter le même ordre de sérialisation'
+  );
+  assert.equal((await require('../utils/audit-ledger').verifyAuditChain(account.id)).valid, true);
+});
+
 after(async () => {
   for (const userId of createdUsers) {
     await nettoyerUtilisateur(userId);
