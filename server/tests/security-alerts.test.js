@@ -7,7 +7,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
-const { appendAuditEvent } = require('../utils/audit-ledger');
+const { appendAuditEvent, lockAuditChainHead } = require('../utils/audit-ledger');
 const {
   app,
   pool,
@@ -28,6 +28,28 @@ let memberA;
 let memberAToken;
 let alertId;
 let caseId;
+
+
+test('le verrou de chaîne d’audit est acquis avant les verrous métier', async () => {
+  const calls = [];
+  const connection = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes('SELECT last_sequence, last_hash')) {
+        return [[{ last_sequence: 7, last_hash: 'a'.repeat(64) }], []];
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+  };
+
+  const head = await lockAuditChainHead(connection, ownerA);
+  assert.equal(Number(head.last_sequence), 7);
+  assert.equal(head.last_hash, 'a'.repeat(64));
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /INSERT INTO pro_audit_chain_heads/);
+  assert.match(calls[1].sql, /SELECT last_sequence, last_hash[\s\S]*FOR UPDATE/);
+  assert.equal(Number(calls[0].params[0]), ownerA);
+});
 
 async function createAccount(prefix) {
   const email = emailDeTest(prefix);
