@@ -162,7 +162,7 @@ after(async () => {
   await teardownTestEnvironment();
 });
 
-test('migration v27 : tables d’alertes et d’investigation avec historique append-only', async () => {
+test('migration v28 : dossiers, événements append-only et détails JSON de suivi', async () => {
   const [tables] = await pool.query(
     `SELECT TABLE_NAME FROM information_schema.TABLES
       WHERE TABLE_SCHEMA = DATABASE()
@@ -187,7 +187,16 @@ test('migration v27 : tables d’alertes et d’investigation avec historique ap
   );
   assert.equal(foreignKeys.length, 0, 'le cycle de vie des comptes ne doit pas effacer les alertes ou l’historique');
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 27);
+  assert.equal(Number(meta.version), 28);
+  const [detailsColumns] = await pool.query(
+    `SELECT COLUMN_NAME, DATA_TYPE
+       FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'pro_security_case_events'
+        AND COLUMN_NAME = 'details_json'`
+  );
+  assert.equal(detailsColumns.length, 1);
+  assert.equal(detailsColumns[0].DATA_TYPE, 'json');
 });
 
 test('cinq échecs de connexion sur quinze minutes créent une seule alerte tenant-scoped', async () => {
