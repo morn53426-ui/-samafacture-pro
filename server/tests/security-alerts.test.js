@@ -155,6 +155,14 @@ test('cinq échecs de connexion sur quinze minutes créent une seule alerte tena
     [alertId, ownerA]
   );
   assert.equal(Number(updated.occurrence_count), 6, 'les nouvelles tentatives enrichissent l’alerte existante');
+
+  const refreshed = await request(app).get('/api/pro/security-alerts').set(auth(ownerAToken));
+  assert.equal(refreshed.status, 200, refreshed.text);
+  assert.equal(
+    refreshed.body.alerts[0].evidence.attempts_in_window,
+    6,
+    'la preuve exposée par l’API doit être recalculée après la sixième tentative, pas rester figée à la création'
+  );
 });
 
 test('une facture très supérieure à l’historique comparable déclenche un signal explicable', async () => {
@@ -263,7 +271,7 @@ test('API des alertes : permissions, cache et isolation stricte des tenants', as
   assert.equal(own.body.alerts.length, 1);
   assert.equal(Number(own.body.alerts[0].id), alertId);
   assert.equal(own.body.alerts[0].case_id, null);
-  assert.equal(own.body.alerts[0].evidence.attempts_in_window, 5);
+  assert.equal(own.body.alerts[0].evidence.attempts_in_window, 6);
   assert.deepEqual(Object.keys(own.body.alerts[0].evidence), ['attempts_in_window']);
 
   const filtered = await request(app)
@@ -310,6 +318,17 @@ test('dossier d’investigation : création idempotente, transitions et historiq
     .set(auth(ownerAToken));
   assert.equal(alertAfterCreate.body.alerts[0].status, 'investigating');
   assert.equal(Number(alertAfterCreate.body.alerts[0].case_id), caseId);
+
+  const resetAlertWhileCaseActive = await request(app)
+    .put('/api/pro/security-alerts/' + alertId + '/status')
+    .set(auth(ownerAToken))
+    .send({ status: 'open' });
+  assert.equal(resetAlertWhileCaseActive.status, 409, resetAlertWhileCaseActive.text);
+  assert.match(resetAlertWhileCaseActive.body.error, /dossier d’investigation actif/i);
+  const alertStillInvestigating = await request(app)
+    .get('/api/pro/security-alerts')
+    .set(auth(ownerAToken));
+  assert.equal(alertStillInvestigating.body.alerts[0].status, 'investigating');
 
   const transition = await request(app)
     .put('/api/pro/security-cases/' + caseId + '/status')
@@ -489,4 +508,60 @@ test('API refuse l’ouverture d’un dossier à partir d’une alerte résolue 
     assert.equal(Number(caseCount.total), 0);
   }
 
+});
+
+
+test('création concurrente de dossier : une seule investigation est ouverte par alerte', async () => {
+  // Compte jetable dédié : ce test ne pollue pas les assertions d’isolation des autres tenants.
+  const concurrentOwner = await createAccount('security-alert-concurrency');
+  const concurrentTenantId = concurrentOwner.id;
+  const concurrentToken = concurrentOwner.token;
+  const fingerprint = '3'.repeat(64);
+  const [insert] = await pool.query(
+    `INSERT INTO pro_security_alerts
+      (tenant_scope_id, tenant_id, rule_code, fingerprint, severity, status, title, summary,
+       source_event_type, first_seen_at, last_seen_at, occurrence_count)
+     VALUES (?, ?, 'auth.login.failed.threshold', ?, 'high', 'open', ?, ?, 'auth.login.failed',
+             UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 5)`,
+    [concurrentTenantId, concurrentTenantId, fingerprint, 'Alerte de concurrence', 'Test de concurrence sur la création de dossier']
+  );
+  const concurrentAlertId = Number(insert.insertId);
+
+  const responses = await Promise.all([
+    request(app)
+      .post('/api/pro/security-cases')
+      .set(auth(concurrentToken))
+      .send({ alert_id: concurrentAlertId }),
+    request(app)
+      .post('/api/pro/security-cases')
+      .set(auth(concurrentToken))
+      .send({ alert_id: concurrentAlertId })
+  ]);
+  assert.deepEqual(responses.map(response => response.status).sort(), [201, 409]);
+
+  const created = responses.find(response => response.status === 201);
+  const duplicate = responses.find(response => response.status === 409);
+  assert.ok(created.body.id);
+  assert.equal(Number(duplicate.body.case_id), Number(created.body.id));
+
+  const [[counts]] = await pool.query(
+    `SELECT
+       (SELECT COUNT(*) FROM pro_security_cases
+         WHERE tenant_scope_id = ? AND source_alert_id = ?) AS cases_total,
+       (SELECT COUNT(*) FROM pro_security_case_events
+         WHERE tenant_scope_id = ? AND case_id = ?) AS events_total,
+       (SELECT COUNT(*) FROM pro_audit_events
+         WHERE tenant_scope_id = ? AND event_type = 'security.case.created'
+           AND entity_id = ?) AS signed_events_total`,
+    [concurrentTenantId, concurrentAlertId, concurrentTenantId, created.body.id, concurrentTenantId, String(created.body.id)]
+  );
+  assert.equal(Number(counts.cases_total), 1, 'une seule ligne de dossier doit exister');
+  assert.equal(Number(counts.events_total), 1, 'un seul événement de création doit exister');
+  assert.equal(Number(counts.signed_events_total), 1, 'un seul événement signé doit exister');
+
+  const [[alert]] = await pool.query(
+    'SELECT status FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ?',
+    [concurrentAlertId, concurrentTenantId]
+  );
+  assert.equal(alert.status, 'investigating');
 });
