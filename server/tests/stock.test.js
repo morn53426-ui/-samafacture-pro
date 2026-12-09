@@ -453,8 +453,13 @@ describe('Décompte et restitution automatique du stock', () => {
       'MySQL doit verrouiller les produits dans l’ordre des identifiants');
 
     const stockUpdate = routeSource.slice(updateStart, updateEnd);
-    assert.match(stockUpdate, /p\.id IN \(\$\{preflightProductIds\.map/,
-      'la mise à jour doit être limitée aux produits pré-verrouillés');
+    const receivedIdsStart = routeSource.indexOf('const receivedProductIds = [...new Set(itemsToReceive', orderLockStart);
+    assert.ok(receivedIdsStart > orderLockStart && receivedIdsStart < updateStart,
+      'la resynchronisation doit partir des produits effectivement réceptionnés');
+    assert.match(routeSource.slice(receivedIdsStart, updateStart), /\.sort\(\(a, b\) => a - b\)/,
+      'les identifiants resynchronisés doivent conserver un ordre déterministe');
+    assert.match(stockUpdate, /p\.id IN \(\$\{receivedProductIds\.map/,
+      'la mise à jour doit être limitée aux produits réellement réceptionnés');
     assert.doesNotMatch(stockUpdate, /WHERE p\.user_id = \? AND EXISTS/,
       'la réception ne doit pas recalculer globalement le catalogue du tenant');
   });
