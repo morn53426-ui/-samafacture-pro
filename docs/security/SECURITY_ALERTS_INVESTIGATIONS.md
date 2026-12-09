@@ -45,24 +45,27 @@ Le multiplicateur de cinq est une heuristique initiale de triage, pas une règle
 
 Les statuts d'alerte sont `open`, `investigating`, `resolved` et `dismissed`.
 
-Un administrateur ou propriétaire peut ouvrir un dossier une seule fois par alerte encore active (`open` ou `investigating`). Une alerte `resolved` ou `dismissed` ne peut pas être rattachée à un nouveau dossier ; seul un nouveau signal détecté peut la rouvrir automatiquement. Tant qu'un dossier est `open` ou `investigating`, le statut de l'alerte ne peut pas être remis à `open`, résolu ou écarté directement ; les statuts de l'alerte et du dossier sont pilotés ensemble par le cycle d'investigation. Le dossier suit les états `open`, `investigating`, `resolved` et `closed`. Les transitions sont vérifiées côté serveur. La progression et l'acteur sont enregistrés dans `pro_security_case_events`, table append-only protégée par des triggers SQL. Les changements métier et leurs entrées dans le registre d'audit signé sont atomiques.
+Un administrateur ou propriétaire peut ouvrir un dossier une seule fois par alerte encore active (`open` ou `investigating`). Une alerte `resolved` ou `dismissed` ne peut pas être rattachée à un nouveau dossier ; seul un nouveau signal détecté peut la rouvrir automatiquement. Tant qu'un dossier est `open` ou `investigating`, le statut de l'alerte ne peut pas être remis à `open`, résolu ou écarté directement ; les statuts de l'alerte et du dossier sont pilotés ensemble par le cycle d'investigation. Le dossier suit les états `open`, `investigating`, `resolved` et `closed`. Les transitions sont vérifiées côté serveur. La progression, les affectations, les notes et l'acteur sont enregistrés dans `pro_security_case_events`, table append-only protégée par des triggers SQL. La migration v28 ajoute `details_json` de façon additive pour conserver les détails déjà masqués des notes et changements de responsable ; les événements préexistants restent inchangés. Les changements métier et leurs entrées dans le registre d'audit signé sont atomiques.
 
-La première version ne collecte pas de commentaires libres, de justificatifs d'identité ou de documents bancaires. L'investigation est donc une piste de travail interne, volontairement limitée aux faits observables dans l'application.
+Les dossiers peuvent être affectés au propriétaire ou à un membre actif du tenant. Les notes internes sont conservées dans les événements append-only et masquent les jetons Bearer, IBAN, emails et numéros de carte reconnus. Elles restent une piste de travail interne : ne stockez pas de secrets, mots de passe, CVV, ni documents d'identité ou bancaires.
 
 ## API et permissions
 
 - `GET /api/pro/security-alerts` : liste paginée, filtres statut/gravité.
 - `PUT /api/pro/security-alerts/:id/status` : changement d'état contrôlé.
-- `GET /api/pro/security-cases` : liste paginée des dossiers.
+- `GET /api/pro/security-cases` : liste paginée des dossiers avec responsable affecté.
+- `GET /api/pro/security-cases/assignees` : propriétaires et membres actifs autorisés du tenant courant.
 - `POST /api/pro/security-cases` : ouverture idempotente d'un dossier depuis une alerte.
 - `PUT /api/pro/security-cases/:id/status` : transition du dossier.
-- `GET /api/pro/security-cases/:id/events` : historique du dossier.
+- `PUT /api/pro/security-cases/:id/assignee` : affectation ou retrait du responsable.
+- `POST /api/pro/security-cases/:id/notes` : ajout d'une note interne à l'historique append-only.
+- `GET /api/pro/security-cases/:id/events` : historique du dossier, y compris les détails des affectations et notes.
 
 Les endpoints sont tenant-scoped et utilisent les permissions `security.read` et `security.manage`. Dans ce lot, les rôles propriétaire/administrateur disposent des permissions via leur wildcard ; aucun accès n'est ajouté aux rôles manager, comptable ou lecture seule. Les réponses portent `Cache-Control: no-store`.
 
 ## Stockage et exploitation
 
-La migration v27 ajoute `pro_security_alerts`, `pro_security_cases` et `pro_security_case_events`. Les clés uniques empêchent les alertes dupliquées par empreinte et l'ouverture de plusieurs dossiers pour la même alerte dans un tenant. La création d'un dossier verrouille la ligne de l'alerte dans la transaction ; deux requêtes concurrentes pour la même alerte sont sérialisées, l'une créant le dossier et l'autre recevant un conflit sans ajouter un second historique. Les tables d'historique ne possèdent pas de FK vers les utilisateurs ou entre elles, afin de ne pas effacer les preuves par cascade lors d'une suppression de compte.
+La migration v27 ajoute `pro_security_alerts`, `pro_security_cases` et `pro_security_case_events`. La v28 étend seulement `pro_security_case_events` avec `details_json` ; elle ne réécrit ni ne supprime les preuves existantes. Les clés uniques empêchent les alertes dupliquées par empreinte et l'ouverture de plusieurs dossiers pour la même alerte dans un tenant. La création d'un dossier verrouille la ligne de l'alerte dans la transaction ; deux requêtes concurrentes pour la même alerte sont sérialisées, l'une créant le dossier et l'autre recevant un conflit sans ajouter un second historique. Les tables d'historique ne possèdent pas de FK vers les utilisateurs ou entre elles, afin de ne pas effacer les preuves par cascade lors d'une suppression de compte.
 
 Le rollback v27 retire seulement les triggers de la table d'événements de dossier. Il conserve les tables, alertes, dossiers et historiques ; il n'est pas conçu comme une suppression de données.
 
