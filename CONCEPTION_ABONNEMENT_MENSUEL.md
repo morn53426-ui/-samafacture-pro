@@ -257,3 +257,29 @@ Tant que ces critères ne sont pas remplis, `wave: false`, `paydunya: false`, `f
 - [PayDunya FAQ](https://paydunya.com/faq).
 
 **Statut final de ce dossier : architecture préparatoire seulement. Aucun schéma de production, mandat, débit ou renouvellement n'est activé par ce document.**
+
+## Addendum — worker de simulation locale du 29 novembre 2026
+
+La fondation de la migration 010 (huit tables SaaS) et le simulateur pur du calendrier étant déjà présents, une étape préparatoire supplémentaire ajoute maintenant un worker de persistance **dry-run uniquement**.
+
+### Comportement ajouté
+
+- Le scheduler appelle `runSaasSubscriptionDryRun()` au démarrage et à chaque passage planifié.
+- Le worker ne s'active que lorsque `SAAS_SUBSCRIPTION_SIMULATION_ENABLED=true` **et** `NODE_ENV` vaut exactement `development` ou `test`. Le drapeau est `false` par défaut dans `.env.example`.
+- Il sélectionne uniquement les abonnements actifs, mensuels, arrivés à échéance et pour lesquels la période suivante n'a pas déjà été enregistrée.
+- Le dernier consentement `auto_renewal` doit être explicite, actif et non révoqué ; son montant, sa devise et sa périodicité doivent correspondre exactement au contrat courant.
+- Un abonnement marqué pour résiliation en fin de période ou déjà daté comme résilié est exclu du worker.
+- Le dernier mandat doit provenir du faux fournisseur `simulation`, avoir le statut `sim_authorized`, une date d'autorisation et ne pas être révoqué ou expiré. Un mandat réel au statut `authorized` est rejeté.
+- Les préconditions de consentement et de mandat sont filtrées avant la limite de 100 dossiers par passe, afin que des dossiers non éligibles ne bloquent pas durablement les dossiers valides.
+- Une transaction enregistre une période au statut `simulation`, une tentative au statut `simulated` avec `simulated=1`, et un événement d'audit. Les clés déterministes, les contraintes uniques et un verrou MySQL limitent les doublons.
+
+### Limites qui restent strictes
+
+- Aucun appel Wave, PayDunya ou autre fournisseur n'est effectué.
+- Aucun débit, checkout ou prélèvement n'est demandé.
+- Aucune ligne de mandat réel, de consentement ou de prix n'est créée automatiquement par le worker.
+- `users.plan`, `current_period_end` et `next_renewal_at` ne sont jamais modifiés par une simulation.
+- Les routes de souscription restent bloquées en HTTP 503 et les moyens de paiement restent indisponibles.
+- Aucun renouvellement SaaS réel ni politique d'impayé/grâce/résiliation n'est activé.
+
+Cette étape valide uniquement la persistance idempotente d'un scénario local simulé. Elle ne remplace pas les décisions commerciales et juridiques, ni la confirmation écrite de la capacité de mandat du fournisseur. Le worker ne doit pas être activé en production.

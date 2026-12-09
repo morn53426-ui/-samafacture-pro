@@ -67,7 +67,7 @@ before(async () => {
   );
 });
 
-test('migration v25 : tables d’audit signées, triggers immuables et absence de FK vers users', async () => {
+test('migration v26 : tables d’audit signées, triggers immuables et absence de FK vers users', async () => {
   const [tables] = await pool.query(
     `SELECT TABLE_NAME FROM information_schema.TABLES
      WHERE TABLE_SCHEMA = DATABASE()

@@ -55,7 +55,7 @@
 
 
 /* Fenêtres de gestion : lisibilité, clavier et affichage sur petits écrans. */
-body.workspace-modal-open{overflow:hidden}
+body.workspace-modal-open{overflow:hidden;max-width:100vw}
 [data-workspace-modal]{padding:12px;overscroll-behavior:contain}
 .workspace-modal-panel{
   box-sizing:border-box;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);
@@ -137,9 +137,9 @@ body > .workspace-create-modal{z-index:1300!important}
 .workspace-create-modal{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
 .workspace-create-modal .workspace-modal-panel{min-width:0;max-width:100%;-webkit-overflow-scrolling:touch}
 @media(max-width:560px){
-  .workspace-create-modal{align-items:flex-start!important;justify-content:center!important;padding:max(10px,env(safe-area-inset-top,0px)) 10px max(10px,env(safe-area-inset-bottom,0px))!important}
+  .workspace-create-modal{align-items:flex-start!important;justify-content:center!important;width:100%;max-width:100vw;box-sizing:border-box;padding:max(10px,env(safe-area-inset-top,0px)) 10px max(10px,env(safe-area-inset-bottom,0px))!important}
   .workspace-create-modal .workspace-modal-panel{
-    width:100%!important;max-width:100%!important;min-width:0;
+    width:100%!important;max-width:100%!important;min-width:0;box-sizing:border-box;
     max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 20px);
     margin:auto 0;padding:16px!important;overflow-y:auto;overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;scroll-padding-block:16px
@@ -153,4 +153,168 @@ body > .workspace-create-modal{z-index:1300!important}
     border-top:1px solid var(--line);background:var(--paper)
   }
   .workspace-create-modal .workspace-modal-actions>.btn{width:100%;min-height:46px;justify-content:center}
+}
+
+
+/* Responsive mobile : le champ de recherche Clients reste à sa hauteur naturelle.
+   Le flex-basis desktop (360px) ne doit pas devenir une hauteur sur une colonne. */
+@media (max-width: 640px) {
+  .page-clients .workspace-filter-card .workspace-search-control {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 48px;
+    height: auto;
+    box-sizing: border-box;
+  }
+}
+
+/* Factures récurrentes : les deux contrôles de l'article sont toujours empilés. */
+.recurrent-lines-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+.recurrent-lines-table .recurrent-line-field {
+  display: block;
+  min-width: 0;
+  margin: 0 0 8px;
+}
+.recurrent-lines-table .recurrent-line-field:last-child {
+  margin-bottom: 0;
+}
+.recurrent-lines-table .recurrent-line-field > span {
+  display: block;
+  margin: 0 0 5px;
+  color: var(--ink-soft);
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.recurrent-lines-table .recurrent-line-field :is(input, select) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .recurrent-lines-table,
+  .recurrent-lines-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  .recurrent-lines-table {
+    table-layout: auto;
+  }
+  .recurrent-lines-table thead {
+    display: none;
+  }
+  .recurrent-lines-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+    margin: 0 0 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-sizing: border-box;
+  }
+  .recurrent-lines-table tbody td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    box-sizing: border-box;
+    white-space: normal;
+    vertical-align: top;
+  }
+  .recurrent-lines-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin: 0 0 6px;
+    color: var(--ink-soft);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    line-height: 1.35;
+    text-transform: uppercase;
+  }
+  .recurrent-lines-table tbody td.recurrent-line-article {
+    grid-column: 1 / -1;
+  }
+  .recurrent-lines-table tbody td.recurrent-line-article::before {
+    display: none;
+  }
+  .recurrent-lines-table tbody td.recurrent-line-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+  }
+  .recurrent-lines-table tbody td.recurrent-line-actions::before {
+    display: none;
+  }
+  .recurrent-lines-table :is(input, select) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    box-sizing: border-box;
+    font-size: 16px;
+  }
+  .recurrent-lines-table .recurrent-line-actions .btn {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+
+/* La fenêtre de création de facture récurrente doit passer au-dessus du bandeau
+   de navigation fixe et rester utilisable avec le clavier tactile ouvert. */
+body > .recurrent-invoice-modal {
+  z-index: 1300 !important;
+}
+.recurrent-invoice-modal {
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.recurrent-invoice-modal > .card {
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 640px) {
+  .recurrent-invoice-modal {
+    align-items: flex-start !important;
+    justify-content: center !important;
+    padding: max(10px, env(safe-area-inset-top, 0px)) 10px max(10px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .recurrent-invoice-modal > .card {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px);
+    margin: auto 0;
+    padding: 16px !important;
+  }
+  .recurrent-invoice-modal .grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  .recurrent-invoice-modal .recurrent-lines-table {
+    width: 100%;
+    max-width: 100%;
+  }
 }

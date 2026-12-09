@@ -82,10 +82,12 @@
         <div class="invoice-section-heading invoice-lines-heading"><span class="ic"><i class="ic" data-icon="file-stack"></i></span><div><h3>Articles</h3><p>Ajoutez les prestations ou produits facturés.</p></div></div>
         <div class="invoice-lines-container" role="region" aria-label="Articles du document">
           <table class="invoice-lines-table">
-            <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA%</th><th>Total</th><th>Action</th></tr></thead>
+            <thead><tr><th>Produit du catalogue</th><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA%</th><th>Total</th><th>Action</th></tr></thead>
             <tbody id="lignes-body"></tbody>
           </table>
         </div>
+        <small id="invoice-tax-help" style="display:block;margin-top:8px;color:var(--muted);">Taux de TVA de 0 à 100 %, avec au maximum deux décimales. La virgule et le point sont acceptés (ex. 18,5).</small>
+        <div id="invoice-tax-error" class="error-box" role="alert" hidden style="margin-top:8px;"></div>
         <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;" onclick="addLigne()">+ Ajouter une ligne</button>
 
         <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-top:20px;">
@@ -119,6 +121,7 @@
 </div>
 
 <script src="js/api.js"></script>
+<script src="js/decimal-input.js"></script>
 <script src="js/pwa.js"></script>
 <script src="js/sidebar.js"></script>
 <script>
@@ -200,18 +203,16 @@
     const row = document.createElement('tr');
     row.id = id;
     row.innerHTML = `
-      <td class="ligne-designation-cell">
-        <div class="ligne-mobile-field">
-          <label class="ligne-mobile-label" for="${id}-produit">Produit ou service du catalogue</label>
-          <select id="${id}-produit" class="ligne-produit" style="margin-bottom:4px;" onchange="applyProduit('${id}', this)">
-            <option value="">Produit ou service du catalogue (optionnel)</option>
-            ${produitOptions}
-          </select>
-        </div>
-        <div class="ligne-mobile-field">
-          <label class="ligne-mobile-label" for="${id}-designation">Désignation</label>
-          <input id="${id}-designation" type="text" class="ligne-designation" placeholder="Désignation" autocomplete="off" />
-        </div>
+      <td data-label="Produit" class="ligne-produit-cell">
+        <label class="ligne-mobile-label" for="${id}-produit">Produit ou service du catalogue (optionnel)</label>
+        <select id="${id}-produit" class="ligne-produit" onchange="applyProduit('${id}', this)">
+          <option value="">Sélectionner un produit ou service</option>
+          ${produitOptions}
+        </select>
+      </td>
+      <td data-label="Désignation" class="ligne-designation-cell">
+        <label class="ligne-mobile-label" for="${id}-designation">Désignation</label>
+        <input id="${id}-designation" type="text" class="ligne-designation" placeholder="Désignation de l'article ou de la prestation" autocomplete="off" />
       </td>
       <td data-label="Quantité">
         <div class="ligne-mobile-field">
@@ -228,7 +229,7 @@
       <td data-label="TVA (%)">
         <div class="ligne-mobile-field">
           <label class="ligne-mobile-label" for="${id}-tva">TVA en pourcentage</label>
-          <input id="${id}-tva" type="number" class="ligne-tva ligne-input-sm" value="0" min="0" max="100" step="1" inputmode="decimal" oninput="recalc()" />
+          <input id="${id}-tva" type="text" class="ligne-tva ligne-input-sm" value="0" inputmode="decimal" maxlength="6" autocomplete="off" aria-describedby="invoice-tax-help" oninput="recalc()" />
         </div>
       </td>
       <td data-label="Total" class="mono ligne-total" aria-label="Total de la ligne">0</td>
@@ -261,12 +262,31 @@
     return [...document.getElementById('lignes-body').querySelectorAll('tr')].map(row => {
       const qte = parseFloat(row.querySelector('.ligne-qte').value) || 0;
       const pu = parseFloat(row.querySelector('.ligne-pu').value) || 0;
-      const tva = parseFloat(row.querySelector('.ligne-tva').value) || 0;
+      const tvaInput = row.querySelector('.ligne-tva');
+      const tauxTva = parseTvaPercent(tvaInput.value);
       const designation = row.querySelector('.ligne-designation').value;
       const produitId = row.querySelector('.ligne-produit').value;
-      const total = round2(qte * pu * (1 + tva / 100));
-      row.querySelector('.ligne-total').textContent = formatMontant(total, companyCurrency);
-      return { produit_id: produitId ? Number(produitId) : null, designation, quantite: qte, prix_unitaire: pu, tva, total_ligne: total };
+
+      tvaInput.setCustomValidity(tauxTva.valid ? '' : tauxTva.error);
+      tvaInput.setAttribute('aria-invalid', tauxTva.valid ? 'false' : 'true');
+
+      const tva = tauxTva.valid ? tauxTva.value : 0;
+      const total = tauxTva.valid ? round2(qte * pu * (1 + tva / 100)) : null;
+      row.querySelector('.ligne-total').textContent = tauxTva.valid
+        ? formatMontant(total, companyCurrency)
+        : '—';
+
+      return {
+        produit_id: produitId ? Number(produitId) : null,
+        designation,
+        quantite: qte,
+        prix_unitaire: pu,
+        tva,
+        total_ligne: total,
+        tvaValide: tauxTva.valid,
+        erreurTva: tauxTva.error,
+        rowId: row.id
+      };
     });
   }
 
@@ -275,6 +295,23 @@
     const sousTotal = round2(lignes.reduce((s, l) => s + l.quantite * l.prix_unitaire, 0));
     const remise = Math.min(Math.max(parseFloat(document.getElementById('remise').value) || 0, 0), sousTotal);
     const livraison = parseFloat(document.getElementById('frais_livraison').value) || 0;
+    const ligneTvaInvalide = lignes.find(l => l.designation.trim() && l.quantite > 0 && !l.tvaValide);
+    const taxError = document.getElementById('invoice-tax-error');
+
+    document.getElementById('rec-sous-total').textContent = formatMontant(sousTotal, companyCurrency);
+    document.getElementById('rec-remise').textContent = '- ' + formatMontant(remise, companyCurrency);
+    document.getElementById('rec-livraison').textContent = formatMontant(livraison, companyCurrency);
+
+    if (ligneTvaInvalide) {
+      taxError.hidden = false;
+      taxError.textContent = 'Le taux de TVA de chaque ligne doit être compris entre 0 et 100 %, avec au maximum deux décimales. Utilisez une virgule ou un point pour les décimales.';
+      document.getElementById('rec-tva').textContent = '—';
+      document.getElementById('rec-total').textContent = '—';
+      return;
+    }
+
+    taxError.hidden = true;
+    taxError.textContent = '';
 
     // La remise réduit la base imposable avant calcul de la TVA (répartie au prorata de chaque ligne),
     // pour rester cohérent avec le calcul effectué côté serveur lors de l'enregistrement.
@@ -287,10 +324,7 @@
 
     const total = round2(sousTotal - remise + totalTva + livraison);
 
-    document.getElementById('rec-sous-total').textContent = formatMontant(sousTotal, companyCurrency);
     document.getElementById('rec-tva').textContent = formatMontant(totalTva, companyCurrency);
-    document.getElementById('rec-remise').textContent = '- ' + formatMontant(remise, companyCurrency);
-    document.getElementById('rec-livraison').textContent = formatMontant(livraison, companyCurrency);
     document.getElementById('rec-total').textContent = formatMontant(total, companyCurrency);
   }
 
@@ -300,7 +334,17 @@
   async function submitFacture() {
     const errorBox = document.getElementById('error-box');
     errorBox.innerHTML = '';
-    const lignes = getLignes().filter(l => l.designation && l.quantite > 0);
+    const lignesAvecEtat = getLignes();
+    const lignesActives = lignesAvecEtat.filter(l => l.designation.trim() && l.quantite > 0);
+    const ligneTvaInvalide = lignesActives.find(l => !l.tvaValide);
+    if (ligneTvaInvalide) {
+      errorBox.innerHTML = '<div class="error-box">Le taux de TVA doit être compris entre 0 et 100 %, avec au maximum deux décimales. Les virgules et les points sont acceptés.</div>';
+      const tauxInput = document.getElementById(ligneTvaInvalide.rowId + '-tva');
+      tauxInput?.focus();
+      tauxInput?.reportValidity();
+      return;
+    }
+    const lignes = lignesActives.map(({ tvaValide, erreurTva, rowId, ...ligne }) => ligne);
     const client_id = document.getElementById('client_id').value;
 
     if (!client_id) { errorBox.innerHTML = `<div class="error-box">Veuillez sélectionner un client.</div>`; return; }
@@ -331,7 +375,13 @@
     const btn = document.getElementById('submit-facture-btn');
     const restore = setButtonLoading(btn, 'Création en cours…');
     try {
-      const { facture } = await Api.post('/factures', payload);
+      const { facture, queued } = await Api.post('/factures', payload);
+      if (queued) {
+        // Enregistrée hors ligne : numéro provisoire, envoi automatique au retour de la connexion.
+        // Le message de confirmation est affiché par Api ; on laisse le temps de le lire.
+        setTimeout(() => { location.href = 'factures.html'; }, 1800);
+        return;
+      }
       location.href = `factures.html?highlight=${facture.id}`;
     } catch (err) {
       errorBox.innerHTML = `<div class="error-box">${escapeHtml(err.message)}</div>`;

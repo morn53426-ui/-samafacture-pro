@@ -131,5 +131,36 @@ async function teardownTestEnvironment() {
   if (cleanupError) throw cleanupError;
 }
 
-module.exports = { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment };
+/**
+ * Neutralise les données laissées par les autres fichiers de test avant un scénario
+ * de migration destructif. Ces scénarios simulent une ancienne version du schéma et
+ * vérifient qu'aucune donnée réelle ne serait perdue ; la base de test partagée
+ * contient pourtant des essais, des dépenses bancaires et des écritures créés par les
+ * fichiers précédents. Remettre ces marqueurs à leur valeur neutre permet de tester
+ * la migration elle-même sans confondre ces données de test avec un historique métier
+ * à préserver. Les lignes sont conservées : seules les colonnes concernées changent.
+ */
+async function neutraliserDonneesAvantMigration() {
+  await pool.query(
+    "UPDATE depenses SET mode_reglement = 'caisse' " +
+    "WHERE mode_reglement IS NOT NULL AND mode_reglement <> 'caisse'"
+  );
+  await pool.query(
+    "UPDATE users SET trial_plan = NULL, trial_started_at = NULL, trial_ends_at = NULL, " +
+    "trial_status = 'not_started' " +
+    "WHERE trial_status <> 'not_started' OR trial_plan IS NOT NULL " +
+    "OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL"
+  );
+  await pool.query('DELETE FROM pro_compta_facture_events');
+}
+
+module.exports = {
+  app,
+  pool,
+  setupTestDatabase,
+  emailDeTest,
+  nettoyerUtilisateur,
+  neutraliserDonneesAvantMigration,
+  teardownTestEnvironment
+};
 

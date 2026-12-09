@@ -18,6 +18,9 @@ const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
+const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
+const paymentWebhooksRoutes = require('./payment-webhooks');
+const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
@@ -575,6 +578,22 @@ router.post('/', async (req, res, next) => {
     if (dateValidite === undefined) {
       return res.status(400).json({ error: 'La date de validité du devis est invalide.' });
     }
+    // Les dates d'émission et d'échéance étaient insérées telles quelles : une échéance
+    // antérieure à l'émission (ex. émission 29/11, échéance 13/11) était acceptée.
+    const dateEmissionValide = optionalIsoDate(date_emission);
+    if (dateEmissionValide === undefined) {
+      return res.status(400).json({ error: 'La date d’émission est invalide.' });
+    }
+    const dateEcheanceValide = optionalIsoDate(date_echeance);
+    if (dateEcheanceValide === undefined) {
+      return res.status(400).json({ error: 'La date d’échéance est invalide.' });
+    }
+    if (dateEmissionValide && dateEcheanceValide && dateEcheanceValide < dateEmissionValide) {
+      return res.status(400).json({ error: 'La date d’échéance ne peut pas être antérieure à la date d’émission.' });
+    }
+    if (dateEmissionValide && dateValidite && dateValidite < dateEmissionValide) {
+      return res.status(400).json({ error: 'La date de validité du devis ne peut pas être antérieure à la date d’émission.' });
+    }
     const objetDocument = optionalText(objet, 190);
     const referenceDocument = optionalText(reference_externe, 100);
     const conditionsDocument = optionalText(conditions_reglement, 5000);
@@ -647,8 +666,8 @@ router.post('/', async (req, res, next) => {
       `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        req.tenantId, client_id, invoiceWarehouseId, numero, docType, date_emission || companyLocalDate,
-        date_echeance || null, dateValidite, objetDocument, referenceDocument, conditionsDocument,
+        req.tenantId, client_id, invoiceWarehouseId, numero, docType, dateEmissionValide || companyLocalDate,
+        dateEcheanceValide, dateValidite, objetDocument, referenceDocument, conditionsDocument,
         documentCurrency, remiseAppliquee, fraisLivraisonValides, mode_paiement || null,
         commentaires || null, sous_total, total_tva, total, verificationCode, idempotencyKey
       ]
@@ -740,8 +759,11 @@ router.post('/', async (req, res, next) => {
  *       404: { description: "Facture introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.put('/:id/statut', async (req, res, next) => {
-  const conn = await pool.getConnection();
+  let conn;
   try {
+    // Une réservation échue n'est libérée qu'après confirmation officielle du provider.
+    await reconcileInvoiceCheckoutsForInvoice(req.tenantId, req.params.id);
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     const [existingRows] = await conn.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
@@ -754,6 +776,16 @@ router.put('/:id/statut', async (req, res, next) => {
     }
 
     const { statut } = req.body;
+    if (statut === 'annulee') {
+      const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
+      if (activeCheckout) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Une session de paiement en ligne reste active ou son état doit être vérifié auprès du prestataire avant l’annulation.',
+          code: 'CHECKOUT_DEJA_ACTIF'
+        });
+      }
+    }
     const valides = ['en_attente', 'payee', 'en_retard', 'annulee'];
     if (!valides.includes(statut)) {
       await conn.rollback();
@@ -827,7 +859,7 @@ router.put('/:id/statut', async (req, res, next) => {
     await conn.rollback().catch(() => {});
     next(err);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -1471,6 +1503,10 @@ router.post('/:id/paiements', async (req, res, next) => {
       }
     }
 
+    // Réconcilier les checkouts arrivés à échéance avec le statut réel du prestataire
+    // avant de verrouiller la facture. En cas de statut inconnu, la réservation reste bloquante.
+    await reconcileInvoiceCheckoutsForInvoice(req.tenantId, req.params.id);
+
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [factureRows] = await conn.query(
@@ -1481,6 +1517,24 @@ router.post('/:id/paiements', async (req, res, next) => {
     if (!facture) {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture introuvable.' });
+    }
+
+    const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, facture.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active ou son état doit être vérifié auprès du prestataire avant un règlement manuel.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
+
+    const draftCreditNote = await findDraftInvoiceCreditNote(conn, req.tenantId, facture.id);
+    if (draftCreditNote) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir reste en brouillon sur cette facture. Rejetez-le ou validez-le avant d’enregistrer un règlement.',
+        code: 'AVOIR_EN_ATTENTE'
+      });
     }
 
     // Second contrôle dans la transaction : deux appels concurrents peuvent avoir franchi

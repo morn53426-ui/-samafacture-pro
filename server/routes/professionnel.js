@@ -14,6 +14,9 @@ const { formatAmountWithCurrency, normalizeCurrency } = require('../utils/money-
 const { isEnterprisePlan } = require('../utils/plans');
 const { encryptEmailPayload, decryptEmailPayload } = require('../utils/email-outbox-crypto');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
+const { reserveInvoiceCheckout, findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
+const paymentWebhooksRoutes = require('./payment-webhooks');
+const { reconcileInvoiceCheckoutsForInvoice, reconcileCheckoutByReference } = paymentWebhooksRoutes;
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
@@ -252,11 +255,20 @@ router.post('/credit-notes', async (req, res, next) => {
   try {
     const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant), motif = String(req.body.motif || '').trim().slice(0, 500);
     if (!amount || !motif) return res.status(400).json({ error: 'Montant positif et motif obligatoires.' });
+    await reconcileInvoiceCheckoutsForInvoice(uid, invoiceId);
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
     const invoice = invoiceRows[0];
     if (!invoice) { await conn.rollback(); return res.status(404).json({ error: 'Facture introuvable.' }); }
+    const activeCheckout = await findActiveInvoiceCheckout(conn, uid, invoice.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active. Terminez ou faites réconcilier cette session avant de créer un avoir.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
     const [[sum]] = await conn.query("SELECT COALESCE(SUM(montant),0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'", [uid, invoiceId]);
     const available = Number(invoice.total) - Number(sum.total || 0);
     if (amount > available + 0.001) {
@@ -277,14 +289,63 @@ router.post('/credit-notes', async (req, res, next) => {
 });
 
 router.put('/credit-notes/:id/status', async (req, res, next) => {
+  let conn;
   try {
     const statut = req.body.statut;
     if (!['valide', 'rejete'].includes(statut)) return res.status(400).json({ error: 'Statut invalide.' });
-    const [result] = await pool.query('UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = ?', [statut, req.params.id, owner(req), 'brouillon']);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    const uid = owner(req);
+    const [referenceRows] = await pool.query(
+      'SELECT facture_id FROM pro_avoirs WHERE id = ? AND user_id = ? LIMIT 1',
+      [req.params.id, uid]
+    );
+    const reference = referenceRows[0];
+    if (!reference) return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+
+    // Un avoir peut être rejeté même si le paiement est en cours, car cela libère
+    // le montant réservé. Sa validation, elle, doit être sérialisée avec le checkout.
+    if (statut === 'valide') {
+      await reconcileInvoiceCheckoutsForInvoice(uid, reference.facture_id);
+    }
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [invoiceRows] = await conn.query(
+      'SELECT id FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
+      [reference.facture_id, uid]
+    );
+    if (!invoiceRows.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Facture introuvable.' });
+    }
+
+    if (statut === 'valide') {
+      const activeCheckout = await findActiveInvoiceCheckout(conn, uid, reference.facture_id);
+      if (activeCheckout) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Une session de paiement en ligne reste active. Faites réconcilier cette session avant de valider l’avoir.',
+          code: 'CHECKOUT_DEJA_ACTIF'
+        });
+      }
+    }
+
+    const [result] = await conn.query(
+      "UPDATE pro_avoirs SET statut = ? WHERE id = ? AND user_id = ? AND statut = 'brouillon'",
+      [statut, req.params.id, uid]
+    );
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    }
+    await conn.commit();
     await audit(req, 'avoir.statut_modifie', 'avoir', req.params.id, { statut });
     res.json({ success: true, statut });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 
@@ -304,6 +365,7 @@ router.post('/deposits', async (req, res, next) => {
   try {
     const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
     if (!amount) return res.status(400).json({ error: 'Le montant de l’acompte doit être positif.' });
+    await reconcileInvoiceCheckoutsForInvoice(uid, invoiceId);
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
@@ -311,6 +373,22 @@ router.post('/deposits', async (req, res, next) => {
     if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture finale introuvable ou non éligible.' });
+    }
+    const activeCheckout = await findActiveInvoiceCheckout(conn, uid, invoice.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active. Terminez ou faites réconcilier cette session avant de demander un acompte.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
+    const draftCreditNote = await findDraftInvoiceCreditNote(conn, uid, invoice.id);
+    if (draftCreditNote) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir reste en brouillon sur cette facture. Rejetez-le ou validez-le avant de demander un acompte.',
+        code: 'AVOIR_EN_ATTENTE'
+      });
     }
     const [[sum]] = await conn.query(
       "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut != 'annule'",
@@ -338,9 +416,19 @@ router.post('/deposits', async (req, res, next) => {
 });
 
 router.post('/deposits/:id/receive', async (req, res, next) => {
-  const conn = await pool.getConnection();
+  let conn;
   try {
     const uid = owner(req);
+    const [depositReferenceRows] = await pool.query(
+      'SELECT facture_id, statut FROM pro_acomptes WHERE id = ? AND user_id = ? LIMIT 1',
+      [req.params.id, uid]
+    );
+    const depositReference = depositReferenceRows[0];
+    if (!depositReference) return res.status(404).json({ error: 'Acompte introuvable.' });
+    if (depositReference.statut !== 'encaisse') {
+      await reconcileInvoiceCheckoutsForInvoice(uid, depositReference.facture_id);
+    }
+    conn = await pool.getConnection();
     const methode = String(req.body.methode || '').trim().slice(0, 50);
     const reference = String(req.body.reference || '').trim().slice(0, 190) || null;
     if (!methode) return res.status(400).json({ error: 'La méthode de règlement est obligatoire.' });
@@ -353,6 +441,22 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [deposit.facture_id, uid]);
     const invoice = invoiceRows[0];
     if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') { await conn.rollback(); return res.status(409).json({ error: 'La facture liée n’est plus disponible.' }); }
+    const activeCheckout = await findActiveInvoiceCheckout(conn, uid, invoice.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active. Le règlement de cet acompte est bloqué pour éviter un double encaissement.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
+    const draftCreditNote = await findDraftInvoiceCreditNote(conn, uid, invoice.id);
+    if (draftCreditNote) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir reste en brouillon sur cette facture. Rejetez-le ou validez-le avant d’encaisser un acompte.',
+        code: 'AVOIR_EN_ATTENTE'
+      });
+    }
     const remaining = Math.max(0, Number(invoice.total) - Number(invoice.montant_paye));
     if (Number(deposit.montant) > remaining + 0.001) { await conn.rollback(); return res.status(409).json({ error: 'Le solde de la facture est devenu inférieur au montant de cet acompte.' }); }
     await conn.query(
@@ -371,7 +475,7 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     try { await conn.rollback(); } catch (_) {}
     next(err);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -590,6 +694,19 @@ router.put('/refunds/:id/status', async (req, res, next) => {
     const reference = String(req.body.reference_prestataire || '').trim().slice(0, 190) || null;
     if (statut === 'rembourse' && !reference) return res.status(400).json({ error: 'La référence du remboursement réellement exécuté est obligatoire.' });
 
+    if (statut === 'rembourse') {
+      const [paymentReferenceRows] = await pool.query(
+        `SELECT p.facture_id
+           FROM pro_refund_requests r
+           JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id
+          WHERE r.id = ? AND r.user_id = ? LIMIT 1`,
+        [req.params.id, owner(req)]
+      );
+      if (paymentReferenceRows[0]) {
+        await reconcileInvoiceCheckoutsForInvoice(owner(req), paymentReferenceRows[0].facture_id);
+      }
+    }
+
     if (statut !== 'rembourse') {
       const [result] = await pool.query(
         'UPDATE pro_refund_requests SET statut = ?, traite_par = ?, traite_le = NOW() WHERE id = ? AND user_id = ? AND statut = ?',
@@ -625,6 +742,14 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       if (!invoice || Number(invoice.montant_paye) + 0.001 < Number(refund.montant)) {
         await conn.rollback();
         return res.status(409).json({ error: 'Le montant remboursé dépasse les encaissements encore comptabilisés sur la facture.' });
+      }
+      const activeCheckout = await findActiveInvoiceCheckout(conn, owner(req), invoice.id);
+      if (activeCheckout) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Une session de paiement en ligne reste active. Confirmez son état auprès du prestataire avant de comptabiliser le remboursement.',
+          code: 'CHECKOUT_DEJA_ACTIF'
+        });
       }
       const remainingPaid = Math.max(0, Number(invoice.montant_paye) - Number(refund.montant));
       const [accountRows] = await conn.query(
@@ -2493,6 +2618,7 @@ router.put('/payment-gateways/:provider', async (req, res, next) => {
 });
 
 router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req), provider = String(req.body.fournisseur || '').toLowerCase();
     if (!['wave', 'paydunya'].includes(provider)) return res.status(400).json({ error: 'Choisissez Wave ou PayDunya.' });
@@ -2500,34 +2626,35 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
     if (!credentials || (provider === 'wave' ? !waveConfigured(credentials) : !paydunyaConfigured(credentials))) {
       return res.status(409).json({ error: 'Ce prestataire n’est pas configuré pour cette entreprise. Renseignez d’abord ses clés marchandes.' });
     }
-    const [rows] = await pool.query(
-      "SELECT f.id, f.numero, f.total, f.montant_paye, f.statut, f.type, u.entreprise_nom, u.devise FROM factures f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.user_id = ? LIMIT 1",
-      [req.params.invoiceId, uid]
-    );
-    const invoice = rows[0];
-    if (!invoice || invoice.type !== 'facture') return res.status(404).json({ error: 'Facture introuvable.' });
-    if (invoice.statut === 'annulee') return res.status(409).json({ error: 'Une facture annulée ne peut pas être payée.' });
-    const remaining = Math.round((Number(invoice.total) - Number(invoice.montant_paye)) * 100) / 100;
-    if (!Number.isFinite(remaining) || remaining <= 0) return res.status(409).json({ error: 'Cette facture est déjà soldée.' });
-    // Wave et PayDunya règlent ici en XOF, devise sans sous-unité. Refuser un solde
-    // fractionnaire plutôt que de créer un lien arrondi qui pourrait encaisser un autre montant.
-    if (invoice.devise && invoice.devise !== 'FCFA' && invoice.devise !== 'XOF') {
-      return res.status(409).json({ error: 'Les paiements en ligne ne sont activés que pour les factures en XOF/FCFA.' });
-    }
-    if (Math.abs(remaining - Math.round(remaining)) > 0.001) {
-      return res.status(409).json({ error: 'Le solde XOF doit être un montant entier avant de créer un lien Wave ou PayDunya.' });
-    }
 
     const base = String(process.env.APP_URL || '').replace(/\/$/, '');
     if (!base || !base.startsWith('https://')) return res.status(503).json({ error: 'APP_URL doit être une URL publique HTTPS pour activer le paiement en ligne.' });
+
+    // Toute lecture préalable qui peut échouer est terminée avant la réservation.
+    const company = provider === 'paydunya'
+      ? (await pool.query('SELECT entreprise_nom FROM users WHERE id = ? LIMIT 1', [uid]))[0][0]
+      : null;
+
+    // Une ancienne session échue n'est libérée qu'après vérification auprès du provider.
+    await reconcileInvoiceCheckoutsForInvoice(uid, req.params.invoiceId);
+
     const reference = crypto.randomBytes(32).toString('hex');
-    const [inserted] = await pool.query(
-      "INSERT INTO pro_invoice_checkouts (user_id, facture_id, fournisseur, reference_interne, montant, devise, statut, expire_at) VALUES (?, ?, ?, ?, ?, 'XOF', 'creation', DATE_ADD(NOW(), INTERVAL 30 MINUTE))",
-      [uid, invoice.id, provider, reference, remaining]
-    );
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const reservation = await reserveInvoiceCheckout(conn, {
+      userId: uid,
+      invoiceId: req.params.invoiceId,
+      provider,
+      reference
+    });
+    await conn.commit();
+    conn.release();
+    conn = null;
+
+    const { invoice, checkoutId, remaining, expiresInMinutes } = reservation;
     const returnUrl = base + '/paiement-retour.html?reference=' + encodeURIComponent(reference);
+    let checkoutUrl, providerRef;
     try {
-      let checkoutUrl, providerRef;
       if (provider === 'wave') {
         const session = await creerSessionWave({
           amount: remaining, reference, successUrl: returnUrl, errorUrl: returnUrl, credentials
@@ -2539,7 +2666,7 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
           amount: remaining,
           description: 'Facture ' + invoice.numero,
           reference,
-          storeName: invoice.entreprise_nom || 'SamaFacture Pro',
+          storeName: company?.entreprise_nom || 'SamaFacture Pro',
           returnUrl,
           cancelUrl: returnUrl,
           callbackUrl: base + '/api/payment-webhooks/paydunya',
@@ -2549,29 +2676,58 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
         providerRef = created.token;
       }
       if (!checkoutUrl || !providerRef) throw new Error('Le prestataire n’a pas retourné une session de paiement valide.');
-      await pool.query(
-        "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, checkout_url = ?, statut = 'en_attente' WHERE id = ? AND user_id = ?",
-        [String(providerRef), checkoutUrl, inserted.insertId, uid]
+
+      const [updated] = await pool.query(
+        "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, checkout_url = ?, statut = 'en_attente' WHERE id = ? AND user_id = ? AND statut = 'creation'",
+        [String(providerRef), checkoutUrl, checkoutId, uid]
       );
+      if (!updated.affectedRows) {
+        const [[current]] = await pool.query(
+          'SELECT statut FROM pro_invoice_checkouts WHERE id = ? AND user_id = ?',
+          [checkoutId, uid]
+        );
+        // Un webhook peut avoir confirmé le paiement pendant que la réponse API était traitée.
+        if (!current || !['payee', 'en_attente'].includes(current.statut)) {
+          return res.status(409).json({
+            error: 'La session a changé d’état pendant sa création. Actualisez le statut avant toute nouvelle tentative.',
+            code: 'CHECKOUT_ETAT_MODIFIE'
+          });
+        }
+      }
+
       await audit(req, 'paiement.checkout_cree', 'facture', invoice.id, { fournisseur: provider, montant: remaining, reference_interne: reference });
-      res.status(201).json({ checkout_url: checkoutUrl, reference, fournisseur: provider, montant: remaining, devise: 'XOF', expires_in_minutes: 30 });
+      res.status(201).json({ checkout_url: checkoutUrl, reference, fournisseur: provider, montant: remaining, devise: 'XOF', expires_in_minutes: expiresInMinutes });
     } catch (providerError) {
-      await pool.query("UPDATE pro_invoice_checkouts SET statut = 'echec' WHERE id = ? AND user_id = ?", [inserted.insertId, uid]);
+      // Ne libérer la réservation que pour un rejet explicite du provider.
+      // Un timeout ou un 5xx peut survenir après création de la session distante :
+      // dans ce cas, garder l'état "creation" permet à la réconciliation de la retrouver.
+      if (providerError.providerRejected === true) {
+        await pool.query(
+          "UPDATE pro_invoice_checkouts SET statut = 'echec' WHERE id = ? AND user_id = ? AND statut = 'creation'",
+          [checkoutId, uid]
+        );
+      }
       throw providerError;
     }
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    if (err?.status && err?.code) return res.status(err.status).json({ error: err.message, code: err.code });
     if (/Impossible|prestataire|Wave|PayDunya|session/i.test(err.message || '')) return res.status(502).json({ error: err.message });
     next(err);
+  } finally {
+    if (conn) conn.release();
   }
 });
 
 router.get('/checkouts/:reference/status', async (req, res, next) => {
   try {
+    await reconcileCheckoutByReference(req.params.reference, owner(req));
     const [rows] = await pool.query(
       'SELECT c.statut, c.montant, c.devise, c.fournisseur, c.created_at, c.paid_at, f.numero AS facture_numero FROM pro_invoice_checkouts c JOIN factures f ON f.id = c.facture_id AND f.user_id = c.user_id WHERE c.reference_interne = ? AND c.user_id = ? LIMIT 1',
       [req.params.reference, owner(req)]
     );
     if (!rows.length) return res.status(404).json({ error: 'Session de paiement introuvable.' });
+    res.set('Cache-Control', 'no-store');
     res.json({ checkout: rows[0] });
   } catch (err) { next(err); }
 });

@@ -247,7 +247,10 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de requêtes. Veuillez ralentir.' },
-  skip: (req) => req.path === '/health' || req.originalUrl === '/api/health',
+  // Les callbacks des prestataires ont leur propre quota ci-dessous : ils ne doivent
+  // pas partager le quota utilisateur/IP de l'API générale.
+  skip: (req) => req.path === '/health' || req.originalUrl === '/api/health'
+    || req.originalUrl.startsWith('/api/payment-webhooks'),
   // Compte par utilisateur authentifié (identifiant du jeton) plutôt que par adresse IP quand
   // un jeton valide est présent — voir AMELIORATIONS_SCALABILITE.md §7. Avec un comptage par IP,
   // toute une équipe derrière la même connexion (bureau, NAT partagé — un cas courant pour une
@@ -264,7 +267,7 @@ const apiLimiter = rateLimit({
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (token) {
       try {
-        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
         return `user:${payload.id}`;
       } catch {
         // Jeton absent/invalide/expiré : repli sur l'IP, comme avant ce changement.
@@ -291,7 +294,14 @@ app.use('/api/pro', auditEventsRoutes);
 app.use('/api/pro', professionnelRoutes);
 app.use('/api/v1', publicApiRoutes);
 // Prestataire callbacks : signature/hash contrôlés dans chaque endpoint avant tout mouvement financier.
-app.use('/api/payment-webhooks', paymentWebhooksRoutes);
+const paymentWebhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de callbacks de paiement. Veuillez réessayer plus tard.' }
+});
+app.use('/api/payment-webhooks', paymentWebhookLimiter, paymentWebhooksRoutes);
 app.use('/api/portal', customerPortalRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/admin', adminRoutes);

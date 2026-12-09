@@ -30,36 +30,59 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
   });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.message || "Impossible de créer la session de paiement Wave.");
+    const error = new Error(data?.message || "Impossible de créer la session de paiement Wave.");
+    // Une réponse 4xx de validation/authentification confirme que Wave a rejeté
+    // la requête. Un timeout, un 5xx ou un conflit restent ambigus : une session
+    // peut avoir été créée malgré la perte de la réponse HTTP.
+    error.providerRejected = res.status >= 400 && res.status < 500 &&
+      ![408, 409, 425, 429].includes(res.status);
+    error.providerStatus = res.status;
+    throw error;
   }
   return { checkoutUrl: data.wave_launch_url, sessionId: data.id };
 }
 
-/** Vérifie la signature d'un webhook Wave (header Wave-Signature: t=...,v1=...). Rejette
- *  aussi une signature techniquement valide mais trop ancienne (> 5 min), pour limiter la
- *  fenêtre d'une éventuelle attaque par rejeu si une requête signée venait à être interceptée. */
+/** Vérifie la signature d'un webhook Wave (header Wave-Signature: t=...,v1=...).
+ *  Rejette également les timestamps de plus de 5 min dans le passé ou 30 s dans le futur,
+ *  conformément à la fenêtre anti-rejeu documentée par Wave. */
 function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process.env.WAVE_SIGNING_SECRET) {
   if (!signatureHeader) return false;
-  const parts = Object.fromEntries(signatureHeader.split(',').map(p => p.split('=')));
-  const { t: timestamp, v1: signature } = parts;
-  if (!timestamp || !signature) return false;
+  // Wave peut inclure plusieurs valeurs v1 pendant une rotation de secret.
+  // Conserver toutes les signatures au lieu d'écraser les clés dupliquées dans un objet.
+  const parts = signatureHeader.split(',').reduce((acc, part) => {
+    const separator = part.indexOf('=');
+    if (separator === -1) return acc;
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    if (!Object.hasOwn(acc, key)) acc[key] = [];
+    acc[key].push(value);
+    return acc;
+  }, Object.create(null));
+  const timestamp = parts.t?.[0];
+  const signatures = parts.v1 || [];
+  if (!timestamp || signatures.length === 0 || !/^[0-9]+$/.test(timestamp)) return false;
 
   const expected = crypto
     .createHmac('sha256', signingSecret)
     .update(timestamp + rawBody)
     .digest('hex');
-
-  let valid;
-  try {
-    valid = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
-  } catch {
-    return false;
-  }
+  const expectedBytes = Buffer.from(expected, 'hex');
+  const valid = signatures.some(signature => {
+    if (!/^[a-f0-9]{64}$/i.test(signature)) return false;
+    const receivedBytes = Buffer.from(signature, 'hex');
+    return receivedBytes.length === expectedBytes.length &&
+      crypto.timingSafeEqual(expectedBytes, receivedBytes);
+  });
   if (!valid) return false;
 
-  const tsMs = Number(timestamp) * (String(timestamp).length <= 10 ? 1000 : 1);
-  if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
-    console.warn('⚠️  Webhook Wave avec une signature valide mais un horodatage trop ancien/futur — ignoré.');
+  const timestampSeconds = Number(timestamp);
+  const tsMs = timestampSeconds * 1000;
+  const nowMs = Date.now();
+  if (!Number.isSafeInteger(timestampSeconds) ||
+      !Number.isFinite(tsMs) ||
+      tsMs < nowMs - 5 * 60 * 1000 ||
+      tsMs > nowMs + 30 * 1000) {
+    console.warn('⚠️  Webhook Wave avec un horodatage hors de la fenêtre autorisée — ignoré.');
     return false;
   }
   return true;
@@ -68,6 +91,18 @@ function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process
 /** Consulte l'état d'une session Wave directement auprès de Wave (vérification de secours). */
 async function consulterSessionWave(sessionId, credentials = process.env) {
   const res = await fetch(`https://api.wave.com/v1/checkout/sessions/${sessionId}`, {
+    headers: { Authorization: `Bearer ${credentials.WAVE_API_KEY}` },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+/** Recherche une session par notre référence client pour récupérer une réponse Wave perdue. */
+async function chercherSessionsWave(reference, credentials = process.env) {
+  const url = new URL('https://api.wave.com/v1/checkout/sessions/search');
+  url.searchParams.set('client_reference', String(reference));
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${credentials.WAVE_API_KEY}` },
     signal: AbortSignal.timeout(15000)
   });
@@ -116,8 +151,16 @@ async function creerFacturePaydunya({ amount, description, reference, storeName,
     })
   });
   const data = await res.json();
-  if (data.response_code !== '00') {
-    throw new Error(data.response_text || data.description || 'Impossible de créer la facture PayDunya.');
+  if (!res.ok || data.response_code !== '00') {
+    const error = new Error(data?.response_text || data?.description || 'Impossible de créer la facture PayDunya.');
+    // Un 5xx HTTP reste ambigu : le provider peut avoir créé la facture avant
+    // que la réponse soit perdue. Un rejet applicatif reçu en 2xx, ou un 4xx
+    // non transitoire, est au contraire une réponse explicite de refus.
+    const responseCode = String(data?.response_code ?? '').trim();
+    error.providerRejected = (res.ok && responseCode !== '' && responseCode !== '00') ||
+      (res.status >= 400 && res.status < 500 && ![408, 409, 425, 429].includes(res.status));
+    error.providerStatus = res.status;
+    throw error;
   }
   return { checkoutUrl: data.response_text, token: data.token };
 }
@@ -157,6 +200,6 @@ async function confirmerFacturePaydunya(token, credentials = process.env) {
 
 module.exports = {
   waveConfigured, paydunyaConfigured,
-  creerSessionWave, verifierSignatureWave, consulterSessionWave,
+  creerSessionWave, verifierSignatureWave, consulterSessionWave, chercherSessionsWave,
   creerFacturePaydunya, verifierHashPaydunya, confirmerFacturePaydunya
 };

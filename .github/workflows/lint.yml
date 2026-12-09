@@ -20,6 +20,7 @@ on:
       - 'public/js/admin.js'
       - 'public/js/visitor-analytics.js'
       - 'public/js/theme.js'
+      - 'public/js/decimal-input.js'
       - 'server/routes/admin.js'
       - 'server/routes/analytics.js'
       - 'server/utils/sunupilot-analytics.js'
@@ -31,6 +32,11 @@ on:
       - 'server/config/db.js'
       - 'server/email-outbox.js'
       - 'server/routes/professionnel.js'
+      - 'server/routes/payment-webhooks.js'
+      - 'server/config/payments.js'
+      - 'server/services/invoice-checkout-lifecycle.js'
+      - 'server/tests/invoice-checkout-concurrency.test.js'
+      - 'server/tests/invoice-checkout-lifecycle.test.js'
       - 'server/tests/factures.test.js'
       - 'server/routes/clients.js'
       - 'server/tests/client-history-protection.test.js'
@@ -39,6 +45,8 @@ on:
       - 'server/routes/dashboard.js'
       - 'server/routes/rapports.js'
       - 'server/tests/professional-tenant.test.js'
+      - 'server/tests/refund-accounting-integrity.test.js'
+      - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
@@ -52,6 +60,8 @@ on:
       - 'server/tests/company-groups.test.js'
       - 'server/tests/invoice-quota-migration-v8.test.js'
       - 'server/tests/facture-pdf.test.js'
+      - 'server/tests/invoice-line-input-widths.test.js'
+      - 'server/tests/invoice-tax-input-validation.test.js'
       - 'server/config/backup.js'
       - 'server/tests/restore-backup-roundtrip.test.js'
       - 'server/tests/auth.test.js'
@@ -59,11 +69,15 @@ on:
       - 'server/tests/google-account-concurrency.test.js'
       - 'server/tests/register-concurrency.test.js'
       - 'server/tests/paiements.test.js'
+      - 'server/services/saas-subscription-simulation-runner.js'
+      - 'server/tests/saas-subscription-simulation-runner.test.js'
+      - 'server/config/scheduler.js'
       - 'server/tests/backup.test.js'
       - 'server/app.js'
       - 'server/utils/log-sanitizer.js'
       - 'server/tests/log-sanitizer.test.js'
       - 'server/tests/mobile-config.test.js'
+      - 'server/tests/mobile-responsive-layout.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - '.github/workflows/lint.yml'
   push:
@@ -111,6 +125,7 @@ jobs:
           public/js/admin.js
           public/js/visitor-analytics.js
           public/js/theme.js
+          public/js/decimal-input.js
           server/routes/admin.js
           server/routes/analytics.js
           server/utils/sunupilot-analytics.js
@@ -131,6 +146,11 @@ jobs:
           server/config/db.js
           server/email-outbox.js
           server/routes/professionnel.js
+          server/routes/payment-webhooks.js
+          server/config/payments.js
+          server/services/invoice-checkout-lifecycle.js
+          server/tests/invoice-checkout-concurrency.test.js
+          server/tests/invoice-checkout-lifecycle.test.js
           server/tests/factures.test.js
           server/routes/clients.js
           server/tests/client-history-protection.test.js
@@ -139,6 +159,8 @@ jobs:
           server/routes/dashboard.js
           server/routes/rapports.js
           server/tests/professional-tenant.test.js
+          server/tests/refund-accounting-integrity.test.js
+          server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
@@ -152,6 +174,8 @@ jobs:
           server/tests/company-groups.test.js
           server/tests/invoice-quota-migration-v8.test.js
           server/tests/facture-pdf.test.js
+          server/tests/invoice-line-input-widths.test.js
+          server/tests/invoice-tax-input-validation.test.js
           server/config/backup.js
           server/tests/restore-backup-roundtrip.test.js
           server/tests/auth.test.js
@@ -159,9 +183,13 @@ jobs:
           server/tests/google-account-concurrency.test.js
           server/tests/register-concurrency.test.js
           server/tests/paiements.test.js
+          server/services/saas-subscription-simulation-runner.js
+          server/tests/saas-subscription-simulation-runner.test.js
+          server/config/scheduler.js
           server/tests/backup.test.js
           server/app.js
           server/utils/log-sanitizer.js
           server/tests/log-sanitizer.test.js
           server/tests/mobile-config.test.js
+          server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js

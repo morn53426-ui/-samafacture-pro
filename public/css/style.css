@@ -169,6 +169,8 @@
 * { box-sizing: border-box; }
 
 html, body {
+  width: 100%;
+  max-width: 100vw;
   margin: 0;
   padding: 0;
   background: var(--cream);
@@ -269,7 +271,8 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
 .sidebar-overlay.show { display: block; }
 
 @media (max-width: 900px) {
-  .main-content { margin-left: 0; padding: 84px 18px 50px; }
+  .app-shell { width: 100%; max-width: 100vw; min-width: 0; overflow-x: clip; }
+  .main-content { flex: 1 1 0%; width: auto; max-width: 100vw; margin-left: 0; padding: 84px 18px 50px; }
   .mobile-toggle { display: flex; }
 
   /* Le logo + menu s'affichent verticalement, fixés en haut de l'écran (au lieu du tiroir latéral) */
@@ -316,7 +319,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
      exactement ce qui se produisait ici avec 72px, trop juste. Ne pas redescendre sous
      84px (valeur déjà utilisée par le bloc @media 900px ci-dessus) sans revérifier la
      hauteur réelle du bandeau sur un vrai appareil. */
-  .main-content { padding: 88px 12px 46px; }
+  .main-content { width: auto; max-width: 100vw; padding: 88px 12px 46px; }
   .grid-4 { grid-template-columns: 1fr 1fr; gap: 12px; }
   .card { padding: 16px; }
   .stat-card .stat-value { font-size: 1.3rem; }
@@ -629,9 +632,12 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 /* Champs compacts des lignes de facture (quantité, prix unitaire, TVA) :
    moins de padding pour laisser la place à des valeurs à plusieurs chiffres. */
 .ligne-input-sm {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   padding: 8px 6px !important;
   text-align: right;
-  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ==================== Composant Button ==================== */
@@ -646,7 +652,7 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
     border-color var(--dur-fast) var(--ease-standard),
     box-shadow var(--dur-fast) var(--ease-standard);
 }
-.btn:active { transform: scale(0.97); }
+.btn:active { transform: scale(0.97) !important; }
 
 /* Focus clavier accessible : visible uniquement à la navigation clavier (pas au clic
    souris, grâce à :focus-visible), sur fond clair comme sombre. */
@@ -875,7 +881,8 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 /* Petit écran : les modales s'ouvrent souvent avec un formulaire long (ex: fiche client) —
    on réduit la marge et on laisse défiler verticalement plutôt que de déborder de l'écran. */
 @media (max-width: 480px) {
-  [id$="modal"] > .card { max-height: 94vh; width: 94vw !important; }
+  [id$="modal"] > .card { max-height: 94vh; width: 94vw !important; max-width: calc(100vw - 20px); box-sizing: border-box; }
+  [id$="modal"] { width: 100%; max-width: 100vw; box-sizing: border-box; overflow-x: hidden; }
 }
 
 .auth-wrap {
@@ -1202,6 +1209,9 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 
 
 .helper { font-size: 0.78rem; color: var(--ink-soft); margin-top: -8px; margin-bottom: 14px; }
+/* Dans un .field, les contrôles n'ont plus de marge basse : la marge négative ci-dessus
+   faisait remonter l'aide sur le bas du champ (texte rogné sous la liste déroulante). */
+.field .helper { display: block; margin-top: 6px; margin-bottom: 0; line-height: 1.5; }
 .error-box { background: var(--clay-light); color: var(--clay); padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.85rem; margin-bottom: 14px; }
 
 .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; flex-wrap: wrap; gap: 12px; }
@@ -2776,7 +2786,25 @@ textarea { line-height: 1.55; }
   margin-bottom: 12px;
 }
 .invoice-lines-table {
-  min-width: 600px;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+@media (min-width: 1181px) {
+  .invoice-lines-table th:nth-child(1) { width: 17%; }
+  .invoice-lines-table th:nth-child(2) { width: 21%; }
+  .invoice-lines-table th:nth-child(3) { width: 11%; }
+  .invoice-lines-table th:nth-child(4) { width: 17%; }
+  .invoice-lines-table th:nth-child(5) { width: 9%; }
+  .invoice-lines-table th:nth-child(6) { width: 17%; }
+  .invoice-lines-table th:nth-child(7) { width: 8%; }
+  .invoice-lines-table tbody td { min-width: 0; }
+  .invoice-lines-table tbody td:nth-child(3),
+  .invoice-lines-table tbody td:nth-child(4),
+  .invoice-lines-table tbody td:nth-child(5) {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
 }
 .invoice-lines-table thead th { background: var(--surface-muted); }
 .invoice-summary-card {
@@ -2812,7 +2840,6 @@ textarea { line-height: 1.55; }
   }
   .invoice-type-switch label { flex: 1; justify-content: center; }
   .invoice-summary-card { padding: 18px; }
-  .invoice-lines-table { min-width: 560px; }
 }
 
 
@@ -4761,10 +4788,12 @@ input:focus, select:focus, textarea:focus {
 }
 .nav-item .ic { width: 18px; font-size: 18px; color: #BDB7AC; }
 .nav-item.active, .nav-item.active:hover {
-  color: #D7F0E3 !important; background: rgba(8,122,87,.19) !important;
-  box-shadow: inset 2px 0 0 #38A77E !important;
+  color: #FFFFFF !important; background: #087A57 !important;
+  box-shadow: inset 2px 0 0 #B7F2D2 !important;
 }
-.nav-item.active .ic { color: #8ED0B1 !important; background: transparent !important; }
+.nav-item.active .nav-label,
+.nav-item.active:hover .nav-label { color: #FFFFFF !important; }
+.nav-item.active .ic { color: #B7F2D2 !important; background: transparent !important; }
 .sidebar-promo {
   background: rgba(255,255,255,.045) !important; border: 1px solid rgba(255,255,255,.11);
   border-radius: 8px; box-shadow: none;
@@ -5908,6 +5937,13 @@ a.btn .icon {
 .invoice-doc .sf-document-table .sf-doc-line-total {
   white-space: normal;
 }
+/* Une quantité courte (8761) reste sur une ligne et l'en-tête « Qté » ne se coupe plus
+   (« Qt / é ») ; une quantité très longue garde le retour à la ligne pour ne pas déborder. */
+.invoice-doc .sf-document-table .sf-doc-qty:not(.sf-doc-qty-long) {
+  white-space: nowrap;
+  overflow-wrap: normal !important;
+}
+.invoice-doc .sf-document-table thead th:nth-child(2) { white-space: nowrap; }
 .invoice-doc .sf-doc-meta {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -6103,7 +6139,7 @@ a.btn .icon {
 }
 .invoice-doc .sf-doc-legal-mentions { margin-top: 3px; }
 
-@media (max-width: 640px) {
+@media screen and (max-width: 640px) {
   /* Le tableau reste lisible dans un défilement interne sur téléphone ; l'impression
      A4 repasse à 100 % de largeur dans le bloc @media print ci-dessous. */
   .invoice-doc .sf-document-table {
@@ -6145,6 +6181,11 @@ a.btn .icon {
   }
   .invoice-doc .sf-document-table thead { display: table-header-group !important; }
   .invoice-doc .sf-document-table tfoot { display: table-footer-group !important; }
+  /* Les libellés ::before appartiennent uniquement aux cartes d'aperçu mobile. */
+  .invoice-doc .sf-document-table tbody td::before {
+    content: none !important;
+    display: none !important;
+  }
   .invoice-doc .sf-document-table tr {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
@@ -6172,8 +6213,15 @@ a.btn .icon {
     break-after: avoid;
     page-break-after: avoid;
   }
-  .invoice-doc .sf-doc-extras { margin-top: 14px; }
-  .invoice-doc .sf-extra-panel { padding: 9px 11px; }
+  .invoice-doc .sf-doc-extras { margin-top: 8px; }
+  .invoice-doc .sf-extra-panel { padding: 6px 11px; }
+  /* Les mentions légales courtes ne doivent pas être rejetées seules sur une page suivante.
+     Compacter légèrement leur séparation en papier, sans réduire le corps du document. */
+  .invoice-doc .sf-doc-legal {
+    margin-top: 1px !important;
+    padding-top: 3px !important;
+    line-height: 1.25 !important;
+  }
   .invoice-doc .sf-total-row { padding: 4px 0; }
   .invoice-doc .sf-total-row.sf-total-grand { padding-top: 8px; }
   .invoice-doc img { max-width: 100% !important; }
@@ -6197,6 +6245,18 @@ a.btn .icon {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  /* Le modèle Nova utilise un en-tête dense et des styles inline. En impression,
+     réduire uniquement ses espacements évite qu'un devis long ne bascule inutilement
+     sur une quatrième page, sans modifier l'aperçu écran ni les autres modèles. */
+  .invoice-doc.tpl-nova > div:first-child {
+    margin-bottom: 12px !important;
+    padding-top: 18px !important;
+    padding-bottom: 16px !important;
+  }
+  .invoice-doc.tpl-nova > div:nth-child(2) { margin-bottom: 12px !important; gap: 10px !important; }
+  .invoice-doc.tpl-nova > table th,
+  .invoice-doc.tpl-nova > table td { padding-top: 4px !important; padding-bottom: 4px !important; }
+  .invoice-doc.tpl-nova > div:nth-last-child(2) { margin-top: 10px !important; }
 }
 
 @media print {
@@ -6357,7 +6417,7 @@ a.btn .icon {
 
 
 
-/* Création de facture/devis : présenter chaque ligne comme une fiche sur mobile.
+/* Création de facture/devis : présenter chaque ligne comme une fiche sur tablette et mobile.
    Les champs restent tous visibles, avec des libellés explicites, sans écrasement ni défilement latéral. */
 .invoice-builder-grid,
 .invoice-editor-card,
@@ -6367,6 +6427,9 @@ a.btn .icon {
 .invoice-lines-container {
   width: 100%;
   max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .ligne-mobile-field {
   display: contents;
@@ -6382,7 +6445,9 @@ a.btn .icon {
   white-space: nowrap;
   border: 0;
 }
-@media (max-width: 640px) {
+/* Le résumé réduit la largeur utile de l’éditeur sur un grand écran standard :
+   conserver la présentation en fiches jusqu’à 1600 px pour éviter d’écraser les champs numériques. */
+@media (max-width: 1600px) {
   .invoice-editor-card .invoice-lines-container > .invoice-lines-table {
     display: block;
     width: 100% !important;
@@ -6430,20 +6495,20 @@ a.btn .icon {
     line-height: 1.35;
     text-transform: uppercase;
   }
-  .invoice-editor-card .invoice-lines-table tbody td:first-child {
-    grid-column: 1 / -1;
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"]::before,
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Désignation"]::before {
+    display: none;
   }
-  .invoice-editor-card .invoice-lines-table .ligne-mobile-field {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 5px;
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Produit"],
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Désignation"] {
+    grid-column: 1 / -1;
   }
   .invoice-editor-card .invoice-lines-table .ligne-mobile-label {
     position: static;
+    display: block;
     width: auto;
     height: auto;
-    margin: 0;
+    margin: 0 0 5px;
     padding: 0;
     overflow: visible;
     clip: auto;
@@ -6462,6 +6527,13 @@ a.btn .icon {
     min-width: 0;
     max-width: 100%;
     margin: 0;
+  }
+  .invoice-editor-card .invoice-lines-table .ligne-input-sm {
+    width: 100%;
+    min-width: 0;
+  }
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Prix unitaire"] {
+    grid-column: 1 / -1;
   }
   .invoice-editor-card .invoice-lines-table .ligne-total {
     display: flex;
@@ -7147,15 +7219,15 @@ a.btn .icon {
 
   body #app-sidebar.sidebar.is-collapsed .nav-item.active,
   body #app-sidebar.sidebar.is-collapsed .nav-item.active:hover {
-    border-color: #e4eaf2;
-    background: #f0f3f8;
-    color: #172a4b !important;
+    border-color: #07583F;
+    background: #087A57;
+    color: #FFFFFF !important;
     box-shadow: none !important;
   }
 
   body #app-sidebar.sidebar.is-collapsed .nav-item.active .ic {
-    background: #172a4b;
-    color: #fff !important;
+    background: #07583F;
+    color: #FFFFFF !important;
     box-shadow: 0 3px 8px rgba(23,42,75,.2);
   }
 
@@ -7284,8 +7356,8 @@ a.btn .icon {
 :root[data-theme="dark"] body #app-sidebar.sidebar.is-collapsed .nav-item.active,
 :root[data-theme="dark"] body #app-sidebar.sidebar.is-collapsed .nav-item.active:hover {
   border-color: var(--line) !important;
-  background: var(--emerald-light) !important;
-  color: var(--ink) !important;
+  background: #087A57 !important;
+  color: #FFFFFF !important;
   box-shadow: none !important;
 }
 :root[data-theme="dark"] body #app-sidebar.sidebar.is-collapsed .nav-item.active .ic {
@@ -7331,13 +7403,13 @@ a.btn .icon {
   :root:not([data-theme="light"]):not([data-theme="dark"]) body #app-sidebar.sidebar.is-collapsed .nav-item.active,
   :root:not([data-theme="light"]):not([data-theme="dark"]) body #app-sidebar.sidebar.is-collapsed .nav-item.active:hover {
     border-color: var(--line) !important;
-    background: var(--emerald-light) !important;
-    color: var(--ink) !important;
+    background: #087A57 !important;
+    color: #FFFFFF !important;
     box-shadow: none !important;
   }
   :root:not([data-theme="light"]):not([data-theme="dark"]) body #app-sidebar.sidebar.is-collapsed .nav-item.active .ic {
     background: transparent !important;
-    color: var(--emerald) !important;
+    color: #B7F2D2 !important;
     box-shadow: none !important;
   }
   @media (hover: hover) and (pointer: fine) {
@@ -7539,9 +7611,9 @@ a.btn .icon {
    les valeurs financières gardent des colonnes dédiées et les lignes restent indivisibles. */
 @media print {
   .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child { width: 50% !important; text-align: left; }
+  .invoice-doc .sf-document-table td:first-child { width: 48% !important; text-align: left; }
   .invoice-doc .sf-document-table th:nth-child(2),
-  .invoice-doc .sf-document-table td:nth-child(2) { width: 7% !important; text-align: right; }
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 9% !important; text-align: right; }
   .invoice-doc .sf-document-table th:nth-child(3),
   .invoice-doc .sf-document-table td:nth-child(3) { width: 15% !important; text-align: right; }
   .invoice-doc .sf-document-table th:nth-child(4),
@@ -7633,7 +7705,7 @@ a.btn .icon {
 }
 
 /* ==================== Raccourcis des modules Sunupilot ==================== */
-.dashboard-modules-section { margin: 0 0 17px; }
+.dashboard-modules-section { margin: 0 0 17px; min-width: 0; max-width: 100%; }
 .dashboard-modules {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -7711,6 +7783,8 @@ a.btn .icon {
     grid-auto-columns: min(84vw, 300px);
     gap: 10px;
     overflow-x: auto;
+    width: 100%;
+    max-width: 100%;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
     scroll-snap-type: x proximity;
@@ -7762,10 +7836,10 @@ a.btn .icon {
 }
 
 
-/* Aperçu mobile facture/devis : transformer les lignes en cartes pour rendre
-   les valeurs financières visibles sans défilement horizontal. L'impression
-   A4 conserve le tableau natif et ses cinq colonnes. */
-@media (max-width: 640px) {
+/* Aperçu mobile facture/devis : transformer les lignes en cartes uniquement
+   à l'écran pour rendre les valeurs financières visibles sans défilement horizontal.
+   Le média print conserve le tableau A4 natif et les réglages propres à chaque modèle. */
+@media screen and (max-width: 640px) {
   .invoice-doc .sf-document-table {
     display: block !important;
     box-sizing: border-box !important;
@@ -8360,4 +8434,380 @@ body.info-page .lp-content{scroll-margin-top:100px}
 @media(max-width:360px){
   body.info-page .lp-header .brand{font-size:.9rem}
   body.info-page .lp-back-link{min-width:80px;padding:8px 10px}
+}
+
+/* ---------- Mode hors ligne : bandeau d'état (js/api.js) ----------
+   Affiché uniquement lorsque le réseau ou le serveur manque, ou qu'un élément attend sa
+   synchronisation. Fixé en bas de fenêtre, au-dessus de l'encoche basse (safe-area) ; les toasts
+   (z-index supérieur) peuvent le recouvrir quelques secondes. */
+.offline-bar {
+  position: fixed;
+  z-index: 290;
+  left: max(var(--space-4), env(safe-area-inset-left));
+  bottom: max(var(--space-4), env(safe-area-inset-bottom));
+  /* Largeur adaptée au contenu : une simple pastille « Hors ligne » ne s'étire plus sur 520 px. */
+  width: max-content;
+  max-width: min(520px, calc(100vw - 2 * var(--space-4)));
+  box-sizing: border-box;
+  background: var(--structural-dark-1);
+  color: #fff;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+.offline-bar[hidden] { display: none; }
+.offline-bar-main {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--space-3); flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+}
+.offline-bar-text { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.offline-bar-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.offline-bar-btn {
+  appearance: none; border: 1px solid rgba(255, 255, 255, 0.4); background: transparent; color: #fff;
+  font: inherit; font-weight: 600; padding: var(--space-2) var(--space-3); min-height: 36px;
+  border-radius: var(--radius-sm); cursor: pointer; touch-action: manipulation;
+  transition: transform 100ms var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.offline-bar-btn[hidden] { display: none; }
+.offline-bar-btn:active { transform: scale(0.97); }
+.offline-bar-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .offline-bar-btn:hover { background: rgba(255, 255, 255, 0.14); }
+}
+.offline-bar-list {
+  list-style: none; margin: 0; padding: var(--space-2) var(--space-4) var(--space-3);
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  max-height: min(40dvh, 280px); overflow-y: auto;
+}
+.offline-bar-list[hidden] { display: none; }
+.offline-bar-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.offline-bar-item { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.offline-bar-wait { opacity: 0.75; }
+.offline-bar-error { flex: 1 1 100%; color: #FFD3D5; overflow-wrap: anywhere; }
+/* Liste « Détail » ouverte : le bandeau reprend sa largeur complète. */
+.offline-bar:has(.offline-bar-list:not([hidden])) { width: min(520px, calc(100vw - 2 * var(--space-4))); }
+/* Ordinateur : le bandeau se place à droite du menu latéral (même couleur sombre, il paraissait
+   en sortir) au lieu de le recouvrir. */
+@media (min-width: 901px) {
+  .offline-bar { left: calc(var(--sidebar-w) + var(--space-4)); }
+  body.sidebar-collapsed .offline-bar { left: calc(var(--sidebar-collapsed-w) + var(--space-4)); }
+}
+@media (max-width: 480px) {
+  .offline-bar { left: var(--space-4); width: calc(100vw - 2 * var(--space-4)); max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offline-bar-btn { transition: none; }
+}
+
+/* Ligne de facture créée hors ligne (js/billing-ui.js) : texte seul, sans actions. */
+.billing-invoice-row.is-offline-pending { cursor: default; }
+.billing-offline-note { display: block; font-size: 0.8rem; line-height: 1.4; color: var(--ink-soft, inherit); opacity: 0.8; overflow-wrap: anywhere; }
+
+/* Le bandeau hors ligne ne doit jamais apparaître sur une facture, un devis ou un PDF imprimé. */
+@media print {
+  .offline-bar { display: none !important; }
+}
+
+
+/* ==========================================================================
+   Correctifs A4 — éviter les pages orphelines et stabiliser les colonnes.
+   Couvre également l'impression lancée depuis Safari/Chrome sur téléphone.
+   ========================================================================== */
+@media print {
+  /* La grille d'extensions doit rester fragmentable : Chromium ne doit pas
+     repousser les mentions légales seules sur une feuille supplémentaire. */
+  .invoice-doc .sf-doc-extras {
+    display: block !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+  /* Conserver les espacements compacts des modèles qui ont leurs propres règles. */
+  .invoice-doc .sf-doc-extras:not(.sf-doc-extras-platine):not(.sf-doc-extras-majeste) {
+    margin-top: 10px !important;
+  }
+  .invoice-doc .sf-doc-extras > * + * {
+    margin-top: 6px !important;
+  }
+  .invoice-doc .sf-doc-extras-platine > * + *,
+  .invoice-doc.tpl-majeste .sf-doc-extras-majeste > * + * {
+    margin-top: 4px !important;
+  }
+  .invoice-doc .sf-payment-summary {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    /* Ne pas solidariser le récapitulatif avec tous les panneaux suivants :
+       sur une facture longue, cela peut déplacer tout le bloc sur une page 4. */
+  }
+  .invoice-doc .sf-doc-legal {
+    display: block !important;
+    break-before: avoid-page !important;
+    page-break-before: avoid !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+    margin-top: 2px !important;
+    padding-top: 4px !important;
+    line-height: 1.25 !important;
+    widows: 2;
+    orphans: 2;
+  }
+
+  /* Largeurs explicites : « Qté » ne se coupe plus et les montants restent
+     sur une ligne, même quand le navigateur imprime depuis un écran étroit. */
+  /* Reprendre la répartition A4 éprouvée : préserver la place des désignations
+     longues afin de ne pas repousser les totaux et mentions sur une page isolée. */
+  .invoice-doc .sf-document-table th:nth-child(1),
+  .invoice-doc .sf-document-table td:nth-child(1) { width: 48% !important; }
+  .invoice-doc .sf-document-table th:nth-child(2),
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 9% !important; }
+  .invoice-doc .sf-document-table th:nth-child(3),
+  .invoice-doc .sf-document-table td:nth-child(3) { width: 15% !important; }
+  .invoice-doc .sf-document-table th:nth-child(4),
+  .invoice-doc .sf-document-table td:nth-child(4) { width: 8% !important; }
+  .invoice-doc .sf-document-table th:nth-child(5),
+  .invoice-doc .sf-document-table td:nth-child(5) { width: 20% !important; }
+
+  .invoice-doc .sf-document-table thead th:nth-child(2),
+  .invoice-doc .sf-document-table .sf-doc-qty:not(.sf-doc-qty-long),
+  .invoice-doc .sf-document-table .sf-doc-unit-price,
+  .invoice-doc .sf-document-table .sf-doc-tax-rate,
+  .invoice-doc .sf-document-table .sf-doc-line-total {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+    hyphens: none !important;
+  }
+
+  /* Alignement cohérent du QR code et du tampon sur la même ligne. */
+  .invoice-doc .sf-doc-footer {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: flex-end !important;
+    gap: 10px !important;
+    /* Les modèles gardent leur marge de pied de page dédiée. */
+  }
+  .invoice-doc .sf-doc-footer > :first-child {
+    flex: 1 1 55%;
+    max-width: 55%;
+    min-width: 0;
+  }
+  .invoice-doc .sf-doc-footer > :last-child {
+    display: flex !important;
+    flex: 0 0 auto;
+    align-items: flex-end !important;
+    gap: 10px !important;
+    max-width: 45%;
+    min-width: 0;
+  }
+  .invoice-doc .sf-doc-footer img[alt="QR code de vérification"] {
+    width: 60px !important;
+    height: 60px !important;
+    flex: 0 0 60px;
+  }
+  .invoice-doc .sf-doc-footer .stamp {
+    width: 72px !important;
+    height: 72px !important;
+    /* Laisser la largeur CSS propre au modèle s'appliquer (ex. Majesté 64 px). */
+    flex: 0 0 auto;
+    font-size: 7pt !important;
+    line-height: 1.1 !important;
+  }
+}
+
+/* ==========================================================================
+   SUNUPILOT — finition de la barre d’outils (2026-12)
+   Couche visuelle réservée à la barre standard. Le centre Entreprise possède
+   son propre bandeau fixe : il est explicitement exclu pour éviter tout effet
+   de bord. Contrôles, identifiants, liens et handlers restent inchangés.
+   ========================================================================== */
+body:not(.enterprise-console-shell) .app-topbar {
+  margin: 0 0 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+
+body:not(.enterprise-console-shell) .app-topbar-search {
+  flex: 1 1 380px;
+  width: min(700px, 68%);
+  min-width: 220px;
+  border-color: var(--line);
+  background: var(--surface-muted, var(--cream));
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+body:not(.enterprise-console-shell) .app-topbar-search:focus-within {
+  border-color: var(--emerald);
+  box-shadow: 0 0 0 3px rgba(8, 122, 87, .12);
+}
+body:not(.enterprise-console-shell) .app-topbar-search button {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+body:not(.enterprise-console-shell) .app-topbar-account {
+  flex: 0 0 auto;
+  gap: 10px;
+  min-width: 0;
+}
+body:not(.enterprise-console-shell) .app-topbar-avatar {
+  flex-shrink: 0;
+  border: 2px solid var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) {
+  min-width: 0;
+}
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > strong {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > small {
+  line-height: 1.4;
+}
+
+body:not(.enterprise-console-shell) .app-notification-toggle,
+body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn,
+body:not(.enterprise-console-shell) .app-topbar-localization,
+body:not(.enterprise-console-shell) .app-topbar-logout,
+body:not(.enterprise-console-shell) .app-topbar-search button {
+  touch-action: manipulation;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 120ms ease-out;
+}
+body:not(.enterprise-console-shell) .app-notification-toggle:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-localization:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-logout:focus-visible,
+body:not(.enterprise-console-shell) .app-topbar-search button:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 3px;
+}
+
+body:not(.enterprise-console-shell) .app-topbar-logout {
+  border-color: rgba(181, 66, 66, .2);
+  background: rgba(181, 66, 66, .045);
+  color: #A33D3D;
+  font-weight: 650;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  body:not(.enterprise-console-shell) .app-topbar-search:hover {
+    border-color: rgba(8, 122, 87, .32);
+  }
+  body:not(.enterprise-console-shell) .app-notification-toggle:hover,
+  body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:hover,
+  body:not(.enterprise-console-shell) .app-topbar-localization:hover {
+    border-color: rgba(8, 122, 87, .28);
+    background: var(--emerald-light);
+    color: var(--emerald);
+  }
+  body:not(.enterprise-console-shell) .app-topbar-logout:hover {
+    border-color: rgba(181, 66, 66, .34);
+    background: rgba(181, 66, 66, .09);
+    color: #8E3030;
+  }
+}
+body:not(.enterprise-console-shell) .app-notification-toggle:active,
+body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:active,
+body:not(.enterprise-console-shell) .app-topbar-localization:active,
+body:not(.enterprise-console-shell) .app-topbar-logout:active,
+body:not(.enterprise-console-shell) .app-topbar-search button:active {
+  transform: scale(.97);
+}
+
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar {
+  background: var(--paper);
+  border-color: var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+}
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-search {
+  background: var(--surface-muted, #202C43);
+}
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-search:focus-within {
+  border-color: #91CDB0;
+  box-shadow: 0 0 0 3px rgba(145, 205, 176, .12);
+}
+:root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-logout {
+  border-color: rgba(240, 162, 162, .25);
+  background: rgba(181, 66, 66, .12);
+  color: #F0A2A2;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="dark"] body:not(.enterprise-console-shell) .app-topbar-logout:hover {
+    border-color: rgba(240, 162, 162, .42);
+    background: rgba(181, 66, 66, .2);
+    color: #FFD0D0;
+  }
+}
+
+@media (max-width: 900px) {
+  body:not(.enterprise-console-shell) .app-topbar {
+    margin: 0 0 22px;
+    padding: 12px 14px;
+    min-height: 68px;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-search {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-account {
+    margin-left: auto;
+    gap: 6px;
+  }
+}
+@media (max-width: 640px) {
+  body:not(.enterprise-console-shell) .app-topbar {
+    gap: 10px;
+    padding: 10px;
+    margin-bottom: 19px;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) {
+    display: none;
+  }
+  body:not(.enterprise-console-shell) .app-topbar-account > div:nth-child(2) > strong {
+    max-width: none;
+  }
+}
+@media (max-width: 380px) {
+  body:not(.enterprise-console-shell) .app-topbar-account {
+    gap: 0;
+    flex-wrap: nowrap;
+  }
+}
+@media (pointer: coarse) {
+  body:not(.enterprise-console-shell) .app-topbar-search input {
+    font-size: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:not(.enterprise-console-shell) .app-topbar-search,
+  body:not(.enterprise-console-shell) .app-notification-toggle,
+  body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn,
+  body:not(.enterprise-console-shell) .app-topbar-localization,
+  body:not(.enterprise-console-shell) .app-topbar-logout,
+  body:not(.enterprise-console-shell) .app-topbar-search button {
+    transition: none;
+  }
+  body:not(.enterprise-console-shell) .app-notification-toggle:active,
+  body:not(.enterprise-console-shell) .app-topbar-quick-actions .theme-toggle-btn:active,
+  body:not(.enterprise-console-shell) .app-topbar-localization:active,
+  body:not(.enterprise-console-shell) .app-topbar-logout:active,
+  body:not(.enterprise-console-shell) .app-topbar-search button:active {
+    transform: none;
+  }
 }

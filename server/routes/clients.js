@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { requireAuth } = require('../middleware/auth');
+const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 const { notifierUtilisateur } = require('../realtime');
@@ -127,15 +128,21 @@ router.get('/:id', async (req, res, next) => {
  *         description: Nom manquant.
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } }
  */
-router.post('/', async (req, res, next) => {
-  let conn;
+router.post('/', idempotentCreate('clients'), async (req, res, next) => {
+  // Avec Idempotency-Key, le middleware possède déjà la transaction (commit/rollback/release) :
+  // l'écriture d'audit y est jointe. Sans clé, la route ouvre sa propre transaction.
+  let ownConn;
   try {
     const { nom, email, telephone, whatsapp, adresse, notes, photo } = req.body;
     if (!nom) return res.status(400).json({ error: 'Le nom du client est obligatoire.' });
 
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
-    const [result] = await conn.query(
+    let db = req.idempotencyConnection;
+    if (!db) {
+      ownConn = await pool.getConnection();
+      await ownConn.beginTransaction();
+      db = ownConn;
+    }
+    const [result] = await db.query(
       `INSERT INTO clients (user_id, nom, email, telephone, whatsapp, adresse, notes, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [req.tenantId, nom, email || null, telephone || null, whatsapp || null, adresse || null, notes || null, photo || null]
     );
@@ -153,18 +160,30 @@ router.post('/', async (req, res, next) => {
       userAgent: req.get('user-agent') || null,
       requestId: req.requestId || null,
       metadata: { changed_fields: changedFields }
-    }, conn);
-    const [rows] = await conn.query('SELECT * FROM clients WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
-    await conn.commit();
+    }, db);
+    const [rows] = await db.query('SELECT * FROM clients WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
+    if (ownConn) await ownConn.commit();
 
-    res.status(201).json({ client: rows[0] });
-    notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
-    queueWebhookEvent(req.tenantId, 'client.created', { client_id: rows[0].id, nom: rows[0].nom }).catch(err => console.warn('Webhook client.created ignoré :', err.message));
+    const webhookPayload = { client_id: rows[0].id, nom: rows[0].nom };
+    const notify = () => notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
+    if (typeof req.idempotencyAfterCommit === 'function') {
+      // La livraison webhook est une donnée durable : elle doit être créée dans
+      // la transaction métier, pas dans un callback post-COMMIT qui peut être perdu
+      // si le processus s'arrête immédiatement après la validation.
+      await queueWebhookEvent(req.tenantId, 'client.created', webhookPayload, db);
+      req.idempotencyAfterCommit(notify);
+      res.status(201).json({ client: rows[0] });
+    } else {
+      res.status(201).json({ client: rows[0] });
+      notify();
+      queueWebhookEvent(req.tenantId, 'client.created', webhookPayload)
+        .catch(err => console.warn('Webhook client.created ignoré :', err.message));
+    }
   } catch (err) {
-    if (conn) await conn.rollback().catch(() => {});
+    if (ownConn) await ownConn.rollback().catch(() => {});
     next(err);
   } finally {
-    if (conn) conn.release();
+    if (ownConn) ownConn.release();
   }
 });
 

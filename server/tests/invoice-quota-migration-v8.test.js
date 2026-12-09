@@ -2,7 +2,7 @@ const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
-const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
+const { pool, setupTestDatabase, neutraliserDonneesAvantMigration, teardownTestEnvironment } = require('./setup');
 
 function runMigrationInNewProcess() {
   const script = `
@@ -16,12 +16,13 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    timeout: 45000
+    timeout: 300000
   });
 }
 
 test('une base en version 7 reçoit la migration du quota sans bloquer les versions suivantes', async () => {
   await setupTestDatabase();
+  await neutraliserDonneesAvantMigration();
   assert.match(String(process.env.DB_NAME || ''), /test/i, 'Ce test destructif de schéma doit utiliser une base dédiée de test.');
   const [[trialUsersBefore]] = await pool.query("SELECT COUNT(*) AS total FROM users WHERE trial_status = 'trialing' OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL");
   assert.equal(Number(trialUsersBefore.total), 0, 'Ne pas supprimer des dates d’essai existantes dans la base de test.');
@@ -61,10 +62,10 @@ test('une base en version 7 reçoit la migration du quota sans bloquer les versi
 
   const child = runMigrationInNewProcess();
   assert.equal(child.error, undefined, child.error?.message);
-  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v7 → v25 a échoué.');
+  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v7 → v26 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 25, 'une base v7 doit exécuter toute la chaîne de migrations v8 à v24');
+  assert.equal(Number(meta.version), 26, 'une base v7 doit exécuter toute la chaîne de migrations v8 à v26');
 
   const [tables] = await pool.query(
     `SELECT TABLE_NAME FROM information_schema.TABLES

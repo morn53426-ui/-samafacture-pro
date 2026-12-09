@@ -7,10 +7,10 @@ const browserGlobals = Object.fromEntries([
   'ResizeObserver', 'SamaTheme', 'SVGElement', 'TextDecoder', 'TextEncoder',
   'URL', 'URLSearchParams', 'XMLHttpRequest', 'XMLSerializer',
   'addEventListener', 'alert', 'atob', 'btoa', 'cancelAnimationFrame',
-  'clearTimeout', 'closeWorkspaceNotifications', 'confirm', 'console',
+  'clearInterval', 'clearTimeout', 'closeWorkspaceNotifications', 'confirm', 'console',
   'crypto', 'clearWorkspaceNotifications', 'devicePixelRatio', 'document',
   'escapeHtml', 'fetch', 'getComputedStyle', 'getSelection', 'history',
-  'initials', 'innerHeight', 'innerWidth', 'localStorage', 'location',
+  'indexedDB', 'initials', 'innerHeight', 'innerWidth', 'localStorage', 'location',
   'matchMedia', 'navigator', 'performance', 'prompt', 'pushWorkspaceNotification',
   'requestAnimationFrame', 'requestIdleCallback', 'sessionStorage', 'setInterval',
   'setTimeout', 'showToast', 'toggleWorkspaceNotifications', 'window'
@@ -52,7 +52,7 @@ export default [
     rules: correctnessRules
   },
   {
-    files: ['public/js/sidebar.js', 'public/js/workspace-modals.js', 'public/js/admin.js', 'public/js/visitor-analytics.js', 'public/js/theme.js'],
+    files: ['public/js/api.js', 'public/js/sidebar.js', 'public/js/workspace-modals.js', 'public/js/admin.js', 'public/js/visitor-analytics.js', 'public/js/theme.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'script',

@@ -4,16 +4,19 @@ const request = require('supertest');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
-const { dispatchPendingEmails } = require('../email-outbox');
+// ./setup doit rester importé avant tout module qui charge config/db.js (email-outbox inclus) :
+// il fixe DB_NAME=samafacture_test avant la création du pool MySQL.
 const {
   app,
   pool,
   setupTestDatabase,
   emailDeTest,
   nettoyerUtilisateur,
+  neutraliserDonneesAvantMigration,
   teardownTestEnvironment
 } = require('./setup');
+const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
+const { dispatchPendingEmails } = require('../email-outbox');
 
 let groupOwnerId;
 let subsidiaryOwnerId;
@@ -85,13 +88,17 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    timeout: 45000
+    // Les migrations v8 → v26 créent de nombreuses tables. Sur Windows, MySQL/WAMP
+    // synchronise chaque écriture sur disque et peut dépasser plusieurs minutes ; la CI
+    // Linux reste bien en dessous. Garder une borne explicite évite un blocage silencieux.
+    timeout: 300000
   });
 }
 
 
 before(async () => {
   await setupTestDatabase();
+  await neutraliserDonneesAvantMigration();
   assert.match(String(process.env.DB_NAME || ''), /test/i,
     'La simulation d’upgrade destructif doit rester sur une base dédiée de test.');
 
@@ -121,7 +128,7 @@ before(async () => {
   subsidiaryClientId = client.body.client.id;
 });
 
-test('une base v8 reçoit les migrations v9 à v25 sans perdre les données existantes', async () => {
+test('une base v8 reçoit les migrations v9 à v26 sans perdre les données existantes', async () => {
   // Simule strictement une base v8 : schéma v8 sans les migrations v9-v22
   // (échéances récurrentes, multi-sociétés, outbox, preuves email, abonnements, catalogue, entrepôts, comptabilité et essai).
   const [[trialRows]] = await pool.query("SELECT COUNT(*) AS total FROM users WHERE trial_status = 'trialing' OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL");
@@ -194,10 +201,10 @@ test('une base v8 reçoit les migrations v9 à v25 sans perdre les données exis
 
   const child = runMigrationInNewProcess();
   assert.equal(child.error, undefined, child.error?.message);
-  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v8 → v25 a échoué.');
+  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v8 → v26 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 25, 'la version doit inclure les migrations v19 à v25 après le socle v18.');
+  assert.equal(Number(meta.version), 26, 'la version doit inclure les migrations v19 à v26 après le socle v18.');
 
   const [[afterUser]] = await pool.query(
     'SELECT id, email FROM users WHERE id = ? LIMIT 1',

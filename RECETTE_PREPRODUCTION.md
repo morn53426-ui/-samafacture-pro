@@ -129,6 +129,53 @@ Créer un compte propriétaire de test et un second compte membre. Utiliser uniq
 - **Automatisations** : tester une relance email vers la boîte de test et une livraison webhook vers un endpoint HTTPS public contrôlé. Vérifier signature et retries. Ne pas cibler localhost, une IP privée, ni un service de production.
 - **Responsive** : refaire au minimum les parcours connexion, liste clients, facture, paiement et espace professionnel sur mobile Safari/Chrome et sur ordinateur.
 
+### Contrôle dédié — synchronisation hors ligne et idempotence
+
+Effectuer ce contrôle uniquement sur le staging, avec deux comptes propriétaires de test distincts et des noms de clients fictifs. Ne jamais réutiliser une clé d'idempotence depuis un environnement différent.
+
+1. **Rejeu d'une création** : avec le jeton du compte A, lancer deux requêtes POST quasi simultanées sur `/api/clients`, avec le même corps JSON strictement identique et la même valeur `Idempotency-Key` (8 à 100 caractères). Les deux requêtes doivent renvoyer HTTP 201, le même identifiant client et un seul en-tête `Idempotent-Replay: true`. Une seule fiche client doit exister.
+2. **Conflit de contenu** : réutiliser cette clé du compte A avec un corps différent (par exemple un autre nom). L'API doit renvoyer HTTP 409 avec le code `IDEMPOTENCY_KEY_CONFLIT_REQUETE`. Aucune seconde fiche ne doit être créée.
+3. **Isolation entre sociétés** : refaire une création avec exactement la même clé, mais avec le jeton du compte B et un autre nom fictif. Le compte B doit recevoir son propre identifiant et sa propre réponse ; le compte A ne doit jamais voir la fiche de B dans sa liste clients.
+4. **Livraison webhook** : configurer sur le compte A un webhook actif pointant vers un endpoint HTTPS public de test maîtrisé, abonné à `client.created`. Refaire le rejeu concurrent avec une nouvelle clé. L'événement doit être enregistré une seule fois et être livré avec une signature HMAC valide. Le rejeu HTTP ne doit pas générer une deuxième livraison.
+5. **Reprise réseau** : interrompre le client HTTP après l'envoi de la requête, sans annuler la transaction côté serveur. Renvoyer exactement la même requête avec la même clé. L'API doit rejouer le résultat initial ou répondre explicitement qu'une opération est encore en cours ; elle ne doit jamais créer une deuxième fiche.
+6. **Traçabilité** : conserver les heures, les codes HTTP, les identifiants retournés et les résultats observés. Masquer les jetons, secrets webhook et données personnelles dans les captures et le compte rendu.
+
+Exemple de requête (remplacer les valeurs fictives par celles du staging) :
+
+```bash
+curl -i --request POST "$SAMAFACTURE_BASE_URL/api/clients" \
+  --header "Authorization: Bearer $SAMAFACTURE_STAGING_TOKEN" \
+  --header "Content-Type: application/json" \
+  --header "Idempotency-Key: staging-client-unique-20261129" \
+  --data '{"nom":"Client recette hors ligne A"}'
+```
+
+Pour le rejeu concurrent, exécuter exactement cette commande dans deux terminaux avec le même jeton, la même clé et le même corps. Ne pas poursuivre vers la production en cas de réponse inattendue, d'identifiants différents ou de doublon métier.
+
+### Contrôle dédié — réservation des factures et sessions Wave/PayDunya
+
+Effectuer les contrôles suivants exclusivement avec des clés sandbox/test et une facture fictive en XOF. Ne jamais utiliser de clé Wave/PayDunya de production pour cette recette.
+
+1. **Création de session** : créer une facture active de 10 000 XOF, puis demander un checkout en mode test. Vérifier qu'une ligne unique apparaît dans `pro_invoice_checkouts`, avec le bon `user_id`, `facture_id`, le montant exact, la devise `XOF`, le fournisseur, une référence interne de 64 caractères et un statut `creation` ou `en_attente`.
+2. **Deuxième checkout concurrent** : envoyer deux POST quasi simultanés pour la même facture et le même compte. Une seule réservation doit être créée ; l'autre demande doit être refusée avec HTTP 409 et le code `CHECKOUT_DEJA_ACTIF`. Ne pas partager le lien de paiement de test entre deux acheteurs.
+3. **Paiement manuel et annulation** : tant que la session est active, tenter un règlement manuel et l'annulation de la facture. Les deux opérations doivent être refusées en HTTP 409 avec `CHECKOUT_DEJA_ACTIF`. Le solde payé et le statut de la facture doivent rester inchangés.
+4. **Expiration locale sans confirmation provider** : sur la base de staging uniquement, mettre `expire_at` dans le passé sans modifier le statut fournisseur, ou simuler une indisponibilité de l'API provider. La réservation doit rester bloquante. Le simple chronomètre local ne doit jamais libérer le solde.
+5. **Confirmation terminale** : vérifier qu'une nouvelle tentative devient possible uniquement après lecture d'un état terminal confirmé auprès du prestataire : Wave `checkout_status=expired`, ou PayDunya `cancelled`/`failed`. Un état Wave `open` ou un échec de tentative de paiement encore réutilisable ne suffit pas.
+6. **Webhook tardif et duplicata** : ouvrir une session sandbox, désactiver ensuite le prestataire dans les réglages de l'entreprise, puis faire terminer le paiement sandbox. Le webhook signé doit encore pouvoir confirmer la session existante. Rejouer exactement le même événement : le paiement de facture ne doit être enregistré qu'une seule fois et l'événement doit finir au statut `traite`.
+7. **Isolation entre sociétés** : avec le compte B, tenter de réserver une facture du compte A et de consulter/réconcilier une référence appartenant à A. Aucune réservation ni consultation provider ne doit être déclenchée pour le tenant étranger ; les données de A ne doivent jamais apparaître dans la réponse de B.
+8. **Réconciliation et polling** : sonder plusieurs fois immédiatement la page de retour/statut, puis répéter une opération métier après un statut fournisseur toujours `open`/`pending`. Le polling de statut et les tentatives métier doivent partager le même bail : au maximum un appel de réconciliation provider par checkout sur une fenêtre de 30 secondes ; les sondages/tentatives suivants doivent conserver la dernière donnée locale connue et ne pas multiplier les appels API.
+9. **Acomptes** : créer une demande d'acompte de test, puis tenter de créer un checkout pour la même facture. Le checkout doit être refusé tant qu'un acompte reste `a_encaisser`. À l'inverse, lorsqu'un checkout actif existe, la création d'une nouvelle demande d'acompte et l'encaissement d'un acompte existant doivent être refusés sans modifier le montant payé. Simuler aussi une ligne d'acompte héritée qui coexiste avec un ancien checkout : lorsque le paiement en ligne confirmé solde la facture, cet acompte restant `a_encaisser` doit passer à `annule` dans la même transaction.
+10. **Remboursements** : préparer une demande de remboursement approuvée à partir d'un paiement fictif, ouvrir une session checkout active sur le solde restant, puis tenter de passer le remboursement à `rembourse`. L'opération doit être refusée avec `CHECKOUT_DEJA_ACTIF` ; le solde de facture, la demande et le checkout doivent rester inchangés.
+11. **Avoirs** : créer un avoir brouillon, puis tenter de réserver le checkout pour cette facture : l'API doit refuser avec `AVOIR_EN_ATTENTE`. Tenter aussi un paiement manuel, la création d'un acompte et l'encaissement d'un acompte existant : ces trois opérations doivent être bloquées avec `AVOIR_EN_ATTENTE`, sans modifier le montant payé. Inversement, ouvrir un checkout puis tenter de créer ou valider un avoir : l'opération doit être bloquée avec `CHECKOUT_DEJA_ACTIF`. Le rejet d'un brouillon peut être effectué pendant le checkout et doit laisser la session intacte. Les avoirs validés restent soumis à la réconciliation comptable dédiée : leur montant n'est pas automatiquement déduit du solde de facture dans cette version.
+12. **Traçabilité** : relever les références internes, IDs de session provider de test, statuts observés et horodatages. Masquer les API keys, secrets de signature et jetons dans le compte rendu.
+
+Limites opérationnelles à respecter :
+- Les sessions Wave ont une expiration par défaut de 30 minutes ; PayDunya peut faire passer une facture `PENDING` à `CANCELLED` après 24 heures. Le statut doit cependant être confirmé auprès du provider avant de libérer la facture.
+- Les webhooks Wave peuvent être dupliqués, retardés ou livrés dans le désordre ; le traitement doit rester idempotent.
+- Pour Wave, cette version utilise le secret distinct de webhook mais ne signe pas les requêtes API sortantes. Utiliser une clé API créée sans l'option « Request signing ». Si cette option a déjà été activée sur une clé, Wave indique qu'elle ne peut pas être désactivée : révoquer la clé et en créer une nouvelle sans cette option.
+- Si la création PayDunya expire côté réseau avant que le token de facture soit reçu, la réservation reste volontairement bloquante jusqu'à réconciliation opérationnelle avec le prestataire/support. Ne pas créer une deuxième facture de paiement pour contourner cette situation.
+- Ne jamais activer de clé marchand live, initier de paiement réel ou utiliser un compte client réel dans cette recette.
+
 ## 6. Vérifier les emails, les webhooks et les paiements
 
 - Les invitations et relances doivent arriver uniquement dans la boîte de test configurée.
