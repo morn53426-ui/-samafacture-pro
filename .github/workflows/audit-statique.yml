@@ -9,6 +9,14 @@ on:
       - 'public/**'
       - 'scripts/**'
       - '.github/workflows/audit-statique.yml'
+  push:
+    branches: ['integration/security-alert-guards-v27-20261209']
+    paths:
+      - 'server/**'
+      - 'mobile/**'
+      - 'public/**'
+      - 'scripts/**'
+      - '.github/workflows/audit-statique.yml'
   workflow_dispatch:
 
 permissions:
