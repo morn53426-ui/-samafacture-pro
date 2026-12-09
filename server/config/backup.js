@@ -130,7 +130,6 @@ async function runMysqldump(outputPath, encryptionKey = null) {
 }
 
 /** Effectue une sauvegarde. En cas d'échec, l'appelant reçoit une erreur explicite. */
-/** Effectue une sauvegarde. En cas d'échec, l'appelant reçoit une erreur explicite. */
 async function effectuerSauvegarde() {
   const encryptionKey = getBackupEncryptionKey();
   // Le volume peut avoir été créé avec le mode Docker 0755. Les noms et archives
