@@ -59,6 +59,10 @@ async function preparerFluxGzip(sourcePath) {
 }
 
 async function verifierBaseRestaurationVide(mysqlBin, connectionArgs, databaseName, connectionPassword) {
+  if (process.env.NODE_ENV === 'production' && process.env.RESTORE_ALLOW_NON_EMPTY === 'true') {
+    throw new Error('RESTORE_ALLOW_NON_EMPTY=true est interdit en production ; la restauration doit cibler une base vide.');
+  }
+
   if (process.env.RESTORE_ALLOW_NON_EMPTY === 'true') {
     console.warn('⚠️ RESTORE_ALLOW_NON_EMPTY=true : la vérification de la base cible non vide est désactivée.');
     return;
