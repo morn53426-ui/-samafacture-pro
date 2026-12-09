@@ -80,8 +80,13 @@ on:
       - 'server/tests/mobile-responsive-layout.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - '.github/workflows/lint.yml'
+      - 'server/config/audit-ledger-schema.js'
+      - 'server/workers/backup-worker.js'
+      - 'server/tests/audit-ledger-schema.test.js'
+      - 'server/tests/audit-ledger-deployment.test.js'
   push:
     branches:
+      - integration/audit-ledger-drift-monitor-20261209
       - feat/enterprise-workspace-ux-20261117
     paths:
       - 'eslint.config.mjs'
@@ -97,6 +102,10 @@ on:
       - '.github/workflows/lint.yml'
 
 permissions:
+      - 'server/config/audit-ledger-schema.js'
+      - 'server/workers/backup-worker.js'
+      - 'server/tests/audit-ledger-schema.test.js'
+      - 'server/tests/audit-ledger-deployment.test.js'
   contents: read
 
 jobs:
@@ -193,3 +202,7 @@ jobs:
           server/tests/mobile-config.test.js
           server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js
+          server/tests/audit-ledger-deployment.test.js
+          server/tests/audit-ledger-schema.test.js
+          server/workers/backup-worker.js
+          server/config/audit-ledger-schema.js
