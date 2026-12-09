@@ -9,7 +9,7 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'samafacture-backup-test-
 process.env.BACKUP_DIR = path.join(tempRoot, 'backups');
 
 const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
-const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR, shouldUseShellForMysqldump } = require('../config/backup');
+const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR, resolveMysqldumpInvocation } = require('../config/backup');
 const { preparerFluxGzip, restaurer } = require('../restore-backup');
 
 const fakeDump = path.join(tempRoot, process.platform === 'win32' ? 'fake-mysqldump.cmd' : 'fake-mysqldump.sh');
@@ -33,12 +33,27 @@ describe('Sauvegardes automatiques', () => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
-  test('active le shell uniquement pour les wrappers mysqldump .cmd/.bat sous Windows', () => {
-    assert.equal(shouldUseShellForMysqldump('C:\\Program Files\\MySQL\\mysqldump.cmd', 'win32'), true);
-    assert.equal(shouldUseShellForMysqldump('C:\\tools\\mysqldump.BAT', 'win32'), true);
-    assert.equal(shouldUseShellForMysqldump('C:\\Program Files\\MySQL\\mysqldump.exe', 'win32'), false);
-    assert.equal(shouldUseShellForMysqldump('/usr/bin/mysqldump', 'linux'), false);
-    assert.equal(shouldUseShellForMysqldump('mysqldump.cmd', 'linux'), false);
+  test('prépare les wrappers mysqldump Windows avec shell et chemin cité', () => {
+    assert.deepEqual(
+      resolveMysqldumpInvocation('C:\\Program Files\\MySQL\\mysqldump.cmd', 'win32'),
+      { file: '"C:\\Program Files\\MySQL\\mysqldump.cmd"', shell: true }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('"C:\\Program Files\\MySQL\\mysqldump.BAT"', 'win32'),
+      { file: '"C:\\Program Files\\MySQL\\mysqldump.BAT"', shell: true }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('C:\\Program Files\\MySQL\\mysqldump.exe', 'win32'),
+      { file: 'C:\\Program Files\\MySQL\\mysqldump.exe', shell: false }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('/usr/bin/mysqldump', 'linux'),
+      { file: '/usr/bin/mysqldump', shell: false }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('mysqldump.cmd', 'linux'),
+      { file: 'mysqldump.cmd', shell: false }
+    );
   });
 
   test('protège le répertoire et les fichiers de sauvegarde par des permissions privées', async (t) => {
