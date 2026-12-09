@@ -183,13 +183,12 @@ Les points suivants ont été audités et corrigés :
 
 ### Ce qui est automatique dès l'installation
 
-Une sauvegarde complète se déclenche chaque nuit à 2h (heure réglable). En production, le dump est compressé puis chiffré en AES-256-GCM (`.sql.gz.enc`) avant d'être enregistré dans le volume de sauvegarde. La date n'est enregistrée qu'après réussite de `mysqldump` et vérification du fichier ; un échec peut donc être retenté au prochain contrôle. Les sauvegardes plus anciennes que la durée de rétention sont supprimées.
+Une sauvegarde complète se déclenche chaque nuit à 2h (heure réglable). En production, le dump est compressé puis chiffré en AES-256-GCM (`.sql.gz.enc`) avant d'être enregistré dans le volume de sauvegarde. La date n'est enregistrée qu'après réussite de `mysqldump` et vérification du fichier ; un échec peut donc être retenté au prochain contrôle. Les archives locales sont conservées sans suppression automatique, quelle que soit leur ancienneté. Prévoyez une capacité de stockage suffisante et une copie hors site chiffrée.
 
 Réglages disponibles dans `.env` (tous facultatifs, voir `.env.example`) :
 ```
 BACKUP_ENABLED=true          # false pour désactiver complètement
 BACKUP_HOUR=2                # heure de déclenchement (0-23)
-BACKUP_RETENTION_DAYS=14     # nombre de jours conservés (valeur invalide/non positive : 14 jours)
 BACKUP_DIR=./backups         # dossier de destination
 BACKUP_ENCRYPTION_KEY=       # production : `openssl rand -hex 32`, à conserver hors du VPS
 MYSQLDUMP_PATH=mysqldump     # chemin complet si mysqldump n'est pas dans le PATH système
