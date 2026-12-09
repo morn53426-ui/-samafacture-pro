@@ -437,3 +437,47 @@ test('les dossiers et leur historique restent invisibles hors du tenant proprié
     .send({ status: 'dismissed', resolution_code: 'false_positive' });
   assert.equal(forbiddenChange.status, 403, forbiddenChange.text);
 });
+
+
+test('API refuse l’ouverture d’un dossier à partir d’une alerte résolue ou écartée', async () => {
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    await appendAuditEvent({
+      tenantId: ownerB,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.login.failed',
+      category: 'security',
+      severity: 'medium',
+      entityType: 'account',
+      entityId: String(ownerB),
+      outcome: 'failure',
+      metadata: { auth_method: 'password', reason: 'invalid_credentials' }
+    });
+  }
+
+  const [alerts] = await pool.query(
+    'SELECT id FROM pro_security_alerts WHERE tenant_scope_id = ? AND rule_code = ?',
+    [ownerB, 'auth.login.failed.threshold']
+  );
+  assert.equal(alerts.length, 1);
+  const id = Number(alerts[0].id);
+
+  const resolved = await request(app)
+    .put('/api/pro/security-alerts/' + id + '/status')
+    .set(auth(ownerBToken))
+    .send({ status: 'resolved', resolution_code: 'false_positive' });
+  assert.equal(resolved.status, 200, resolved.text);
+
+  const rejected = await request(app)
+    .post('/api/pro/security-cases')
+    .set(auth(ownerBToken))
+    .send({ alert_id: id });
+  assert.equal(rejected.status, 409, rejected.text);
+  assert.match(rejected.body.error, /résolue ou écartée/i);
+
+  const [[caseCount]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM pro_security_cases WHERE tenant_scope_id = ? AND source_alert_id = ?',
+    [ownerB, id]
+  );
+  assert.equal(Number(caseCount.total), 0);
+});
