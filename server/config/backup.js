@@ -129,28 +129,7 @@ async function runMysqldump(outputPath, encryptionKey = null) {
   }
 }
 
-/** Supprime les sauvegardes locales expirées ; le nettoyage ne doit pas invalider un dump valide. */
-async function nettoyerAnciennesSauvegardes() {
-  const valeurRetention = Number(process.env.BACKUP_RETENTION_DAYS ?? 14);
-  // Une valeur nulle ou négative ferait passer la limite dans le futur et supprimerait
-  // immédiatement toutes les archives existantes. Toute valeur non positive/invalide
-  // revient donc à la rétention sûre par défaut de 14 jours.
-  const retentionJours = Number.isSafeInteger(valeurRetention) && valeurRetention > 0
-    ? valeurRetention
-    : 14;
-  const limite = Date.now() - retentionJours * 24 * 60 * 60 * 1000;
-  const fichiers = await fs.promises.readdir(BACKUP_DIR).catch(() => []);
-  for (const fichier of fichiers) {
-    if (!fichier.startsWith('samafacture-') || !(fichier.endsWith('.sql.gz') || fichier.endsWith('.sql.gz.enc'))) continue;
-    const chemin = path.join(BACKUP_DIR, fichier);
-    const stat = await fs.promises.stat(chemin).catch(() => null);
-    if (stat && stat.mtimeMs < limite) {
-      await fs.promises.unlink(chemin).catch(() => {});
-      console.log(`🗑️  Ancienne sauvegarde supprimée (> ${retentionJours}j) : ${fichier}`);
-    }
-  }
-}
-
+/** Effectue une sauvegarde. En cas d'échec, l'appelant reçoit une erreur explicite. */
 /** Effectue une sauvegarde. En cas d'échec, l'appelant reçoit une erreur explicite. */
 async function effectuerSauvegarde() {
   const encryptionKey = getBackupEncryptionKey();
@@ -183,9 +162,7 @@ async function effectuerSauvegarde() {
     await fs.promises.rename(fichierTemporaire, fichier);
     const stat = await fs.promises.stat(fichier);
     console.log(`💾 Sauvegarde de la base effectuée : ${fichier} (${(stat.size / 1024).toFixed(0)} Ko)${encryptionKey ? ' — chiffrée AES-256-GCM' : ' — non chiffrée (développement uniquement)'}`);
-    await nettoyerAnciennesSauvegardes().catch((err) => {
-      console.warn('Nettoyage des anciennes sauvegardes ignoré :', err.message);
-    });
+    // Les archives ne sont jamais supprimées automatiquement : leur conservation est intégrale.
     return { path: fichier, size: stat.size };
   } catch (err) {
     console.error('⚠️  Échec de la sauvegarde :', err.message);
