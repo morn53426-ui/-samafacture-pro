@@ -2,7 +2,7 @@ name: Tests automatisés
 
 on:
   pull_request:
-    branches: ['integration/security-alerts-lot2-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'integration/security-alert-guards-v27-20261209', feat/enterprise-multi-company-foundation-20261116, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
+    branches: ['integration/audit-ledger-drift-v27-20261209', 'integration/security-alerts-lot2-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'integration/security-alert-guards-v27-20261209', feat/enterprise-multi-company-foundation-20261116, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
   push:
     branches: [main]
 
