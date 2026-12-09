@@ -2,7 +2,7 @@ name: ESLint — JavaScript modifié
 
 on:
   pull_request:
-    branches: [main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'integration/security-alert-guards-v27-20261209', 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
+    branches: ['integration/stock-lock-order-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'integration/security-alert-guards-v27-20261209', 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
     paths:
       - 'eslint.config.mjs'
       - 'public/js/sidebar.js'
@@ -80,8 +80,10 @@ on:
       - 'server/tests/mobile-responsive-layout.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - '.github/workflows/lint.yml'
+      - 'server/tests/stock.test.js'
   push:
     branches:
+      - 'integration/stock-lock-order-v27-20261209'
       - 'integration/security-alert-guards-v27-20261209'
       - feat/enterprise-workspace-ux-20261117
     paths:
