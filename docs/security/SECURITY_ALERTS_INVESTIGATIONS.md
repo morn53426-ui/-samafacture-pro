@@ -67,7 +67,7 @@ Les endpoints sont tenant-scoped et utilisent les permissions `security.read` et
 
 La migration v27 ajoute `pro_security_alerts`, `pro_security_cases` et `pro_security_case_events`. La v28 étend seulement `pro_security_case_events` avec `details_json` ; elle ne réécrit ni ne supprime les preuves existantes. Les clés uniques empêchent les alertes dupliquées par empreinte et l'ouverture de plusieurs dossiers pour la même alerte dans un tenant. La création d'un dossier verrouille la ligne de l'alerte dans la transaction ; deux requêtes concurrentes pour la même alerte sont sérialisées, l'une créant le dossier et l'autre recevant un conflit sans ajouter un second historique. Les tables d'historique ne possèdent pas de FK vers les utilisateurs ou entre elles, afin de ne pas effacer les preuves par cascade lors d'une suppression de compte.
 
-Le rollback v27 retire seulement les triggers de la table d'événements de dossier. Il conserve les tables, alertes, dossiers et historiques ; il n'est pas conçu comme une suppression de données.
+Le rollback SQL 016 retire seulement les triggers append-only de la table d'événements de dossier. Il conserve les tables, alertes, dossiers, historiques et la colonne additive `details_json` ; il n'est pas conçu comme une suppression de données.
 
 Les triggers empêchent UPDATE/DELETE sur l'historique via les privilèges applicatifs habituels, mais ne protègent pas d'un administrateur MySQL ayant les privilèges DDL nécessaires pour désactiver les triggers, tronquer ou supprimer les tables. Conserver les comptes applicatifs au moindre privilège, séparer les comptes de migration et sauvegarder les preuves hors de portée de l'application.
 
