@@ -110,7 +110,7 @@ test('les archives historiques ne sont jamais purgées automatiquement', () => {
   );
 
   assert.doesNotMatch(backup, /nettoyerAnciennesSauvegardes|BACKUP_RETENTION_DAYS/);
-  assert.doesNotMatch(backup, /fs\\.promises\\.unlink\\(chemin\\)/,
+  assert.doesNotMatch(backup, /fs\.promises\.unlink\(chemin\)/,
     'aucune sauvegarde historique ne doit être supprimée par le worker');
   assert.match(backupTests, /une nouvelle sauvegarde conserve les archives historiques sans limite d’âge/,
     'la suite doit vérifier la conservation d’une archive ancienne après un nouveau dump');
