@@ -3045,6 +3045,18 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     if (![orderId, lineId, productId].every(value => Number.isSafeInteger(value) && value > 0)) {
       return res.status(400).json({ error: 'Commande, ligne et produit doivent être valides.' });
     }
+
+    // Vérification d'accès sans verrou : préserver le 404 inter-tenant avant de
+    // toucher au produit. La transaction prend ensuite les verrous dans l'ordre
+    // produit -> commande -> ligne, partagé avec la suppression du catalogue.
+    const [visibleOrders] = await pool.query(
+      'SELECT id FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? LIMIT 1',
+      [orderId, uid]
+    );
+    if (!visibleOrders.length) {
+      return res.status(404).json({ error: 'Commande fournisseur introuvable.' });
+    }
+
     conn = await pool.getConnection();
     await conn.beginTransaction();
     // Ordre partagé avec DELETE /produits : produit, commande, puis ligne.
