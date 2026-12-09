@@ -132,6 +132,40 @@ describe('Factures : calcul et numérotation', () => {
       'la réponse publique ne doit pas révéler le code qui protège la consultation');
   });
 
+  test('la liste et le détail fournissent le pays de l’entreprise pour adresser WhatsApp', async () => {
+    await pool.query("UPDATE users SET pays_code = 'SN' WHERE id = ?", [userId]);
+    await pool.query(
+      'UPDATE clients SET telephone = ?, whatsapp = ? WHERE id = ? AND user_id = ?',
+      ['78 123 45 67', '77 123 45 67', clientId, userId]
+    );
+
+    const created = await request(app)
+      .post('/api/factures')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Partage WhatsApp', quantite: 1, prix_unitaire: 10000, tva: 0 }]
+      });
+    assert.equal(created.status, 201, created.text);
+
+    const list = await request(app)
+      .get('/api/factures?type=facture&limite=50')
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(list.status, 200, list.text);
+    const listed = list.body.factures.find(row => Number(row.id) === Number(created.body.facture.id));
+    assert.ok(listed, 'la facture créée doit être présente dans la liste');
+    assert.equal(listed.client_pays_code, 'SN');
+    assert.equal(listed.client_whatsapp, '77 123 45 67');
+
+    const detail = await request(app)
+      .get('/api/factures/' + created.body.facture.id)
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.facture.client_pays_code, 'SN');
+    assert.equal(detail.body.facture.client_whatsapp, '77 123 45 67');
+  });
+
   test('la remise réduit la base imposable avant calcul de la TVA (remise + livraison)', async () => {
     const res = await request(app)
       .post('/api/factures')
