@@ -194,7 +194,7 @@ router.put('/security-alerts/:id/status', async (req, res, next) => {
       if (!ALERT_TRANSITIONS[previous]?.has(nextStatus)) {
         return { conflict: true, reason: 'invalid_transition' };
       }
-      if (nextStatus === 'dismissed' || nextStatus === 'resolved') {
+      if (nextStatus === 'open' || nextStatus === 'dismissed' || nextStatus === 'resolved') {
         const [activeCases] = await connection.query(
           `SELECT id FROM pro_security_cases
             WHERE tenant_scope_id = ? AND source_alert_id = ? AND status IN ('open', 'investigating')
@@ -222,7 +222,7 @@ router.put('/security-alerts/:id/status', async (req, res, next) => {
       return { status: nextStatus };
     });
     if (updated.missing) return res.status(404).json({ error: 'Alerte introuvable pour ce tenant.' });
-    if (updated.conflict && updated.reason === 'active_case') return res.status(409).json({ error: 'Clôturez d’abord le dossier d’investigation lié à cette alerte.' });
+    if (updated.conflict && updated.reason === 'active_case') return res.status(409).json({ error: 'Un dossier d’investigation actif est lié à cette alerte. Terminez ou réorientez le dossier avant de modifier ce statut.' });
     if (updated.conflict) return res.status(409).json({ error: 'Transition de statut impossible pour cette alerte.' });
     return res.json({ id, ...updated });
   } catch (error) {
@@ -300,6 +300,9 @@ router.post('/security-cases', async (req, res, next) => {
       if (existing.length) return { duplicate: true, caseId: Number(existing[0].id) };
 
       const alert = alerts[0];
+      if (['resolved', 'dismissed'].includes(alert.status)) {
+        return { closedAlert: true };
+      }
       const [insert] = await connection.query(
         `INSERT INTO pro_security_cases
           (tenant_scope_id, tenant_id, source_alert_id, title, severity, status, created_by_user_id)
@@ -331,6 +334,7 @@ router.post('/security-cases', async (req, res, next) => {
     });
     if (created.missing) return res.status(404).json({ error: 'Alerte introuvable pour ce tenant.' });
     if (created.duplicate) return res.status(409).json({ error: 'Un dossier existe déjà pour cette alerte.', case_id: created.caseId });
+    if (created.closedAlert) return res.status(409).json({ error: 'Impossible d’ouvrir un dossier sur une alerte résolue ou écartée. Un nouveau signal doit d’abord la rouvrir.' });
     return res.status(201).json({ id: created.caseId, status: 'open', alert_id: alertId });
   } catch (error) {
     return next(error);
