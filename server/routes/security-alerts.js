@@ -141,17 +141,42 @@ router.get('/security-alerts', async (req, res, next) => {
                   AND e.entity_type = 'security_alert'
                   AND e.entity_id = CAST(a.id AS CHAR) COLLATE utf8mb4_unicode_ci
                   AND e.event_type IN ('security.alert.created', 'security.alert.reopened')
-                ORDER BY e.chain_sequence DESC LIMIT 1) AS evidence_json
+                ORDER BY e.chain_sequence DESC LIMIT 1) AS evidence_json,
+              CASE WHEN a.rule_code = 'auth.login.failed.threshold' THEN
+                (SELECT COUNT(*)
+                   FROM pro_audit_events failed
+                  WHERE failed.tenant_scope_id = a.tenant_scope_id
+                    AND failed.tenant_id = a.tenant_id
+                    AND failed.event_type = 'auth.login.failed'
+                    AND failed.entity_type = 'account'
+                    AND failed.entity_id = source_auth_event.entity_id
+                    AND failed.outcome = 'failure'
+                    AND failed.created_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 15 MINUTE))
+              ELSE NULL END AS attempts_in_window
          FROM pro_security_alerts a
+         LEFT JOIN pro_audit_events source_auth_event
+           ON source_auth_event.id = a.source_event_id
+          AND source_auth_event.tenant_scope_id = a.tenant_scope_id
+          AND source_auth_event.tenant_id = a.tenant_id
+          AND source_auth_event.event_type = 'auth.login.failed'
+          AND source_auth_event.entity_type = 'account'
+          AND source_auth_event.outcome = 'failure'
         WHERE ${clause}
         ORDER BY FIELD(a.severity, 'critical', 'high', 'medium', 'low'), a.last_seen_at DESC, a.id DESC
         LIMIT ? OFFSET ?`,
       [...params, limit, offset]
     );
-    const visibleAlerts = alerts.map(({ evidence_json, ...alert }) => ({
-      ...alert,
-      evidence: safeEvidence(evidence_json)
-    }));
+    const visibleAlerts = alerts.map(({ evidence_json, attempts_in_window, ...alert }) => {
+      const evidence = safeEvidence(evidence_json) || {};
+      if (alert.rule_code === 'auth.login.failed.threshold') {
+        const attempts = Number(attempts_in_window);
+        evidence.attempts_in_window = Number.isSafeInteger(attempts) && attempts >= 0 ? attempts : 0;
+      }
+      return {
+        ...alert,
+        evidence: Object.keys(evidence).length ? evidence : null
+      };
+    });
     return res.json({
       alerts: visibleAlerts,
       pagination: {
@@ -194,7 +219,7 @@ router.put('/security-alerts/:id/status', async (req, res, next) => {
       if (!ALERT_TRANSITIONS[previous]?.has(nextStatus)) {
         return { conflict: true, reason: 'invalid_transition' };
       }
-      if (nextStatus === 'dismissed' || nextStatus === 'resolved') {
+      if (nextStatus === 'open' || nextStatus === 'dismissed' || nextStatus === 'resolved') {
         const [activeCases] = await connection.query(
           `SELECT id FROM pro_security_cases
             WHERE tenant_scope_id = ? AND source_alert_id = ? AND status IN ('open', 'investigating')
@@ -222,7 +247,7 @@ router.put('/security-alerts/:id/status', async (req, res, next) => {
       return { status: nextStatus };
     });
     if (updated.missing) return res.status(404).json({ error: 'Alerte introuvable pour ce tenant.' });
-    if (updated.conflict && updated.reason === 'active_case') return res.status(409).json({ error: 'Clôturez d’abord le dossier d’investigation lié à cette alerte.' });
+    if (updated.conflict && updated.reason === 'active_case') return res.status(409).json({ error: 'Un dossier d’investigation actif est lié à cette alerte. Terminez ou réorientez le dossier avant de modifier ce statut.' });
     if (updated.conflict) return res.status(409).json({ error: 'Transition de statut impossible pour cette alerte.' });
     return res.json({ id, ...updated });
   } catch (error) {
