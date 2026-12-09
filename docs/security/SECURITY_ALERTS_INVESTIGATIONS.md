@@ -45,7 +45,7 @@ Le multiplicateur de cinq est une heuristique initiale de triage, pas une règle
 
 Les statuts d'alerte sont `open`, `investigating`, `resolved` et `dismissed`.
 
-Un administrateur ou propriétaire peut ouvrir un dossier une seule fois par alerte. Le dossier suit les états `open`, `investigating`, `resolved` et `closed`. Les transitions sont vérifiées côté serveur. La progression et l'acteur sont enregistrés dans `pro_security_case_events`, table append-only protégée par des triggers SQL. Les changements métier et leurs entrées dans le registre d'audit signé sont atomiques.
+Un administrateur ou propriétaire peut ouvrir un dossier une seule fois par alerte encore active (`open` ou `investigating`). Une alerte `resolved` ou `dismissed` ne peut pas être rattachée à un nouveau dossier ; seul un nouveau signal détecté peut la rouvrir automatiquement. Tant qu'un dossier est `open` ou `investigating`, le statut de l'alerte ne peut pas être remis à `open`, résolu ou écarté directement ; les statuts de l'alerte et du dossier sont pilotés ensemble par le cycle d'investigation. Le dossier suit les états `open`, `investigating`, `resolved` et `closed`. Les transitions sont vérifiées côté serveur. La progression et l'acteur sont enregistrés dans `pro_security_case_events`, table append-only protégée par des triggers SQL. Les changements métier et leurs entrées dans le registre d'audit signé sont atomiques.
 
 La première version ne collecte pas de commentaires libres, de justificatifs d'identité ou de documents bancaires. L'investigation est donc une piste de travail interne, volontairement limitée aux faits observables dans l'application.
 
@@ -62,7 +62,7 @@ Les endpoints sont tenant-scoped et utilisent les permissions `security.read` et
 
 ## Stockage et exploitation
 
-La migration v27 ajoute `pro_security_alerts`, `pro_security_cases` et `pro_security_case_events`. Les clés uniques empêchent les alertes dupliquées par empreinte et l'ouverture de plusieurs dossiers pour la même alerte dans un tenant. Les tables d'historique ne possèdent pas de FK vers les utilisateurs ou entre elles, afin de ne pas effacer les preuves par cascade lors d'une suppression de compte.
+La migration v27 ajoute `pro_security_alerts`, `pro_security_cases` et `pro_security_case_events`. Les clés uniques empêchent les alertes dupliquées par empreinte et l'ouverture de plusieurs dossiers pour la même alerte dans un tenant. La création d'un dossier verrouille aussi la ligne de l'alerte dans la transaction : deux requêtes concurrentes pour la même alerte sont sérialisées, l'une crée le dossier et l'autre reçoit un conflit sans ajouter un second historique. Les tables d'historique ne possèdent pas de FK vers les utilisateurs ou entre elles, afin de ne pas effacer les preuves par cascade lors d'une suppression de compte.
 
 Le rollback v27 retire seulement les triggers de la table d'événements de dossier. Il conserve les tables, alertes, dossiers et historiques ; il n'est pas conçu comme une suppression de données.
 
