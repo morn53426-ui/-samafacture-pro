@@ -32,8 +32,17 @@ function isBackupEnabled() {
   return process.env.BACKUP_ENABLED !== 'false';
 }
 
-function shouldUseShellForMysqldump(bin, platform = process.platform) {
-  return platform === 'win32' && /\.(?:cmd|bat)$/i.test(String(bin || ''));
+function resolveMysqldumpInvocation(bin, platform = process.platform) {
+  const configuredPath = String(bin || '');
+  const executablePath = configuredPath.startsWith('"') && configuredPath.endsWith('"')
+    ? configuredPath.slice(1, -1)
+    : configuredPath;
+  const shell = platform === 'win32' && /\.(?:cmd|bat)$/i.test(executablePath);
+
+  return {
+    file: shell ? '"' + executablePath + '"' : executablePath,
+    shell
+  };
 }
 
 function getBackupCredentials() {
@@ -73,10 +82,11 @@ async function runMysqldump(outputPath, encryptionKey = null) {
   const env = { ...process.env, MYSQL_PWD: credentials.password };
   // Sous Windows, les wrappers .cmd/.bat doivent être lancés via un shell.
   // MYSQLDUMP_PATH est une configuration opérateur, pas une entrée HTTP.
-  const dump = spawn(bin, args, {
+  const invocation = resolveMysqldumpInvocation(bin);
+  const dump = spawn(invocation.file, args, {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
-    shell: shouldUseShellForMysqldump(bin)
+    shell: invocation.shell
   });
   let stderr = '';
   dump.stderr.on('data', (chunk) => {
@@ -227,7 +237,7 @@ function startBackupScheduler(options = {}) {
 
 module.exports = {
   startBackupScheduler,
-  shouldUseShellForMysqldump,
+  resolveMysqldumpInvocation,
   effectuerSauvegarde,
   executerSauvegardeQuotidienne,
   BACKUP_DIR
