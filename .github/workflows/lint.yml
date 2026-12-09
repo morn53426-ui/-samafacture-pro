@@ -20,6 +20,7 @@ on:
       - 'public/js/admin.js'
       - 'public/js/visitor-analytics.js'
       - 'public/js/theme.js'
+      - 'public/js/decimal-input.js'
       - 'server/routes/admin.js'
       - 'server/routes/analytics.js'
       - 'server/utils/sunupilot-analytics.js'
@@ -37,6 +38,11 @@ on:
       - 'server/tests/catalogue-type.test.js'
       - 'server/tests/dashboard-regression.test.js'
       - 'server/tests/professional-reports-timezone.test.js'
+      - 'server/routes/payment-webhooks.js'
+      - 'server/config/payments.js'
+      - 'server/services/invoice-checkout-lifecycle.js'
+      - 'server/tests/invoice-checkout-concurrency.test.js'
+      - 'server/tests/invoice-checkout-lifecycle.test.js'
       - 'server/tests/factures.test.js'
       - 'server/routes/clients.js'
       - 'server/tests/client-history-protection.test.js'
@@ -60,6 +66,8 @@ on:
       - 'server/tests/company-groups.test.js'
       - 'server/tests/invoice-quota-migration-v8.test.js'
       - 'server/tests/facture-pdf.test.js'
+      - 'server/tests/invoice-line-input-widths.test.js'
+      - 'server/tests/invoice-tax-input-validation.test.js'
       - 'server/config/backup.js'
       - 'server/tests/restore-backup-roundtrip.test.js'
       - 'server/tests/auth.test.js'
@@ -67,6 +75,9 @@ on:
       - 'server/tests/google-account-concurrency.test.js'
       - 'server/tests/register-concurrency.test.js'
       - 'server/tests/paiements.test.js'
+      - 'server/services/saas-subscription-simulation-runner.js'
+      - 'server/tests/saas-subscription-simulation-runner.test.js'
+      - 'server/config/scheduler.js'
       - 'server/tests/backup.test.js'
       - 'server/app.js'
       - 'server/utils/log-sanitizer.js'
@@ -120,6 +131,7 @@ jobs:
           public/js/admin.js
           public/js/visitor-analytics.js
           public/js/theme.js
+          public/js/decimal-input.js
           server/routes/admin.js
           server/routes/analytics.js
           server/utils/sunupilot-analytics.js
@@ -150,6 +162,11 @@ jobs:
           server/tests/catalogue-type.test.js
           server/tests/dashboard-regression.test.js
           server/tests/professional-reports-timezone.test.js
+          server/routes/payment-webhooks.js
+          server/config/payments.js
+          server/services/invoice-checkout-lifecycle.js
+          server/tests/invoice-checkout-concurrency.test.js
+          server/tests/invoice-checkout-lifecycle.test.js
           server/tests/factures.test.js
           server/routes/clients.js
           server/tests/client-history-protection.test.js
@@ -173,6 +190,8 @@ jobs:
           server/tests/company-groups.test.js
           server/tests/invoice-quota-migration-v8.test.js
           server/tests/facture-pdf.test.js
+          server/tests/invoice-line-input-widths.test.js
+          server/tests/invoice-tax-input-validation.test.js
           server/config/backup.js
           server/tests/restore-backup-roundtrip.test.js
           server/tests/auth.test.js
@@ -180,6 +199,9 @@ jobs:
           server/tests/google-account-concurrency.test.js
           server/tests/register-concurrency.test.js
           server/tests/paiements.test.js
+          server/services/saas-subscription-simulation-runner.js
+          server/tests/saas-subscription-simulation-runner.test.js
+          server/config/scheduler.js
           server/tests/backup.test.js
           server/app.js
           server/utils/log-sanitizer.js

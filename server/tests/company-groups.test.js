@@ -4,16 +4,19 @@ const request = require('supertest');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
-const { dispatchPendingEmails } = require('../email-outbox');
+// ./setup doit rester importé avant tout module qui charge config/db.js (email-outbox inclus) :
+// il fixe DB_NAME=samafacture_test avant la création du pool MySQL.
 const {
   app,
   pool,
   setupTestDatabase,
   emailDeTest,
   nettoyerUtilisateur,
+  neutraliserDonneesAvantMigration,
   teardownTestEnvironment
 } = require('./setup');
+const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
+const { dispatchPendingEmails } = require('../email-outbox');
 
 let groupOwnerId;
 let subsidiaryOwnerId;
@@ -85,13 +88,17 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    timeout: 45000
+    // Les migrations v8 → v25 créent de nombreuses tables. Sur Windows, MySQL/WAMP
+    // synchronise chaque écriture sur disque et peut dépasser plusieurs minutes ; la CI
+    // Linux reste bien en dessous. Garder une borne explicite évite un blocage silencieux.
+    timeout: 300000
   });
 }
 
 
 before(async () => {
   await setupTestDatabase();
+  await neutraliserDonneesAvantMigration();
   assert.match(String(process.env.DB_NAME || ''), /test/i,
     'La simulation d’upgrade destructif doit rester sur une base dédiée de test.');
 

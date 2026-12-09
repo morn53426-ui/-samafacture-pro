@@ -49,6 +49,33 @@ describe('Factures : calcul et numérotation', () => {
     await nettoyerUtilisateur(userId);
   });
 
+  test('une échéance antérieure à l’émission ou une date invalide est refusée', async () => {
+    const base = {
+      client_id: clientId,
+      type: 'facture',
+      lignes: [{ designation: 'Article dates', quantite: 1, prix_unitaire: 1000, tva: 0 }]
+    };
+    const post = (extra) => request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...base, ...extra });
+
+    const avant = await post({ date_emission: '2026-11-29', date_echeance: '2026-11-13' });
+    assert.equal(avant.status, 400, avant.text);
+    assert.match(avant.body.error, /échéance/i);
+
+    const invalide = await post({ date_emission: '2026-02-30' });
+    assert.equal(invalide.status, 400, invalide.text);
+
+    const devisAvant = await post({ type: 'devis', date_emission: '2026-11-29', date_validite: '2026-11-13' });
+    assert.equal(devisAvant.status, 400, devisAvant.text);
+
+    const ok = await post({ date_emission: '2026-11-29', date_echeance: '2026-12-13' });
+    assert.equal(ok.status, 201, ok.text);
+    const meme = await post({ date_emission: '2026-11-29', date_echeance: '2026-11-29' });
+    assert.equal(meme.status, 201, meme.text);
+  });
+
   test('le calcul de la TVA est correct sur une facture simple (sans remise)', async () => {
     const res = await request(app)
       .post('/api/factures')

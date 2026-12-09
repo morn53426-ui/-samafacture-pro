@@ -120,7 +120,7 @@ function createFactureTemplates(helpers) {
     return (Array.isArray(lignes) ? lignes : []).map(l => `
       <tr class="sf-document-line">
         <td class="sf-doc-description" data-label="Désignation">${escapeHtml(l.designation || '')}</td>
-        <td class="mono sf-doc-qty" data-label="Quantité">${escapeHtml(l.quantite ?? '')}</td>
+        <td class="mono sf-doc-qty${String(l.quantite ?? '').length > 7 ? ' sf-doc-qty-long' : ''}" data-label="Quantité">${escapeHtml(l.quantite ?? '')}</td>
         <td class="mono sf-doc-unit-price" data-label="Prix unitaire HT">${formatMontant(Number(l.prix_unitaire) || 0)}</td>
         <td class="mono sf-doc-tax-rate" data-label="TVA">${escapeHtml(l.tva ?? 0)}%</td>
         <td class="mono sf-doc-line-total" data-label="Montant TTC">${formatMontant(Number(l.total_ligne) || 0)}</td>
