@@ -82,6 +82,7 @@ on:
       - '.github/workflows/lint.yml'
   push:
     branches:
+      - 'integration/security-alert-guards-v27-20261209'
       - feat/enterprise-workspace-ux-20261117
     paths:
       - 'eslint.config.mjs'
