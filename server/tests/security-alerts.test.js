@@ -415,6 +415,42 @@ test('dossier d’investigation : création idempotente, transitions et historiq
   assert.equal(alertAfterCreate.body.alerts[0].status, 'investigating');
   assert.equal(Number(alertAfterCreate.body.alerts[0].case_id), caseId);
 
+  const assigneeList = await request(app)
+    .get('/api/pro/security-cases/assignees')
+    .set(auth(ownerAToken));
+  assert.equal(assigneeList.status, 200, assigneeList.text);
+  assert.ok(assigneeList.body.assignees.some(person => Number(person.id) === ownerA));
+  assert.ok(assigneeList.body.assignees.some(person => Number(person.id) === memberA));
+  assert.ok(!assigneeList.body.assignees.some(person => Number(person.id) === ownerB));
+
+  const assigned = await request(app)
+    .put('/api/pro/security-cases/' + caseId + '/assignee')
+    .set(auth(ownerAToken))
+    .send({ assigned_to_user_id: memberA });
+  assert.equal(assigned.status, 200, assigned.text);
+  assert.equal(Number(assigned.body.assigned_to_user_id), memberA);
+
+  const crossTenantAssignee = await request(app)
+    .put('/api/pro/security-cases/' + caseId + '/assignee')
+    .set(auth(ownerAToken))
+    .send({ assigned_to_user_id: ownerB });
+  assert.equal(crossTenantAssignee.status, 400, crossTenantAssignee.text);
+
+  const noteText = 'Analyse avec contact test@example.test, IBAN SN12345678901234567890, jeton Bearer abc.def_ghi et carte 4111111111111111.';
+  const note = await request(app)
+    .post('/api/pro/security-cases/' + caseId + '/notes')
+    .set(auth(ownerAToken))
+    .send({ note: noteText });
+  assert.equal(note.status, 201, note.text);
+  assert.match(note.body.event.details.note, /\\[EMAIL MASQUÉ\\]/);
+  assert.match(note.body.event.details.note, /\\[IBAN MASQUÉ\\]/);
+  assert.match(note.body.event.details.note, /\\[JETON MASQUÉ\\]/);
+  assert.match(note.body.event.details.note, /\\[NUMÉRO DE CARTE MASQUÉ\\]/);
+
+  const assignedCase = await request(app).get('/api/pro/security-cases').set(auth(ownerAToken));
+  assert.equal(assignedCase.status, 200, assignedCase.text);
+  assert.equal(Number(assignedCase.body.cases[0].assigned_to_user_id), memberA);
+
   const resetAlertWhileCaseActive = await request(app)
     .put('/api/pro/security-alerts/' + alertId + '/status')
     .set(auth(ownerAToken))
@@ -456,9 +492,11 @@ test('dossier d’investigation : création idempotente, transitions et historiq
     .set(auth(ownerAToken));
   assert.equal(timeline.status, 200, timeline.text);
   assert.deepEqual(timeline.body.events.map(event => event.event_type), [
-    'case.created', 'case.status_changed', 'case.status_changed'
+    'case.created', 'case.assigned', 'case.note_added', 'case.status_changed', 'case.status_changed'
   ]);
-  assert.deepEqual(timeline.body.events.map(event => event.to_status), ['open', 'investigating', 'resolved']);
+  assert.deepEqual(timeline.body.events.map(event => event.to_status), ['open', 'open', 'open', 'investigating', 'resolved']);
+  const timelineNote = timeline.body.events.find(event => event.event_type === 'case.note_added');
+  assert.match(timelineNote.details.note, /\\[EMAIL MASQUÉ\\]/);
 
   const alertResolved = await request(app).get('/api/pro/security-alerts').set(auth(ownerAToken));
   assert.equal(alertResolved.body.alerts[0].status, 'resolved');
@@ -479,7 +517,7 @@ test('dossier d’investigation : création idempotente, transitions et historiq
     'SELECT id FROM pro_security_case_events WHERE tenant_scope_id = ? AND case_id = ?',
     [ownerA, caseId]
   );
-  assert.equal(historyRows.length, 3);
+  assert.equal(historyRows.length, 5);
   await assert.rejects(
     () => pool.query('UPDATE pro_security_case_events SET to_status = ? WHERE id = ?', ['open', historyRows[0].id]),
     error => /append-only/i.test(String(error.sqlMessage || error.message))
@@ -544,6 +582,12 @@ test('les dossiers et leur historique restent invisibles hors du tenant proprié
     .get('/api/pro/security-cases/' + caseId + '/events')
     .set(auth(ownerBToken));
   assert.equal(hiddenTimeline.status, 404, hiddenTimeline.text);
+
+  const hiddenNote = await request(app)
+    .post('/api/pro/security-cases/' + caseId + '/notes')
+    .set(auth(ownerBToken))
+    .send({ note: 'Note tenant non autorisée.' });
+  assert.equal(hiddenNote.status, 404, hiddenNote.text);
 
   const forbiddenChange = await request(app)
     .put('/api/pro/security-alerts/' + alertId + '/status')
