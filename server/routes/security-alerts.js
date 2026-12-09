@@ -293,13 +293,15 @@ router.post('/security-cases', async (req, res, next) => {
         [alertId, scope]
       );
       if (!alerts.length) return { missing: true };
+      const alert = alerts[0];
+      if (['resolved', 'dismissed'].includes(alert.status)) return { inactive: true };
       const [existing] = await connection.query(
         'SELECT id FROM pro_security_cases WHERE tenant_scope_id = ? AND source_alert_id = ? LIMIT 1',
         [scope, alertId]
       );
       if (existing.length) return { duplicate: true, caseId: Number(existing[0].id) };
 
-      const alert = alerts[0];
+
       const [insert] = await connection.query(
         `INSERT INTO pro_security_cases
           (tenant_scope_id, tenant_id, source_alert_id, title, severity, status, created_by_user_id)
@@ -330,6 +332,7 @@ router.post('/security-cases', async (req, res, next) => {
       return { caseId };
     });
     if (created.missing) return res.status(404).json({ error: 'Alerte introuvable pour ce tenant.' });
+    if (created.inactive) return res.status(409).json({ error: 'Une alerte résolue ou écartée ne peut pas ouvrir un nouveau dossier.' });
     if (created.duplicate) return res.status(409).json({ error: 'Un dossier existe déjà pour cette alerte.', case_id: created.caseId });
     return res.status(201).json({ id: created.caseId, status: 'open', alert_id: alertId });
   } catch (error) {
