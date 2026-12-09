@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS users (
   plan VARCHAR(20) NOT NULL DEFAULT 'gratuit', -- gratuit | starter | pro | entreprise
   trial_plan VARCHAR(20) NULL, -- starter (libellé Standard), pro | entreprise
   trial_started_at DATETIME NULL, -- UTC, NULL pour les comptes historiques
-  trial_ends_at DATETIME NULL, -- fin exclusive de l'essai de 15 jours, UTC
+  trial_ends_at DATETIME NULL, -- fin exclusive de l'essai gratuit, UTC
   trial_status VARCHAR(20) NOT NULL DEFAULT 'not_started', -- not_started | trialing | expired
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_users_email (email),
