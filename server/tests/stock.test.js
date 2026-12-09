@@ -1,5 +1,7 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
@@ -424,6 +426,23 @@ describe('Décompte et restitution automatique du stock', () => {
     } finally {
       await nettoyerUtilisateur(foreignUserId);
     }
+  });
+
+
+  test('la réception ne recalcule que les produits déjà verrouillés pour cette opération', () => {
+    const routeSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'professionnel.js'), 'utf8');
+    const updateStart = routeSource.indexOf('const receivedProductIds = [...new Set(itemsToReceive');
+    assert.ok(updateStart >= 0, 'la réception doit dériver la liste depuis les seules lignes réceptionnées');
+
+    const updateEnd = routeSource.indexOf('await conn.commit();', updateStart);
+    assert.ok(updateEnd > updateStart, 'la mise à jour ciblée doit précéder le commit de réception');
+    const stockUpdate = routeSource.slice(updateStart, updateEnd);
+    assert.match(stockUpdate, /\.sort\(\(a, b\) => a - b\)/,
+      'les identifiants doivent conserver un ordre de verrouillage déterministe');
+    assert.match(stockUpdate, /p\.id IN \(\$\{receivedProductIds\.map/,
+      'la mise à jour ne doit viser que les produits réceptionnés');
+    assert.doesNotMatch(stockUpdate, /WHERE p\.user_id = \? AND EXISTS/,
+      'la réception ne doit pas verrouiller tout le catalogue du tenant');
   });
 
   test('la création de facture verrouille le produit avant sa ligne pour éviter la course avec sa suppression', async () => {
