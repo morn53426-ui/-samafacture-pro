@@ -3047,6 +3047,17 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     }
     conn = await pool.getConnection();
     await conn.beginTransaction();
+    // Vérification non verrouillante du propriétaire avant tout verrou produit.
+    // Elle préserve le 404 pour une commande d'un autre tenant sans inverser
+    // l'ordre des verrous exclusifs (produit -> commande -> ligne).
+    const [visibleOrders] = await conn.query(
+      'SELECT id FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ?',
+      [orderId, uid]
+    );
+    if (!visibleOrders.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Commande fournisseur introuvable.' });
+    }
     // Ordre partagé avec DELETE /produits : produit, commande, puis ligne.
     // Le verrou produit précède la lecture verrouillée de la ligne liée pour éviter
     // qu'une suppression ne détienne le produit en attendant cette même ligne.
