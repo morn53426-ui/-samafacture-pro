@@ -6,7 +6,7 @@ on:
     types: [opened, synchronize, reopened]
 
   push:
-    branches: ['integration/security-alert-guards-v27-20261209']
+    branches: ['integration/stock-lock-order-v27-20261209', 'integration/security-alert-guards-v27-20261209']
 
 permissions:
   contents: read

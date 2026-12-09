@@ -83,6 +83,7 @@ on:
       - 'server/tests/stock.test.js'
   push:
     branches:
+      - 'integration/stock-lock-order-v27-20261209'
       - 'integration/security-alert-guards-v27-20261209'
       - feat/enterprise-workspace-ux-20261117
     paths:
