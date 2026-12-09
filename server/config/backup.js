@@ -237,8 +237,8 @@ function startBackupScheduler(options = {}) {
 
 module.exports = {
   startBackupScheduler,
-  resolveMysqldumpInvocation,
   effectuerSauvegarde,
   executerSauvegardeQuotidienne,
-  BACKUP_DIR
+  BACKUP_DIR,
+  resolveMysqldumpInvocation
 };
