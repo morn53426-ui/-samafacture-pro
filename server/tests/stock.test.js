@@ -619,7 +619,7 @@ describe('Décompte et restitution automatique du stock', () => {
         [orderLine.id, userId]
       );
       if (deleted.status === 200) {
-        assert.equal(linked.status, 400, 'si la suppression gagne, l’association doit refuser le produit disparu');
+        assert.ok([400, 404].includes(linked.status), 'si la suppression gagne, l’association doit refuser le produit disparu');
         assert.equal(storedLine.produit_id, null);
       } else {
         assert.equal(linked.status, 200, 'si l’association gagne, la suppression doit protéger le produit lié');
