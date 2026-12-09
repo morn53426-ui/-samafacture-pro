@@ -2,7 +2,7 @@ name: Audit statique — code inutilisé
 
 on:
   pull_request:
-    branches: [main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'integration/security-alert-guards-v27-20261209']
+    branches: ['integration/stock-lock-order-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'integration/security-alert-guards-v27-20261209']
     paths:
       - 'server/**'
       - 'mobile/**'
@@ -10,7 +10,7 @@ on:
       - 'scripts/**'
       - '.github/workflows/audit-statique.yml'
   push:
-    branches: ['integration/security-alert-guards-v27-20261209']
+    branches: ['integration/stock-lock-order-v27-20261209', 'integration/security-alert-guards-v27-20261209']
     paths:
       - 'server/**'
       - 'mobile/**'
