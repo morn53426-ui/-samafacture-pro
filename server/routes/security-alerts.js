@@ -382,11 +382,25 @@ router.put('/security-cases/:id/status', async (req, res, next) => {
     const updated = await withTransaction(async connection => {
       // Même ordre que le moteur de signaux : chaîne, alerte, puis dossier.
       await lockAuditChainHead(connection, scope);
+      // L'alerte est verrouillée avant le dossier, comme dans le moteur de signaux.
+      // La prélecture reste non bloquante ; les verrous exclusifs gardent l'ordre
+      // chaîne d'audit → alerte → dossier.
+      const [caseRefs] = await connection.query(
+        'SELECT source_alert_id FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? LIMIT 1',
+        [caseId, scope]
+      );
+      if (!caseRefs.length) return { missing: true };
+      const sourceAlertId = Number(caseRefs[0].source_alert_id);
+      const [alerts] = await connection.query(
+        'SELECT id FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
+        [sourceAlertId, scope]
+      );
+      if (!alerts.length) return { missing: true };
       const [rows] = await connection.query(
         'SELECT id, source_alert_id, status FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
         [caseId, scope]
       );
-      if (!rows.length) return { missing: true };
+      if (!rows.length || Number(rows[0].source_alert_id) !== sourceAlertId) return { missing: true };
       const current = rows[0];
       if (current.status === 'closed') return { conflict: true };
       if (current.status === nextStatus) return { unchanged: true, status: current.status };
