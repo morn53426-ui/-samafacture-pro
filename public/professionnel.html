@@ -616,9 +616,10 @@ async function loadSecurityCentre() {
   if (status) params.set('status', status);
   el('security-status').textContent = 'Chargement des alertes et dossiers…';
   try {
-    const [alertResponse, caseResponse] = await Promise.all([
+    const [alertResponse, caseResponse, assigneeResponse] = await Promise.all([
       Api.get('/pro/security-alerts?' + params.toString()),
-      Api.get('/pro/security-cases?page=1&limit=20')
+      Api.get('/pro/security-cases?page=1&limit=20'),
+      Api.get('/pro/security-cases/assignees')
     ]);
     if (requestSequence !== securityRequestSequence) return;
     const statusLabels = { open: 'Nouvelle', investigating: 'En analyse', resolved: 'Résolue', dismissed: 'Écartée', closed: 'Clôturé' };
@@ -654,6 +655,7 @@ async function loadSecurityCentre() {
         (canDismiss ? '<button class="btn btn-sm btn-outline" type="button" data-security-action="dismiss-alert" data-alert-id="' + alertId + '">Écarter</button>' : '') +
         '</div></div>';
     }).join(''));
+    const assignees = assigneeResponse.assignees || [];
     setList('security-cases-list', (caseResponse.cases || []).map(item => {
       const caseId = Number(item.id);
       const actions = {
@@ -665,10 +667,26 @@ async function loadSecurityCentre() {
       const buttons = can('security.manage') ? (actions[item.status] || []).map(action =>
         '<button class="btn btn-sm btn-outline" type="button" data-security-action="case-status" data-case-id="' + caseId + '" data-status="' + action[0] + '">' + escapeHtml(action[1]) + '</button>'
       ).join('') : '';
+      const selectedAssignee = item.assigned_to_user_id == null ? '' : String(Number(item.assigned_to_user_id));
+      const assigneeOptions = '<option value="">Non attribué</option>' + assignees.map(person =>
+        '<option value="' + Number(person.id) + '"' + (selectedAssignee === String(Number(person.id)) ? ' selected' : '') + '>' +
+        escapeHtml(person.nom || ('Membre #' + Number(person.id))) + '</option>'
+      ).join('');
+      const assignmentControls = can('security.manage')
+        ? '<div class="pro-inline-fields"><select aria-label="Responsable du dossier #' + caseId + '" data-security-assignee="' + caseId + '">' +
+          assigneeOptions + '</select><button class="btn btn-sm btn-outline" type="button" data-security-action="assign-case" data-case-id="' + caseId + '">Affecter</button></div>'
+        : '<small>Responsable : ' + escapeHtml(item.assigned_to_name || 'Non attribué') + '</small>';
+      const noteControls = can('security.manage')
+        ? '<div class="pro-inline-fields"><textarea rows="2" maxlength="4000" aria-label="Note du dossier #' + caseId + '" data-security-note="' + caseId + '" placeholder="Ajouter une note interne…"></textarea>' +
+          '<button class="btn btn-sm btn-outline" type="button" data-security-action="case-note" data-case-id="' + caseId + '">Ajouter la note</button></div>'
+        : '';
+      const historyButton = '<button class="btn btn-sm btn-outline" type="button" data-security-action="case-history" data-case-id="' + caseId + '">Historique</button>';
       return '<div class="pro-list-row"><div><strong>Dossier #' + caseId + ' · ' + escapeHtml(item.title) + '</strong>' +
         '<small>' + escapeHtml(item.alert_summary || '') + '</small><small>' +
         escapeHtml(severityLabels[item.severity] || item.severity) + ' · ' +
-        escapeHtml(statusLabels[item.status] || item.status) + ' · ' + formatDate(item.updated_at) + '</small></div><div>' + buttons + '</div></div>';
+        escapeHtml(statusLabels[item.status] || item.status) + ' · ' + formatDate(item.updated_at) + '</small>' +
+        assignmentControls + noteControls + '<div data-case-history="' + caseId + '" hidden></div></div><div>' +
+        buttons + historyButton + '</div></div>';
     }).join(''));
     const alertCount = (alertResponse.alerts || []).length;
     const caseCount = (caseResponse.cases || []).length;
@@ -681,8 +699,10 @@ async function loadSecurityCentre() {
 
 async function handleSecurityAction(event) {
   const button = event.target.closest('button[data-security-action]');
-  if (!button || !can('security.manage')) return;
+  if (!button) return;
   const action = button.dataset.securityAction;
+  const caseId = Number(button.dataset.caseId);
+  if (action !== 'case-history' && !can('security.manage')) return;
   button.disabled = true;
   try {
     if (action === 'create-case') {
@@ -692,8 +712,44 @@ async function handleSecurityAction(event) {
       await Api.put('/pro/security-alerts/' + Number(button.dataset.alertId) + '/status', { status: 'dismissed', resolution_code: 'false_positive' });
       showToast('Alerte écartée.', 'success');
     } else if (action === 'case-status') {
-      await Api.put('/pro/security-cases/' + Number(button.dataset.caseId) + '/status', { status: button.dataset.status });
+      await Api.put('/pro/security-cases/' + caseId + '/status', { status: button.dataset.status });
       showToast('Statut du dossier mis à jour.', 'success');
+    } else if (action === 'assign-case') {
+      const field = document.querySelector('[data-security-assignee="' + caseId + '"]');
+      await Api.put('/pro/security-cases/' + caseId + '/assignee', {
+        assigned_to_user_id: field && field.value ? Number(field.value) : null
+      });
+      showToast('Responsable du dossier mis à jour.', 'success');
+    } else if (action === 'case-note') {
+      const field = document.querySelector('[data-security-note="' + caseId + '"]');
+      const note = field ? field.value.trim() : '';
+      if (note.length < 3) throw new Error('Saisissez une note de trois caractères minimum.');
+      await Api.post('/pro/security-cases/' + caseId + '/notes', { note });
+      showToast('Note ajoutée à l’historique du dossier.', 'success');
+    } else if (action === 'case-history') {
+      const response = await Api.get('/pro/security-cases/' + caseId + '/events');
+      const history = document.querySelector('[data-case-history="' + caseId + '"]');
+      const labels = {
+        'case.created': 'Dossier créé',
+        'case.status_changed': 'Statut modifié',
+        'case.reopened': 'Dossier rouvert',
+        'case.assigned': 'Responsable affecté',
+        'case.unassigned': 'Responsable retiré',
+        'case.note_added': 'Note ajoutée'
+      };
+      history.innerHTML = (response.events || []).map(item => {
+        const details = item.details && typeof item.details === 'object' ? item.details : {};
+        let summary = '';
+        if (typeof details.note === 'string') summary = details.note;
+        else if (details.assigned_to_user_id) summary = 'Responsable : ' + Number(details.assigned_to_user_id);
+        else if (Object.prototype.hasOwnProperty.call(details, 'assigned_to_user_id')) summary = 'Dossier non attribué';
+        else if (item.from_status || item.to_status) summary = (item.from_status || '—') + ' → ' + (item.to_status || '—');
+        return '<div><strong>' + escapeHtml(labels[item.event_type] || item.event_type) + '</strong><small>' +
+          escapeHtml(summary) + ' · ' + formatDate(item.created_at) + '</small></div>';
+      }).join('') || '<small>Aucun événement enregistré.</small>';
+      history.hidden = false;
+      button.disabled = false;
+      return;
     }
     await loadSecurityCentre();
   } catch (error) {
