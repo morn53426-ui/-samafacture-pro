@@ -63,6 +63,7 @@ on:
       - 'server/tests/setup.js'
       - 'server/tests/company-group-ui.test.js'
       - 'server/tests/company-groups.test.js'
+      - 'server/tests/catalogue-type.test.js'
       - 'server/tests/invoice-quota-migration-v8.test.js'
       - 'server/tests/facture-pdf.test.js'
       - 'server/tests/invoice-line-input-widths.test.js'
@@ -182,6 +183,7 @@ jobs:
           server/tests/setup.js
           server/tests/company-group-ui.test.js
           server/tests/company-groups.test.js
+          server/tests/catalogue-type.test.js
           server/tests/invoice-quota-migration-v8.test.js
           server/tests/facture-pdf.test.js
           server/tests/invoice-line-input-widths.test.js
