@@ -646,6 +646,33 @@ describe('Décompte et restitution automatique du stock', () => {
       await Promise.allSettled([deletePromise, linkPromise].filter(Boolean));
     }
   });
+
+  test('la réception ne resynchronise que les produits préverrouillés pour cette opération', () => {
+    const routeSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'professionnel.js'), 'utf8');
+    const preflightStart = routeSource.indexOf('const preflightProductIds = [...new Set(preflightLines');
+    assert.ok(preflightStart >= 0, 'la réception doit dériver les produits depuis les seules lignes demandées');
+
+    const lockingEnd = routeSource.indexOf('const [orderRows]', preflightStart);
+    assert.ok(lockingEnd > preflightStart, 'les verrous produits doivent être pris avant le verrou de la commande');
+    const lockingSource = routeSource.slice(preflightStart, lockingEnd);
+    assert.match(lockingSource, /\.sort\(\(a, b\) => a - b\)/,
+      'les produits doivent être verrouillés dans un ordre déterministe');
+    assert.match(lockingSource, /WHERE user_id = \? AND id IN \(\$\{preflightProductIds\.map/,
+      'le verrouillage doit se limiter aux produits pré-identifiés');
+    assert.match(lockingSource, /ORDER BY id FOR UPDATE/,
+      'les verrous SQL doivent suivre l’ordre croissant des identifiants');
+
+    const updateStart = routeSource.indexOf('// Seuls les produits déjà verrouillés par cette réception doivent être resynchronisés.');
+    assert.ok(updateStart >= 0, 'la resynchronisation ciblée du stock doit être explicitement documentée');
+    const updateEnd = routeSource.indexOf('await conn.commit();', updateStart);
+    assert.ok(updateEnd > updateStart, 'la mise à jour ciblée doit précéder le commit de réception');
+    const stockUpdate = routeSource.slice(updateStart, updateEnd);
+    assert.match(stockUpdate, /p\.id IN \(\$\{preflightProductIds\.map/,
+      'la resynchronisation ne doit viser que les produits verrouillés pour cette réception');
+    assert.doesNotMatch(stockUpdate, /WHERE p\.user_id = \?\s+AND EXISTS/,
+      'la réception ne doit pas élargir son UPDATE à tout le catalogue du tenant');
+  });
+
 });
 
 // Fermeture des ressources après les hooks de nettoyage métier de ce fichier.
