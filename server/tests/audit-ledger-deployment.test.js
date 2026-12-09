@@ -102,3 +102,16 @@ test('la restauration utilise les identifiants DDL, jamais les identifiants du c
   assert.match(restore, /restoreUser === \(process\.env\.DB_USER \|\| 'root'\)/);
   assert.match(restore, /MYSQL_PWD: restorePassword/);
 });
+
+test('les archives historiques ne sont jamais purgées automatiquement', () => {
+  const backupTests = fs.readFileSync(
+    path.join(root, 'server', 'tests', 'backup.test.js'),
+    'utf8'
+  );
+
+  assert.doesNotMatch(backup, /nettoyerAnciennesSauvegardes|BACKUP_RETENTION_DAYS/);
+  assert.doesNotMatch(backup, /fs\\.promises\\.unlink\\(chemin\\)/,
+    'aucune sauvegarde historique ne doit être supprimée par le worker');
+  assert.match(backupTests, /une nouvelle sauvegarde conserve les archives historiques sans limite d’âge/,
+    'la suite doit vérifier la conservation d’une archive ancienne après un nouveau dump');
+});
