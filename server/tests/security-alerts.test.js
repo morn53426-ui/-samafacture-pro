@@ -442,10 +442,10 @@ test('dossier d’investigation : création idempotente, transitions et historiq
     .set(auth(ownerAToken))
     .send({ note: noteText });
   assert.equal(note.status, 201, note.text);
-  assert.match(note.body.event.details.note, /\\[EMAIL MASQUÉ\\]/);
-  assert.match(note.body.event.details.note, /\\[IBAN MASQUÉ\\]/);
-  assert.match(note.body.event.details.note, /\\[JETON MASQUÉ\\]/);
-  assert.match(note.body.event.details.note, /\\[NUMÉRO DE CARTE MASQUÉ\\]/);
+  assert.ok(note.body.event.details.note.includes('[EMAIL MASQUÉ]'));
+  assert.ok(note.body.event.details.note.includes('[IBAN MASQUÉ]'));
+  assert.ok(note.body.event.details.note.includes('[JETON MASQUÉ]'));
+  assert.ok(note.body.event.details.note.includes('[NUMÉRO DE CARTE MASQUÉ]'));
 
   const assignedCase = await request(app).get('/api/pro/security-cases').set(auth(ownerAToken));
   assert.equal(assignedCase.status, 200, assignedCase.text);
@@ -496,7 +496,7 @@ test('dossier d’investigation : création idempotente, transitions et historiq
   ]);
   assert.deepEqual(timeline.body.events.map(event => event.to_status), ['open', 'open', 'open', 'investigating', 'resolved']);
   const timelineNote = timeline.body.events.find(event => event.event_type === 'case.note_added');
-  assert.match(timelineNote.details.note, /\\[EMAIL MASQUÉ\\]/);
+  assert.ok(timelineNote.details.note.includes('[EMAIL MASQUÉ]'));
 
   const alertResolved = await request(app).get('/api/pro/security-alerts').set(auth(ownerAToken));
   assert.equal(alertResolved.body.alerts[0].status, 'resolved');
