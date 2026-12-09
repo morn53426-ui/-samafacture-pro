@@ -3244,10 +3244,15 @@ router.post('/purchase-orders/:id/receive', async (req, res, next) => {
     const [[progress]] = await conn.query('SELECT SUM(quantite_recue) AS recu, SUM(quantite) AS commande FROM pro_commandes_fournisseurs_lignes WHERE commande_id = ? AND user_id = ?', [order.id, uid]);
     const status = Number(progress.recu) + 0.0001 >= Number(progress.commande) ? 'recue' : 'partiellement_recue';
     await conn.query('UPDATE pro_commandes_fournisseurs SET statut = ? WHERE id = ? AND user_id = ?', [status, order.id, uid]);
-    // Seuls les produits déjà verrouillés par cette réception doivent être resynchronisés.
-    // Un UPDATE global de tous les produits du tenant élargirait l'ensemble des verrous
-    // après les verrous commande/lignes et réintroduirait des cycles entre réceptions concurrentes.
-    if (preflightProductIds.length) {
+    // Ne recalculer que les produits effectivement réceptionnés : ils sont déjà
+    // verrouillés dans l'ordre croissant avant la commande et ses lignes. Une mise à
+    // jour de tout le catalogue pourrait reprendre un verrou sur un autre produit
+    // après celui de la commande et recréer un cycle avec une association concurrente.
+    const receivedProductIds = [...new Set(itemsToReceive
+      .map(({ line }) => Number(line.produit_id))
+      .filter(id => Number.isSafeInteger(id) && id > 0)
+    )].sort((a, b) => a - b);
+    if (receivedProductIds.length) {
       await conn.query(
         `UPDATE produits p
             SET p.stock = (
@@ -3255,13 +3260,8 @@ router.post('/purchase-orders/:id/receive', async (req, res, next) => {
                 FROM pro_stocks_entrepots s
                WHERE s.user_id = p.user_id AND s.produit_id = p.id
             )
-          WHERE p.user_id = ?
-            AND p.id IN (${preflightProductIds.map(() => '?').join(',')})
-            AND EXISTS (
-              SELECT 1 FROM pro_stocks_entrepots s
-               WHERE s.user_id = p.user_id AND s.produit_id = p.id
-            )`,
-        [uid, ...preflightProductIds]
+          WHERE p.user_id = ? AND p.id IN (${receivedProductIds.map(() => '?').join(',')})`,
+        [uid, ...receivedProductIds]
       );
     }
     await conn.commit();
