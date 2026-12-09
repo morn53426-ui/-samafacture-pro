@@ -438,12 +438,17 @@ describe('Décompte et restitution automatique du stock', () => {
       "const [orderRows] = await conn.query('SELECT * FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? FOR UPDATE'",
       lockStart
     );
-    const updateStart = routeSource.indexOf('// Seuls les produits déjà verrouillés par cette réception doivent être resynchronisés.', orderLockStart);
+    const orderLinesLockStart = routeSource.indexOf(
+      "const [orderLines] = await conn.query('SELECT * FROM pro_commandes_fournisseurs_lignes WHERE commande_id = ? AND user_id = ? ORDER BY id FOR UPDATE'",
+      orderLockStart
+    );
+    const updateStart = routeSource.indexOf('// Ne recalculer que les produits effectivement réceptionnés :', orderLinesLockStart);
     const updateEnd = routeSource.indexOf('await conn.commit();', updateStart);
 
     assert.ok(lockStart > preflightStart, 'les produits doivent être verrouillés après leur prélecture');
     assert.ok(orderLockStart > lockStart, 'les verrous produits doivent précéder le verrou de la commande');
-    assert.ok(updateStart > orderLockStart, 'la resynchronisation doit intervenir après les verrous commande/lignes');
+    assert.ok(orderLinesLockStart > orderLockStart, 'les lignes de commande doivent être verrouillées après la commande');
+    assert.ok(updateStart > orderLinesLockStart, 'la resynchronisation doit intervenir après les verrous commande et lignes');
     assert.ok(updateEnd > updateStart, 'la mise à jour ciblée doit précéder le commit de réception');
 
     const preflightAndLocks = routeSource.slice(preflightStart, orderLockStart);
@@ -667,13 +672,13 @@ describe('Décompte et restitution automatique du stock', () => {
     assert.match(lockingSource, /ORDER BY id FOR UPDATE/,
       'les verrous SQL doivent suivre l’ordre croissant des identifiants');
 
-    const updateStart = routeSource.indexOf('// Seuls les produits déjà verrouillés par cette réception doivent être resynchronisés.');
+    const updateStart = routeSource.indexOf('// Ne recalculer que les produits effectivement réceptionnés :');
     assert.ok(updateStart >= 0, 'la resynchronisation ciblée du stock doit être explicitement documentée');
     const updateEnd = routeSource.indexOf('await conn.commit();', updateStart);
     assert.ok(updateEnd > updateStart, 'la mise à jour ciblée doit précéder le commit de réception');
     const stockUpdate = routeSource.slice(updateStart, updateEnd);
-    assert.match(stockUpdate, /p\.id IN \(\$\{preflightProductIds\.map/,
-      'la resynchronisation ne doit viser que les produits verrouillés pour cette réception');
+    assert.match(stockUpdate, /p\.id IN \(\$\{receivedProductIds\.map/,
+      'la resynchronisation doit viser uniquement les produits effectivement réceptionnés et pré-verrouillés');
     assert.doesNotMatch(stockUpdate, /WHERE p\.user_id = \?\s+AND EXISTS/,
       'la réception ne doit pas élargir son UPDATE à tout le catalogue du tenant');
   });
