@@ -48,6 +48,11 @@ on:
       - 'server/tests/refund-accounting-integrity.test.js'
       - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
+      - 'server/routes/security-alerts.js'
+      - 'server/utils/audit-ledger.js'
+      - 'server/utils/security-alert-engine.js'
+      - 'server/tests/security-alerts.test.js'
+      - 'server/tests/security-alerts-ui.test.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
       - 'server/routes/factures.js'
@@ -162,6 +167,11 @@ jobs:
           server/tests/refund-accounting-integrity.test.js
           server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
+          server/routes/security-alerts.js
+          server/utils/audit-ledger.js
+          server/utils/security-alert-engine.js
+          server/tests/security-alerts.test.js
+          server/tests/security-alerts-ui.test.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
           server/routes/factures.js
