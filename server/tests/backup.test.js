@@ -164,27 +164,28 @@ describe('Sauvegardes automatiques', () => {
       delete process.env.BACKUP_ENCRYPTION_KEY;
     }
   });
-  test('une rétention invalide ne supprime pas les sauvegardes existantes', async () => {
-    const savedRetention = process.env.BACKUP_RETENTION_DAYS;
+  test('une nouvelle sauvegarde conserve les archives historiques sans limite d’âge', async () => {
     const savedKey = process.env.BACKUP_ENCRYPTION_KEY;
     const savedMode = process.env.NODE_ENV;
     const savedDumpPath = process.env.MYSQLDUMP_PATH;
     const archiveExistante = path.join(BACKUP_DIR, 'samafacture-protection-retention.sql.gz');
 
-    process.env.BACKUP_RETENTION_DAYS = '-1';
     process.env.NODE_ENV = 'test';
     delete process.env.BACKUP_ENCRYPTION_KEY;
     ecrireFauxDump(0);
     process.env.MYSQLDUMP_PATH = fakeDump;
-    await fs.promises.writeFile(archiveExistante, 'archive de test', { mode: 0o600 });
+    await fs.promises.writeFile(archiveExistante, 'archive historique', { mode: 0o600 });
+    const dateAncienne = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000);
+    await fs.promises.utimes(archiveExistante, dateAncienne, dateAncienne);
 
     try {
       await effectuerSauvegarde();
-      await fs.promises.access(archiveExistante, fs.constants.R_OK);
+      const archiveStat = await fs.promises.stat(archiveExistante);
+      assert.equal(archiveStat.size, Buffer.byteLength('archive historique'));
+      assert.ok(archiveStat.mtimeMs < Date.now() - 14 * 24 * 60 * 60 * 1000,
+        'une archive vieille de plus de 14 jours doit rester intacte');
     } finally {
       await fs.promises.unlink(archiveExistante).catch(() => {});
-      if (savedRetention === undefined) delete process.env.BACKUP_RETENTION_DAYS;
-      else process.env.BACKUP_RETENTION_DAYS = savedRetention;
       if (savedKey === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
       else process.env.BACKUP_ENCRYPTION_KEY = savedKey;
       if (savedMode === undefined) delete process.env.NODE_ENV;
