@@ -420,7 +420,7 @@ router.post('/google', async (req, res, next) => {
         : `INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version)
            VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)`;
       const insertParams = trialPlan
-        ? [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
+        ? [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan, TRIAL_DAYS]
         : [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION];
 
       try {
