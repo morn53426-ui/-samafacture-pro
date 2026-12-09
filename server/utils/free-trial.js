@@ -1,5 +1,7 @@
 'use strict';
 
+// Cette durée s'applique aux nouveaux essais ; les échéances déjà enregistrées
+// restent inchangées lors d'un déploiement de cette version.
 const TRIAL_DAYS = 7;
 const TRIAL_DURATION_MS = TRIAL_DAYS * 24 * 60 * 60 * 1000;
 const TRIAL_PLANS = Object.freeze(['starter', 'pro', 'entreprise']);
