@@ -43,8 +43,8 @@ test('le centre de sécurité utilise les routes dédiées et contrôle les acti
   assert.match(page, /Api\.put\('\/pro\/security-alerts\//);
   assert.match(page, /Api\.put\('\/pro\/security-cases\//);
   assert.match(page, /Api\.get\('\/pro\/security-cases\/assignees'\)/);
-  assert.match(page, /Api\.put\('\/pro\/security-cases\// + '\\d+' + /\/assignee/);
-  assert.match(page, /Api\.post\('\/pro\/security-cases\// + '\\d+' + /\/notes/);
+  assert.ok(page.includes("await Api.put('/pro/security-cases/' + caseId + '/assignee'"));
+  assert.ok(page.includes("await Api.post('/pro/security-cases/' + caseId + '/notes'"));
   assert.match(page, /data-security-assignee/);
   assert.match(page, /data-security-note/);
   assert.match(page, /data-security-action="case-history"/);
