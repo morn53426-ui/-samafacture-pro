@@ -4,7 +4,7 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
-const { appendAuditEvent } = require('../utils/audit-ledger');
+const { appendAuditEvent, lockAuditChainHead } = require('../utils/audit-ledger');
 
 const router = express.Router();
 const ALERT_STATUSES = new Set(['open', 'investigating', 'resolved', 'dismissed']);
@@ -209,6 +209,8 @@ router.put('/security-alerts/:id/status', async (req, res, next) => {
       return res.status(400).json({ error: 'Code de résolution invalide.' });
     }
     const updated = await withTransaction(async connection => {
+      // Ordre de verrous global : chaîne d'audit, puis alerte/dossier.
+      await lockAuditChainHead(connection, scope);
       const [rows] = await connection.query(
         'SELECT id, status, source_event_type FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
         [id, scope]
@@ -310,6 +312,8 @@ router.post('/security-cases', async (req, res, next) => {
       return res.status(400).json({ error: 'Tenant, auteur ou identifiant d’alerte invalide.' });
     }
     const created = await withTransaction(async connection => {
+      // La détection de login échoué prend la chaîne avant l'alerte : garder le même ordre.
+      await lockAuditChainHead(connection, scope);
       const [alerts] = await connection.query(
         `SELECT id, title, severity, status, source_event_type, rule_code
            FROM pro_security_alerts
@@ -376,6 +380,8 @@ router.put('/security-cases/:id/status', async (req, res, next) => {
       return res.status(400).json({ error: 'Identifiant ou statut de dossier invalide.' });
     }
     const updated = await withTransaction(async connection => {
+      // Même ordre que le moteur de signaux : chaîne, alerte, puis dossier.
+      await lockAuditChainHead(connection, scope);
       const [rows] = await connection.query(
         'SELECT id, source_alert_id, status FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
         [caseId, scope]
