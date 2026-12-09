@@ -48,6 +48,8 @@ on:
       - 'server/tests/refund-accounting-integrity.test.js'
       - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
+      - 'server/utils/free-trial.js'
+      - 'server/tests/free-trial.test.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
       - 'server/routes/factures.js'
@@ -162,6 +164,8 @@ jobs:
           server/tests/refund-accounting-integrity.test.js
           server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
+          server/utils/free-trial.js
+          server/tests/free-trial.test.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
           server/routes/factures.js
