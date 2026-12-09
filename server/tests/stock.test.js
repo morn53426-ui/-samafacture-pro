@@ -428,20 +428,35 @@ describe('Décompte et restitution automatique du stock', () => {
     }
   });
 
-  test('la réception ne recalcule que les produits déjà verrouillés pour cette opération', () => {
+  test('la réception ne recalcule que les produits pré-verrouillés dans un ordre stable', () => {
     const routeSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'professionnel.js'), 'utf8');
-    const updateStart = routeSource.indexOf('const receivedProductIds = [...new Set(itemsToReceive');
-    assert.ok(updateStart >= 0, 'la réception doit dériver la liste depuis les seules lignes réceptionnées');
+    const preflightStart = routeSource.indexOf('const preflightProductIds = [...new Set(preflightLines');
+    assert.ok(preflightStart >= 0, 'la réception doit dériver les identifiants depuis les lignes demandées');
 
+    const lockStart = routeSource.indexOf('const [lockedProducts] = await conn.query(', preflightStart);
+    const orderLockStart = routeSource.indexOf(
+      "const [orderRows] = await conn.query('SELECT * FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? FOR UPDATE'",
+      lockStart
+    );
+    const updateStart = routeSource.indexOf('// Seuls les produits déjà verrouillés par cette réception doivent être resynchronisés.', orderLockStart);
     const updateEnd = routeSource.indexOf('await conn.commit();', updateStart);
+
+    assert.ok(lockStart > preflightStart, 'les produits doivent être verrouillés après leur prélecture');
+    assert.ok(orderLockStart > lockStart, 'les verrous produits doivent précéder le verrou de la commande');
+    assert.ok(updateStart > orderLockStart, 'la resynchronisation doit intervenir après les verrous commande/lignes');
     assert.ok(updateEnd > updateStart, 'la mise à jour ciblée doit précéder le commit de réception');
+
+    const preflightAndLocks = routeSource.slice(preflightStart, orderLockStart);
+    assert.match(preflightAndLocks, /\.sort\(\(a, b\) => a - b\)/,
+      'les identifiants doivent être triés avant verrouillage');
+    assert.match(preflightAndLocks, /ORDER BY id FOR UPDATE/,
+      'MySQL doit verrouiller les produits dans l’ordre des identifiants');
+
     const stockUpdate = routeSource.slice(updateStart, updateEnd);
-    assert.match(stockUpdate, /\.sort\(\(a, b\) => a - b\)/,
-      'les identifiants doivent conserver un ordre de verrouillage déterministe');
-    assert.match(stockUpdate, /p\.id IN \(\$\{receivedProductIds\.map/,
-      'la mise à jour ne doit viser que les produits réceptionnés');
+    assert.match(stockUpdate, /p\.id IN \(\$\{preflightProductIds\.map/,
+      'la mise à jour doit être limitée aux produits pré-verrouillés');
     assert.doesNotMatch(stockUpdate, /WHERE p\.user_id = \? AND EXISTS/,
-      'la réception ne doit pas verrouiller tout le catalogue du tenant');
+      'la réception ne doit pas recalculer globalement le catalogue du tenant');
   });
 
   test('la création de facture verrouille le produit avant sa ligne pour éviter la course avec sa suppression', async () => {
