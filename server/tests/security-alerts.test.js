@@ -559,3 +559,55 @@ test('les dossiers et leur historique restent invisibles hors du tenant proprié
     .send({ status: 'dismissed', resolution_code: 'false_positive' });
   assert.equal(forbiddenChange.status, 403, forbiddenChange.text);
 });
+
+test('API refuse l’ouverture d’un dossier à partir d’une alerte résolue ou écartée', async () => {
+  const resolvedAccount = await createAccount('security-alert-resolved-guard');
+  const dismissedAccount = await createAccount('security-alert-dismissed-guard');
+  const scenarios = [
+    { accountId: resolvedAccount.id, token: resolvedAccount.token, status: 'resolved' },
+    { accountId: dismissedAccount.id, token: dismissedAccount.token, status: 'dismissed' }
+  ];
+
+  for (const scenario of scenarios) {
+    for (let attempt = 1; attempt <= 5; attempt += 1) {
+      await appendAuditEvent({
+        tenantId: scenario.accountId,
+        actorUserId: null,
+        actorKind: 'anonymous',
+        eventType: 'auth.login.failed',
+        category: 'security',
+        severity: 'medium',
+        entityType: 'account',
+        entityId: String(scenario.accountId),
+        outcome: 'failure',
+        metadata: { auth_method: 'password', reason: 'invalid_credentials' }
+      });
+    }
+
+    const [alerts] = await pool.query(
+      'SELECT id FROM pro_security_alerts WHERE tenant_scope_id = ? AND rule_code = ?',
+      [scenario.accountId, 'auth.login.failed.threshold']
+    );
+    assert.equal(alerts.length, 1);
+    const id = Number(alerts[0].id);
+
+    const closed = await request(app)
+      .put('/api/pro/security-alerts/' + id + '/status')
+      .set(auth(scenario.token))
+      .send({ status: scenario.status, resolution_code: 'false_positive' });
+    assert.equal(closed.status, 200, closed.text);
+
+    const rejected = await request(app)
+      .post('/api/pro/security-cases')
+      .set(auth(scenario.token))
+      .send({ alert_id: id });
+    assert.equal(rejected.status, 409, rejected.text);
+    assert.match(rejected.body.error, /résolue ou écartée/i);
+
+    const [[caseCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM pro_security_cases WHERE tenant_scope_id = ? AND source_alert_id = ?',
+      [scenario.accountId, id]
+    );
+    assert.equal(Number(caseCount.total), 0);
+  }
+});
