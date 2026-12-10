@@ -55,6 +55,7 @@ on:
       - 'server/routes/public-api.js'
       - 'server/utils/product-locking.js'
       - 'server/tests/product-locking.test.js'
+      - 'server/tests/product-locking-races.test.js'
       - 'server/tests/auth-currency.test.js'
       - 'server/tests/currency-lock-concurrency.test.js'
       - 'server/tests/setup.js'
@@ -171,6 +172,7 @@ jobs:
           server/routes/public-api.js
           server/utils/product-locking.js
           server/tests/product-locking.test.js
+          server/tests/product-locking-races.test.js
           server/tests/auth-currency.test.js
           server/tests/currency-lock-concurrency.test.js
           server/tests/setup.js
