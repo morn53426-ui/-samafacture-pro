@@ -6,6 +6,8 @@ const rateLimit = require('express-rate-limit');
 const { OAuth2Client } = require('google-auth-library');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
+const { createRateLimitStore } = require('../config/rate-limit-store');
+const { setSessionCookie, clearSessionCookie } = require('../utils/session-cookie');
 const { isValidImageDataUrl } = require('../utils/validation');
 const { isProPlan, isEnterprisePlan, PRO_TEMPLATES, ENTERPRISE_TEMPLATES } = require('../utils/plans');
 const { sendMail } = require('../config/mailer');
@@ -101,9 +103,11 @@ function validerPersonnalisation(personnalisation) {
 // Anti brute-force : limite les tentatives de connexion par adresse IP.
 // Les tentatives réussies ne comptent pas dans le quota, seuls les échecs.
 const loginLimiter = rateLimit({
+  ...createRateLimitStore('auth-login'),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 10,
   skipSuccessfulRequests: true,
+  passOnStoreError: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de tentatives de connexion. Veuillez réessayer dans quelques minutes.' }
@@ -111,8 +115,10 @@ const loginLimiter = rateLimit({
 
 // Limite aussi les créations de compte pour éviter la génération massive de comptes.
 const registerLimiter = rateLimit({
+  ...createRateLimitStore('auth-register'),
   windowMs: 60 * 60 * 1000, // 1 heure
   max: 20,
+  passOnStoreError: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de comptes créés depuis cette adresse. Veuillez réessayer plus tard.' }
@@ -120,8 +126,10 @@ const registerLimiter = rateLimit({
 
 // Limite les demandes de réinitialisation de mot de passe (évite le spam d'emails).
 const resetLimiter = rateLimit({
+  ...createRateLimitStore('auth-reset'),
   windowMs: 15 * 60 * 1000,
   max: 5,
+  passOnStoreError: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de demandes. Veuillez réessayer dans quelques minutes.' }
@@ -157,13 +165,10 @@ function dureeEnMs(duree) {
 // aujourd'hui — il prépare le terrain pour un futur basculement, sans rien changer au
 // comportement actuel ni exiger que web et mobile migrent en même temps.
 function definirCookieSession(res, token) {
-  res.cookie('sf_token', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: dureeEnMs(process.env.JWT_EXPIRES_IN || '7d'),
-    path: '/'
-  });
+  // En production, le helper utilise `__Host-sf_token` (préfixe sécurisé) et
+  // efface l'ancien cookie `sf_token` ; en développement, il conserve
+  // `sf_token` pour que le HTTP local continue de fonctionner.
+  setSessionCookie(res, token, dureeEnMs(process.env.JWT_EXPIRES_IN || '7d'));
 }
 
 /**
@@ -477,8 +482,10 @@ router.post('/google', async (req, res, next) => {
  */
 router.post('/logout', (req, res, next) => {
   // Le cookie est effacé même si le jeton est expiré : le navigateur ne doit pas
-  // conserver une session cookie inutilisable après la déconnexion.
-  res.clearCookie('sf_token', { httpOnly: true, sameSite: 'lax', path: '/' });
+  // conserver une session cookie inutilisable après la déconnexion. Le helper
+  // efface à la fois le nom courant (`__Host-sf_token` en production) et
+  // l'ancien `sf_token`.
+  clearSessionCookie(res);
   next();
 }, requireAuth, async (req, res, next) => {
   try {

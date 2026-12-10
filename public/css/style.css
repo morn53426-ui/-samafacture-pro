@@ -6535,6 +6535,25 @@ a.btn .icon {
   .invoice-editor-card .invoice-lines-table tbody td[data-label="Prix unitaire"] {
     grid-column: 1 / -1;
   }
+  /* Les champs Qté et TVA occupent chacun une vraie cellule de la grille.
+     Sans cette règle, leurs bordures peuvent être comprimées/coupées sur les
+     écrans étroits lorsque le tableau est transformé en carte mobile. */
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Quantité"],
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="TVA (%)"] {
+    min-width: 0;
+    overflow: visible;
+  }
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="Quantité"] .ligne-mobile-field,
+  .invoice-editor-card .invoice-lines-table tbody td[data-label="TVA (%)"] .ligne-mobile-field {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+  }
+  .invoice-editor-card .invoice-lines-table .ligne-qte,
+  .invoice-editor-card .invoice-lines-table .ligne-pu,
+  .invoice-editor-card .invoice-lines-table .ligne-tva {
+    box-sizing: border-box;
+  }
   .invoice-editor-card .invoice-lines-table .ligne-total {
     display: flex;
     min-height: 42px;
