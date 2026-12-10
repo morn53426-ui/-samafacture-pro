@@ -80,6 +80,7 @@ async function nettoyerUtilisateur(userId) {
   // Les commandes professionnelles référencent les clients avec ON DELETE RESTRICT.
   // Les supprimer d'abord évite que la cascade users -> clients soit bloquée.
   await pool.query('DELETE FROM pro_commandes WHERE user_id = ?', [userId]);
+  await pool.query('DELETE FROM pro_invoice_checkouts WHERE user_id = ?', [userId]);
   await pool.query('DELETE FROM users WHERE id = ?', [userId]);
 }
 
@@ -152,6 +153,7 @@ async function neutraliserDonneesAvantMigration() {
     "OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL"
   );
   await pool.query('DELETE FROM pro_compta_facture_events');
+  await pool.query('DELETE FROM pro_invoice_checkouts');
 }
 
 module.exports = {
