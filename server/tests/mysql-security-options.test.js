@@ -208,3 +208,12 @@ describe('Options de sécurité MySQL pour mysql2 3.26.0', () => {
     });
   });
 });
+
+test('l’image Docker installe les clients CLI Oracle MySQL compatibles avec caching_sha2_password', () => {
+  const fs = require('node:fs');
+  const dockerfile = fs.readFileSync(path.resolve(__dirname, '../../Dockerfile'), 'utf8');
+  assert.match(dockerfile, /mysql-community-client/);
+  assert.doesNotMatch(dockerfile, /default-mysql-client/);
+  assert.match(dockerfile, /BCA43417C3B485DD128EC6D4B7B3B788A8D3785C/);
+  assert.match(dockerfile, /mysql-8\\.0/);
+});
