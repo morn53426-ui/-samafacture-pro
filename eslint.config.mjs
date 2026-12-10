@@ -136,5 +136,64 @@ export default [
       globals: { ...nodeGlobals, ...browserGlobals }
     },
     rules: correctnessRules
+  },
+
+  // --- Couverture élargie (audit du 4 décembre 2026) ---
+  // Le serveur d'exécution est désormais linté en entier, avec no-undef :
+  // une variable mal orthographiée doit être détectée avant la production.
+  {
+    files: ['server/**/*.js'],
+    ignores: ['server/tests/**', 'server/node_modules/**'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: {
+        ...nodeGlobals,
+        AbortController: 'readonly',
+        AbortSignal: 'readonly',
+        TextDecoder: 'readonly',
+        TextEncoder: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        fetch: 'readonly',
+        structuredClone: 'readonly'
+      }
+    },
+    rules: correctnessRules
+  },
+
+  // Les tests et les scripts navigateur gardent les règles de correction
+  // (clés dupliquées, code mort, expressions constantes...) mais désactivent
+  // no-undef : ils utilisent des globals fournis par d'autres scripts de page
+  // (fonctions inline, bibliothèques CDN) qu'ESLint ne peut pas résoudre
+  // fichier par fichier sans maintenir une liste qui devient vite obsolète.
+  {
+    files: ['server/tests/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: { ...nodeGlobals, ...browserGlobals }
+    },
+    rules: { ...correctnessRules, 'no-undef': 'off' }
+  },
+  {
+    files: ['public/js/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'script',
+      globals: browserGlobals
+    },
+    rules: { ...correctnessRules, 'no-undef': 'off' }
+  },
+  // pdf.js exécute une partie de son code dans le navigateur Puppeteer :
+  // les globales DOM y sont légitimes même si le fichier tourne sous Node.
+  {
+    files: ['server/utils/pdf.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: { ...nodeGlobals, ...browserGlobals }
+    },
+    rules: correctnessRules
   }
 ];
