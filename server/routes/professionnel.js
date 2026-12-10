@@ -3175,8 +3175,38 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     if (![orderId, lineId, productId].every(value => Number.isSafeInteger(value) && value > 0)) {
       return res.status(400).json({ error: 'Commande, ligne et produit doivent être valides.' });
     }
+
+    // Vérifier l'accès au document avant de regarder le produit demandé.
+    // Cela préserve le 404 tenant-scoped pour une commande/ligne étrangère ou absente,
+    // sans changer l'ordre des verrous exclusifs dans la transaction (produit, commande, ligne).
+    const [visibleOrders] = await pool.query(
+      'SELECT id FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? LIMIT 1',
+      [orderId, uid]
+    );
+    if (!visibleOrders.length) return res.status(404).json({ error: 'Commande fournisseur introuvable.' });
+    const [visibleLines] = await pool.query(
+      'SELECT id FROM pro_commandes_fournisseurs_lignes WHERE id = ? AND commande_id = ? AND user_id = ? LIMIT 1',
+      [lineId, orderId, uid]
+    );
+    if (!visibleLines.length) return res.status(404).json({ error: 'Ligne de commande introuvable.' });
+
     conn = await pool.getConnection();
     await conn.beginTransaction();
+    // Ordre partagé avec DELETE /produits : produit, commande, puis ligne.
+    // Le verrou produit précède la lecture verrouillée de la ligne liée pour éviter
+    // qu'une suppression ne détienne le produit en attendant cette même ligne.
+    const [products] = await conn.query(
+      'SELECT id, type_catalogue FROM produits WHERE id = ? AND user_id = ? FOR UPDATE',
+      [productId, uid]
+    );
+    if (!products.length) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Le produit sélectionné n’appartient pas à cette entreprise.' });
+    }
+    if (products[0].type_catalogue === 'service') {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Un service ne peut pas être associé à une réception de stock physique.' });
+    }
     const [orders] = await conn.query(
       'SELECT id, statut FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? FOR UPDATE',
       [orderId, uid]
@@ -3202,18 +3232,6 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     if (Number(line.quantite_recue) > 0) {
       await conn.rollback();
       return res.status(409).json({ error: 'Le produit d’une ligne déjà réceptionnée ne peut plus être modifié.' });
-    }
-    const [products] = await conn.query(
-      'SELECT id, type_catalogue FROM produits WHERE id = ? AND user_id = ? FOR UPDATE',
-      [productId, uid]
-    );
-    if (!products.length) {
-      await conn.rollback();
-      return res.status(400).json({ error: 'Le produit sélectionné n’appartient pas à cette entreprise.' });
-    }
-    if (products[0].type_catalogue === 'service') {
-      await conn.rollback();
-      return res.status(400).json({ error: 'Un service ne peut pas être associé à une réception de stock physique.' });
     }
     await conn.query(
       'UPDATE pro_commandes_fournisseurs_lignes SET produit_id = ? WHERE id = ? AND commande_id = ? AND user_id = ?',
