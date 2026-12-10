@@ -44,10 +44,23 @@ async function resolveSocketTenant(userId, requestedOwner, query = pool.query.bi
   throw new Error('Adhésion à cette entreprise absente ou inactive.');
 }
 
+function getSocketRecoveryOptions({ clusterWorker = cluster.isWorker, redisAdapterEnabled = isRedisConfigured() && isRedisReady() } = {}) {
+  // Socket.IO ne prend pas en charge la récupération d'état avec ses adaptateurs
+  // Redis Pub/Sub ou Cluster : ne l'annonçons que pour l'adaptateur mémoire local.
+  if (clusterWorker || redisAdapterEnabled) return {};
+  return {
+    connectionStateRecovery: {
+      maxDisconnectionDuration: 2 * 60 * 1000,
+      skipMiddlewares: false
+    }
+  };
+}
+
 async function initSocket(httpServer) {
   const allowedOrigins = (process.env.ALLOWED_ORIGINS || process.env.APP_URL || '')
     .split(',').map(o => o.trim()).filter(Boolean);
   const production = process.env.NODE_ENV === 'production';
+  const redisAdapterEnabled = isRedisConfigured() && isRedisReady();
   io = new Server(httpServer, {
     cors: {
       origin(origin, callback) {
@@ -59,8 +72,7 @@ async function initSocket(httpServer) {
         callback(new Error('Origine Socket.IO non autorisée.'));
       }
     },
-    // Autorise la reprise d'une session Socket.IO après une coupure réseau courte.
-    connectionStateRecovery: { maxDisconnectionDuration: 2 * 60 * 1000, skipMiddlewares: false }
+    ...getSocketRecoveryOptions({ clusterWorker: cluster.isWorker, redisAdapterEnabled })
   });
 
   if (cluster.isWorker) {
@@ -73,7 +85,7 @@ async function initSocket(httpServer) {
   // En multi-conteneurs, l'adaptateur Redis permet à une notification émise par l'instance A
   // d'atteindre les sockets connectées sur B/C. En mode local sans REDIS_URL, le cluster-adapter
   // Node reste utilisé comme auparavant.
-  if (isRedisConfigured() && isRedisReady()) {
+  if (redisAdapterEnabled) {
     const { createAdapter: createRedisAdapter } = require('@socket.io/redis-adapter');
     const redisPub = getRedisClient();
     redisSub = redisPub.duplicate();
@@ -108,7 +120,7 @@ async function initSocket(httpServer) {
 }
 
 async function closeSocket() {
-  if (redisSub?.isOpen) await redisSub.quit();
+  if (redisSub?.isOpen) await redisSub.close();
   redisSub = null;
   if (io) await new Promise(resolve => io.close(resolve));
   io = null;
@@ -119,4 +131,4 @@ function notifierUtilisateur(userId, event, payload) {
   io.to(`user:${userId}`).emit(event, payload);
 }
 
-module.exports = { initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant };
+module.exports = { initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant, getSocketRecoveryOptions };
