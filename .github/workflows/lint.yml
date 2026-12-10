@@ -32,6 +32,12 @@ on:
       - 'server/config/db.js'
       - 'server/email-outbox.js'
       - 'server/routes/professionnel.js'
+      - 'server/routes/professionnel/**'
+      - 'server/tests/helpers/professional-source.js'
+      - 'server/tests/professional-routes-split.test.js'
+      - 'server/tests/catalogue-type.test.js'
+      - 'server/tests/dashboard-regression.test.js'
+      - 'server/tests/professional-reports-timezone.test.js'
       - 'server/routes/payment-webhooks.js'
       - 'server/config/payments.js'
       - 'server/services/invoice-checkout-lifecycle.js'
@@ -146,6 +152,16 @@ jobs:
           server/config/db.js
           server/email-outbox.js
           server/routes/professionnel.js
+          server/routes/professionnel/shared.js
+          server/routes/professionnel/sales-team.js
+          server/routes/professionnel/company-group.js
+          server/routes/professionnel/operations.js
+          server/routes/professionnel/accounting-crm.js
+          server/tests/helpers/professional-source.js
+          server/tests/professional-routes-split.test.js
+          server/tests/catalogue-type.test.js
+          server/tests/dashboard-regression.test.js
+          server/tests/professional-reports-timezone.test.js
           server/routes/payment-webhooks.js
           server/config/payments.js
           server/services/invoice-checkout-lifecycle.js
