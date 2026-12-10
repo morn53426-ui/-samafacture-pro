@@ -156,6 +156,13 @@ router.post('/credit-notes', async (req, res, next) => {
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
     const invoice = invoiceRows[0];
     if (!invoice) { await conn.rollback(); return res.status(404).json({ error: 'Facture introuvable.' }); }
+    if (invoice.type !== 'facture' || invoice.statut === 'annulee') {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir ne peut être émis que sur une facture active. Un devis ou une facture annulée ne peut pas recevoir un avoir.',
+        code: 'AVOIR_FACTURE_INELIGIBLE'
+      });
+    }
     const activeCheckout = await findActiveInvoiceCheckout(conn, uid, invoice.id);
     if (activeCheckout) {
       await conn.rollback();
@@ -205,12 +212,31 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query(
-      'SELECT id FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
+      'SELECT id, type, statut FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
       [reference.facture_id, uid]
     );
-    if (!invoiceRows.length) {
+    const invoice = invoiceRows[0];
+    if (!invoice) {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture introuvable.' });
+    }
+
+    const [creditNoteRows] = await conn.query(
+      'SELECT id, facture_id, statut FROM pro_avoirs WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
+    const creditNote = creditNoteRows[0];
+    if (!creditNote || Number(creditNote.facture_id) !== Number(invoice.id) || creditNote.statut !== 'brouillon') {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
+    }
+
+    if (statut === 'valide' && (invoice.type !== 'facture' || invoice.statut === 'annulee')) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir ne peut être validé que pour une facture active. Un devis ou une facture annulée ne peut pas recevoir un avoir.',
+        code: 'AVOIR_FACTURE_INELIGIBLE'
+      });
     }
 
     if (statut === 'valide') {
