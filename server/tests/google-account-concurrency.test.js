@@ -8,6 +8,7 @@ const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../ut
 const { OAuth2Client } = require('google-auth-library');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
+const { verifyAuditChain } = require('../utils/audit-ledger');
 
 describe('Concurrence de liaison des comptes Google', () => {
   test('une identité Google déjà liée est réutilisée sans réinitialiser le mot de passe', async () => {
@@ -143,6 +144,54 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     };
     return () => { pool.query = originalQuery; };
   }
+
+
+  test('une nouvelle inscription Google journalise le démarrage unique de son essai de 15 jours', async t => {
+    const email = emailDeTest('google-trial-start');
+    emailsCreated.push(email);
+    const googleId = 'google-trial-' + Date.now();
+    const payload = { sub: googleId, email, name: 'Test Google Essai', email_verified: true };
+
+    t.mock.method(OAuth2Client.prototype, 'verifyIdToken', async ({ idToken }) => ({
+      getPayload: () => idToken === 'credential-trial-start' ? payload : null
+    }));
+
+    const response = await request(app).post('/api/auth/google').send({
+      credential: 'credential-trial-start',
+      acceptTerms: true,
+      plan: 'pro'
+    });
+    assert.equal(response.status, 200, response.text);
+
+    const [users] = await pool.query(
+      'SELECT id, google_id, plan, trial_plan, trial_status, ' +
+      'TIMESTAMPDIFF(SECOND, trial_started_at, trial_ends_at) AS duration_seconds ' +
+      'FROM users WHERE email = ?',
+      [email]
+    );
+    assert.equal(users.length, 1);
+    const user = users[0];
+    assert.equal(user.google_id, googleId);
+    assert.equal(user.plan, 'pro');
+    assert.equal(user.trial_plan, 'pro');
+    assert.equal(user.trial_status, 'trialing');
+    assert.equal(Number(user.duration_seconds), 15 * 24 * 60 * 60);
+
+    const [events] = await pool.query(
+      "SELECT actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
+      "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_started'",
+      [user.id]
+    );
+    assert.equal(events.length, 1);
+    assert.equal(events[0].actor_kind, 'user');
+    assert.equal(Number(events[0].actor_user_id), Number(user.id));
+    const metadata = typeof events[0].metadata_json === 'string'
+      ? JSON.parse(events[0].metadata_json)
+      : events[0].metadata_json;
+    assert.equal(metadata.trial_plan, 'pro');
+    assert.equal(metadata.duration_days, 15);
+    assert.equal((await verifyAuditChain(user.id)).valid, true);
+  });
 
   test('deux connexions simultanées du même Google ID retournent toutes deux une session', async t => {
     const email = emailDeTest('google-identique');

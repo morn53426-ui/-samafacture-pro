@@ -17,6 +17,9 @@ const {
   teardownTestEnvironment
 } = require('./setup');
 const { appendAuditEvent, verifyAuditChain } = require('../utils/audit-ledger');
+const { genererFactureDepuisModele } = require('../routes/factures-recurrentes');
+const abonnementRoutes = require('../routes/abonnement');
+const paymentWebhookRoutes = require('../routes/payment-webhooks');
 
 let ownerA;
 let ownerB;
@@ -628,6 +631,613 @@ test('conversion et duplication de devis : chaque opération crée une preuve da
   assert.equal(Number(duplicateMetadata.source_document_id), Number(quoteToDuplicate.body.facture.id));
   assert.equal(duplicateMetadata.document_type, 'devis');
   assert.equal((await verifyAuditChain(account.id)).valid, true);
+});
+
+
+test('API publique et factures récurrentes : toutes les opérations métier sont journalisées atomiquement', async () => {
+  const account = await createAccount('audit-api-recurring');
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Client audit API et récurrence' });
+  assert.equal(client.status, 201, client.text);
+  const clientId = Number(client.body.client.id);
+
+  const apiKeyResponse = await request(app)
+    .post('/api/pro/integrations/api-keys')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Clé audit API publique', scopes: ['invoices:write'] });
+  assert.equal(apiKeyResponse.status, 201, apiKeyResponse.text);
+
+  const publicInvoice = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKeyResponse.body.token)
+    .send({
+      client_id: clientId,
+      lignes: [{ designation: 'Prestation API audit', quantite: 1, prix_unitaire: 2500, tva: 0 }]
+    });
+  assert.equal(publicInvoice.status, 201, publicInvoice.text);
+
+  const [publicEvents] = await pool.query(
+    "SELECT event_type, entity_id, actor_user_id, actor_kind, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [account.id, String(publicInvoice.body.facture.id)]
+  );
+  assert.equal(publicEvents.length, 1);
+  assert.equal(Number(publicEvents[0].actor_user_id), account.id);
+  assert.equal(publicEvents[0].actor_kind, 'user');
+  const publicMetadata = typeof publicEvents[0].metadata_json === 'string'
+    ? JSON.parse(publicEvents[0].metadata_json)
+    : publicEvents[0].metadata_json;
+  assert.equal(publicMetadata.source, 'public_api');
+  assert.equal(Number(publicMetadata.client_id), clientId);
+  assert.equal(Number(publicMetadata.line_count), 1);
+
+  const recurring = await request(app)
+    .post('/api/factures-recurrentes')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: clientId,
+      libelle: 'Abonnement audit',
+      frequence: 'mensuelle',
+      prochaine_date: '2000-01-01',
+      lignes: [{ designation: 'Service récurrent', quantite: 1, prix_unitaire: 1500, tva: 0 }]
+    });
+  assert.equal(recurring.status, 201, recurring.text);
+  const recurringId = Number(recurring.body.recurrente.id);
+
+  const updated = await request(app)
+    .put('/api/factures-recurrentes/' + recurringId)
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ libelle: 'Abonnement audit modifié' });
+  assert.equal(updated.status, 200, updated.text);
+
+  const generated = await request(app)
+    .post('/api/factures-recurrentes/' + recurringId + '/generer')
+    .set('Authorization', 'Bearer ' + account.token);
+  assert.equal(generated.status, 201, generated.text);
+  const [generatedEvents] = await pool.query(
+    "SELECT actor_user_id, actor_kind, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [account.id, String(generated.body.facture.id)]
+  );
+  assert.equal(generatedEvents.length, 1);
+  assert.equal(Number(generatedEvents[0].actor_user_id), account.id);
+  const generatedMetadata = typeof generatedEvents[0].metadata_json === 'string'
+    ? JSON.parse(generatedEvents[0].metadata_json)
+    : generatedEvents[0].metadata_json;
+  assert.equal(generatedMetadata.source, 'recurring_manual');
+  assert.equal(Number(generatedMetadata.recurring_invoice_id), recurringId);
+
+  const deleted = await request(app)
+    .delete('/api/factures-recurrentes/' + recurringId)
+    .set('Authorization', 'Bearer ' + account.token);
+  assert.equal(deleted.status, 200, deleted.text);
+
+  const [createdModelEvents] = await pool.query(
+    "SELECT metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'recurring_invoice.created' AND entity_id = ?",
+    [account.id, String(recurringId)]
+  );
+  assert.equal(createdModelEvents.length, 1);
+  const createdModelMetadata = typeof createdModelEvents[0].metadata_json === 'string'
+    ? JSON.parse(createdModelEvents[0].metadata_json)
+    : createdModelEvents[0].metadata_json;
+  assert.equal(createdModelMetadata.mail_delivery_enabled, false);
+
+  const [modelEvents] = await pool.query(
+    "SELECT event_type FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'recurring_invoice' AND entity_id = ? ORDER BY chain_sequence",
+    [account.id, String(recurringId)]
+  );
+  assert.deepEqual(modelEvents.map(row => row.event_type), [
+    'recurring_invoice.created',
+    'recurring_invoice.updated',
+    'recurring_invoice.deleted'
+  ]);
+
+  const schedulerModel = await request(app)
+    .post('/api/factures-recurrentes')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: clientId,
+      libelle: 'Abonnement déclenché par le scheduler',
+      frequence: 'mensuelle',
+      prochaine_date: '2000-01-01',
+      lignes: [{ designation: 'Service planifié', quantite: 1, prix_unitaire: 900, tva: 0 }]
+    });
+  assert.equal(schedulerModel.status, 201, schedulerModel.text);
+  const schedulerInvoice = await genererFactureDepuisModele(
+    schedulerModel.body.recurrente.id,
+    account.id,
+    { onlyIfDue: true }
+  );
+  assert.ok(schedulerInvoice);
+  const [schedulerEvents] = await pool.query(
+    "SELECT actor_user_id, actor_kind, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [account.id, String(schedulerInvoice.id)]
+  );
+  assert.equal(schedulerEvents.length, 1);
+  assert.equal(schedulerEvents[0].actor_user_id, null);
+  assert.equal(schedulerEvents[0].actor_kind, 'system');
+  const schedulerMetadata = typeof schedulerEvents[0].metadata_json === 'string'
+    ? JSON.parse(schedulerEvents[0].metadata_json)
+    : schedulerEvents[0].metadata_json;
+  assert.equal(schedulerMetadata.source, 'recurring_scheduler');
+  assert.equal((await verifyAuditChain(account.id)).valid, true);
+});
+
+
+test('dépenses et paiements fournisseurs : preuves d’audit transactionnelles et idempotentes', async () => {
+  const account = await createAccount('audit-financial-provider-events');
+
+  const expense = await request(app)
+    .post('/api/depenses')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      libelle: 'Fournitures atelier',
+      montant: 4200,
+      categorie: 'Fournitures',
+      mode_reglement: 'banque',
+      date_depense: '2026-12-01',
+      notes: 'Ne pas recopier les notes dans le registre'
+    });
+  assert.equal(expense.status, 201, expense.text);
+  const expenseId = Number(expense.body.depense.id);
+
+  const updatedExpense = await request(app)
+    .put('/api/depenses/' + expenseId)
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ montant: 4700, notes: 'Note actualisée' });
+  assert.equal(updatedExpense.status, 200, updatedExpense.text);
+
+  const deletedExpense = await request(app)
+    .delete('/api/depenses/' + expenseId)
+    .set('Authorization', 'Bearer ' + account.token);
+  assert.equal(deletedExpense.status, 200, deletedExpense.text);
+
+  const [expenseEvents] = await pool.query(
+    "SELECT event_type, entity_id, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'expense' AND entity_id = ? ORDER BY chain_sequence",
+    [account.id, String(expenseId)]
+  );
+  assert.deepEqual(expenseEvents.map(row => row.event_type), [
+    'expense.created', 'expense.updated', 'expense.deleted'
+  ]);
+  const expenseUpdateMetadata = typeof expenseEvents[1].metadata_json === 'string'
+    ? JSON.parse(expenseEvents[1].metadata_json)
+    : expenseEvents[1].metadata_json;
+  assert.deepEqual(expenseUpdateMetadata.changed_fields, ['montant', 'notes']);
+  for (const row of expenseEvents) {
+    const metadata = typeof row.metadata_json === 'string' ? JSON.parse(row.metadata_json) : row.metadata_json;
+    assert.equal(metadata.notes, undefined, 'le texte libre des notes ne doit jamais être journalisé');
+  }
+
+  const subscriptionRef = 'audit-subscription-success-' + Date.now();
+  const [subscriptionPayment] = await pool.query(
+    "INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut) VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente')",
+    [account.id, subscriptionRef, 'internal-' + subscriptionRef]
+  );
+  const subscriptionConfirmed = await abonnementRoutes.confirmerPaiementPourTests({
+    id: subscriptionPayment.insertId,
+    montant: 15000,
+    fournisseur: 'wave'
+  }, 15000);
+  assert.equal(subscriptionConfirmed, true);
+  const [subscriptionEvents] = await pool.query(
+    "SELECT actor_user_id, actor_kind, event_type, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'subscription_payment' AND entity_id = ?",
+    [account.id, String(subscriptionPayment.insertId)]
+  );
+  assert.equal(subscriptionEvents.length, 1);
+  assert.equal(subscriptionEvents[0].actor_user_id, null);
+  assert.equal(subscriptionEvents[0].actor_kind, 'system');
+  assert.equal(subscriptionEvents[0].event_type, 'subscription.payment_received');
+
+  const failedSubscriptionRef = 'audit-subscription-failed-' + Date.now();
+  const [failedSubscriptionPayment] = await pool.query(
+    "INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut) VALUES (?, 'starter', 9000, 'XOF', 'paydunya', ?, ?, 'en_attente')",
+    [account.id, failedSubscriptionRef, 'internal-' + failedSubscriptionRef]
+  );
+  const markedFailed = await abonnementRoutes.marquerPaiementEchouePourTests(failedSubscriptionPayment.insertId);
+  assert.equal(markedFailed, true);
+  const [failedEvents] = await pool.query(
+    "SELECT event_type, outcome, actor_kind FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'subscription_payment' AND entity_id = ?",
+    [account.id, String(failedSubscriptionPayment.insertId)]
+  );
+  assert.equal(failedEvents.length, 1);
+  assert.equal(failedEvents[0].event_type, 'subscription.payment_failed');
+  assert.equal(failedEvents[0].outcome, 'failure');
+  assert.equal(failedEvents[0].actor_kind, 'system');
+
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Client paiement webhook audit' });
+  assert.equal(client.status, 201, client.text);
+  const invoice = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: client.body.client.id,
+      type: 'facture',
+      lignes: [{ designation: 'Commande payée en ligne', quantite: 1, prix_unitaire: 3000, tva: 0 }]
+    });
+  assert.equal(invoice.status, 201, invoice.text);
+
+  const [checkout] = await pool.query(
+    "INSERT INTO pro_invoice_checkouts (user_id, facture_id, fournisseur, reference_interne, montant, devise, statut) VALUES (?, ?, 'wave', ?, ?, 'XOF', 'en_attente')",
+    [account.id, invoice.body.facture.id, 'audit-checkout-' + Date.now(), Number(invoice.body.facture.total)]
+  );
+  const eventId = 'audit-wave-event-' + Date.now();
+  const paymentResult = await paymentWebhookRoutes.applySuccessfulCheckoutForTests(
+    checkout.insertId,
+    'audit-wave-provider-ref-' + Date.now(),
+    Number(invoice.body.facture.total),
+    'wave',
+    eventId,
+    { ignored: 'payload non persisté' }
+  );
+  assert.equal(paymentResult.received, true);
+  const [[paymentRow]] = await pool.query(
+    "SELECT id FROM paiements WHERE user_id = ? AND facture_id = ? AND methode = 'wave' ORDER BY id DESC LIMIT 1",
+    [account.id, invoice.body.facture.id]
+  );
+  const [providerPaymentEvents] = await pool.query(
+    "SELECT event_type, actor_user_id, actor_kind, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'payment' AND entity_id = ?",
+    [account.id, String(paymentRow.id)]
+  );
+  assert.equal(providerPaymentEvents.length, 1);
+  assert.equal(providerPaymentEvents[0].event_type, 'payment.received');
+  assert.equal(providerPaymentEvents[0].actor_user_id, null);
+  assert.equal(providerPaymentEvents[0].actor_kind, 'system');
+  const providerMetadata = typeof providerPaymentEvents[0].metadata_json === 'string'
+    ? JSON.parse(providerPaymentEvents[0].metadata_json)
+    : providerPaymentEvents[0].metadata_json;
+  assert.equal(providerMetadata.source, 'payment_webhook');
+  assert.equal(providerMetadata.provider, 'wave');
+  assert.equal(providerMetadata.ignored, undefined, 'le corps brut du webhook ne doit jamais être conservé');
+
+  const replay = await paymentWebhookRoutes.applySuccessfulCheckoutForTests(
+    checkout.insertId,
+    'audit-wave-provider-ref-replay',
+    Number(invoice.body.facture.total),
+    'wave',
+    eventId,
+    { ignored: 'duplicate payload' }
+  );
+  assert.equal(replay.duplicate, true);
+  const [[eventCount]] = await pool.query(
+    "SELECT COUNT(*) AS n FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'payment.received' AND entity_id = ?",
+    [account.id, String(paymentRow.id)]
+  );
+  assert.equal(Number(eventCount.n), 1, 'un callback rejoué ne doit pas ajouter une seconde preuve de paiement');
+
+  assert.equal((await verifyAuditChain(account.id)).valid, true);
+});
+
+
+test('acomptes et remboursements : chaque transition financière est auditée dans sa transaction', async () => {
+  const account = await createAccount('audit-deposits-refunds');
+  await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [account.id]);
+  const accountingConfig = await request(app)
+    .get('/api/pro/accounting/config')
+    .set('Authorization', 'Bearer ' + account.token);
+  assert.equal(accountingConfig.status, 200, accountingConfig.text);
+
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Client test acompte remboursement' });
+  assert.equal(client.status, 201, client.text);
+
+  const invoice = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: client.body.client.id,
+      type: 'facture',
+      lignes: [{ designation: 'Prestation acompte', quantite: 1, prix_unitaire: 5000, tva: 0 }]
+    });
+  assert.equal(invoice.status, 201, invoice.text);
+  const invoiceId = Number(invoice.body.facture.id);
+
+  const deposit = await request(app)
+    .post('/api/pro/deposits')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ facture_id: invoiceId, montant: 1000 });
+  assert.equal(deposit.status, 201, deposit.text);
+  const depositId = Number(deposit.body.id);
+
+  const depositReceived = await request(app)
+    .post('/api/pro/deposits/' + depositId + '/receive')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ methode: 'Espèces' });
+  assert.equal(depositReceived.status, 200, depositReceived.text);
+
+  const [[payment]] = await pool.query(
+    'SELECT id, montant FROM paiements WHERE user_id = ? AND facture_id = ? ORDER BY id DESC LIMIT 1',
+    [account.id, invoiceId]
+  );
+  assert.ok(payment);
+  assert.equal(Number(payment.montant), 1000);
+
+  const refundRequest = await request(app)
+    .post('/api/pro/payments/' + payment.id + '/refunds')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ montant: 300, motif: 'Motif privé non recopié dans le registre' });
+  assert.equal(refundRequest.status, 201, refundRequest.text);
+  const refundId = Number(refundRequest.body.id);
+
+  const approved = await request(app)
+    .put('/api/pro/refunds/' + refundId + '/status')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ statut: 'approuve' });
+  assert.equal(approved.status, 200, approved.text);
+
+  const completed = await request(app)
+    .put('/api/pro/refunds/' + refundId + '/status')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ statut: 'rembourse', reference_prestataire: 'REFUND-TEST-' + Date.now() });
+  assert.equal(completed.status, 200, completed.text);
+  assert.equal(completed.body.solde_facture_ajuste, true);
+
+  const rejectedRequest = await request(app)
+    .post('/api/pro/payments/' + payment.id + '/refunds')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ montant: 100, motif: 'Motif privé à rejeter' });
+  assert.equal(rejectedRequest.status, 201, rejectedRequest.text);
+  const rejectedId = Number(rejectedRequest.body.id);
+  const rejected = await request(app)
+    .put('/api/pro/refunds/' + rejectedId + '/status')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ statut: 'rejete' });
+  assert.equal(rejected.status, 200, rejected.text);
+
+  const [depositEvents] = await pool.query(
+    "SELECT event_type, entity_id, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'deposit' AND entity_id = ? ORDER BY chain_sequence",
+    [account.id, String(depositId)]
+  );
+  assert.deepEqual(depositEvents.map(row => row.event_type), ['deposit.created', 'deposit.received']);
+
+  const [paymentEvents] = await pool.query(
+    "SELECT event_type, entity_id, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'payment' AND entity_id = ?",
+    [account.id, String(payment.id)]
+  );
+  assert.equal(paymentEvents.length, 1);
+  assert.equal(paymentEvents[0].event_type, 'payment.received');
+  const paymentMetadata = typeof paymentEvents[0].metadata_json === 'string'
+    ? JSON.parse(paymentEvents[0].metadata_json)
+    : paymentEvents[0].metadata_json;
+  assert.equal(paymentMetadata.source, 'deposit');
+  assert.equal(Number(paymentMetadata.deposit_id), depositId);
+
+  const [refundEvents] = await pool.query(
+    "SELECT event_type, entity_id, outcome, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'refund' AND entity_id IN (?, ?) ORDER BY chain_sequence",
+    [account.id, String(refundId), String(rejectedId)]
+  );
+  assert.deepEqual(
+    refundEvents.map(row => [row.entity_id, row.event_type, row.outcome]),
+    [
+      [String(refundId), 'refund.requested', 'success'],
+      [String(refundId), 'refund.status_changed', 'success'],
+      [String(refundId), 'refund.completed', 'success'],
+      [String(rejectedId), 'refund.requested', 'success'],
+      [String(rejectedId), 'refund.status_changed', 'denied']
+    ]
+  );
+  for (const row of [...depositEvents, ...refundEvents]) {
+    const metadata = typeof row.metadata_json === 'string' ? JSON.parse(row.metadata_json) : row.metadata_json;
+    assert.equal(metadata.motif, undefined, 'les motifs libres ne doivent pas être copiés dans le registre');
+    assert.equal(metadata.reference_prestataire, undefined, 'les références fournisseurs ne doivent pas être copiées dans le registre');
+  }
+  assert.equal((await verifyAuditChain(account.id)).valid, true);
+});
+
+
+
+test('avoirs, liens de paiement et opérations de caisse : transitions auditées sans secrets métier', async () => {
+  const account = await createAccount('audit-credit-cash-financial');
+  await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [account.id]);
+
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Client test avoir et caisse' });
+  assert.equal(client.status, 201, client.text);
+
+  const invoice = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: client.body.client.id,
+      type: 'facture',
+      lignes: [{ designation: 'Prestation avoir et lien', quantite: 1, prix_unitaire: 10000, tva: 0 }]
+    });
+  assert.equal(invoice.status, 201, invoice.text);
+  const invoiceId = Number(invoice.body.facture.id);
+
+  const createCreditNote = (amount, motif) => request(app)
+    .post('/api/pro/credit-notes')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ facture_id: invoiceId, montant: amount, motif });
+
+  const approvedNote = await createCreditNote(1200, 'Motif privé avoir validé');
+  assert.equal(approvedNote.status, 201, approvedNote.text);
+  const approvedNoteId = Number(approvedNote.body.id);
+  const approvedStatus = await request(app)
+    .put('/api/pro/credit-notes/' + approvedNoteId + '/status')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ statut: 'valide' });
+  assert.equal(approvedStatus.status, 200, approvedStatus.text);
+
+  const rejectedNote = await createCreditNote(800, 'Motif privé avoir rejeté');
+  assert.equal(rejectedNote.status, 201, rejectedNote.text);
+  const rejectedNoteId = Number(rejectedNote.body.id);
+  const rejectedStatus = await request(app)
+    .put('/api/pro/credit-notes/' + rejectedNoteId + '/status')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ statut: 'rejete' });
+  assert.equal(rejectedStatus.status, 200, rejectedStatus.text);
+
+  const paymentLink = await request(app)
+    .post('/api/pro/payment-links')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ facture_id: invoiceId, montant: 2000 });
+  assert.equal(paymentLink.status, 201, paymentLink.text);
+  const paymentLinkId = Number(paymentLink.body.id);
+  assert.ok(paymentLink.body.url, 'le lien métier doit continuer à être retourné au demandeur');
+
+  const cashRegister = await request(app)
+    .post('/api/pro/cash/registers')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Caisse test audit', solde_initial: 1000 });
+  assert.equal(cashRegister.status, 201, cashRegister.text);
+  const cashRegisterId = Number(cashRegister.body.id);
+
+  const cashOperation = await request(app)
+    .post('/api/pro/cash/registers/' + cashRegisterId + '/operations')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      type: 'sortie',
+      montant: 250,
+      motif: 'Motif privé opération caisse',
+      reference: 'REFERENCE-CAISSE-PRIVEE'
+    });
+  assert.equal(cashOperation.status, 201, cashOperation.text);
+  const cashOperationId = Number(cashOperation.body.id);
+
+  const [events] = await pool.query(
+    "SELECT event_type, entity_type, entity_id, outcome, metadata_json " +
+    "FROM pro_audit_events WHERE tenant_scope_id = ? " +
+    "AND event_type IN ('credit_note.created', 'credit_note.status_changed', " +
+    "'payment_link.created', 'cash_register.created', 'cash_operation.created') " +
+    "ORDER BY chain_sequence",
+    [account.id]
+  );
+  assert.deepEqual(events.map(row => row.event_type), [
+    'credit_note.created',
+    'credit_note.status_changed',
+    'credit_note.created',
+    'credit_note.status_changed',
+    'payment_link.created',
+    'cash_register.created',
+    'cash_operation.created'
+  ]);
+  assert.deepEqual(events.map(row => row.outcome), [
+    'success', 'success', 'success', 'denied', 'success', 'success', 'success'
+  ]);
+  assert.equal(events[0].entity_id, String(approvedNoteId));
+  assert.equal(events[2].entity_id, String(rejectedNoteId));
+  assert.equal(events[4].entity_id, String(paymentLinkId));
+  assert.equal(events[5].entity_id, String(cashRegisterId));
+  assert.equal(events[6].entity_id, String(cashOperationId));
+
+  const metadataFor = row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json;
+  const metadata = events.map(metadataFor);
+
+  assert.equal(Number(metadata[0].invoice_id), invoiceId);
+  assert.equal(Number(metadata[0].amount), 1200);
+  assert.equal(metadata[1].status, 'valide');
+  assert.equal(metadata[3].status, 'rejete');
+  assert.equal(Number(metadata[4].invoice_id), invoiceId);
+  assert.equal(Number(metadata[4].amount), 2000);
+  assert.equal(metadata[5].name, 'Caisse test audit');
+  assert.equal(Number(metadata[5].opening_balance), 1000);
+  assert.equal(metadata[6].operation_type, 'sortie');
+  assert.equal(Number(metadata[6].amount), 250);
+  assert.equal(Number(metadata[6].cash_register_id), cashRegisterId);
+
+  for (const item of metadata) {
+    assert.equal(item.motif, undefined, 'les motifs libres ne doivent pas être copiés dans le registre');
+    assert.equal(item.reference, undefined, 'les références internes ne doivent pas être copiées dans le registre');
+    assert.equal(item.reference_prestataire, undefined, 'les références de prestataire ne doivent pas être copiées dans le registre');
+    assert.equal(item.token, undefined, 'les tokens bruts ne doivent pas être copiés dans le registre');
+    assert.equal(item.token_hash, undefined, 'les empreintes de token ne doivent pas être copiées dans le registre');
+    assert.equal(item.url, undefined, 'les URL sensibles ne doivent pas être copiées dans le registre');
+    assert.equal(item.qr_code, undefined, 'les données QR ne doivent pas être copiées dans le registre');
+  }
+  assert.equal((await verifyAuditChain(account.id)).valid, true);
+});
+
+
+
+test('configuration des prestataires de paiement : changements audités dans la transaction sans secrets', async () => {
+  const account = await createAccount('audit-payment-gateway-config');
+  const previousEncryptionKey = process.env.DATA_ENCRYPTION_KEY;
+  process.env.DATA_ENCRYPTION_KEY = 'a'.repeat(64);
+
+  const masterKey = 'TEST_MASTER_KEY_123456789';
+  const privateKey = 'TEST_PRIVATE_KEY_123456789';
+  const initialToken = 'TEST_TOKEN_INITIAL_123456789';
+  const rotatedToken = 'TEST_TOKEN_ROTATED_123456789';
+
+  try {
+    const configured = await request(app)
+      .put('/api/pro/payment-gateways/paydunya')
+      .set('Authorization', 'Bearer ' + account.token)
+      .send({
+        master_key: masterKey,
+        private_key: privateKey,
+        token: initialToken,
+        mode: 'test'
+      });
+    assert.equal(configured.status, 200, configured.text);
+    assert.equal(configured.body.mode, 'test');
+    assert.equal(configured.body.credentials_masked, true);
+
+    const updated = await request(app)
+      .put('/api/pro/payment-gateways/paydunya')
+      .set('Authorization', 'Bearer ' + account.token)
+      .send({ token: rotatedToken, mode: 'test' });
+    assert.equal(updated.status, 200, updated.text);
+
+    const [gatewayRows] = await pool.query(
+      'SELECT credentials_enc, mode, actif FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ?',
+      [account.id, 'paydunya']
+    );
+    assert.equal(gatewayRows.length, 1);
+    assert.equal(gatewayRows[0].mode, 'test');
+    assert.equal(Number(gatewayRows[0].actif), 1);
+    for (const secret of [masterKey, privateKey, initialToken, rotatedToken]) {
+      assert.equal(String(gatewayRows[0].credentials_enc).includes(secret), false);
+    }
+
+    const [events] = await pool.query(
+      "SELECT event_type, entity_type, entity_id, outcome, actor_user_id, metadata_json " +
+      "FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'payment_gateway.configured' ORDER BY chain_sequence",
+      [account.id]
+    );
+    assert.equal(events.length, 2);
+    assert.deepEqual(events.map(row => row.event_type), [
+      'payment_gateway.configured',
+      'payment_gateway.configured'
+    ]);
+    assert.deepEqual(events.map(row => row.entity_type), ['payment_gateway', 'payment_gateway']);
+    assert.deepEqual(events.map(row => row.entity_id), ['paydunya', 'paydunya']);
+    assert.deepEqual(events.map(row => row.outcome), ['success', 'success']);
+    assert.deepEqual(events.map(row => Number(row.actor_user_id)), [account.id, account.id]);
+
+    const metadata = events.map(row => typeof row.metadata_json === 'string'
+      ? JSON.parse(row.metadata_json)
+      : row.metadata_json);
+    assert.deepEqual(metadata.map(item => item.operation), ['created', 'updated']);
+    assert.deepEqual(metadata.map(item => item.credential_fields_updated), [
+      ['master_key', 'private_key', 'token'],
+      ['token']
+    ]);
+    assert.deepEqual(metadata.map(item => item.mode), ['test', 'test']);
+    for (const item of metadata) {
+      const serialized = JSON.stringify(item);
+      for (const secret of [masterKey, privateKey, initialToken, rotatedToken]) {
+        assert.equal(serialized.includes(secret), false, 'aucune valeur de secret ne doit être journalisée');
+      }
+      assert.equal(item.master_key, undefined);
+      assert.equal(item.private_key, undefined);
+      assert.equal(item.token, undefined);
+      assert.equal(item.credentials, undefined);
+    }
+    assert.equal((await verifyAuditChain(account.id)).valid, true);
+  } finally {
+    if (previousEncryptionKey === undefined) delete process.env.DATA_ENCRYPTION_KEY;
+    else process.env.DATA_ENCRYPTION_KEY = previousEncryptionKey;
+  }
 });
 
 after(async () => {

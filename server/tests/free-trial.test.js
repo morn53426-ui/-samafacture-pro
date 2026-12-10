@@ -10,6 +10,8 @@ const {
 const {
   app, pool, setupTestDatabase, emailDeTest, teardownTestEnvironment
 } = require('./setup');
+const { verifyAuditChain } = require('../utils/audit-ledger');
+const { expireTrialIfDue } = require('../services/free-trial-lifecycle');
 
 const createdUserIds = [];
 
@@ -78,6 +80,21 @@ test('une inscription avec chaque formule démarre un seul essai de exactement 1
       [response.body.user.id]
     );
     assert.equal(Number(timing.seconds), 15 * 24 * 60 * 60);
+
+    const [trialEvents] = await pool.query(
+      "SELECT event_type, actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
+      "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_started'",
+      [response.body.user.id]
+    );
+    assert.equal(trialEvents.length, 1);
+    assert.equal(trialEvents[0].actor_kind, 'user');
+    assert.equal(Number(trialEvents[0].actor_user_id), Number(response.body.user.id));
+    const metadata = typeof trialEvents[0].metadata_json === 'string'
+      ? JSON.parse(trialEvents[0].metadata_json)
+      : trialEvents[0].metadata_json;
+    assert.equal(metadata.trial_plan, canonical);
+    assert.equal(metadata.duration_days, 15);
+    assert.equal((await verifyAuditChain(response.body.user.id)).valid, true);
   }
 });
 
@@ -133,6 +150,28 @@ test('l’expiration ramène au Gratuit avant les routes protégées sans suppri
   assert.equal(me.body.user.plan, 'gratuit');
   assert.equal(me.body.user.trial_status, 'expired');
 
+  const repeatedMe = await request(app)
+    .get('/api/auth/me')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(repeatedMe.status, 200, repeatedMe.text);
+
+  const [expirationEvents] = await pool.query(
+    "SELECT event_type, actor_kind, actor_user_id, outcome, metadata_json FROM pro_audit_events " +
+    "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_expired'",
+    [userId]
+  );
+  assert.equal(expirationEvents.length, 1);
+  assert.equal(expirationEvents[0].actor_kind, 'system');
+  assert.equal(expirationEvents[0].actor_user_id, null);
+  assert.equal(expirationEvents[0].outcome, 'success');
+  const expirationMetadata = typeof expirationEvents[0].metadata_json === 'string'
+    ? JSON.parse(expirationEvents[0].metadata_json)
+    : expirationEvents[0].metadata_json;
+  assert.equal(expirationMetadata.previous_plan, 'entreprise');
+  assert.equal(expirationMetadata.new_plan, 'gratuit');
+  assert.equal(expirationMetadata.reason, 'period_elapsed');
+  assert.equal((await verifyAuditChain(userId)).valid, true);
+
   const [[remaining]] = await pool.query(
     'SELECT COUNT(*) AS total FROM clients WHERE user_id = ?',
     [userId]
@@ -145,6 +184,91 @@ test('l’expiration ramène au Gratuit avant les routes protégées sans suppri
     .send({ plan: 'pro' });
   assert.equal(attempt.status, 403);
   assert.equal(attempt.body.code, 'PAIEMENT_REQUIS');
+});
+
+
+test('deux expirations MySQL réellement concurrentes ne produisent qu’un événement signé', async () => {
+  const response = await registerTrial('standard', 'trial-expire-race');
+  assert.equal(response.status, 201, response.text);
+  const userId = response.body.user.id;
+
+  await pool.query(
+    'UPDATE users SET trial_ends_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND) WHERE id = ?',
+    [userId]
+  );
+
+  const blocker = await pool.getConnection();
+  const originalGetConnection = pool.getConnection;
+  let blockerTransactionOpen = false;
+  let observerActive = true;
+  let lockAttempts = 0;
+  let resolveBothAttempts;
+  let timeout;
+  const bothAttempts = new Promise(resolve => { resolveBothAttempts = resolve; });
+  let expirationPromises = [];
+
+  try {
+    await blocker.beginTransaction();
+    blockerTransactionOpen = true;
+    await blocker.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+
+    // Maintient le verrou métier pendant que les deux appels d'expiration
+    // tentent réellement leur SELECT ... FOR UPDATE sur des connexions distinctes.
+    pool.getConnection = async (...args) => {
+      const conn = await originalGetConnection.apply(pool, args);
+      const originalQuery = conn.query.bind(conn);
+      conn.query = (sql, ...queryArgs) => {
+        const result = originalQuery(sql, ...queryArgs);
+        const normalizedSql = typeof sql === 'string' ? sql.replace(/\s+/g, ' ') : '';
+      // trial_status apparaît dans la liste SELECT, avant FROM users.
+      const isTrialLock = /\bSELECT\b/i.test(normalizedSql) &&
+        /\btrial_status\b/i.test(normalizedSql) &&
+        /\bFROM\s+users\b/i.test(normalizedSql) &&
+        /\bFOR\s+UPDATE\b/i.test(normalizedSql);
+        if (observerActive && isTrialLock) {
+          lockAttempts += 1;
+          if (lockAttempts === 2) resolveBothAttempts();
+        }
+        return result;
+      };
+      return conn;
+    };
+
+    expirationPromises = [expireTrialIfDue(userId), expireTrialIfDue(userId)];
+    await Promise.race([
+      bothAttempts,
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(
+          'Les deux appels n’ont pas atteint le verrou d’expiration dans le délai imparti.'
+        )), 5000);
+      })
+    ]);
+    clearTimeout(timeout);
+    timeout = null;
+
+    await blocker.commit();
+    blockerTransactionOpen = false;
+
+    const results = await Promise.all(expirationPromises);
+    assert.equal(results.filter(Boolean).length, 1);
+
+    const [events] = await pool.query(
+      "SELECT actor_kind, actor_user_id FROM pro_audit_events " +
+      "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_expired'",
+      [userId]
+    );
+    assert.equal(events.length, 1);
+    assert.equal(events[0].actor_kind, 'system');
+    assert.equal(events[0].actor_user_id, null);
+    assert.equal((await verifyAuditChain(userId)).valid, true);
+  } finally {
+    observerActive = false;
+    pool.getConnection = originalGetConnection;
+    if (timeout) clearTimeout(timeout);
+    if (blockerTransactionOpen) await blocker.rollback().catch(() => {});
+    blocker.release();
+    await Promise.allSettled(expirationPromises);
+  }
 });
 
 test('un nouveau compte créé avec une invitation d’équipe ne reçoit pas un essai individuel concurrent', async () => {

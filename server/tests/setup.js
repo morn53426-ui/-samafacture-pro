@@ -73,13 +73,19 @@ function emailDeTest(prefixe = 'test') {
  */
 async function nettoyerUtilisateur(userId) {
   if (!userId) return;
-  // Les demandes de remboursement protègent le paiement référencé (ON DELETE RESTRICT).
-  // Les supprimer explicitement avant l'utilisateur permet ensuite aux cascades des
-  // factures et paiements de s'exécuter sans contourner l'intégrité référentielle.
+  // Les remboursements protègent les paiements, et les avoirs/acomptes protègent
+  // les factures via ON DELETE RESTRICT : supprimer ces enfants avant le compte.
   await pool.query('DELETE FROM pro_refund_requests WHERE user_id = ?', [userId]);
+  await pool.query('DELETE FROM pro_avoirs WHERE user_id = ?', [userId]);
+  await pool.query('DELETE FROM pro_acomptes WHERE user_id = ?', [userId]);
+
   // Les commandes professionnelles référencent les clients avec ON DELETE RESTRICT.
-  // Les supprimer d'abord évite que la cascade users -> clients soit bloquée.
   await pool.query('DELETE FROM pro_commandes WHERE user_id = ?', [userId]);
+
+  // Les lignes comptables référencent aussi les paiements/factures et leurs écritures.
+  // Les supprimer d'abord évite une cascade croisée pendant le nettoyage des fixtures.
+  await pool.query('DELETE FROM pro_compta_lignes WHERE user_id = ?', [userId]);
+  await pool.query('DELETE FROM pro_compta_ecritures WHERE user_id = ?', [userId]);
   await pool.query('DELETE FROM users WHERE id = ?', [userId]);
 }
 

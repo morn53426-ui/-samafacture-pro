@@ -6,6 +6,7 @@ const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 
@@ -161,6 +162,29 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await ajusterStockFacture(conn, result.insertId, uid, -1);
+    await appendAuditEvent({
+      tenantId: Number(uid),
+      actorUserId: Number(uid),
+      eventType: 'invoice.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'facture',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source: 'public_api',
+        invoice_number: numero,
+        document_type: 'facture',
+        client_id: Number(clientId),
+        total: Number(totals.total),
+        currency: companyCurrency,
+        issue_date: dateEmission,
+        line_count: totals.computedLignes.length
+      }
+    }, conn);
     await conn.commit();
     await queueWebhookEvent(uid, 'invoice.created', { invoice_id: result.insertId, numero, total: totals.total }).catch(e => console.warn('Webhook queue failed:', e.message));
     res.status(201).json({ facture: { id: result.insertId, numero, total: totals.total, devise: companyCurrency, statut: 'en_attente' } });
