@@ -1,0 +1,3 @@
+-- Rollback non destructif de la migration 017.
+-- details_json contient les notes et détails d'affectation qui font partie des preuves d'audit.
+-- Le rollback conserve volontairement la colonne et toutes ses valeurs ; aucune donnée n'est supprimée.
