@@ -27,6 +27,13 @@ En plus de ça, un cookie `sf_token` est maintenant posé automatiquement à cha
 - `SameSite=Lax`.
 - Durée alignée sur `JWT_EXPIRES_IN` (7 jours par défaut, comme le jeton lui-même).
 
+**Mise à jour du 4 décembre 2026 :** en production, le cookie est renommé `__Host-sf_token`
+(préfixe `__Host-` : le navigateur exige `Secure`, `Path=/` et interdit `Domain`, ce qui empêche un
+sous-domaine compromis de forcer le cookie). L'ancien nom `sf_token` reste lu en repli pour les
+sessions existantes et est effacé à la connexion et à la déconnexion. Les réponses `/api/auth/*`
+portent désormais `Cache-Control: no-store` : un jeton dans le corps JSON ou un `Set-Cookie` ne doit
+jamais être conservé par un cache navigateur, proxy ou disque.
+
 `server/middleware/auth.js` (`requireAuth`) accepte maintenant ce cookie **en repli uniquement** —
 l'en-tête `Authorization` reste systématiquement prioritaire quand il est présent, donc le
 comportement observable de l'application n'a pas changé aujourd'hui (le frontend envoie toujours
