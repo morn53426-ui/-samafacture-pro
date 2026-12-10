@@ -1029,6 +1029,134 @@ test('acomptes et remboursements : chaque transition financière est auditée da
 });
 
 
+
+test('avoirs, liens de paiement et opérations de caisse : transitions auditées sans secrets métier', async () => {
+  const account = await createAccount('audit-credit-cash-financial');
+  await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [account.id]);
+
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Client test avoir et caisse' });
+  assert.equal(client.status, 201, client.text);
+
+  const invoice = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: client.body.client.id,
+      type: 'facture',
+      lignes: [{ designation: 'Prestation avoir et lien', quantite: 1, prix_unitaire: 10000, tva: 0 }]
+    });
+  assert.equal(invoice.status, 201, invoice.text);
+  const invoiceId = Number(invoice.body.facture.id);
+
+  const createCreditNote = (amount, motif) => request(app)
+    .post('/api/pro/credit-notes')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ facture_id: invoiceId, montant: amount, motif });
+
+  const approvedNote = await createCreditNote(1200, 'Motif privé avoir validé');
+  assert.equal(approvedNote.status, 201, approvedNote.text);
+  const approvedNoteId = Number(approvedNote.body.id);
+  const approvedStatus = await request(app)
+    .put('/api/pro/credit-notes/' + approvedNoteId + '/status')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ statut: 'valide' });
+  assert.equal(approvedStatus.status, 200, approvedStatus.text);
+
+  const rejectedNote = await createCreditNote(800, 'Motif privé avoir rejeté');
+  assert.equal(rejectedNote.status, 201, rejectedNote.text);
+  const rejectedNoteId = Number(rejectedNote.body.id);
+  const rejectedStatus = await request(app)
+    .put('/api/pro/credit-notes/' + rejectedNoteId + '/status')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ statut: 'rejete' });
+  assert.equal(rejectedStatus.status, 200, rejectedStatus.text);
+
+  const paymentLink = await request(app)
+    .post('/api/pro/payment-links')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ facture_id: invoiceId, montant: 2000 });
+  assert.equal(paymentLink.status, 201, paymentLink.text);
+  const paymentLinkId = Number(paymentLink.body.id);
+  assert.ok(paymentLink.body.url, 'le lien métier doit continuer à être retourné au demandeur');
+
+  const cashRegister = await request(app)
+    .post('/api/pro/cash/registers')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Caisse test audit', solde_initial: 1000 });
+  assert.equal(cashRegister.status, 201, cashRegister.text);
+  const cashRegisterId = Number(cashRegister.body.id);
+
+  const cashOperation = await request(app)
+    .post('/api/pro/cash/registers/' + cashRegisterId + '/operations')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      type: 'sortie',
+      montant: 250,
+      motif: 'Motif privé opération caisse',
+      reference: 'REFERENCE-CAISSE-PRIVEE'
+    });
+  assert.equal(cashOperation.status, 201, cashOperation.text);
+  const cashOperationId = Number(cashOperation.body.id);
+
+  const [events] = await pool.query(
+    "SELECT event_type, entity_type, entity_id, outcome, metadata_json " +
+    "FROM pro_audit_events WHERE tenant_scope_id = ? " +
+    "AND event_type IN ('credit_note.created', 'credit_note.status_changed', " +
+    "'payment_link.created', 'cash_register.created', 'cash_operation.created') " +
+    "ORDER BY chain_sequence",
+    [account.id]
+  );
+  assert.deepEqual(events.map(row => row.event_type), [
+    'credit_note.created',
+    'credit_note.status_changed',
+    'credit_note.created',
+    'credit_note.status_changed',
+    'payment_link.created',
+    'cash_register.created',
+    'cash_operation.created'
+  ]);
+  assert.deepEqual(events.map(row => row.outcome), [
+    'success', 'success', 'success', 'denied', 'success', 'success', 'success'
+  ]);
+  assert.equal(events[0].entity_id, String(approvedNoteId));
+  assert.equal(events[2].entity_id, String(rejectedNoteId));
+  assert.equal(events[4].entity_id, String(paymentLinkId));
+  assert.equal(events[5].entity_id, String(cashRegisterId));
+  assert.equal(events[6].entity_id, String(cashOperationId));
+
+  const metadataFor = row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json;
+  const metadata = events.map(metadataFor);
+
+  assert.equal(Number(metadata[0].invoice_id), invoiceId);
+  assert.equal(Number(metadata[0].amount), 1200);
+  assert.equal(metadata[1].status, 'valide');
+  assert.equal(metadata[3].status, 'rejete');
+  assert.equal(Number(metadata[4].invoice_id), invoiceId);
+  assert.equal(Number(metadata[4].amount), 2000);
+  assert.equal(metadata[5].name, 'Caisse test audit');
+  assert.equal(Number(metadata[5].opening_balance), 1000);
+  assert.equal(metadata[6].operation_type, 'sortie');
+  assert.equal(Number(metadata[6].amount), 250);
+  assert.equal(Number(metadata[6].cash_register_id), cashRegisterId);
+
+  for (const item of metadata) {
+    assert.equal(item.motif, undefined, 'les motifs libres ne doivent pas être copiés dans le registre');
+    assert.equal(item.reference, undefined, 'les références internes ne doivent pas être copiées dans le registre');
+    assert.equal(item.reference_prestataire, undefined, 'les références de prestataire ne doivent pas être copiées dans le registre');
+    assert.equal(item.token, undefined, 'les tokens bruts ne doivent pas être copiés dans le registre');
+    assert.equal(item.token_hash, undefined, 'les empreintes de token ne doivent pas être copiées dans le registre');
+    assert.equal(item.url, undefined, 'les URL sensibles ne doivent pas être copiées dans le registre');
+    assert.equal(item.qr_code, undefined, 'les données QR ne doivent pas être copiées dans le registre');
+  }
+  assert.equal((await verifyAuditChain(account.id)).valid, true);
+});
+
+
 after(async () => {
   for (const userId of createdUsers) {
     await nettoyerUtilisateur(userId);
