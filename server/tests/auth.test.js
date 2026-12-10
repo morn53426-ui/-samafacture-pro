@@ -70,6 +70,14 @@ describe('Authentification', () => {
     const res = await request(app).post('/api/auth/login').send({ email, password });
     assert.equal(res.status, 200);
     assert.ok(res.body.token);
+    // La réponse contient un jeton et pose un cookie de session : elle ne doit
+    // jamais être mise en cache, et le cookie doit rester inaccessible au JS.
+    assert.match(res.headers['cache-control'] || '', /no-store/i);
+    const cookies = res.headers['set-cookie'] || [];
+    assert.ok(
+      cookies.some(c => /^sf_token=/.test(c) && /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)),
+      'le cookie de session HttpOnly doit être posé : ' + cookies.join(' | ')
+    );
   });
 
   test("la réinitialisation du mot de passe révoque les sessions déjà ouvertes (token_version)", async () => {

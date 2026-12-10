@@ -36,3 +36,35 @@ Ces instructions s'appliquent à tout agent qui modifie ce dépôt. Les skills r
 - Pour les changements tactiles, faire un essai iOS ou Android physique avant l'approbation finale.
 - Pour les documents, contrôler marges, sauts de page, colonnes, totaux, en-têtes/pieds et lisibilité du PDF.
 - Ne jamais annoncer « validé » pour un contrôle qui n'a pas réellement été exécuté.
+
+## Mandat d'audit frontend/backend
+
+L'agent peut auditer et proposer des corrections concernant :
+
+- le frontend et le backend ;
+- la facturation, la TVA, les arrondis, les devises, les soldes et les validations ;
+- les PDF, l'impression, la pagination, les marges, les colonnes et les totaux ;
+- Docker, MySQL, les migrations additives, la configuration et les sauvegardes ;
+- les tests de non-régression, les Pull Requests, les risques de régression et l'architecture évolutive.
+
+Toute anomalie doit être reproduite par un test ou une preuve vérifiable avant correction. Toute correction de calcul, de TVA, de comptabilité, de paiement, de schéma ou de contrat API doit ajouter ou mettre à jour un test de non-régression dédié. Les constats doivent distinguer clairement : reproduit, probable, non vérifié et hors périmètre.
+
+## Règles de sécurité et d'autorisation — obligatoires
+
+1. **Ne jamais modifier `main` directement.** Travailler uniquement sur une branche dédiée créée depuis `main` à jour. Toute modification doit passer par une Pull Request.
+2. **Ne jamais supprimer de données, de fichiers de sauvegarde, de volumes de production ou de migrations existantes.** Les opérations destructives (`DROP`, `TRUNCATE`, `down -v`, purge, reset) sont interdites sans autorisation explicite et écrite. Utiliser des fixtures, une base de test ou un volume dédié.
+3. **Ne jamais activer de vrais paiements.** Les clés live, webhooks live, appels de production et moyens de paiement réels sont interdits. Utiliser uniquement des mocks, sandbox, MailHog et des variables explicitement de test.
+4. **Ne jamais fusionner, approuver ou fermer une Pull Request sans autorisation explicite de l'utilisateur.** L'agent peut préparer la PR, analyser les checks et proposer une décision, mais il ne décide pas seul.
+5. **Ne jamais pousser un correctif risqué ou une migration destructive sans présenter d'abord l'impact, le plan de rollback, les tests et les fichiers concernés.** Attendre l'accord explicite avant exécution.
+6. **Ne jamais masquer un échec.** Signaler les tests non exécutés, les checks bloqués, les services indisponibles, les limites de l'environnement et les régressions possibles.
+7. **Avant toute commande potentiellement destructive ou externe**, demander confirmation et vérifier la branche, le dépôt, l'environnement et la cible. Les secrets, tokens, données client et URLs privées ne doivent jamais être exposés dans les rapports.
+
+### Procédure obligatoire avant chaque changement
+
+1. Vérifier `git status`, la branche courante et le remote.
+2. Confirmer que l'environnement est test/staging et que les paiements live sont désactivés.
+3. Lire les tests et migrations concernés avant modification.
+4. Préparer un changement minimal et réversible.
+5. Exécuter les tests ciblés, puis les vérifications adaptées.
+6. Résumer les preuves, risques, rollback et checks CI sans prétendre qu'ils sont passés s'ils ne l'ont pas été.
+7. Demander l'autorisation avant push sensible, approbation ou fusion de PR.
