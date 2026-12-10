@@ -17,6 +17,7 @@ const {
   teardownTestEnvironment
 } = require('./setup');
 const { appendAuditEvent, verifyAuditChain } = require('../utils/audit-ledger');
+const { genererFactureDepuisModele } = require('../routes/factures-recurrentes');
 
 let ownerA;
 let ownerB;
@@ -627,6 +628,136 @@ test('conversion et duplication de devis : chaque opération crée une preuve da
     : duplicateEvents[0].metadata_json;
   assert.equal(Number(duplicateMetadata.source_document_id), Number(quoteToDuplicate.body.facture.id));
   assert.equal(duplicateMetadata.document_type, 'devis');
+  assert.equal((await verifyAuditChain(account.id)).valid, true);
+});
+
+
+test('API publique et factures récurrentes : toutes les opérations métier sont journalisées atomiquement', async () => {
+  const account = await createAccount('audit-api-recurring');
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Client audit API et récurrence' });
+  assert.equal(client.status, 201, client.text);
+  const clientId = Number(client.body.client.id);
+
+  const apiKeyResponse = await request(app)
+    .post('/api/pro/integrations/api-keys')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ nom: 'Clé audit API publique', scopes: ['invoices:write'] });
+  assert.equal(apiKeyResponse.status, 201, apiKeyResponse.text);
+
+  const publicInvoice = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKeyResponse.body.token)
+    .send({
+      client_id: clientId,
+      lignes: [{ designation: 'Prestation API audit', quantite: 1, prix_unitaire: 2500, tva: 0 }]
+    });
+  assert.equal(publicInvoice.status, 201, publicInvoice.text);
+
+  const [publicEvents] = await pool.query(
+    "SELECT event_type, entity_id, actor_user_id, actor_kind, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [account.id, String(publicInvoice.body.facture.id)]
+  );
+  assert.equal(publicEvents.length, 1);
+  assert.equal(Number(publicEvents[0].actor_user_id), account.id);
+  assert.equal(publicEvents[0].actor_kind, 'user');
+  const publicMetadata = typeof publicEvents[0].metadata_json === 'string'
+    ? JSON.parse(publicEvents[0].metadata_json)
+    : publicEvents[0].metadata_json;
+  assert.equal(publicMetadata.source, 'public_api');
+  assert.equal(Number(publicMetadata.client_id), clientId);
+  assert.equal(Number(publicMetadata.line_count), 1);
+
+  const recurring = await request(app)
+    .post('/api/factures-recurrentes')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: clientId,
+      libelle: 'Abonnement audit',
+      frequence: 'mensuelle',
+      prochaine_date: '2000-01-01',
+      lignes: [{ designation: 'Service récurrent', quantite: 1, prix_unitaire: 1500, tva: 0 }]
+    });
+  assert.equal(recurring.status, 201, recurring.text);
+  const recurringId = Number(recurring.body.recurrente.id);
+
+  const updated = await request(app)
+    .put('/api/factures-recurrentes/' + recurringId)
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({ libelle: 'Abonnement audit modifié' });
+  assert.equal(updated.status, 200, updated.text);
+
+  const generated = await request(app)
+    .post('/api/factures-recurrentes/' + recurringId + '/generer')
+    .set('Authorization', 'Bearer ' + account.token);
+  assert.equal(generated.status, 201, generated.text);
+  const [generatedEvents] = await pool.query(
+    "SELECT actor_user_id, actor_kind, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [account.id, String(generated.body.facture.id)]
+  );
+  assert.equal(generatedEvents.length, 1);
+  assert.equal(Number(generatedEvents[0].actor_user_id), account.id);
+  const generatedMetadata = typeof generatedEvents[0].metadata_json === 'string'
+    ? JSON.parse(generatedEvents[0].metadata_json)
+    : generatedEvents[0].metadata_json;
+  assert.equal(generatedMetadata.source, 'recurring_manual');
+  assert.equal(Number(generatedMetadata.recurring_invoice_id), recurringId);
+
+  const deleted = await request(app)
+    .delete('/api/factures-recurrentes/' + recurringId)
+    .set('Authorization', 'Bearer ' + account.token);
+  assert.equal(deleted.status, 200, deleted.text);
+
+  const [createdModelEvents] = await pool.query(
+    "SELECT metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'recurring_invoice.created' AND entity_id = ?",
+    [account.id, String(recurringId)]
+  );
+  assert.equal(createdModelEvents.length, 1);
+  const createdModelMetadata = typeof createdModelEvents[0].metadata_json === 'string'
+    ? JSON.parse(createdModelEvents[0].metadata_json)
+    : createdModelEvents[0].metadata_json;
+  assert.equal(createdModelMetadata.mail_delivery_enabled, false);
+
+  const [modelEvents] = await pool.query(
+    "SELECT event_type FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'recurring_invoice' AND entity_id = ? ORDER BY chain_sequence",
+    [account.id, String(recurringId)]
+  );
+  assert.deepEqual(modelEvents.map(row => row.event_type), [
+    'recurring_invoice.created',
+    'recurring_invoice.updated',
+    'recurring_invoice.deleted'
+  ]);
+
+  const schedulerModel = await request(app)
+    .post('/api/factures-recurrentes')
+    .set('Authorization', 'Bearer ' + account.token)
+    .send({
+      client_id: clientId,
+      libelle: 'Abonnement déclenché par le scheduler',
+      frequence: 'mensuelle',
+      prochaine_date: '2000-01-01',
+      lignes: [{ designation: 'Service planifié', quantite: 1, prix_unitaire: 900, tva: 0 }]
+    });
+  assert.equal(schedulerModel.status, 201, schedulerModel.text);
+  const schedulerInvoice = await genererFactureDepuisModele(
+    schedulerModel.body.recurrente.id,
+    account.id,
+    { onlyIfDue: true }
+  );
+  assert.ok(schedulerInvoice);
+  const [schedulerEvents] = await pool.query(
+    "SELECT actor_user_id, actor_kind, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [account.id, String(schedulerInvoice.id)]
+  );
+  assert.equal(schedulerEvents.length, 1);
+  assert.equal(schedulerEvents[0].actor_user_id, null);
+  assert.equal(schedulerEvents[0].actor_kind, 'system');
+  const schedulerMetadata = typeof schedulerEvents[0].metadata_json === 'string'
+    ? JSON.parse(schedulerEvents[0].metadata_json)
+    : schedulerEvents[0].metadata_json;
+  assert.equal(schedulerMetadata.source, 'recurring_scheduler');
   assert.equal((await verifyAuditChain(account.id)).valid, true);
 });
 
