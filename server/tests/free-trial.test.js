@@ -219,8 +219,12 @@ test('deux expirations MySQL réellement concurrentes ne produisent qu’un év�
       const originalQuery = conn.query.bind(conn);
       conn.query = (sql, ...queryArgs) => {
         const result = originalQuery(sql, ...queryArgs);
-        const isTrialLock = typeof sql === 'string' &&
-          /\bFROM\s+users\b[\s\S]*\btrial_status\b[\s\S]*\bFOR\s+UPDATE\b/i.test(sql);
+        const normalizedSql = typeof sql === 'string' ? sql.replace(/\s+/g, ' ') : '';
+      // trial_status apparaît dans la liste SELECT, avant FROM users.
+      const isTrialLock = /\bSELECT\b/i.test(normalizedSql) &&
+        /\btrial_status\b/i.test(normalizedSql) &&
+        /\bFROM\s+users\b/i.test(normalizedSql) &&
+        /\bFOR\s+UPDATE\b/i.test(normalizedSql);
         if (observerActive && isTrialLock) {
           lockAttempts += 1;
           if (lockAttempts === 2) resolveBothAttempts();
