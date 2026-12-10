@@ -581,6 +581,29 @@ async function runMigrations(conn) {
     await conn.query(statement);
   }
 
+
+  // v26 : alertes persistantes, dossiers d'investigation et historique d'activité append-only.
+  const securityCasesPath = path.join(__dirname, '..', 'database', 'migrations', '015_security_alerts_investigations.sql');
+  const securityCasesSql = fs.readFileSync(securityCasesPath, 'utf8');
+  const securityCasesStatements = securityCasesSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of securityCasesStatements) {
+    const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
+    if (triggerMatch) {
+      const [existingTriggers] = await conn.query(
+        'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1',
+        [triggerMatch[1]]
+      );
+      if (existingTriggers.length) continue;
+    }
+    await conn.query(statement);
+  }
+
 }
 
 module.exports = { pool, initDatabase };
