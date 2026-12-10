@@ -199,7 +199,7 @@ test('deux expirations MySQL réellement concurrentes ne produisent qu’un év�
 
   const blocker = await pool.getConnection();
   const originalGetConnection = pool.getConnection;
-  let blockerHeld = false;
+  let blockerTransactionOpen = false;
   let observerActive = true;
   let lockAttempts = 0;
   let resolveBothAttempts;
@@ -209,8 +209,8 @@ test('deux expirations MySQL réellement concurrentes ne produisent qu’un év�
 
   try {
     await blocker.beginTransaction();
+    blockerTransactionOpen = true;
     await blocker.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
-    blockerHeld = true;
 
     // Maintient le verrou métier pendant que les deux appels d'expiration
     // tentent réellement leur SELECT ... FOR UPDATE sur des connexions distinctes.
@@ -243,7 +243,7 @@ test('deux expirations MySQL réellement concurrentes ne produisent qu’un év�
     timeout = null;
 
     await blocker.commit();
-    blockerHeld = false;
+    blockerTransactionOpen = false;
 
     const results = await Promise.all(expirationPromises);
     assert.equal(results.filter(Boolean).length, 1);
@@ -261,7 +261,7 @@ test('deux expirations MySQL réellement concurrentes ne produisent qu’un év�
     observerActive = false;
     pool.getConnection = originalGetConnection;
     if (timeout) clearTimeout(timeout);
-    if (blockerHeld) await blocker.rollback().catch(() => {});
+    if (blockerTransactionOpen) await blocker.rollback().catch(() => {});
     blocker.release();
     await Promise.allSettled(expirationPromises);
   }
