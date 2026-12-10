@@ -15,6 +15,7 @@ const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../ut
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { expireTrialIfDue } = require('../services/free-trial-lifecycle');
 
 
 const router = express.Router();
@@ -281,7 +282,21 @@ router.post('/register', registerLimiter, async (req, res, next) => {
         outcome: 'success',
         metadata: { auth_method: 'password', trial_plan: user.trial_plan || null }
       }, connection);
-      // L'inscription et son événement signé sont validés ou annulés ensemble.
+      if (trialPlan) {
+        await journaliserEvenementAuth(req, {
+          tenantId: Number(user.id),
+          actorUserId: Number(user.id),
+          actorKind: 'user',
+          eventType: 'subscription.trial_started',
+          category: 'billing',
+          severity: 'info',
+          entityType: 'subscription_trial',
+          entityId: user.id,
+          outcome: 'success',
+          metadata: { trial_plan: user.trial_plan, duration_days: 15 }
+        }, connection);
+      }
+      // L'inscription et ses événements signés sont validés ou annulés ensemble.
       if (!user) throw new Error('Le compte créé est introuvable avant validation de la transaction.');
       await connection.commit();
     } catch (err) {
@@ -357,12 +372,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       return res.status(401).json({ error: 'Email ou mot de passe incorrect.' });
     }
 
-    await pool.query(
-      `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-       WHERE id = ? AND trial_status = 'trialing'
-         AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-      [user.id]
-    );
+    await expireTrialIfDue(user.id);
     const [currentRows] = await pool.query('SELECT * FROM users WHERE id = ?', [user.id]);
     const currentUser = currentRows[0];
     await journaliserEvenementAuth(req, {
@@ -484,9 +494,44 @@ router.post('/google', async (req, res, next) => {
         ? [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
         : [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION];
 
+      let connection = await pool.getConnection();
       try {
-        [result] = await pool.query(insertSql, insertParams);
+        await connection.beginTransaction();
+        [result] = await connection.query(insertSql, insertParams);
+        [rows] = await connection.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
+        user = rows[0];
+        if (!user) throw new Error('Le compte Google créé est introuvable avant validation de la transaction.');
+
+        await journaliserEvenementAuth(req, {
+          tenantId: Number(user.id),
+          actorUserId: Number(user.id),
+          actorKind: 'user',
+          eventType: 'auth.account.registered',
+          category: 'identity',
+          entityType: 'account',
+          entityId: user.id,
+          outcome: 'success',
+          metadata: { auth_method: 'google', trial_plan: user.trial_plan || null }
+        }, connection);
+        if (trialPlan) {
+          await journaliserEvenementAuth(req, {
+            tenantId: Number(user.id),
+            actorUserId: Number(user.id),
+            actorKind: 'user',
+            eventType: 'subscription.trial_started',
+            category: 'billing',
+            severity: 'info',
+            entityType: 'subscription_trial',
+            entityId: user.id,
+            outcome: 'success',
+            metadata: { trial_plan: user.trial_plan, duration_days: 15 }
+          }, connection);
+        }
+        await connection.commit();
       } catch (insertErr) {
+        await connection.rollback().catch(() => {});
+        connection.release();
+        connection = null;
         if (!insertErr || insertErr.code !== 'ER_DUP_ENTRY') throw insertErr;
         // Une autre requête a pu créer la même identité ou le même email après nos SELECT.
         // Relecture par google_id en premier permet de rejouer proprement une connexion identique.
@@ -503,20 +548,12 @@ router.post('/google', async (req, res, next) => {
         } else {
           throw insertErr;
         }
-      }
-
-      if (!user && result && result.insertId) {
-        [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
-        user = rows[0];
+      } finally {
+        if (connection) connection.release();
       }
     }
 
-    await pool.query(
-      `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-       WHERE id = ? AND trial_status = 'trialing'
-         AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-      [user.id]
-    );
+    await expireTrialIfDue(user.id);
     [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [user.id]);
     user = rows[0];
 

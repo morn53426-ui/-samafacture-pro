@@ -105,6 +105,7 @@ Le script `server/database/rollbacks/015_audit_ledger.down.sql` retire uniquemen
 
 Le premier lot journalise actuellement :
 - inscription et événements d'authentification (succès/échec de connexion par mot de passe, connexion Google, déconnexion et réinitialisation du mot de passe) ;
+- démarrage des essais de 15 jours sur inscription (mot de passe et Google) et expiration automatique, avec transition vers Gratuit ;
 - création de facture/devis (y compris via l’API publique et depuis un modèle récurrent), conversion devis-facture, duplication, changement de statut, suppression de devis et paiement manuel ;
 - création, modification et suppression des modèles de factures récurrentes, ainsi que les générations manuelles et planifiées ;
 - création, modification et suppression de clients ;
@@ -118,7 +119,7 @@ Le premier lot journalise actuellement :
 - confirmation et échec des paiements d’abonnement vérifiés par Wave/PayDunya, ainsi que les encaissements de factures confirmés par webhook fournisseur ;
 - consultations du registre et vérifications d'intégrité.
 
-Les événements de facture, paiement, cycle de vie client, dépenses, acomptes, remboursements, avoirs, liens de paiement, caisses et mouvements de caisse, modèles récurrents et paiements fournisseurs sont ajoutés dans la transaction métier correspondante. La configuration des prestataires marchands est également inscrite dans la transaction qui chiffre et sauvegarde les identifiants ; seules la liste des champs changés et le mode sont conservés, jamais leurs valeurs. Les callbacks validés par Wave/PayDunya sont attribués à l’acteur système ; les factures créées par clé API et celles générées par le scheduler sont attribuées respectivement au propriétaire de la clé et à l’acteur système. Les métadonnées utilisent une liste de champs modifiés et des valeurs non sensibles ; elles ne sérialisent pas les corps de requête.
+Les événements de facture, paiement, cycle de vie client, dépenses, acomptes, remboursements, avoirs, liens de paiement, caisses et mouvements de caisse, modèles récurrents et paiements fournisseurs sont ajoutés dans la transaction métier correspondante. Le démarrage d'un essai et son expiration sont également inscrits avec la mutation du compte dans une transaction commune ; une expiration concurrente ne produit qu'un seul événement. La configuration des prestataires marchands est également inscrite dans la transaction qui chiffre et sauvegarde les identifiants ; seules la liste des champs changés et le mode sont conservés, jamais leurs valeurs. Les callbacks validés par Wave/PayDunya sont attribués à l’acteur système ; les factures créées par clé API et celles générées par le scheduler sont attribuées respectivement au propriétaire de la clé et à l’acteur système. Les métadonnées utilisent une liste de champs modifiés et des valeurs non sensibles ; elles ne sérialisent pas les corps de requête.
 
 L'espace professionnel possède désormais une interface de consultation avec filtres, recherche, pagination et vérification d'intégrité. Les exports PDF/CSV, l'attribution d'alertes et les dossiers d'investigation restent à compléter. Les autres événements du cycle de vie des abonnements, ainsi que les opérations administratives financières non listées ci-dessus, doivent encore faire l’objet d’une couverture dédiée.
 
