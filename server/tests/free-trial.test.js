@@ -11,6 +11,7 @@ const {
   app, pool, setupTestDatabase, emailDeTest, teardownTestEnvironment
 } = require('./setup');
 const { verifyAuditChain } = require('../utils/audit-ledger');
+const { expireTrialIfDue } = require('../services/free-trial-lifecycle');
 
 const createdUserIds = [];
 
@@ -183,6 +184,87 @@ test('l’expiration ramène au Gratuit avant les routes protégées sans suppri
     .send({ plan: 'pro' });
   assert.equal(attempt.status, 403);
   assert.equal(attempt.body.code, 'PAIEMENT_REQUIS');
+});
+
+
+test('deux expirations MySQL réellement concurrentes ne produisent qu’un événement signé', async () => {
+  const response = await registerTrial('standard', 'trial-expire-race');
+  assert.equal(response.status, 201, response.text);
+  const userId = response.body.user.id;
+
+  await pool.query(
+    'UPDATE users SET trial_ends_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND) WHERE id = ?',
+    [userId]
+  );
+
+  const blocker = await pool.getConnection();
+  const originalGetConnection = pool.getConnection;
+  let blockerHeld = false;
+  let observerActive = true;
+  let lockAttempts = 0;
+  let resolveBothAttempts;
+  let timeout;
+  const bothAttempts = new Promise(resolve => { resolveBothAttempts = resolve; });
+  let expirationPromises = [];
+
+  try {
+    await blocker.beginTransaction();
+    await blocker.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+    blockerHeld = true;
+
+    // Maintient le verrou métier pendant que les deux appels d'expiration
+    // tentent réellement leur SELECT ... FOR UPDATE sur des connexions distinctes.
+    pool.getConnection = async (...args) => {
+      const conn = await originalGetConnection.apply(pool, args);
+      const originalQuery = conn.query.bind(conn);
+      conn.query = (sql, ...queryArgs) => {
+        const result = originalQuery(sql, ...queryArgs);
+        const isTrialLock = typeof sql === 'string' &&
+          /\\bFROM\\s+users\\b[\\s\\S]*\\btrial_status\\b[\\s\\S]*\\bFOR\\s+UPDATE\\b/i.test(sql);
+        if (observerActive && isTrialLock) {
+          lockAttempts += 1;
+          if (lockAttempts === 2) resolveBothAttempts();
+        }
+        return result;
+      };
+      return conn;
+    };
+
+    expirationPromises = [expireTrialIfDue(userId), expireTrialIfDue(userId)];
+    await Promise.race([
+      bothAttempts,
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(
+          'Les deux appels n’ont pas atteint le verrou d’expiration dans le délai imparti.'
+        )), 5000);
+      })
+    ]);
+    clearTimeout(timeout);
+    timeout = null;
+
+    await blocker.commit();
+    blockerHeld = false;
+
+    const results = await Promise.all(expirationPromises);
+    assert.equal(results.filter(Boolean).length, 1);
+
+    const [events] = await pool.query(
+      "SELECT actor_kind, actor_user_id FROM pro_audit_events " +
+      "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_expired'",
+      [userId]
+    );
+    assert.equal(events.length, 1);
+    assert.equal(events[0].actor_kind, 'system');
+    assert.equal(events[0].actor_user_id, null);
+    assert.equal((await verifyAuditChain(userId)).valid, true);
+  } finally {
+    observerActive = false;
+    pool.getConnection = originalGetConnection;
+    if (timeout) clearTimeout(timeout);
+    if (blockerHeld) await blocker.rollback().catch(() => {});
+    blocker.release();
+    await Promise.allSettled(expirationPromises);
+  }
 });
 
 test('un nouveau compte créé avec une invitation d’équipe ne reçoit pas un essai individuel concurrent', async () => {
