@@ -30,7 +30,7 @@
     "express-rate-limit": "^7.4.0",
     "morgan": "^1.12.1",
     "google-auth-library": "^9.14.1",
-    "nodemailer": "^10.5.0",
+    "nodemailer": "^10.6.4",
     "compression": "^1.8.2",
     "qrcode": "^1.5.4",
     "@sentry/node": "^11.12.0",
