@@ -64,4 +64,27 @@ describe('Chiffrement du contenu de l’outbox email', () => {
       else process.env.JWT_SECRET = previousJwt;
     }
   });
+
+  test('en production, refuse le repli sur JWT_SECRET sans DATA_ENCRYPTION_KEY', () => {
+    const previousEnv = process.env.NODE_ENV;
+    const previousKey = process.env.DATA_ENCRYPTION_KEY;
+    const previousJwt = process.env.JWT_SECRET;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.DATA_ENCRYPTION_KEY;
+      process.env.JWT_SECRET = 'j'.repeat(64);
+      assert.throws(() => encryptEmailPayload({
+        to: 'destinataire@example.test',
+        subject: 'Test',
+        text: 'Message'
+      }), /DATA_ENCRYPTION_KEY est obligatoire/);
+    } finally {
+      if (previousEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnv;
+      if (previousKey === undefined) delete process.env.DATA_ENCRYPTION_KEY;
+      else process.env.DATA_ENCRYPTION_KEY = previousKey;
+      if (previousJwt === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = previousJwt;
+    }
+  });
 });

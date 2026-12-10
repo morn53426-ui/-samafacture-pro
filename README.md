@@ -138,6 +138,8 @@ Le conteneur applicatif inclut :
 
 **TLS / reverse proxy** : le déploiement public recommandé utilise `docker-compose.production.yml` et `deploy/Caddyfile.production`. Caddy obtient et renouvelle les certificats TLS automatiquement. Avant démarrage, faites pointer le DNS du domaine vers le VPS et ouvrez les ports TCP 80/443 et UDP 443. Le serveur refuse de démarrer en mode production si `APP_URL` ou `ALLOWED_ORIGINS` n'utilise pas l'origine HTTPS publique attendue. Voir [DOCKER_DEPLOIEMENT.md](DOCKER_DEPLOIEMENT.md).
 
+**Préproduction** : `docker-compose.staging.yml` et `.env.staging.example` démarrent la même image avec un domaine séparé, MailHog pour capturer les emails et des clés de paiement neutralisées. Les procédures de release, de remise à zéro du staging et de gestion d'incident sont dans [RUNBOOK_RELEASE.md](RUNBOOK_RELEASE.md) et [RUNBOOK_INCIDENT.md](RUNBOOK_INCIDENT.md).
+
 **CORS en production** : définissez `ALLOWED_ORIGINS` dans `server/.env` si des clients
 cross-origin doivent être autorisés (ex. `https://votredomaine.com`). En production, si la
 variable est absente, les requêtes cross-origin sont refusées par défaut ; les requêtes

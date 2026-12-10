@@ -110,6 +110,13 @@ app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  // Les réponses d'authentification contiennent un jeton dans le corps JSON
+  // (compatibilité mobile) et posent le cookie de session : elles ne doivent
+  // jamais être conservées par un navigateur, un proxy ou un cache disque.
+  if (req.path === '/api/auth' || req.path.startsWith('/api/auth/')) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+  }
   // Content-Security-Policy — voir AUDIT_PRODUCTION.md §2.4 et SECURITY_REPORT.md pour le détail
   // des choix ci-dessous. Autorise explicitement les 3 origines externes réellement chargées par
   // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
@@ -411,7 +418,15 @@ app.use(express.static(PUBLIC_DIR, {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       return;
     }
-    if (/\.(?:css|js|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/.test(lower)) {
+    // CSS/JS : pas de nom de fichier hashé aujourd'hui, donc `max-age=86400`
+    // pouvait servir un ancien style pendant 24 h — y compris au service worker
+    // qui précache le shell. On revalide systématiquement (ETag → 304 si
+    // inchangé) jusqu'à ce que les assets soient versionnés par leur nom.
+    if (/\.(?:css|js)$/.test(lower)) {
+      res.setHeader('Cache-Control', 'no-cache');
+      return;
+    }
+    if (/\.(?:png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/.test(lower)) {
       res.setHeader('Cache-Control', process.env.NODE_ENV === 'production'
         ? 'public, max-age=86400'
         : 'no-cache');

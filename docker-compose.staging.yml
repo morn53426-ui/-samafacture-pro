@@ -1,0 +1,85 @@
+# Environnement de préproduction — même image, mêmes migrations, données anonymisées.
+#
+# Démarrage :
+#   cp .env.staging.example .env.staging   # puis renseigner les secrets
+#   docker compose --env-file .env.staging -p samafacture_staging \
+#     -f docker-compose.yml -f docker-compose.staging.yml up -d --build
+#
+# Le nom de projet `samafacture_staging` isole les conteneurs et volumes de la
+# production, même si les deux stacks tournent sur le même hôte Docker.
+#
+# Différences volontaires avec la production :
+#   - les emails sont capturés par MailHog (aucun envoi réel) ;
+#   - les clés de paiement doivent rester absentes ou sandbox (voir .env.staging.example) ;
+#   - le domaine est un domaine de staging, jamais le domaine commercial.
+services:
+  app:
+    environment:
+      NODE_ENV: production
+      APP_URL: "https://${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}"
+      ALLOWED_ORIGINS: "https://${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}"
+      JWT_SECRET: ${JWT_SECRET:?Définissez JWT_SECRET dans .env.staging}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?Définissez DATA_ENCRYPTION_KEY dans .env.staging}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?Définissez BACKUP_ENCRYPTION_KEY dans .env.staging}
+      # Ne jamais hériter des clés de paiement de production via server/.env :
+      # une valeur vide désactive les appels réels. Utiliser les clés sandbox
+      # dans .env.staging uniquement si un test de paiement est nécessaire.
+      WAVE_API_KEY: "${WAVE_API_KEY:-}"
+      WAVE_SIGNING_SECRET: "${WAVE_SIGNING_SECRET:-}"
+      PAYDUNYA_MASTER_KEY: "${PAYDUNYA_MASTER_KEY:-}"
+      PAYDUNYA_PRIVATE_KEY: "${PAYDUNYA_PRIVATE_KEY:-}"
+      PAYDUNYA_PUBLIC_KEY: "${PAYDUNYA_PUBLIC_KEY:-}"
+      PAYDUNYA_TOKEN: "${PAYDUNYA_TOKEN:-}"
+      PAYDUNYA_MODE: test
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      SUNUPILOT_ANALYTICS_HASH_SECRET: "${SUNUPILOT_ANALYTICS_HASH_SECRET:-}"
+      SUNUPILOT_ADMIN_USER_IDS: "${SUNUPILOT_ADMIN_USER_IDS:-}"
+      SENTRY_DSN: "${SENTRY_DSN:-}"
+      # Pas de sauvegarde automatique en staging : les volumes sont jetables.
+      BACKUP_ENABLED: "false"
+      BACKUP_ON_STARTUP: "false"
+      # Capture locale des emails : aucun message ne peut partir vers un vrai destinataire.
+      SMTP_HOST: mailhog
+      SMTP_PORT: "1025"
+      SMTP_USER: staging
+      SMTP_PASSWORD: staging
+      SMTP_FROM: "Sunupilot Staging <no-reply@staging.invalid>"
+      SENTRY_ENVIRONMENT: staging
+    depends_on:
+      mailhog:
+        condition: service_started
+
+  pdf-worker:
+    environment:
+      NODE_ENV: production
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    restart: unless-stopped
+    ports:
+      # Interface web MailHog accessible uniquement depuis la machine hôte.
+      - "127.0.0.1:8025:8025"
+    networks: [samafacture_net]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      nginx:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile.production:/etc/caddy/Caddyfile:ro
+      - caddy_staging_data:/data
+      - caddy_staging_config:/config
+    networks: [samafacture_net]
+
+volumes:
+  caddy_staging_data:
+  caddy_staging_config:
