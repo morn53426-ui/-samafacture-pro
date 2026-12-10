@@ -14,6 +14,7 @@ const { formatAmountWithCurrency, normalizeCurrency } = require('../utils/money-
 const { isEnterprisePlan } = require('../utils/plans');
 const { encryptEmailPayload, decryptEmailPayload } = require('../utils/email-outbox-crypto');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const { reserveInvoiceCheckout, findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice, reconcileCheckoutByReference } = paymentWebhooksRoutes;
@@ -404,6 +405,25 @@ router.post('/deposits', async (req, res, next) => {
       'INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant) VALUES (?, ?, ?, ?, ?)',
       [uid, invoiceId, numero, await safeDateForUser(req.body.date_emission, uid), amount]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'deposit.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'deposit',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_id: Number(invoice.id),
+        invoice_number: String(invoice.numero || '').slice(0, 100),
+        amount,
+        currency: String(invoice.devise || 'FCFA').toUpperCase()
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'acompte.cree', 'acompte', result.insertId, { facture_id: invoiceId, montant: amount });
     res.status(201).json({ id: result.insertId, numero, montant: amount, statut: 'a_encaisser' });
@@ -459,7 +479,7 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     }
     const remaining = Math.max(0, Number(invoice.total) - Number(invoice.montant_paye));
     if (Number(deposit.montant) > remaining + 0.001) { await conn.rollback(); return res.status(409).json({ error: 'Le solde de la facture est devenu inférieur au montant de cet acompte.' }); }
-    await conn.query(
+    const [paymentResult] = await conn.query(
       'INSERT INTO paiements (user_id, facture_id, montant, methode, reference) VALUES (?, ?, ?, ?, ?)',
       [uid, invoice.id, deposit.montant, methode, reference || ('ACOMPTE-' + deposit.numero)]
     );
@@ -467,6 +487,47 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     const status = paid >= Number(invoice.total) ? 'payee' : invoice.statut;
     await conn.query('UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?', [paid, status, invoice.id, uid]);
     await conn.query("UPDATE pro_acomptes SET statut = 'encaisse', methode = ?, reference_paiement = ?, encaisse_le = NOW() WHERE id = ? AND user_id = ?", [methode, reference, deposit.id, uid]);
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'payment.received',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'payment',
+      entityId: String(paymentResult.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source: 'deposit',
+        deposit_id: Number(deposit.id),
+        invoice_id: Number(invoice.id),
+        amount: Number(deposit.montant),
+        currency: String(invoice.devise || 'FCFA').toUpperCase(),
+        method,
+        invoice_status: status
+      }
+    }, conn);
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'deposit.received',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'deposit',
+      entityId: String(deposit.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_id: Number(invoice.id),
+        payment_id: Number(paymentResult.insertId),
+        amount: Number(deposit.montant),
+        method
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'acompte.encaisse', 'acompte', deposit.id, { facture_id: invoice.id, montant: deposit.montant, methode });
     queueWebhookEvent(uid, 'payment.received', { invoice_id: invoice.id, montant: Number(deposit.montant), methode, type: 'acompte' }).catch(err => console.warn('Webhook acompte ignoré :', err.message));
@@ -563,6 +624,23 @@ router.post('/payments/:id/refunds', async (req, res, next) => {
       return res.status(400).json({ error: 'Le montant dépasse le paiement non remboursé.' });
     }
     const [result] = await conn.query('INSERT INTO pro_refund_requests (user_id, paiement_id, montant, motif) VALUES (?, ?, ?, ?)', [uid, payment.id, amount, reason]);
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'refund.requested',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'refund',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        payment_id: Number(payment.id),
+        amount
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'remboursement.demande', 'paiement', payment.id, { montant: amount });
     res.status(201).json({ id: result.insertId, statut: 'a_traiter', message: 'Demande enregistrée. Le remboursement effectif doit être effectué auprès du prestataire de paiement.' });
@@ -708,11 +786,44 @@ router.put('/refunds/:id/status', async (req, res, next) => {
     }
 
     if (statut !== 'rembourse') {
-      const [result] = await pool.query(
-        'UPDATE pro_refund_requests SET statut = ?, traite_par = ?, traite_le = NOW() WHERE id = ? AND user_id = ? AND statut = ?',
-        [statut, actor(req), req.params.id, owner(req), 'a_traiter']
+      conn = await pool.getConnection();
+      await conn.beginTransaction();
+      const [refundRows] = await conn.query(
+        "SELECT * FROM pro_refund_requests WHERE id = ? AND user_id = ? AND statut = 'a_traiter' FOR UPDATE",
+        [req.params.id, owner(req)]
       );
-      if (!result.affectedRows) return res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
+      const refund = refundRows[0];
+      if (!refund) {
+        await conn.rollback();
+        return res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
+      }
+      const [result] = await conn.query(
+        'UPDATE pro_refund_requests SET statut = ?, traite_par = ?, traite_le = NOW() WHERE id = ? AND user_id = ? AND statut = ?',
+        [statut, actor(req), refund.id, owner(req), 'a_traiter']
+      );
+      if (result.affectedRows !== 1) {
+        await conn.rollback();
+        return res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
+      }
+      await appendAuditEvent({
+        tenantId: owner(req),
+        actorUserId: actor(req),
+        eventType: 'refund.status_changed',
+        category: 'billing',
+        severity: statut === 'rejete' ? 'medium' : 'info',
+        entityType: 'refund',
+        entityId: String(refund.id),
+        outcome: statut === 'rejete' ? 'denied' : 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          status: statut,
+          payment_id: Number(refund.paiement_id),
+          amount: Number(refund.montant)
+        }
+      }, conn);
+      await conn.commit();
     } else {
       conn = await pool.getConnection();
       await conn.beginTransaction();
@@ -773,6 +884,25 @@ router.put('/refunds/:id/status', async (req, res, next) => {
         "UPDATE pro_refund_requests SET statut = 'rembourse', reference_prestataire = ?, traite_par = ?, traite_le = NOW() WHERE id = ? AND user_id = ?",
         [reference, actor(req), refund.id, owner(req)]
       );
+      await appendAuditEvent({
+        tenantId: owner(req),
+        actorUserId: actor(req),
+        eventType: 'refund.completed',
+        category: 'billing',
+        severity: 'medium',
+        entityType: 'refund',
+        entityId: String(refund.id),
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          payment_id: Number(payment.id),
+          invoice_id: Number(invoice.id),
+          amount: Number(refund.montant),
+          invoice_balance_after: remainingPaid
+        }
+      }, conn);
       await conn.commit();
     }
 
@@ -3045,38 +3175,8 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     if (![orderId, lineId, productId].every(value => Number.isSafeInteger(value) && value > 0)) {
       return res.status(400).json({ error: 'Commande, ligne et produit doivent être valides.' });
     }
-
-    // Vérifier l'accès au document avant de regarder le produit demandé.
-    // Cela préserve le 404 tenant-scoped pour une commande/ligne étrangère ou absente,
-    // sans changer l'ordre des verrous exclusifs dans la transaction (produit, commande, ligne).
-    const [visibleOrders] = await pool.query(
-      'SELECT id FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? LIMIT 1',
-      [orderId, uid]
-    );
-    if (!visibleOrders.length) return res.status(404).json({ error: 'Commande fournisseur introuvable.' });
-    const [visibleLines] = await pool.query(
-      'SELECT id FROM pro_commandes_fournisseurs_lignes WHERE id = ? AND commande_id = ? AND user_id = ? LIMIT 1',
-      [lineId, orderId, uid]
-    );
-    if (!visibleLines.length) return res.status(404).json({ error: 'Ligne de commande introuvable.' });
-
     conn = await pool.getConnection();
     await conn.beginTransaction();
-    // Ordre partagé avec DELETE /produits : produit, commande, puis ligne.
-    // Le verrou produit précède la lecture verrouillée de la ligne liée pour éviter
-    // qu'une suppression ne détienne le produit en attendant cette même ligne.
-    const [products] = await conn.query(
-      'SELECT id, type_catalogue FROM produits WHERE id = ? AND user_id = ? FOR UPDATE',
-      [productId, uid]
-    );
-    if (!products.length) {
-      await conn.rollback();
-      return res.status(400).json({ error: 'Le produit sélectionné n’appartient pas à cette entreprise.' });
-    }
-    if (products[0].type_catalogue === 'service') {
-      await conn.rollback();
-      return res.status(400).json({ error: 'Un service ne peut pas être associé à une réception de stock physique.' });
-    }
     const [orders] = await conn.query(
       'SELECT id, statut FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? FOR UPDATE',
       [orderId, uid]
@@ -3102,6 +3202,18 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
     if (Number(line.quantite_recue) > 0) {
       await conn.rollback();
       return res.status(409).json({ error: 'Le produit d’une ligne déjà réceptionnée ne peut plus être modifié.' });
+    }
+    const [products] = await conn.query(
+      'SELECT id, type_catalogue FROM produits WHERE id = ? AND user_id = ? FOR UPDATE',
+      [productId, uid]
+    );
+    if (!products.length) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Le produit sélectionné n’appartient pas à cette entreprise.' });
+    }
+    if (products[0].type_catalogue === 'service') {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Un service ne peut pas être associé à une réception de stock physique.' });
     }
     await conn.query(
       'UPDATE pro_commandes_fournisseurs_lignes SET produit_id = ? WHERE id = ? AND commande_id = ? AND user_id = ?',
@@ -3136,36 +3248,8 @@ router.post('/purchase-orders/:id/receive', async (req, res, next) => {
       return res.status(400).json({ error: 'Identifiant d’opération de réception invalide.' });
     }
     const reference = operationId ? 'REC-' + operationId : randomRef('REC');
-
-    // Prélecture non verrouillante pour connaître les produits des lignes demandées.
-    // Les verrous exclusifs sont pris ensuite dans l'ordre croissant des produits,
-    // avant la commande et les lignes, comme pour la suppression du catalogue.
-    const requestedLineIds = normalizedLines.map(line => line.ligne_id).sort((a, b) => a - b);
-    const [preflightLines] = await pool.query(
-      `SELECT id, produit_id FROM pro_commandes_fournisseurs_lignes
-        WHERE commande_id = ? AND user_id = ?
-          AND id IN (${requestedLineIds.map(() => '?').join(',')})
-        ORDER BY id`,
-      [req.params.id, uid, ...requestedLineIds]
-    );
-    const preflightProductIds = [...new Set(preflightLines
-      .map(line => Number(line.produit_id))
-      .filter(id => Number.isSafeInteger(id) && id > 0)
-    )].sort((a, b) => a - b);
-
     conn = await pool.getConnection();
     await conn.beginTransaction();
-    const lockedProductsById = new Map();
-    if (preflightProductIds.length) {
-      const [lockedProducts] = await conn.query(
-        `SELECT id, type_catalogue FROM produits
-          WHERE user_id = ? AND id IN (${preflightProductIds.map(() => '?').join(',')})
-          ORDER BY id FOR UPDATE`,
-        [uid, ...preflightProductIds]
-      );
-      for (const product of lockedProducts) lockedProductsById.set(Number(product.id), product);
-    }
-
     const [orderRows] = await conn.query('SELECT * FROM pro_commandes_fournisseurs WHERE id = ? AND user_id = ? FOR UPDATE', [req.params.id, uid]);
     const order = orderRows[0];
     if (!order) { await conn.rollback(); return res.status(404).json({ error: 'Commande fournisseur introuvable.' }); }
@@ -3202,30 +3286,21 @@ router.post('/purchase-orders/:id/receive', async (req, res, next) => {
     }
     const [warehouseRows] = await conn.query('SELECT id, nom FROM pro_entrepots WHERE id = ? AND user_id = ? AND actif = 1', [warehouseId, uid]);
     if (!warehouseRows.length) { await conn.rollback(); return res.status(400).json({ error: 'Entrepôt invalide.' }); }
-    const [orderLines] = await conn.query('SELECT * FROM pro_commandes_fournisseurs_lignes WHERE commande_id = ? AND user_id = ? ORDER BY id FOR UPDATE', [order.id, uid]);
-    const linesById = new Map(orderLines.map(line => [Number(line.id), line]));
-    const itemsToReceive = [];
+    const [receipt] = await conn.query(
+      'INSERT INTO pro_receptions_achats (user_id, commande_id, entrepot_id, reference, date_reception, acteur_user_id) VALUES (?, ?, ?, ?, ?, ?)',
+      [uid, order.id, warehouseId, reference, await safeDateForUser(req.body.date_reception, uid), actor(req)]
+    );
+    const [orderLines] = await conn.query('SELECT * FROM pro_commandes_fournisseurs_lignes WHERE commande_id = ? AND user_id = ? FOR UPDATE', [order.id, uid]);
     for (const received of normalizedLines) {
-      const line = linesById.get(received.ligne_id);
+      const line = orderLines.find(item => Number(item.id) === received.ligne_id);
       const qty = received.quantite;
       if (!line || !Number.isFinite(qty) || qty <= 0 || qty > Number(line.quantite) - Number(line.quantite_recue) + 0.0001) {
         throw new Error('Quantité reçue invalide ou supérieure au reliquat de commande.');
       }
       if (!line.produit_id) throw new Error('La ligne "' + line.designation + '" doit être associée à un produit du catalogue avant de mettre à jour le stock.');
-      const product = lockedProductsById.get(Number(line.produit_id));
-      if (!product) {
-        await conn.rollback();
-        return res.status(409).json({ error: 'L’association produit de cette commande a changé pendant la réception. Rechargez la commande et réessayez.' });
-      }
-      if (product.type_catalogue === 'service') throw new Error('Un service ne peut pas être réceptionné dans le stock physique.');
-      itemsToReceive.push({ line, qty });
-    }
-
-    const [receipt] = await conn.query(
-      'INSERT INTO pro_receptions_achats (user_id, commande_id, entrepot_id, reference, date_reception, acteur_user_id) VALUES (?, ?, ?, ?, ?, ?)',
-      [uid, order.id, warehouseId, reference, await safeDateForUser(req.body.date_reception, uid), actor(req)]
-    );
-    for (const { line, qty } of itemsToReceive) {
+      const [productRows] = await conn.query('SELECT id, type_catalogue FROM produits WHERE id = ? AND user_id = ? FOR UPDATE', [line.produit_id, uid]);
+      if (!productRows.length) throw new Error('Produit supprimé ou non autorisé.');
+      if (productRows[0].type_catalogue === 'service') throw new Error('Un service ne peut pas être réceptionné dans le stock physique.');
       await conn.query(
         'INSERT INTO pro_stocks_entrepots (user_id, entrepot_id, produit_id, quantite) VALUES (?, ?, ?, 0) ON DUPLICATE KEY UPDATE id = id',
         [uid, warehouseId, line.produit_id]
@@ -3244,26 +3319,10 @@ router.post('/purchase-orders/:id/receive', async (req, res, next) => {
     const [[progress]] = await conn.query('SELECT SUM(quantite_recue) AS recu, SUM(quantite) AS commande FROM pro_commandes_fournisseurs_lignes WHERE commande_id = ? AND user_id = ?', [order.id, uid]);
     const status = Number(progress.recu) + 0.0001 >= Number(progress.commande) ? 'recue' : 'partiellement_recue';
     await conn.query('UPDATE pro_commandes_fournisseurs SET statut = ? WHERE id = ? AND user_id = ?', [status, order.id, uid]);
-    // Ne recalculer que les produits effectivement réceptionnés : ils sont déjà
-    // verrouillés dans l'ordre croissant avant la commande et ses lignes. Une mise à
-    // jour de tout le catalogue pourrait reprendre un verrou sur un autre produit
-    // après celui de la commande et recréer un cycle avec une association concurrente.
-    const receivedProductIds = [...new Set(itemsToReceive
-      .map(({ line }) => Number(line.produit_id))
-      .filter(id => Number.isSafeInteger(id) && id > 0)
-    )].sort((a, b) => a - b);
-    if (receivedProductIds.length) {
-      await conn.query(
-        `UPDATE produits p
-            SET p.stock = (
-              SELECT COALESCE(SUM(s.quantite), 0)
-                FROM pro_stocks_entrepots s
-               WHERE s.user_id = p.user_id AND s.produit_id = p.id
-            )
-          WHERE p.user_id = ? AND p.id IN (${receivedProductIds.map(() => '?').join(',')})`,
-        [uid, ...receivedProductIds]
-      );
-    }
+    await conn.query(
+      'UPDATE produits p SET p.stock = (SELECT COALESCE(SUM(s.quantite),0) FROM pro_stocks_entrepots s WHERE s.user_id = p.user_id AND s.produit_id = p.id) WHERE p.user_id = ? AND EXISTS (SELECT 1 FROM pro_stocks_entrepots s WHERE s.user_id = p.user_id AND s.produit_id = p.id)',
+      [uid]
+    );
     await conn.commit();
     await audit(req, 'achat.reception', 'commande_fournisseur', order.id, { reference, statut: status });
     res.status(201).json({ reception_id: receipt.insertId, reference, statut: status, repeated: false });
