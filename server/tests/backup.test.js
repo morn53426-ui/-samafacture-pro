@@ -56,7 +56,6 @@ describe('Sauvegardes automatiques', () => {
     );
   });
 
-
   test('protège le répertoire et les fichiers de sauvegarde par des permissions privées', async (t) => {
     if (process.platform === 'win32') {
       t.skip('Les bits POSIX de permission ne sont pas disponibles sous Windows.');
