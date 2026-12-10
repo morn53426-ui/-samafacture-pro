@@ -225,7 +225,7 @@ router.post('/', async (req, res, next) => {
         frequency: freq,
         next_due_date: prochaineDate,
         line_count: lignesClean.length,
-        auto_email_enabled: envoiAutoEmail
+        mail_delivery_enabled: envoiAutoEmail
       }
     }, conn);
     await conn.commit();
@@ -367,7 +367,7 @@ router.put('/:id', async (req, res, next) => {
         frequency: rows[0].frequence,
         next_due_date: prochaineDate,
         active: Boolean(actifValue),
-        auto_email_enabled: Boolean(envoiAutoEmailValue)
+        mail_delivery_enabled: Boolean(envoiAutoEmailValue)
       }
     }, conn);
     await conn.commit();

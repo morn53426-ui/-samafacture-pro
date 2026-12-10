@@ -710,6 +710,16 @@ test('API publique et factures récurrentes : toutes les opérations métier son
     .set('Authorization', 'Bearer ' + account.token);
   assert.equal(deleted.status, 200, deleted.text);
 
+  const [createdModelEvents] = await pool.query(
+    "SELECT metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'recurring_invoice.created' AND entity_id = ?",
+    [account.id, String(recurringId)]
+  );
+  assert.equal(createdModelEvents.length, 1);
+  const createdModelMetadata = typeof createdModelEvents[0].metadata_json === 'string'
+    ? JSON.parse(createdModelEvents[0].metadata_json)
+    : createdModelEvents[0].metadata_json;
+  assert.equal(createdModelMetadata.mail_delivery_enabled, false);
+
   const [modelEvents] = await pool.query(
     "SELECT event_type FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_type = 'recurring_invoice' AND entity_id = ? ORDER BY chain_sequence",
     [account.id, String(recurringId)]
