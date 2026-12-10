@@ -28,7 +28,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Utiliser les outils CLI Oracle MySQL 8.0 (mysql/mysqldump), pas les clients
-# MariaDB installés par le paquet Debian default-mysql-client : ils ne prennent
+# MariaDB installés par les paquets clients de la distribution : ils ne prennent
 # pas en charge --server-public-key-path pour caching_sha2_password.
 # Le dépôt APT est limité au canal MySQL 8.0 et sa clé de signature est vérifiée
 # par empreinte complète avant d'être ajoutée au trousseau APT dédié.
