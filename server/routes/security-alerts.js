@@ -4,7 +4,7 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
-const { appendAuditEvent } = require('../utils/audit-ledger');
+const { appendAuditEvent, lockAuditChainHead } = require('../utils/audit-ledger');
 
 const router = express.Router();
 const ALERT_STATUSES = new Set(['open', 'investigating', 'resolved', 'dismissed']);
@@ -27,6 +27,36 @@ function noStore(res) {
 function positiveId(value) {
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function readJson(value) {
+  if (value == null) return null;
+  if (typeof value === 'object') return value;
+  try { return JSON.parse(value); } catch (_) { return null; }
+}
+
+function sanitizeCaseNote(value, maximum = 4000) {
+  return String(value == null ? '' : value).trim()
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, '[JETON MASQUÉ]')
+    .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b/gi, '[IBAN MASQUÉ]')
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[EMAIL MASQUÉ]')
+    .replace(/\b(?:\d[ -]*?){13,19}\b/g, '[NUMÉRO DE CARTE MASQUÉ]')
+    .slice(0, maximum);
+}
+
+async function assigneeBelongsToTenant(connection, scope, userId) {
+  const [rows] = await connection.query(
+    `SELECT u.id
+       FROM users u
+      WHERE u.id = ?
+        AND (u.id = ? OR EXISTS (
+          SELECT 1 FROM pro_team_members m
+           WHERE m.owner_user_id = ? AND m.member_user_id = ? AND m.active = 1
+        ))
+      LIMIT 1`,
+    [userId, scope, scope, userId]
+  );
+  return rows.length > 0;
 }
 
 function tenantId(req) {
@@ -209,6 +239,8 @@ router.put('/security-alerts/:id/status', async (req, res, next) => {
       return res.status(400).json({ error: 'Code de résolution invalide.' });
     }
     const updated = await withTransaction(async connection => {
+      // Ordre de verrous global : chaîne d'audit, puis alerte/dossier.
+      await lockAuditChainHead(connection, scope);
       const [rows] = await connection.query(
         'SELECT id, status, source_event_type FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
         [id, scope]
@@ -280,12 +312,13 @@ router.get('/security-cases', async (req, res, next) => {
     );
     const [cases] = await pool.query(
       `SELECT c.id, c.source_alert_id, c.title, c.severity, c.status,
-              c.created_by_user_id, c.assigned_to_user_id, c.resolved_at,
-              c.closed_at, c.created_at, c.updated_at,
+              c.created_by_user_id, c.assigned_to_user_id, assignee.nom AS assigned_to_name,
+              c.resolved_at, c.closed_at, c.created_at, c.updated_at,
               a.summary AS alert_summary, a.occurrence_count, a.last_seen_at
          FROM pro_security_cases c
          INNER JOIN pro_security_alerts a
            ON a.id = c.source_alert_id AND a.tenant_scope_id = c.tenant_scope_id
+         LEFT JOIN users assignee ON assignee.id = c.assigned_to_user_id
         WHERE ${clause}
         ORDER BY FIELD(c.severity, 'critical', 'high', 'medium', 'low'), c.updated_at DESC, c.id DESC
         LIMIT ? OFFSET ?`,
@@ -295,6 +328,29 @@ router.get('/security-cases', async (req, res, next) => {
       cases,
       pagination: { page, limit, total: Number(count.total), total_pages: Math.ceil(Number(count.total) / limit) }
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.get('/security-cases/assignees', async (req, res, next) => {
+  noStore(res);
+  try {
+    const scope = tenantId(req);
+    if (!scope) return res.status(403).json({ error: 'Tenant actif invalide.' });
+    const [assignees] = await pool.query(
+      `SELECT u.id, u.nom
+         FROM users u
+        WHERE u.id = ?
+           OR EXISTS (
+             SELECT 1 FROM pro_team_members m
+              WHERE m.owner_user_id = ? AND m.member_user_id = u.id AND m.active = 1
+           )
+        ORDER BY CASE WHEN u.id = ? THEN 0 ELSE 1 END, u.nom ASC, u.id ASC
+        LIMIT 100`,
+      [scope, scope, scope]
+    );
+    return res.json({ assignees: assignees.map(person => ({ id: Number(person.id), nom: person.nom })) });
   } catch (error) {
     return next(error);
   }
@@ -310,6 +366,8 @@ router.post('/security-cases', async (req, res, next) => {
       return res.status(400).json({ error: 'Tenant, auteur ou identifiant d’alerte invalide.' });
     }
     const created = await withTransaction(async connection => {
+      // La détection de login échoué prend la chaîne avant l'alerte : garder le même ordre.
+      await lockAuditChainHead(connection, scope);
       const [alerts] = await connection.query(
         `SELECT id, title, severity, status, source_event_type, rule_code
            FROM pro_security_alerts
@@ -376,11 +434,27 @@ router.put('/security-cases/:id/status', async (req, res, next) => {
       return res.status(400).json({ error: 'Identifiant ou statut de dossier invalide.' });
     }
     const updated = await withTransaction(async connection => {
+      // Même ordre que le moteur de signaux : chaîne, alerte, puis dossier.
+      await lockAuditChainHead(connection, scope);
+      // L'alerte est verrouillée avant le dossier, comme dans le moteur de signaux.
+      // La prélecture reste non bloquante ; les verrous exclusifs gardent l'ordre
+      // chaîne d'audit → alerte → dossier.
+      const [caseRefs] = await connection.query(
+        'SELECT source_alert_id FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? LIMIT 1',
+        [caseId, scope]
+      );
+      if (!caseRefs.length) return { missing: true };
+      const sourceAlertId = Number(caseRefs[0].source_alert_id);
+      const [alerts] = await connection.query(
+        'SELECT id FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
+        [sourceAlertId, scope]
+      );
+      if (!alerts.length) return { missing: true };
       const [rows] = await connection.query(
         'SELECT id, source_alert_id, status FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
         [caseId, scope]
       );
-      if (!rows.length) return { missing: true };
+      if (!rows.length || Number(rows[0].source_alert_id) !== sourceAlertId) return { missing: true };
       const current = rows[0];
       if (current.status === 'closed') return { conflict: true };
       if (current.status === nextStatus) return { unchanged: true, status: current.status };
@@ -435,6 +509,142 @@ router.put('/security-cases/:id/status', async (req, res, next) => {
   }
 });
 
+router.put('/security-cases/:id/assignee', async (req, res, next) => {
+  noStore(res);
+  try {
+    const scope = tenantId(req);
+    const actor = actorId(req);
+    const caseId = positiveId(req.params.id);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const hasAssignee = Object.prototype.hasOwnProperty.call(body, 'assigned_to_user_id');
+    const rawAssignee = body.assigned_to_user_id;
+    const assigneeId = rawAssignee == null || rawAssignee === '' ? null : positiveId(rawAssignee);
+    if (!scope || !actor || !caseId || !hasAssignee || (rawAssignee != null && rawAssignee !== '' && !assigneeId)) {
+      return res.status(400).json({ error: 'Identifiant de dossier ou responsable invalide.' });
+    }
+
+    const updated = await withTransaction(async connection => {
+      // Ordre commun à toutes les mutations du module : chaîne d'audit, alerte, dossier.
+      await lockAuditChainHead(connection, scope);
+      const [caseRefs] = await connection.query(
+        'SELECT source_alert_id FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? LIMIT 1',
+        [caseId, scope]
+      );
+      if (!caseRefs.length) return { missing: true };
+      const sourceAlertId = Number(caseRefs[0].source_alert_id);
+      const [alerts] = await connection.query(
+        'SELECT id FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
+        [sourceAlertId, scope]
+      );
+      if (!alerts.length) return { missing: true };
+      const [cases] = await connection.query(
+        'SELECT id, source_alert_id, status, assigned_to_user_id FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
+        [caseId, scope]
+      );
+      if (!cases.length || Number(cases[0].source_alert_id) !== sourceAlertId) return { missing: true };
+      const current = cases[0];
+      if (current.status === 'closed') return { closed: true };
+      if (assigneeId && !await assigneeBelongsToTenant(connection, scope, assigneeId)) {
+        return { invalidAssignee: true };
+      }
+      const previousAssigneeId = current.assigned_to_user_id == null ? null : Number(current.assigned_to_user_id);
+      if (previousAssigneeId === assigneeId) {
+        return { assigned_to_user_id: assigneeId, unchanged: true };
+      }
+      await connection.query(
+        'UPDATE pro_security_cases SET assigned_to_user_id = ?, updated_at = UTC_TIMESTAMP(6) WHERE id = ? AND tenant_scope_id = ?',
+        [assigneeId, caseId, scope]
+      );
+      await connection.query(
+        `INSERT INTO pro_security_case_events
+          (tenant_scope_id, case_id, actor_user_id, event_type, from_status, to_status, details_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          scope, caseId, actor,
+          assigneeId ? 'case.assigned' : 'case.unassigned',
+          current.status, current.status,
+          JSON.stringify({ previous_assigned_to_user_id: previousAssigneeId, assigned_to_user_id: assigneeId })
+        ]
+      );
+      await appendAuditEvent(auditContext(
+        req,
+        'security.case.assigned',
+        'security_case',
+        caseId,
+        { alert_id: sourceAlertId, previous_assigned_to_user_id: previousAssigneeId, assigned_to_user_id: assigneeId }
+      ), connection);
+      return { assigned_to_user_id: assigneeId };
+    });
+    if (updated.missing) return res.status(404).json({ error: 'Dossier introuvable pour ce tenant.' });
+    if (updated.closed) return res.status(409).json({ error: 'Un dossier clôturé ne peut plus être réaffecté.' });
+    if (updated.invalidAssignee) return res.status(400).json({ error: 'Le responsable doit être le propriétaire ou un membre actif de cette entreprise.' });
+    return res.json({ id: caseId, ...updated });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.post('/security-cases/:id/notes', async (req, res, next) => {
+  noStore(res);
+  try {
+    const scope = tenantId(req);
+    const actor = actorId(req);
+    const caseId = positiveId(req.params.id);
+    const note = sanitizeCaseNote(req.body?.note);
+    if (!scope || !actor || !caseId || note.length < 3) {
+      return res.status(400).json({ error: 'Identifiant de dossier ou note de 3 à 4 000 caractères obligatoire.' });
+    }
+
+    const event = await withTransaction(async connection => {
+      // Les notes respectent le même ordre que les transitions et le moteur de détection.
+      await lockAuditChainHead(connection, scope);
+      const [caseRefs] = await connection.query(
+        'SELECT source_alert_id FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? LIMIT 1',
+        [caseId, scope]
+      );
+      if (!caseRefs.length) return null;
+      const sourceAlertId = Number(caseRefs[0].source_alert_id);
+      const [alerts] = await connection.query(
+        'SELECT id FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
+        [sourceAlertId, scope]
+      );
+      if (!alerts.length) return null;
+      const [cases] = await connection.query(
+        'SELECT id, source_alert_id, status FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ? FOR UPDATE',
+        [caseId, scope]
+      );
+      if (!cases.length || Number(cases[0].source_alert_id) !== sourceAlertId) return null;
+      const current = cases[0];
+      const [insert] = await connection.query(
+        `INSERT INTO pro_security_case_events
+          (tenant_scope_id, case_id, actor_user_id, event_type, from_status, to_status, details_json)
+         VALUES (?, ?, ?, 'case.note_added', ?, ?, ?)`,
+        [scope, caseId, actor, current.status, current.status, JSON.stringify({ note })]
+      );
+      await appendAuditEvent(auditContext(
+        req,
+        'security.case.note_added',
+        'security_case',
+        caseId,
+        { alert_id: sourceAlertId, note }
+      ), connection);
+      return {
+        id: Number(insert.insertId),
+        case_id: caseId,
+        actor_user_id: actor,
+        event_type: 'case.note_added',
+        from_status: current.status,
+        to_status: current.status,
+        details: { note }
+      };
+    });
+    if (!event) return res.status(404).json({ error: 'Dossier introuvable pour ce tenant.' });
+    return res.status(201).json({ event });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 router.get('/security-cases/:id/events', async (req, res, next) => {
   noStore(res);
   try {
@@ -447,13 +657,18 @@ router.get('/security-cases/:id/events', async (req, res, next) => {
     );
     if (!cases.length) return res.status(404).json({ error: 'Dossier introuvable pour ce tenant.' });
     const [events] = await pool.query(
-      `SELECT id, actor_user_id, event_type, from_status, to_status, created_at
+      `SELECT id, actor_user_id, event_type, from_status, to_status, details_json, created_at
          FROM pro_security_case_events
         WHERE tenant_scope_id = ? AND case_id = ?
         ORDER BY id ASC`,
       [scope, caseId]
     );
-    return res.json({ events });
+    return res.json({
+      events: events.map(({ details_json, ...event }) => ({
+        ...event,
+        details: readJson(details_json)
+      }))
+    });
   } catch (error) {
     return next(error);
   }

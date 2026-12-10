@@ -7,7 +7,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
-const { appendAuditEvent } = require('../utils/audit-ledger');
+const { appendAuditEvent, lockAuditChainHead } = require('../utils/audit-ledger');
 const {
   app,
   pool,
@@ -28,6 +28,28 @@ let memberA;
 let memberAToken;
 let alertId;
 let caseId;
+
+
+test('le verrou de chaîne d’audit est acquis avant les verrous métier', async () => {
+  const calls = [];
+  const connection = {
+    async query(sql, params) {
+      calls.push({ sql, params });
+      if (sql.includes('SELECT last_sequence, last_hash')) {
+        return [[{ last_sequence: 7, last_hash: 'a'.repeat(64) }], []];
+      }
+      return [{ affectedRows: 1 }, []];
+    }
+  };
+
+  const head = await lockAuditChainHead(connection, ownerA);
+  assert.equal(Number(head.last_sequence), 7);
+  assert.equal(head.last_hash, 'a'.repeat(64));
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /INSERT INTO pro_audit_chain_heads/);
+  assert.match(calls[1].sql, /SELECT last_sequence, last_hash[\s\S]*FOR UPDATE/);
+  assert.equal(Number(calls[0].params[0]), ownerA);
+});
 
 async function createAccount(prefix) {
   const email = emailDeTest(prefix);
@@ -68,6 +90,71 @@ before(async () => {
   );
 });
 
+test('transition de dossier et nouveau signal simultanés : état cohérent sans deadlock', async () => {
+  const account = await createAccount('security-case-lock-order');
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await appendAuditEvent({
+      tenantId: account.id,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.login.failed',
+      category: 'security',
+      severity: 'medium',
+      entityType: 'account',
+      entityId: String(account.id),
+      outcome: 'failure',
+      metadata: { auth_method: 'password', reason: 'invalid_credentials' }
+    });
+  }
+
+  const visibleAlerts = await request(app).get('/api/pro/security-alerts').set(auth(account.token));
+  assert.equal(visibleAlerts.status, 200, visibleAlerts.text);
+  const alert = visibleAlerts.body.alerts.find(item => item.rule_code === 'auth.login.failed.threshold');
+  assert.ok(alert, 'cinq événements doivent créer une alerte tenant-scoped');
+
+  const createdCase = await request(app)
+    .post('/api/pro/security-cases')
+    .set(auth(account.token))
+    .send({ alert_id: Number(alert.id) });
+  assert.equal(createdCase.status, 201, createdCase.text);
+
+  const [transition, sixthSignal] = await Promise.all([
+    request(app)
+      .put('/api/pro/security-cases/' + createdCase.body.id + '/status')
+      .set(auth(account.token))
+      .send({ status: 'resolved' }),
+    appendAuditEvent({
+      tenantId: account.id,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.login.failed',
+      category: 'security',
+      severity: 'medium',
+      entityType: 'account',
+      entityId: String(account.id),
+      outcome: 'failure',
+      metadata: { auth_method: 'password', reason: 'invalid_credentials' }
+    })
+  ]);
+
+  assert.equal(transition.status, 200, transition.text);
+  assert.ok(sixthSignal.id);
+  const [[storedAlert]] = await pool.query(
+    'SELECT status FROM pro_security_alerts WHERE id = ? AND tenant_scope_id = ?',
+    [alert.id, account.id]
+  );
+  const [[storedCase]] = await pool.query(
+    'SELECT status FROM pro_security_cases WHERE id = ? AND tenant_scope_id = ?',
+    [createdCase.body.id, account.id]
+  );
+  assert.ok(
+    (storedAlert.status === 'resolved' && storedCase.status === 'resolved') ||
+    (storedAlert.status === 'open' && storedCase.status === 'open'),
+    'alerte et dossier doivent refléter le même ordre de sérialisation'
+  );
+  assert.equal((await require('../utils/audit-ledger').verifyAuditChain(account.id)).valid, true);
+});
+
 after(async () => {
   for (const userId of createdUsers) {
     await nettoyerUtilisateur(userId);
@@ -75,7 +162,7 @@ after(async () => {
   await teardownTestEnvironment();
 });
 
-test('migration v27 : tables d’alertes et d’investigation avec historique append-only', async () => {
+test('migration v28 : dossiers, événements append-only et détails JSON de suivi', async () => {
   const [tables] = await pool.query(
     `SELECT TABLE_NAME FROM information_schema.TABLES
       WHERE TABLE_SCHEMA = DATABASE()
@@ -100,7 +187,16 @@ test('migration v27 : tables d’alertes et d’investigation avec historique ap
   );
   assert.equal(foreignKeys.length, 0, 'le cycle de vie des comptes ne doit pas effacer les alertes ou l’historique');
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 27);
+  assert.equal(Number(meta.version), 28);
+  const [detailsColumns] = await pool.query(
+    `SELECT COLUMN_NAME, DATA_TYPE
+       FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'pro_security_case_events'
+        AND COLUMN_NAME = 'details_json'`
+  );
+  assert.equal(detailsColumns.length, 1);
+  assert.equal(detailsColumns[0].DATA_TYPE, 'json');
 });
 
 test('cinq échecs de connexion sur quinze minutes créent une seule alerte tenant-scoped', async () => {
@@ -319,6 +415,42 @@ test('dossier d’investigation : création idempotente, transitions et historiq
   assert.equal(alertAfterCreate.body.alerts[0].status, 'investigating');
   assert.equal(Number(alertAfterCreate.body.alerts[0].case_id), caseId);
 
+  const assigneeList = await request(app)
+    .get('/api/pro/security-cases/assignees')
+    .set(auth(ownerAToken));
+  assert.equal(assigneeList.status, 200, assigneeList.text);
+  assert.ok(assigneeList.body.assignees.some(person => Number(person.id) === ownerA));
+  assert.ok(assigneeList.body.assignees.some(person => Number(person.id) === memberA));
+  assert.ok(!assigneeList.body.assignees.some(person => Number(person.id) === ownerB));
+
+  const assigned = await request(app)
+    .put('/api/pro/security-cases/' + caseId + '/assignee')
+    .set(auth(ownerAToken))
+    .send({ assigned_to_user_id: memberA });
+  assert.equal(assigned.status, 200, assigned.text);
+  assert.equal(Number(assigned.body.assigned_to_user_id), memberA);
+
+  const crossTenantAssignee = await request(app)
+    .put('/api/pro/security-cases/' + caseId + '/assignee')
+    .set(auth(ownerAToken))
+    .send({ assigned_to_user_id: ownerB });
+  assert.equal(crossTenantAssignee.status, 400, crossTenantAssignee.text);
+
+  const noteText = 'Analyse avec contact test@example.test, IBAN SN12345678901234567890, jeton Bearer abc.def_ghi et carte 4111111111111111.';
+  const note = await request(app)
+    .post('/api/pro/security-cases/' + caseId + '/notes')
+    .set(auth(ownerAToken))
+    .send({ note: noteText });
+  assert.equal(note.status, 201, note.text);
+  assert.ok(note.body.event.details.note.includes('[EMAIL MASQUÉ]'));
+  assert.ok(note.body.event.details.note.includes('[IBAN MASQUÉ]'));
+  assert.ok(note.body.event.details.note.includes('[JETON MASQUÉ]'));
+  assert.ok(note.body.event.details.note.includes('[NUMÉRO DE CARTE MASQUÉ]'));
+
+  const assignedCase = await request(app).get('/api/pro/security-cases').set(auth(ownerAToken));
+  assert.equal(assignedCase.status, 200, assignedCase.text);
+  assert.equal(Number(assignedCase.body.cases[0].assigned_to_user_id), memberA);
+
   const resetAlertWhileCaseActive = await request(app)
     .put('/api/pro/security-alerts/' + alertId + '/status')
     .set(auth(ownerAToken))
@@ -360,9 +492,11 @@ test('dossier d’investigation : création idempotente, transitions et historiq
     .set(auth(ownerAToken));
   assert.equal(timeline.status, 200, timeline.text);
   assert.deepEqual(timeline.body.events.map(event => event.event_type), [
-    'case.created', 'case.status_changed', 'case.status_changed'
+    'case.created', 'case.assigned', 'case.note_added', 'case.status_changed', 'case.status_changed'
   ]);
-  assert.deepEqual(timeline.body.events.map(event => event.to_status), ['open', 'investigating', 'resolved']);
+  assert.deepEqual(timeline.body.events.map(event => event.to_status), ['open', 'open', 'open', 'investigating', 'resolved']);
+  const timelineNote = timeline.body.events.find(event => event.event_type === 'case.note_added');
+  assert.ok(timelineNote.details.note.includes('[EMAIL MASQUÉ]'));
 
   const alertResolved = await request(app).get('/api/pro/security-alerts').set(auth(ownerAToken));
   assert.equal(alertResolved.body.alerts[0].status, 'resolved');
@@ -383,7 +517,7 @@ test('dossier d’investigation : création idempotente, transitions et historiq
     'SELECT id FROM pro_security_case_events WHERE tenant_scope_id = ? AND case_id = ?',
     [ownerA, caseId]
   );
-  assert.equal(historyRows.length, 3);
+  assert.equal(historyRows.length, 5);
   await assert.rejects(
     () => pool.query('UPDATE pro_security_case_events SET to_status = ? WHERE id = ?', ['open', historyRows[0].id]),
     error => /append-only/i.test(String(error.sqlMessage || error.message))
@@ -448,6 +582,12 @@ test('les dossiers et leur historique restent invisibles hors du tenant proprié
     .get('/api/pro/security-cases/' + caseId + '/events')
     .set(auth(ownerBToken));
   assert.equal(hiddenTimeline.status, 404, hiddenTimeline.text);
+
+  const hiddenNote = await request(app)
+    .post('/api/pro/security-cases/' + caseId + '/notes')
+    .set(auth(ownerBToken))
+    .send({ note: 'Note tenant non autorisée.' });
+  assert.equal(hiddenNote.status, 404, hiddenNote.text);
 
   const forbiddenChange = await request(app)
     .put('/api/pro/security-alerts/' + alertId + '/status')
