@@ -34,6 +34,19 @@ function isBackupEnabled() {
   return process.env.BACKUP_ENABLED !== 'false';
 }
 
+function resolveMysqldumpInvocation(bin, platform = process.platform) {
+  const configuredPath = String(bin || '');
+  const executablePath = configuredPath.startsWith('"') && configuredPath.endsWith('"')
+    ? configuredPath.slice(1, -1)
+    : configuredPath;
+  const shell = platform === 'win32' && /\.(?:cmd|bat)$/i.test(executablePath);
+
+  return {
+    file: shell ? '"' + executablePath + '"' : executablePath,
+    shell
+  };
+}
+
 function getBackupCredentials() {
   const user = process.env.DB_BACKUP_USER || process.env.DB_USER || 'root';
   const password = process.env.DB_BACKUP_PASSWORD || process.env.DB_PASSWORD || '';
@@ -91,7 +104,14 @@ async function runMysqldump(outputPath, encryptionKey = null) {
     process.env.DB_NAME || 'samafacture'
   ];
   const env = { ...process.env, MYSQL_PWD: credentials.password };
-  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Sous Windows, les wrappers .cmd/.bat doivent être lancés via un shell.
+  // MYSQLDUMP_PATH est une configuration opérateur, pas une entrée HTTP.
+  const invocation = resolveMysqldumpInvocation(bin);
+  const dump = spawn(invocation.file, args, {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: invocation.shell
+  });
   let stderr = '';
   dump.stderr.on('data', (chunk) => {
     if (stderr.length < 8192) stderr += chunk.toString().slice(0, 8192 - stderr.length);
@@ -246,5 +266,6 @@ module.exports = {
   verifierSchemaRegistreAudit,
   effectuerSauvegarde,
   executerSauvegardeQuotidienne,
-  BACKUP_DIR
+  BACKUP_DIR,
+  resolveMysqldumpInvocation
 };
