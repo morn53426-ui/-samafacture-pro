@@ -41,8 +41,8 @@ async function registerTrial(plan, prefix) {
 }
 
 test('les formules Standard, Pro et Entreprise sont normalisées sans renommer les plans stockés', () => {
-  assert.equal(TRIAL_DAYS, 15);
-  assert.equal(TRIAL_DURATION_MS, 15 * 24 * 60 * 60 * 1000);
+  assert.equal(TRIAL_DAYS, 7);
+  assert.equal(TRIAL_DURATION_MS, 7 * 24 * 60 * 60 * 1000);
   assert.equal(normalizeTrialPlan('Standard'), 'starter');
   assert.equal(normalizeTrialPlan('starter'), 'starter');
   assert.equal(normalizeTrialPlan('PRO'), 'pro');
@@ -59,7 +59,7 @@ test('la fin d’essai est exclusive et l’évaluation utilise une date UTC exp
   assert.equal(isTrialActive({ ...trial, trial_ends_at: null }, '2026-11-22T11:00:00Z'), false);
 });
 
-test('une inscription avec chaque formule démarre un seul essai de exactement 15 jours', async () => {
+test('une inscription avec chaque formule démarre un seul essai de exactement 7 jours', async () => {
   for (const [selected, canonical] of [
     ['standard', 'starter'],
     ['pro', 'pro'],
@@ -77,7 +77,7 @@ test('une inscription avec chaque formule démarre un seul essai de exactement 1
       'SELECT TIMESTAMPDIFF(SECOND, trial_started_at, trial_ends_at) AS seconds FROM users WHERE id = ?',
       [response.body.user.id]
     );
-    assert.equal(Number(timing.seconds), 15 * 24 * 60 * 60);
+    assert.equal(Number(timing.seconds), 7 * 24 * 60 * 60);
   }
 });
 

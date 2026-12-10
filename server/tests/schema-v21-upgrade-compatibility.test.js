@@ -28,6 +28,8 @@ function runMigrationInNewProcess() {
 async function addUser(name, withTrial) {
   const email = 'schema-v21-' + name + '-' + crypto.randomUUID() + '@example.test';
   if (withTrial) {
+    // Essai historique de 15 jours déjà attribué avant le passage à 7 jours :
+    // la migration doit conserver sa date de fin sans la recalculer.
     const [result] = await pool.query(
       `INSERT INTO users
         (nom, email, password_hash, entreprise_nom, plan, trial_plan, trial_started_at, trial_ends_at, trial_status)
