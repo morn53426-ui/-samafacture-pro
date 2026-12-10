@@ -108,6 +108,12 @@ jobs:
         working-directory: server
         run: npm ci
 
+      - name: Smoke test Redis Streams du worker PDF (node-redis 6)
+        working-directory: server
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+        run: node scripts/pdf-stream-smoke.js
+
       - name: Détecter le navigateur Chromium du runner CI
         shell: bash
         run: |
@@ -302,6 +308,15 @@ jobs:
           # que les commandes RedisStore sont disponibles après le démarrage.
           curl --connect-timeout 2 --max-time 5 -fsS http://127.0.0.1:4178/api/config > /dev/null
           echo "Démarrage cluster validé : 2 workers, MySQL prêt et Redis opérationnel."
+
+      - name: Vérifier la diffusion Socket.IO entre deux instances Redis
+        timeout-minutes: 4
+        working-directory: server
+        env:
+          NODE_ENV: test
+          REDIS_URL: redis://127.0.0.1:6379
+          RUN_REDIS_SOCKETIO_INTEGRATION: 'true'
+        run: node --test tests/redis-socketio-adapter.integration.test.js
 
       - name: Recette visuelle responsive avec données extrêmes
         timeout-minutes: 20
