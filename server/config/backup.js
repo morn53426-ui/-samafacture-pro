@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
+const mysql = require('mysql2/promise');
+const { verifyAuditLedgerSchema } = require('./audit-ledger-schema');
 const { pipeline } = require('stream/promises');
 const { pool } = require('./db');
 const { captureException } = require('./monitoring');
@@ -32,6 +34,19 @@ function isBackupEnabled() {
   return process.env.BACKUP_ENABLED !== 'false';
 }
 
+function resolveMysqldumpInvocation(bin, platform = process.platform) {
+  const configuredPath = String(bin || '');
+  const executablePath = configuredPath.startsWith('"') && configuredPath.endsWith('"')
+    ? configuredPath.slice(1, -1)
+    : configuredPath;
+  const shell = platform === 'win32' && /\.(?:cmd|bat)$/i.test(executablePath);
+
+  return {
+    file: shell ? '"' + executablePath + '"' : executablePath,
+    shell
+  };
+}
+
 function getBackupCredentials() {
   const user = process.env.DB_BACKUP_USER || process.env.DB_USER || 'root';
   const password = process.env.DB_BACKUP_PASSWORD || process.env.DB_PASSWORD || '';
@@ -46,6 +61,28 @@ function getBackupCredentials() {
     );
   }
   return { user, password };
+}
+
+/**
+ * Contrôle les protections append-only avec le compte DB_BACKUP_USER.
+ * Ce rôle détient TRIGGER pour mysqldump ; le compte runtime de l'API ne le détient pas.
+ */
+async function verifierSchemaRegistreAudit() {
+  const credentials = getBackupCredentials();
+  const connection = await mysql.createConnection({
+    host: process.env.DB_HOST || 'localhost',
+    port: process.env.DB_PORT || 3306,
+    user: credentials.user,
+    password: credentials.password,
+    database: process.env.DB_NAME || 'samafacture',
+    connectTimeout: 5000
+  });
+
+  try {
+    return await verifyAuditLedgerSchema(connection);
+  } finally {
+    await connection.end();
+  }
 }
 
 /** Lance mysqldump et vérifie à la fois la fermeture du processus et celle du flux gzip.
@@ -67,7 +104,14 @@ async function runMysqldump(outputPath, encryptionKey = null) {
     process.env.DB_NAME || 'samafacture'
   ];
   const env = { ...process.env, MYSQL_PWD: credentials.password };
-  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Sous Windows, les wrappers .cmd/.bat doivent être lancés via un shell.
+  // MYSQLDUMP_PATH est une configuration opérateur, pas une entrée HTTP.
+  const invocation = resolveMysqldumpInvocation(bin);
+  const dump = spawn(invocation.file, args, {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: invocation.shell
+  });
   let stderr = '';
   dump.stderr.on('data', (chunk) => {
     if (stderr.length < 8192) stderr += chunk.toString().slice(0, 8192 - stderr.length);
@@ -125,6 +169,8 @@ async function effectuerSauvegarde() {
   const fichierTemporaire = `${fichier}.tmp`;
 
   try {
+    // Ne jamais archiver un registre dont les barrières append-only sont absentes ou altérées.
+    await verifierSchemaRegistreAudit();
     // Le fichier définitif n'apparaît qu'après un dump, gzip et chiffrement terminés.
     await runMysqldump(fichierTemporaire, encryptionKey);
     const temporaireStat = await fs.promises.stat(fichierTemporaire);
@@ -217,7 +263,9 @@ function startBackupScheduler(options = {}) {
 
 module.exports = {
   startBackupScheduler,
+  verifierSchemaRegistreAudit,
   effectuerSauvegarde,
   executerSauvegardeQuotidienne,
-  BACKUP_DIR
+  BACKUP_DIR,
+  resolveMysqldumpInvocation
 };
