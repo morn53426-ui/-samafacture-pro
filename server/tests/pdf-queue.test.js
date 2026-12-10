@@ -248,6 +248,33 @@ test('réclame une tâche pending laissée par un worker arrêté', async () => 
   assert.equal(state.lastClaimConsumer, 'recovery-worker');
 });
 
+test('ignore les entrées XAUTOCLAIM null avant une tâche valide (Redis < 7)', async () => {
+  const validEntry = {
+    id: 'pending-valid-after-deleted-0001',
+    message: { job: '{"id":"valid-after-deleted"}' }
+  };
+  const redis = {
+    ...fakeRedis,
+    async xAutoClaim() {
+      return {
+        nextId: '0-0',
+        messages: [null, validEntry],
+        deletedMessages: undefined
+      };
+    },
+    async xReadGroup() {
+      assert.fail('une tâche valide présente dans XAUTOCLAIM doit être retournée avant XREADGROUP');
+    }
+  };
+
+  const claimed = await claimNextPdfJob(redis, 'recovery-worker', {
+    blockMs: 1,
+    minIdleMs: 0
+  });
+
+  assert.deepEqual(claimed, validEntry);
+});
+
 test('acquitte et retire du stream une tâche terminée', async () => {
   const entry = { id: 'ack-0001', message: { job: '{}' } };
   state.pending.push(entry);

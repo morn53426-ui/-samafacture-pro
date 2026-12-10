@@ -88,7 +88,7 @@ async function main() {
     console.log('Redis Streams smoke test réussi : Lua enqueue, récupération pending, ack, migration et compensation d’erreur.');
   } finally {
     await client.del([stream, legacy, metadata, badStream, failedMetadata, badLegacy, badMigrationTarget]);
-    await client.quit();
+    await client.close();
   }
 }
 
