@@ -2,7 +2,7 @@ name: ESLint — JavaScript modifié
 
 on:
   pull_request:
-    branches: [main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'fix/preserve-backups-no-auto-prune-20261209', 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
+    branches: ['integration/security-alerts-lot2-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'fix/preserve-backups-no-auto-prune-20261209', 'integration/security-alert-guards-v27-20261209', 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape']
     paths:
       - 'eslint.config.mjs'
       - 'public/js/sidebar.js'
@@ -49,6 +49,11 @@ on:
       - 'server/tests/refund-accounting-integrity.test.js'
       - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
+      - 'server/routes/security-alerts.js'
+      - 'server/utils/audit-ledger.js'
+      - 'server/utils/security-alert-engine.js'
+      - 'server/tests/security-alerts.test.js'
+      - 'server/tests/security-alerts-ui.test.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
       - 'server/routes/factures.js'
@@ -62,6 +67,7 @@ on:
       - 'server/tests/setup.js'
       - 'server/tests/company-group-ui.test.js'
       - 'server/tests/company-groups.test.js'
+      - 'server/tests/catalogue-type.test.js'
       - 'server/tests/invoice-quota-migration-v8.test.js'
       - 'server/tests/facture-pdf.test.js'
       - 'server/tests/invoice-line-input-widths.test.js'
@@ -171,6 +177,11 @@ jobs:
           server/tests/refund-accounting-integrity.test.js
           server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
+          server/routes/security-alerts.js
+          server/utils/audit-ledger.js
+          server/utils/security-alert-engine.js
+          server/tests/security-alerts.test.js
+          server/tests/security-alerts-ui.test.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
           server/routes/factures.js
@@ -184,6 +195,7 @@ jobs:
           server/tests/setup.js
           server/tests/company-group-ui.test.js
           server/tests/company-groups.test.js
+          server/tests/catalogue-type.test.js
           server/tests/invoice-quota-migration-v8.test.js
           server/tests/facture-pdf.test.js
           server/tests/invoice-line-input-widths.test.js
