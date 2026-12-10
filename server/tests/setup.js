@@ -76,11 +76,17 @@ async function nettoyerUtilisateur(userId) {
   // Les demandes de remboursement protègent le paiement référencé (ON DELETE RESTRICT).
   // Les supprimer explicitement avant l'utilisateur permet ensuite aux cascades des
   // factures et paiements de s'exécuter sans contourner l'intégrité référentielle.
+  console.log('[test-user-cleanup] user=' + userId + ' refunds:start');
   await pool.query('DELETE FROM pro_refund_requests WHERE user_id = ?', [userId]);
+  console.log('[test-user-cleanup] user=' + userId + ' refunds:done');
   // Les commandes professionnelles référencent les clients avec ON DELETE RESTRICT.
   // Les supprimer d'abord évite que la cascade users -> clients soit bloquée.
+  console.log('[test-user-cleanup] user=' + userId + ' orders:start');
   await pool.query('DELETE FROM pro_commandes WHERE user_id = ?', [userId]);
+  console.log('[test-user-cleanup] user=' + userId + ' orders:done');
+  console.log('[test-user-cleanup] user=' + userId + ' user:start');
   await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+  console.log('[test-user-cleanup] user=' + userId + ' user:done');
 }
 
 
