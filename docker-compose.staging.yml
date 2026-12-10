@@ -16,8 +16,8 @@ services:
   app:
     environment:
       NODE_ENV: production
-      APP_URL: "https://${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}"
-      ALLOWED_ORIGINS: "https://${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}"
+      APP_URL: "https://${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}:${STAGING_HTTPS_PORT:-8443}"
+      ALLOWED_ORIGINS: "https://${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}:${STAGING_HTTPS_PORT:-8443}"
       JWT_SECRET: ${JWT_SECRET:?Définissez JWT_SECRET dans .env.staging}
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?Définissez DATA_ENCRYPTION_KEY dans .env.staging}
       BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?Définissez BACKUP_ENCRYPTION_KEY dans .env.staging}
@@ -36,7 +36,7 @@ services:
       SUNUPILOT_ANALYTICS_HASH_SECRET: "${SUNUPILOT_ANALYTICS_HASH_SECRET:-}"
       SUNUPILOT_ADMIN_USER_IDS: "${SUNUPILOT_ADMIN_USER_IDS:-}"
       SENTRY_DSN: "${SENTRY_DSN:-}"
-      # Pas de sauvegarde automatique en staging : les volumes sont jetables.
+      # Pas de sauvegarde automatique en staging : conserver les volumes et faire une sauvegarde dédiée avant toute restauration.
       BACKUP_ENABLED: "false"
       BACKUP_ON_STARTUP: "false"
       # Capture locale des emails : aucun message ne peut partir vers un vrai destinataire.
@@ -71,11 +71,10 @@ services:
     environment:
       APP_DOMAIN: ${STAGING_DOMAIN:?Définissez STAGING_DOMAIN dans .env.staging}
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      # Port distinct de la production (80/443), aucun conflit entre les deux stacks.
+      - "${STAGING_HTTPS_PORT:-8443}:443"
     volumes:
-      - ./deploy/Caddyfile.production:/etc/caddy/Caddyfile:ro
+      - ./deploy/Caddyfile.staging:/etc/caddy/Caddyfile:ro
       - caddy_staging_data:/data
       - caddy_staging_config:/config
     networks: [samafacture_net]

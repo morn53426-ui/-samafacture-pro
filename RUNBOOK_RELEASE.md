@@ -9,7 +9,7 @@
 - [ ] Les migrations sont **additives** (pas de `DROP`/`RENAME` dans la même release que le code).
 - [ ] `cd server && npm audit --omit=dev` ne signale aucune vulnérabilité haute ou critique.
 - [ ] Le staging a reçu la même image et le même schéma.
-- [ ] Le smoke test staging est passé : `cd server && SAMAFACTURE_BASE_URL=https://staging… ALLOW_HTTP_STAGING=false npm run smoke:staging`.
+- [ ] Le smoke test staging est passé : `cd server && SAMAFACTURE_BASE_URL=https://staging…:8443 ALLOW_HTTP_STAGING=false npm run smoke:staging`.
 - [ ] La sauvegarde de production de la veille est présente et lisible.
 - [ ] Personne ne déploie un vendredi, un jour férié ou la veille d'un congé.
 
@@ -107,33 +107,45 @@ Si un déploiement front laisse des navigateurs bloqués sur un ancien cache :
 
 Les scénarios détaillés (MySQL, Redis, PDF, emails, paiements, sécurité, cache) sont dans `RUNBOOK_INCIDENT.md`.
 
-## 9. Staging — remise à zéro
+## 9. Staging — arrêt/redémarrage sans suppression de données
 
-Le staging possède ses propres volumes et son propre domaine. **Ne jamais lancer ces commandes sur la stack de production.**
+Le staging utilise un projet Docker et des volumes distincts de la production. Le point d’entrée HTTPS est publié sur `STAGING_HTTPS_PORT` (8443 par défaut), pas sur les ports 80/443 réservés à la production. Le certificat est émis par l’autorité locale Caddy : les testeurs doivent faire confiance au certificat racine public avant d’ouvrir le site.
+
+**Règle de conservation :** ne jamais utiliser `down -v`, `docker volume rm` ou une commande de prune pour cette stack. L’arrêt des conteneurs ne doit pas supprimer les volumes MySQL, Redis, PDF, sauvegardes ou Caddy.
 
 ```bash
-# 1. Tout supprimer (données de staging uniquement)
+# 1. Préserver les volumes : down sans -v ne supprime pas les données nommées.
 docker compose --env-file .env.staging -p samafacture_staging \
-  -f docker-compose.yml -f docker-compose.staging.yml down -v
+  -f docker-compose.yml -f docker-compose.staging.yml down
 
-# 2. Reconstruire et démarrer
+# 2. Reconstruire et démarrer la préproduction, avec son port HTTPS dédié.
 docker compose --env-file .env.staging -p samafacture_staging \
   -f docker-compose.yml -f docker-compose.staging.yml up -d --build
 
-# 3. Restaurer un dump anonymisé (les identifiants viennent du conteneur)
+# 3. Exporter uniquement le certificat racine PUBLIC de l'autorité Caddy locale.
+docker compose --env-file .env.staging -p samafacture_staging \
+  -f docker-compose.yml -f docker-compose.staging.yml \
+  exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > caddy-staging-root.crt
+openssl x509 -in caddy-staging-root.crt -noout -fingerprint -sha256 -subject
+
+# 4. Après avoir installé le certificat racine dans le magasin de confiance du poste testeur,
+#    restaurer, si nécessaire, un dump anonymisé dans la base staging (sans supprimer les volumes).
 docker compose --env-file .env.staging -p samafacture_staging \
   -f docker-compose.yml -f docker-compose.staging.yml \
   exec -T mysql sh -c 'exec mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' \
   < dump-anonymise.sql
 
-# 4. Vérifier
+# 5. Vérifier le domaine et le port HTTPS dédiés.
 cd server
-SAMAFACTURE_BASE_URL=https://<staging> ALLOW_HTTP_STAGING=false npm run smoke:staging
+SAMAFACTURE_BASE_URL=https://<staging>:8443 ALLOW_HTTP_STAGING=false npm run smoke:staging
 ```
 
+- Ouvrir uniquement le port TCP 8443 (ou la valeur de `STAGING_HTTPS_PORT`) dans le pare-feu ; ne pas modifier les ports 80/443 de production.
+- Installer `caddy-staging-root.crt` dans le magasin de confiance des seuls postes de test. Ne jamais exporter ni partager la clé privée de l'autorité Caddy.
 - MailHog : `http://127.0.0.1:8025` (aucun email réel ne sort).
 - Vérifier que `server/.env` ne contient aucun secret de production ; le compose neutralise les clés sensibles, mais la prudence reste de mise.
-- Après une remise à zéro, recréer le compte de recette et vérifier la connexion, une facture et un PDF.
+- Après un redémarrage, recréer le compte de recette uniquement si nécessaire et vérifier la connexion, une facture et un PDF.
+- Les volumes sont conservés même si les conteneurs staging sont arrêtés ou recréés. Pour une base de test vierge, créer un jeu de volumes distinct, sans effacer le jeu existant.
 
 ## 10. Contacts
 
