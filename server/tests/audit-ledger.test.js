@@ -1030,13 +1030,8 @@ test('acomptes et remboursements : chaque transition financière est auditée da
 
 
 after(async () => {
-  console.log('[audit-ledger teardown] start; test users=' + createdUsers.length);
   for (const userId of createdUsers) {
-    console.log('[audit-ledger teardown] nettoyerUtilisateur start user=' + userId);
     await nettoyerUtilisateur(userId);
-    console.log('[audit-ledger teardown] nettoyerUtilisateur done user=' + userId);
   }
-  console.log('[audit-ledger teardown] teardownTestEnvironment start');
   await teardownTestEnvironment();
-  console.log('[audit-ledger teardown] complete');
 });
