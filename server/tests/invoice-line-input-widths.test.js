@@ -4,8 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const publicDir = path.join(__dirname, '..', '..', 'public');
-const css = fs.readFileSync(path.join(publicDir, 'css', 'style.css'), 'utf8');
-const html = fs.readFileSync(path.join(publicDir, 'nouvelle-facture.html'), 'utf8');
+// Normalise les fins de ligne : le dépôt est développé sous Windows (CRLF avec
+// core.autocrlf=true) et la CI sous Linux (LF). Les assertions multi-lignes
+// ci-dessous doivent être identiques dans les deux environnements.
+function lireTexte(chemin) {
+  return fs.readFileSync(chemin, 'utf8').replace(/\r\n/g, '\n');
+}
+const css = lireTexte(path.join(publicDir, 'css', 'style.css'));
+const html = lireTexte(path.join(publicDir, 'nouvelle-facture.html'));
 
 function cssRule(selector) {
   const start = css.indexOf(selector);
@@ -73,6 +79,10 @@ test('la présentation en fiches protège les champs sur les largeurs où l’é
   assert.ok(css.includes(
     '.invoice-editor-card .invoice-lines-table tbody td[data-label="Prix unitaire"] {\n    grid-column: 1 / -1;\n  }'
   ));
+  assert.ok(css.includes('tbody td[data-label="Quantité"],\n  .invoice-editor-card .invoice-lines-table tbody td[data-label="TVA (%)"]'),
+    'Les cellules Qté et TVA doivent conserver une largeur utilisable sur mobile.');
+  assert.ok(css.includes('tbody td[data-label="Quantité"] .ligne-mobile-field,\n  .invoice-editor-card .invoice-lines-table tbody td[data-label="TVA (%)"] .ligne-mobile-field'),
+    'Les wrappers des champs Qté et TVA doivent empêcher la compression du contrôle.');
 });
 
 test('la quantité et le prix restent numériques tandis que la TVA accepte les décimales localisées', () => {
