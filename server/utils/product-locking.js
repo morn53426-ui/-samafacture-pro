@@ -1,10 +1,10 @@
 'use strict';
 
- /**
-  * Verrouille les produits d'un document pour sérialiser l'écriture de ses lignes
-  * avec DELETE /produits. Les identifiants sont dédupliqués et verrouillés par ordre
-  * croissant pour éviter les cycles entre plusieurs documents concurrents.
-  */
+/**
+ * Verrouille les produits d'un document pour sérialiser l'écriture de ses lignes
+ * avec DELETE /produits. Les identifiants sont dédupliqués et verrouillés par ordre
+ * croissant pour éviter les cycles entre plusieurs documents concurrents.
+ */
 async function lockTenantProductIds(conn, tenantId, productIds) {
   const ids = [...new Set((Array.isArray(productIds) ? productIds : [])
     .map(value => Number(value))

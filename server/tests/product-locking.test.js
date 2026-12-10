@@ -20,7 +20,7 @@ test('verrouille les produits du tenant une seule fois et dans l’ordre croissa
 
   const locked = await lockTenantProductIds(conn, 42, [101, 7, 101, 'invalide', 0, -3]);
 
-  assert.match(captured.sql, /WHERE user_id = \? AND id IN \(\?,\?\) ORDER BY id FOR UPDATE/);
+  assert.match(captured.sql, /WHERE user_id = \? AND id IN \(\?,\?\)\s+ORDER BY id FOR UPDATE/);
   assert.deepEqual(captured.params, [42, 7, 101]);
   assert.deepEqual([...locked], [7, 101]);
 });
