@@ -105,13 +105,14 @@ Le script `server/database/rollbacks/015_audit_ledger.down.sql` retire uniquemen
 
 Le premier lot journalise actuellement :
 - inscription et événements d'authentification (succès/échec de connexion par mot de passe, connexion Google, déconnexion et réinitialisation du mot de passe) ;
-- création de facture/devis, conversion devis-facture, duplication, changement de statut, suppression de devis et paiement manuel ;
+- création de facture/devis (y compris via l’API publique et depuis un modèle récurrent), conversion devis-facture, duplication, changement de statut, suppression de devis et paiement manuel ;
+- création, modification et suppression des modèles de factures récurrentes, ainsi que les générations manuelles et planifiées ;
 - création, modification et suppression de clients ;
 - consultations du registre et vérifications d'intégrité.
 
-Les événements de facture, paiement et cycle de vie client sont ajoutés dans la transaction métier correspondante. Les métadonnées utilisent une liste de champs modifiés et des valeurs non sensibles ; elles ne sérialisent pas les corps de requête.
+Les événements de facture, paiement, cycle de vie client et modèles récurrents sont ajoutés dans la transaction métier correspondante. Les factures créées par clé API et celles générées par le scheduler sont attribuées respectivement au propriétaire de la clé et à l’acteur système. Les métadonnées utilisent une liste de champs modifiés et des valeurs non sensibles ; elles ne sérialisent pas les corps de requête.
 
-L'espace professionnel possède désormais une interface de consultation avec filtres, recherche, pagination et vérification d'intégrité. Les exports PDF/CSV, l'attribution d'alertes, les dossiers d'investigation, le traitement des événements de factures récurrentes, d'abonnements et des paiements fournisseurs/webhooks restent à compléter.
+L'espace professionnel possède désormais une interface de consultation avec filtres, recherche, pagination et vérification d'intégrité. Les exports PDF/CSV, l'attribution d'alertes, les dossiers d'investigation, le traitement des événements d'abonnements et des paiements fournisseurs/webhooks restent à compléter.
 
 Aucun moteur de détection de fraude, aucun module AML/KYC ni aucun tableau de bord central conformité n'est encore livré. Ce premier lot ne doit pas être présenté comme une solution complète ou une certification de conformité.
 
