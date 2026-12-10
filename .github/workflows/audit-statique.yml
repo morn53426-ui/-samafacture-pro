@@ -9,6 +9,14 @@ on:
       - 'public/**'
       - 'scripts/**'
       - '.github/workflows/audit-statique.yml'
+  push:
+    branches: ['integration/audit-ledger-drift-monitor-20261209']
+    paths:
+      - 'server/**'
+      - 'mobile/**'
+      - 'public/**'
+      - 'scripts/**'
+      - '.github/workflows/audit-statique.yml'
   workflow_dispatch:
 
 permissions:
