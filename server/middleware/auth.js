@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { pool } = require('../config/db');
 const { getSessionContext } = require('../utils/session');
+const { readSessionToken } = require('../utils/session-cookie');
 
 // Méthodes qui modifient un état côté serveur — précisément celles qu'une requête intersites
 // forgée (CSRF) chercherait à déclencher. GET/HEAD/OPTIONS ne devraient jamais avoir d'effet de
@@ -24,7 +25,7 @@ async function requireAuth(req, res, next) {
   // frontend web actuel (localStorage) et l'app mobile Capacitor (cross-origin, un cookie n'y
   // fonctionnerait pas). Le cookie sf_token n'est utilisé qu'en repli, si aucun en-tête
   // Authorization n'est fourni — ce qui ne change rien au comportement observable aujourd'hui.
-  const cookieToken = req.cookies ? req.cookies.sf_token : null;
+  const cookieToken = readSessionToken(req.cookies);
   const token = bearerToken || cookieToken;
   const viaCookie = !bearerToken && !!cookieToken;
 
