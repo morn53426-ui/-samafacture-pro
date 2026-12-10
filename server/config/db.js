@@ -5,6 +5,11 @@ const { getRuntimeConfig } = require('./runtime');
 
 const runtimeConfig = getRuntimeConfig();
 
+// mysql2 3.26.0 refuse la récupération non authentifiée de la clé RSA MySQL.
+// Utilise TLS vérifié ou une clé publique RSA explicitement épinglée ; jamais allowPublicKeyRetrieval.
+const { buildMysqlSecurityOptions } = require('./mysql-security-options');
+const mysqlSecurityOptions = buildMysqlSecurityOptions();
+
 const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 
 // Tous les appels concurrents d'initDatabase() dans un même processus partagent la
@@ -21,6 +26,7 @@ const CURRENT_SCHEMA_VERSION = 25;
 // davantage de requêtes en parallèle, dans la limite de ce que MySQL peut absorber —
 // vérifiez `max_connections` côté serveur MySQL si vous l'augmentez fortement).
 const pool = mysql.createPool({
+  ...mysqlSecurityOptions,
   host: process.env.DB_HOST || 'localhost',
   port: process.env.DB_PORT || 3306,
   user: process.env.DB_USER || 'root',
@@ -66,6 +72,7 @@ async function initializeDatabaseOnce() {
 
   // Connexion sans base sélectionnée, pour pouvoir la créer si besoin.
   const rootConn = await mysql.createConnection({
+    ...mysqlSecurityOptions,
     host: process.env.DB_HOST || 'localhost',
     port: process.env.DB_PORT || 3306,
     user: process.env.DB_USER || 'root',
