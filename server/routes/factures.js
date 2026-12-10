@@ -661,6 +661,33 @@ router.post('/', async (req, res, next) => {
       }
       invoiceWarehouseId = Number(warehouse.id);
     }
+
+    // Ordre global des verrous : produits avant l'insertion des lignes de document.
+    // La suppression d'un produit verrouille d'abord la fiche produit puis vérifie
+    // facture_lignes. Sans ce verrou anticipé, l'INSERT de facture_lignes (FK produit)
+    // pouvait détenir un verrou partagé pendant que la suppression détenait le produit,
+    // créant un cycle d'attente au moment du décompte de stock.
+    const linkedProductIds = [...new Set(computedLignes
+      .map(line => Number(line.produit_id))
+      .filter(id => Number.isSafeInteger(id) && id > 0)
+    )].sort((a, b) => a - b);
+    if (linkedProductIds.length) {
+      const [lockedProducts] = await conn.query(
+        `SELECT id FROM produits
+          WHERE user_id = ? AND id IN (${linkedProductIds.map(() => '?').join(',')})
+          ORDER BY id FOR UPDATE`,
+        [req.tenantId, ...linkedProductIds]
+      );
+      const lockedProductIds = new Set(lockedProducts.map(row => Number(row.id)));
+      // Si le produit a été supprimé entre la validation optimiste et la transaction,
+      // la ligne reste une saisie libre plutôt que de provoquer une FK ou une vente orpheline.
+      for (const line of computedLignes) {
+        if (line.produit_id && !lockedProductIds.has(Number(line.produit_id))) {
+          line.produit_id = null;
+        }
+      }
+    }
+
     const numero = await nextNumero(conn, req.tenantId, docType, Number(companyLocalDate.slice(0, 4)));
     const [result] = await conn.query(
       `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
@@ -936,6 +963,27 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
     );
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'invoice.converted_from_quote',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'facture',
+      entityId: String(devis.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_document_id: Number(devis.id),
+        source_document_number: devis.numero,
+        invoice_number: numero,
+        previous_document_type: 'devis',
+        new_document_type: 'facture',
+        line_count: lignesDevis.length
+      }
+    }, conn);
 
     await conn.commit();
     const [rows] = await pool.query(
@@ -1030,6 +1078,28 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       await appliquerAjustementsStock(conn, req.tenantId, duplicatedWarehouseId,
         lignesSource.map(ligne => ({ produit_id: ligne.produit_id, delta: -Number(ligne.quantite) })));
     }
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: source.type === 'facture' ? 'invoice.duplicated' : 'quote.duplicated',
+      category: 'billing',
+      severity: 'info',
+      entityType: source.type,
+      entityId: String(nouvelId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_document_id: Number(source.id),
+        source_document_number: source.numero,
+        duplicated_document_number: numero,
+        document_type: source.type,
+        amount: Number(source.total),
+        currency: source.devise || 'FCFA',
+        line_count: lignesSource.length
+      }
+    }, conn);
     await conn.commit();
 
     const [rows] = await pool.query(

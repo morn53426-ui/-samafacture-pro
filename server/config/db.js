@@ -12,7 +12,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 26;
+const CURRENT_SCHEMA_VERSION = 28;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -50,7 +50,9 @@ pool.on('error', (err) => {
 async function initDatabase() {
   if (initializationPromise) return initializationPromise;
 
-  initializationPromise = initializeDatabaseOnce();
+  initializationPromise = process.env.DB_SKIP_MIGRATIONS === 'true'
+    ? verifyDatabaseSchemaVersion()
+    : initializeDatabaseOnce();
   try {
     return await initializationPromise;
   } catch (err) {
@@ -61,15 +63,71 @@ async function initDatabase() {
   }
 }
 
+async function verifyDatabaseSchemaVersion() {
+  const [[meta]] = await pool.query(
+    'SELECT version FROM _samafacture_schema_meta WHERE id = 1 LIMIT 1'
+  );
+  const currentVersion = Number(meta?.version || 0);
+  if (currentVersion < CURRENT_SCHEMA_VERSION) {
+    throw new Error(
+      'Le schéma MySQL est en version ' + currentVersion +
+      ', mais la version ' + CURRENT_SCHEMA_VERSION + ' est requise. ' +
+      'Exécutez le service de migration avant de démarrer l’API.'
+    );
+  }
+  return { version: currentVersion, migrationsSkipped: true };
+}
+
 async function initializeDatabaseOnce() {
+  const appUser = process.env.DB_USER || 'root';
+  const migrationUser = process.env.DB_MIGRATION_USER || appUser;
+  const migrationPassword = process.env.DB_MIGRATION_PASSWORD || process.env.DB_PASSWORD || '';
+  const hasDedicatedMigrationUser = Boolean(
+    process.env.DB_MIGRATION_USER &&
+    process.env.DB_MIGRATION_PASSWORD &&
+    migrationUser !== appUser
+  );
+
+  if (process.env.NODE_ENV === 'production' && !hasDedicatedMigrationUser) {
+    throw new Error(
+      'En production, DB_MIGRATION_USER/DB_MIGRATION_PASSWORD doivent identifier un compte distinct de DB_USER. ' +
+      'Le compte applicatif ne doit pas recevoir les privilèges DDL nécessaires aux migrations.'
+    );
+  }
+
+  const migrationPool = hasDedicatedMigrationUser
+    ? mysql.createPool({
+      host: process.env.DB_HOST || 'localhost',
+      port: process.env.DB_PORT || 3306,
+      user: migrationUser,
+      password: migrationPassword,
+      database: process.env.DB_NAME || 'samafacture',
+      waitForConnections: true,
+      connectionLimit: 2,
+      queueLimit: 10,
+      enableKeepAlive: true,
+      keepAliveInitialDelay: 10000,
+      dateStrings: true,
+      decimalNumbers: true
+    })
+    : pool;
+
+  try {
+    return await initializeDatabaseWithPool(migrationPool, migrationUser, migrationPassword);
+  } finally {
+    if (migrationPool !== pool) await migrationPool.end();
+  }
+}
+
+async function initializeDatabaseWithPool(migrationPool, migrationUser, migrationPassword) {
   const dbName = process.env.DB_NAME || 'samafacture';
 
   // Connexion sans base sélectionnée, pour pouvoir la créer si besoin.
   const rootConn = await mysql.createConnection({
     host: process.env.DB_HOST || 'localhost',
     port: process.env.DB_PORT || 3306,
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || ''
+    user: migrationUser,
+    password: migrationPassword
   });
   try {
     await rootConn.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
@@ -94,7 +152,7 @@ async function initializeDatabaseOnce() {
     .map(s => s.trim())
     .filter(s => s.length > 0);
 
-  const conn = await pool.getConnection();
+  const conn = await migrationPool.getConnection();
   let lockAcquired = false;
   try {
     // GET_LOCK est la synchronisation inter-processus. L'appel en mémoire ci-dessus
@@ -581,6 +639,52 @@ async function runMigrations(conn) {
     await conn.query(statement);
   }
 
+  // v27 : alertes tenant-aware et suivi append-only des décisions d'investigation.
+  // v28 : détails JSON des événements d'investigation pour les affectations et notes masquées.
+  // Le registre d'audit occupe déjà la migration 015 ; le lot sécurité prend donc 016.
+  const securityAlertsPath = path.join(__dirname, '..', 'database', 'migrations', '016_security_alerts_cases.sql');
+  const securityAlertsSql = fs.readFileSync(securityAlertsPath, 'utf8');
+  const securityAlertStatements = securityAlertsSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of securityAlertStatements) {
+    const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
+    if (triggerMatch) {
+      const [existingTriggers] = await conn.query(
+        'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1',
+        [triggerMatch[1]]
+      );
+      if (existingTriggers.length) continue;
+    }
+    await conn.query(statement);
+  }
+
+  // v28 : migration 017, détails JSON des événements append-only de dossier.
+  // Le contrôle préalable rend l'application idempotente sur les redémarrages.
+  const caseEventDetailsPath = path.join(__dirname, '..', 'database', 'migrations', '017_security_case_event_details.sql');
+  const caseEventDetailsSql = fs.readFileSync(caseEventDetailsPath, 'utf8');
+  const caseEventDetailsStatements = caseEventDetailsSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  const [caseEventDetailsColumns] = await conn.query(
+    `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE()
+        AND TABLE_NAME = 'pro_security_case_events'
+        AND COLUMN_NAME = 'details_json'`
+  );
+  if (Number(caseEventDetailsColumns[0].n) === 0) {
+    for (const statement of caseEventDetailsStatements) {
+      await conn.query(statement);
+    }
+  }
 }
 
 module.exports = { pool, initDatabase };
