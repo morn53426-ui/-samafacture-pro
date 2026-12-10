@@ -81,11 +81,22 @@ async function nettoyerUtilisateur(userId) {
   console.log('[test-user-cleanup] user=' + userId + ' refunds:done');
   // Les commandes professionnelles référencent les clients avec ON DELETE RESTRICT.
   // Les supprimer d'abord évite que la cascade users -> clients soit bloquée.
+  // Certaines écritures comptables de remboursement relient simultanément les
+  // lignes aux paiements/factures (ON DELETE SET NULL) et aux écritures comptables
+  // (ON DELETE CASCADE). Supprimer ces lignes explicitement avant les parents évite
+  // une cascade croisée pendant le nettoyage d'un compte de test.
+  console.log('[test-user-cleanup] user=' + userId + ' accounting-lines:start');
+  await pool.query('DELETE FROM pro_compta_lignes WHERE user_id = ?', [userId]);
+  console.log('[test-user-cleanup] user=' + userId + ' accounting-lines:done');
+  console.log('[test-user-cleanup] user=' + userId + ' accounting-entries:start');
+  await pool.query('DELETE FROM pro_compta_ecritures WHERE user_id = ?', [userId]);
+  console.log('[test-user-cleanup] user=' + userId + ' accounting-entries:done');
   console.log('[test-user-cleanup] user=' + userId + ' orders:start');
   await pool.query('DELETE FROM pro_commandes WHERE user_id = ?', [userId]);
   console.log('[test-user-cleanup] user=' + userId + ' orders:done');
   console.log('[test-user-cleanup] user=' + userId + ' user:start');
   await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+  console.log('[test-user-cleanup] user=' + userId + ' user:done');
   console.log('[test-user-cleanup] user=' + userId + ' user:done');
 }
 
