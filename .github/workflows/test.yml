@@ -156,7 +156,8 @@ jobs:
           console.log('Clé publique RSA MySQL du runner validée.');
           NODE
 
-          chmod 0600 "$KEY_PATH"
+          # La clé est publique : le conteneur applicatif non-root doit pouvoir la lire.
+          chmod 0444 "$KEY_PATH"
           echo "DB_SERVER_PUBLIC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
 
       - name: Diagnostiquer et bloquer les dépendances vulnérables
