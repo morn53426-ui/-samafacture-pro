@@ -2795,51 +2795,107 @@ router.get('/payment-gateways', async (req, res, next) => {
 });
 
 router.put('/payment-gateways/:provider', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req), provider = String(req.params.provider || '').toLowerCase();
     if (!['wave', 'paydunya'].includes(provider)) return res.status(400).json({ error: 'Prestataire non pris en charge.' });
     if (!process.env.DATA_ENCRYPTION_KEY) return res.status(503).json({ error: 'DATA_ENCRYPTION_KEY doit être configurée avant d’enregistrer des clés marchandes.' });
 
-    const [existingRows] = await pool.query(
-      'SELECT credentials_enc, mode FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ? LIMIT 1',
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [existingRows] = await conn.query(
+      'SELECT credentials_enc, mode FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ? LIMIT 1 FOR UPDATE',
       [uid, provider]
     );
-    let credentials = existingRows.length ? JSON.parse(decryptSecret(existingRows[0].credentials_enc)) : {};
+    const isUpdate = existingRows.length > 0;
+    const credentials = isUpdate ? JSON.parse(decryptSecret(existingRows[0].credentials_enc)) : {};
+    const credentialFieldsUpdated = [];
+    const rejectConfiguration = async (status, error) => {
+      await conn.rollback();
+      conn.release();
+      conn = null;
+      return res.status(status).json({ error });
+    };
+
     if (provider === 'wave') {
       const apiKey = String(req.body.api_key || '').trim();
       const signingSecret = String(req.body.signing_secret || '').trim();
-      if (apiKey) credentials.WAVE_API_KEY = apiKey;
-      if (signingSecret) credentials.WAVE_SIGNING_SECRET = signingSecret;
+      if (apiKey) {
+        credentials.WAVE_API_KEY = apiKey;
+        credentialFieldsUpdated.push('api_key');
+      }
+      if (signingSecret) {
+        credentials.WAVE_SIGNING_SECRET = signingSecret;
+        credentialFieldsUpdated.push('signing_secret');
+      }
       if (!credentials.WAVE_API_KEY || !credentials.WAVE_SIGNING_SECRET) {
-        return res.status(400).json({ error: 'La clé API Wave et le secret de signature de webhook sont obligatoires.' });
+        return await rejectConfiguration(400, 'La clé API Wave et le secret de signature de webhook sont obligatoires.');
       }
       if (credentials.WAVE_API_KEY.length < 12 || credentials.WAVE_SIGNING_SECRET.length < 12) {
-        return res.status(400).json({ error: 'Les identifiants Wave semblent incomplets.' });
+        return await rejectConfiguration(400, 'Les identifiants Wave semblent incomplets.');
       }
     } else {
       const master = String(req.body.master_key || '').trim();
       const privateKey = String(req.body.private_key || '').trim();
       const token = String(req.body.token || '').trim();
-      if (master) credentials.PAYDUNYA_MASTER_KEY = master;
-      if (privateKey) credentials.PAYDUNYA_PRIVATE_KEY = privateKey;
-      if (token) credentials.PAYDUNYA_TOKEN = token;
+      if (master) {
+        credentials.PAYDUNYA_MASTER_KEY = master;
+        credentialFieldsUpdated.push('master_key');
+      }
+      if (privateKey) {
+        credentials.PAYDUNYA_PRIVATE_KEY = privateKey;
+        credentialFieldsUpdated.push('private_key');
+      }
+      if (token) {
+        credentials.PAYDUNYA_TOKEN = token;
+        credentialFieldsUpdated.push('token');
+      }
       if (!credentials.PAYDUNYA_MASTER_KEY || !credentials.PAYDUNYA_PRIVATE_KEY || !credentials.PAYDUNYA_TOKEN) {
-        return res.status(400).json({ error: 'Les trois clés PayDunya sont obligatoires.' });
+        return await rejectConfiguration(400, 'Les trois clés PayDunya sont obligatoires.');
       }
       if ([credentials.PAYDUNYA_MASTER_KEY, credentials.PAYDUNYA_PRIVATE_KEY, credentials.PAYDUNYA_TOKEN].some(value => String(value).length < 8)) {
-        return res.status(400).json({ error: 'Les identifiants PayDunya semblent incomplets.' });
+        return await rejectConfiguration(400, 'Les identifiants PayDunya semblent incomplets.');
       }
     }
 
     const mode = provider === 'paydunya' ? String(req.body.mode || existingRows[0]?.mode || 'test') : 'live';
-    if (provider === 'paydunya' && !['test', 'live'].includes(mode)) return res.status(400).json({ error: 'Mode PayDunya invalide.' });
-    await pool.query(
+    if (provider === 'paydunya' && !['test', 'live'].includes(mode)) {
+      return await rejectConfiguration(400, 'Mode PayDunya invalide.');
+    }
+    await conn.query(
       'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE credentials_enc = VALUES(credentials_enc), mode = VALUES(mode), actif = 1',
       [uid, provider, encryptSecret(JSON.stringify(credentials)), mode]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      actorKind: 'user',
+      eventType: 'payment_gateway.configured',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'payment_gateway',
+      entityId: provider,
+      outcome: 'success',
+      metadata: {
+        provider,
+        mode,
+        operation: isUpdate ? 'updated' : 'created',
+        active: true,
+        credential_fields_updated: credentialFieldsUpdated
+      }
+    }, conn);
+    await conn.commit();
+    conn.release();
+    conn = null;
+
     await audit(req, 'paiement.prestataire_configure', 'prestataire', provider, { mode });
     res.json({ success: true, fournisseur: provider, mode, credentials_masked: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
