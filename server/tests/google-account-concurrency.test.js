@@ -164,14 +164,14 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     assert.equal(response.status, 200, response.text);
 
     const [users] = await pool.query(
-      'SELECT id, plan, trial_plan, trial_status, ' +
+      'SELECT id, google_id, plan, trial_plan, trial_status, ' +
       'TIMESTAMPDIFF(SECOND, trial_started_at, trial_ends_at) AS duration_seconds ' +
       'FROM users WHERE email = ?',
       [email]
     );
     assert.equal(users.length, 1);
     const user = users[0];
-    assert.equal(user.google_id, undefined);
+    assert.equal(user.google_id, googleId);
     assert.equal(user.plan, 'pro');
     assert.equal(user.trial_plan, 'pro');
     assert.equal(user.trial_status, 'trialing');
