@@ -4,6 +4,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   TRIAL_DAYS, TRIAL_DURATION_MS, normalizeTrialPlan, isTrialActive
 } = require('../utils/free-trial');
@@ -41,14 +43,39 @@ async function registerTrial(plan, prefix) {
 }
 
 test('les formules Standard, Pro et Entreprise sont normalisées sans renommer les plans stockés', () => {
-  assert.equal(TRIAL_DAYS, 15);
-  assert.equal(TRIAL_DURATION_MS, 15 * 24 * 60 * 60 * 1000);
+  assert.equal(TRIAL_DAYS, 7);
+  assert.equal(TRIAL_DURATION_MS, 7 * 24 * 60 * 60 * 1000);
   assert.equal(normalizeTrialPlan('Standard'), 'starter');
   assert.equal(normalizeTrialPlan('starter'), 'starter');
   assert.equal(normalizeTrialPlan('PRO'), 'pro');
   assert.equal(normalizeTrialPlan('entreprise'), 'entreprise');
   assert.equal(normalizeTrialPlan('gratuit'), null);
   assert.equal(normalizeTrialPlan('inconnu'), null);
+});
+
+
+test('les inscriptions email et Google attribuent exactement sept jours aux nouveaux comptes', () => {
+  const authSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
+  const registrationStart = authSource.indexOf("router.post('/register'");
+  const googleMarker = authSource.indexOf('// --- Connexion avec Google ---');
+  const googleStart = authSource.indexOf("router.post('/google'");
+  assert.ok(registrationStart >= 0 && googleMarker > registrationStart,
+    'Le parcours d’inscription email doit être présent.');
+  assert.ok(googleStart > googleMarker,
+    'Le parcours de création de compte Google doit être présent.');
+
+  const emailRegistration = authSource.slice(registrationStart, googleMarker);
+  const googleRegistration = authSource.slice(googleStart);
+  const sevenDayInterval = 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY)';
+
+  assert.equal(emailRegistration.split(sevenDayInterval).length - 1, 1,
+    'Une inscription email avec formule doit attribuer sept jours.');
+  assert.equal(googleRegistration.split(sevenDayInterval).length - 1, 1,
+    'Une création de compte Google avec formule doit attribuer sept jours.');
+  assert.doesNotMatch(emailRegistration, /INTERVAL 15 DAY/,
+    'L’inscription email ne doit plus réintroduire quinze jours.');
+  assert.doesNotMatch(googleRegistration, /INTERVAL 15 DAY/,
+    'La création de compte Google ne doit plus réintroduire quinze jours.');
 });
 
 test('la fin d’essai est exclusive et l’évaluation utilise une date UTC explicite', () => {
@@ -59,7 +86,7 @@ test('la fin d’essai est exclusive et l’évaluation utilise une date UTC exp
   assert.equal(isTrialActive({ ...trial, trial_ends_at: null }, '2026-11-22T11:00:00Z'), false);
 });
 
-test('une inscription avec chaque formule démarre un seul essai de exactement 15 jours', async () => {
+test('une inscription avec chaque formule démarre un seul essai de exactement 7 jours', async () => {
   for (const [selected, canonical] of [
     ['standard', 'starter'],
     ['pro', 'pro'],
@@ -77,7 +104,7 @@ test('une inscription avec chaque formule démarre un seul essai de exactement 1
       'SELECT TIMESTAMPDIFF(SECOND, trial_started_at, trial_ends_at) AS seconds FROM users WHERE id = ?',
       [response.body.user.id]
     );
-    assert.equal(Number(timing.seconds), 15 * 24 * 60 * 60);
+    assert.equal(Number(timing.seconds), 7 * 24 * 60 * 60);
   }
 });
 
@@ -126,6 +153,22 @@ test('l’expiration ramène au Gratuit avant les routes protégées sans suppri
     [userId]
   );
 
+  // Le premier appel protégé après l’expiration ne doit pas pouvoir réactiver
+  // directement un abonnement payant sans passer par /api/auth/me.
+  const attempt = await request(app)
+    .put('/api/auth/plan')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ plan: 'pro' });
+  assert.equal(attempt.status, 403, attempt.text);
+  assert.equal(attempt.body.code, 'PAIEMENT_REQUIS');
+
+  const [[expiredAccount]] = await pool.query(
+    'SELECT plan, trial_status FROM users WHERE id = ?',
+    [userId]
+  );
+  assert.equal(expiredAccount.plan, 'gratuit');
+  assert.equal(expiredAccount.trial_status, 'expired');
+
   const me = await request(app)
     .get('/api/auth/me')
     .set('Authorization', 'Bearer ' + token);
@@ -138,13 +181,6 @@ test('l’expiration ramène au Gratuit avant les routes protégées sans suppri
     [userId]
   );
   assert.equal(Number(remaining.total), 1);
-
-  const attempt = await request(app)
-    .put('/api/auth/plan')
-    .set('Authorization', 'Bearer ' + token)
-    .send({ plan: 'pro' });
-  assert.equal(attempt.status, 403);
-  assert.equal(attempt.body.code, 'PAIEMENT_REQUIS');
 });
 
 test('un nouveau compte créé avec une invitation d’équipe ne reçoit pas un essai individuel concurrent', async () => {
