@@ -67,6 +67,7 @@ on:
       - 'server/tests/invoice-tax-input-validation.test.js'
       - 'server/config/backup.js'
       - 'server/tests/restore-backup-roundtrip.test.js'
+      - 'server/tests/free-trial.test.js'
       - 'server/tests/auth.test.js'
       - 'server/utils/google-account.js'
       - 'server/tests/google-account-concurrency.test.js'
@@ -193,6 +194,7 @@ jobs:
           server/config/backup.js
           server/tests/restore-backup-roundtrip.test.js
           server/tests/auth.test.js
+          server/tests/free-trial.test.js
           server/utils/google-account.js
           server/tests/google-account-concurrency.test.js
           server/tests/register-concurrency.test.js
