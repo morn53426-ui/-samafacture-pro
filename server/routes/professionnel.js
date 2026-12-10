@@ -505,7 +505,7 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
         invoice_id: Number(invoice.id),
         amount: Number(deposit.montant),
         currency: String(invoice.devise || 'FCFA').toUpperCase(),
-        method,
+        method: methode,
         invoice_status: status
       }
     }, conn);
@@ -525,7 +525,7 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
         invoice_id: Number(invoice.id),
         payment_id: Number(paymentResult.insertId),
         amount: Number(deposit.montant),
-        method
+        method: methode
       }
     }, conn);
     await conn.commit();
