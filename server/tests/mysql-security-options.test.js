@@ -15,6 +15,14 @@ function withTempDirectory(callback) {
   }
 }
 
+function createRsaPrivateKey() {
+  return crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
+  }).privateKey;
+}
+
 function createRsaPublicKey() {
   return crypto.generateKeyPairSync('rsa', {
     modulusLength: 2048,
@@ -85,7 +93,7 @@ describe('Options de sécurité MySQL pour mysql2 3.26.0', () => {
       const keyPath = path.join(directory, 'client-key.pem');
       fs.writeFileSync(caPath, '-----BEGIN CERTIFICATE-----\nca\n-----END CERTIFICATE-----');
       fs.writeFileSync(certPath, '-----BEGIN CERTIFICATE-----\nclient\n-----END CERTIFICATE-----');
-      fs.writeFileSync(keyPath, '-----BEGIN PRIVATE KEY-----\nprivate\n-----END PRIVATE KEY-----');
+      fs.writeFileSync(keyPath, createRsaPrivateKey());
 
       assert.throws(
         () => buildMysqlSecurityOptions({ DB_SSL_CERT_PATH: certPath }),
@@ -174,7 +182,7 @@ describe('Options de sécurité MySQL pour mysql2 3.26.0', () => {
     const keyPath = path.join(directory, 'client-key.pem');
     fs.writeFileSync(caPath, '-----BEGIN CERTIFICATE-----\\nca\\n-----END CERTIFICATE-----');
     fs.writeFileSync(certPath, '-----BEGIN CERTIFICATE-----\\nclient\\n-----END CERTIFICATE-----');
-    fs.writeFileSync(keyPath, '-----BEGIN PRIVATE KEY-----\\nprivate\\n-----END PRIVATE KEY-----');
+    fs.writeFileSync(keyPath, createRsaPrivateKey());
     assert.deepEqual(buildMysqlCliSecurityArgs({ DB_SSL_CA_PATH: caPath }), [
       '--ssl-mode=VERIFY_IDENTITY',
       `--ssl-ca=${caPath}`
