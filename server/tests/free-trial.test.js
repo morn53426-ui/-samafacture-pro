@@ -4,6 +4,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const {
   TRIAL_DAYS, TRIAL_DURATION_MS, normalizeTrialPlan, isTrialActive
 } = require('../utils/free-trial');
@@ -49,6 +51,31 @@ test('les formules Standard, Pro et Entreprise sont normalisées sans renommer l
   assert.equal(normalizeTrialPlan('entreprise'), 'entreprise');
   assert.equal(normalizeTrialPlan('gratuit'), null);
   assert.equal(normalizeTrialPlan('inconnu'), null);
+});
+
+
+test('les inscriptions email et Google attribuent exactement sept jours aux nouveaux comptes', () => {
+  const authSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
+  const registrationStart = authSource.indexOf("router.post('/register'");
+  const googleMarker = authSource.indexOf('// --- Connexion avec Google ---');
+  const googleStart = authSource.indexOf("router.post('/google'");
+  assert.ok(registrationStart >= 0 && googleMarker > registrationStart,
+    'Le parcours d’inscription email doit être présent.');
+  assert.ok(googleStart > googleMarker,
+    'Le parcours de création de compte Google doit être présent.');
+
+  const emailRegistration = authSource.slice(registrationStart, googleMarker);
+  const googleRegistration = authSource.slice(googleStart);
+  const sevenDayInterval = /DATE_ADD\\(UTC_TIMESTAMP\\(\\), INTERVAL 7 DAY\\)/g;
+
+  assert.equal((emailRegistration.match(sevenDayInterval) || []).length, 1,
+    'Une inscription email avec formule doit attribuer sept jours.');
+  assert.equal((googleRegistration.match(sevenDayInterval) || []).length, 1,
+    'Une création de compte Google avec formule doit attribuer sept jours.');
+  assert.doesNotMatch(emailRegistration, /INTERVAL 15 DAY/,
+    'L’inscription email ne doit plus réintroduire quinze jours.');
+  assert.doesNotMatch(googleRegistration, /INTERVAL 15 DAY/,
+    'La création de compte Google ne doit plus réintroduire quinze jours.');
 });
 
 test('la fin d’essai est exclusive et l’évaluation utilise une date UTC explicite', () => {
