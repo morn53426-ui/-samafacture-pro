@@ -220,7 +220,7 @@ test('deux expirations MySQL réellement concurrentes ne produisent qu’un év�
       conn.query = (sql, ...queryArgs) => {
         const result = originalQuery(sql, ...queryArgs);
         const isTrialLock = typeof sql === 'string' &&
-          /\\bFROM\\s+users\\b[\\s\\S]*\\btrial_status\\b[\\s\\S]*\\bFOR\\s+UPDATE\\b/i.test(sql);
+          /\bFROM\s+users\b[\s\S]*\btrial_status\b[\s\S]*\bFOR\s+UPDATE\b/i.test(sql);
         if (observerActive && isTrialLock) {
           lockAttempts += 1;
           if (lockAttempts === 2) resolveBothAttempts();
