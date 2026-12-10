@@ -20,11 +20,31 @@ FROM node:26-bookworm-slim
 # Wave/PayDunya/Google) + dumb-init (voir plus bas, gestion propre de l'arrêt).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     chromium \
-    default-mysql-client \
     ca-certificates \
     fonts-liberation \
     dumb-init \
+    gnupg \
+    dirmngr \
     && rm -rf /var/lib/apt/lists/*
+
+# Utiliser les outils CLI Oracle MySQL 8.0 (mysql/mysqldump), pas les clients
+# MariaDB installés par les paquets clients de la distribution : ils ne prennent
+# pas en charge --server-public-key-path pour caching_sha2_password.
+# Le dépôt APT est limité au canal MySQL 8.0 et sa clé de signature est vérifiée
+# par empreinte complète avant d'être ajoutée au trousseau APT dédié.
+RUN set -eux; \
+    export GNUPGHOME="$(mktemp -d)"; \
+    gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys B7B3B788A8D3785C; \
+    fingerprint="$(gpg --batch --with-colons --fingerprint B7B3B788A8D3785C | awk -F: '$1 == "fpr" { print $10; exit }')"; \
+    test "$fingerprint" = "BCA43417C3B485DD128EC6D4B7B3B788A8D3785C"; \
+    mkdir -p /etc/apt/keyrings; \
+    gpg --batch --export B7B3B788A8D3785C > /etc/apt/keyrings/mysql.gpg; \
+    gpgconf --kill all; \
+    rm -rf "$GNUPGHOME"; \
+    echo "deb [signed-by=/etc/apt/keyrings/mysql.gpg] https://repo.mysql.com/apt/debian/ bookworm mysql-8.0" > /etc/apt/sources.list.d/mysql.list; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mysql-community-client; \
+    rm -rf /var/lib/apt/lists/*
 
 # Indique à Puppeteer d'utiliser le Chromium système installé ci-dessus plutôt que de
 # télécharger sa propre copie (~300 Mo) pendant `npm install` — image plus légère, et
