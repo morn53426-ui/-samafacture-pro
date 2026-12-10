@@ -215,5 +215,5 @@ test('l’image Docker installe les clients CLI Oracle MySQL compatibles avec ca
   assert.match(dockerfile, /mysql-community-client/);
   assert.doesNotMatch(dockerfile, /default-mysql-client/);
   assert.match(dockerfile, /BCA43417C3B485DD128EC6D4B7B3B788A8D3785C/);
-  assert.match(dockerfile, /mysql-8\\.0/);
+  assert.ok(dockerfile.includes('mysql-8.0'));
 });
