@@ -1,4 +1,4 @@
--- Migration 014 : registre d'audit signé, append-only et indépendant du cycle de vie des comptes.
+-- Migration 015 : registre d'audit signé, append-only et indépendant du cycle de vie des comptes.
 -- tenant_scope_id=0 réserve les événements sans tenant authentifié.
 -- Les colonnes d'identité ne possèdent volontairement aucune FK : les audits survivent à la suppression d'un compte.
 CREATE TABLE IF NOT EXISTS pro_audit_events (

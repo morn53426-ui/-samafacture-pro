@@ -2,7 +2,7 @@ name: ESLint — JavaScript modifié
 
 on:
   pull_request:
-    branches: [main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/product-lock-public-recurring-20261210', 'fix/audit-ledger-public-api-recurring-20261210', 'feat/audit-ledger-expenses-provider-payments-20261210', 'feat/audit-ledger-refunds-deposits-20261210', 'feat/audit-ledger-credit-notes-cash-20261210', 'feat/audit-ledger-payment-gateway-config-20261210', 'feat/audit-ledger-trial-lifecycle-20261210']
+    branches: ['integration/security-alerts-lot2-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'fix/preserve-backups-no-auto-prune-20261209', 'integration/security-alert-guards-v27-20261209', 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/product-lock-public-recurring-20261210', 'fix/audit-ledger-public-api-recurring-20261210', 'feat/audit-ledger-expenses-provider-payments-20261210', 'feat/audit-ledger-refunds-deposits-20261210', 'feat/audit-ledger-credit-notes-cash-20261210', 'feat/audit-ledger-payment-gateway-config-20261210', 'feat/audit-ledger-trial-lifecycle-20261210']
     paths:
       - 'eslint.config.mjs'
       - 'public/js/sidebar.js'
@@ -38,6 +38,7 @@ on:
       - 'server/tests/invoice-checkout-concurrency.test.js'
       - 'server/tests/invoice-checkout-lifecycle.test.js'
       - 'server/tests/factures.test.js'
+      - 'server/tests/stock.test.js'
       - 'server/routes/clients.js'
       - 'server/tests/client-history-protection.test.js'
       - 'server/routes/public.js'
@@ -48,6 +49,11 @@ on:
       - 'server/tests/refund-accounting-integrity.test.js'
       - 'server/tests/refund-request-concurrency.test.js'
       - 'server/routes/auth.js'
+      - 'server/routes/security-alerts.js'
+      - 'server/utils/audit-ledger.js'
+      - 'server/utils/security-alert-engine.js'
+      - 'server/tests/security-alerts.test.js'
+      - 'server/tests/security-alerts-ui.test.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
       - 'server/routes/factures.js'
@@ -61,11 +67,16 @@ on:
       - 'server/tests/setup.js'
       - 'server/tests/company-group-ui.test.js'
       - 'server/tests/company-groups.test.js'
+      - 'server/tests/catalogue-type.test.js'
       - 'server/tests/invoice-quota-migration-v8.test.js'
       - 'server/tests/facture-pdf.test.js'
       - 'server/tests/invoice-line-input-widths.test.js'
       - 'server/tests/invoice-tax-input-validation.test.js'
       - 'server/config/backup.js'
+      - 'server/config/audit-ledger-schema.js'
+      - 'server/workers/backup-worker.js'
+      - 'server/tests/audit-ledger-schema.test.js'
+      - 'server/tests/audit-ledger-deployment.test.js'
       - 'server/tests/restore-backup-roundtrip.test.js'
       - 'server/tests/auth.test.js'
       - 'server/utils/google-account.js'
@@ -155,6 +166,7 @@ jobs:
           server/tests/invoice-checkout-concurrency.test.js
           server/tests/invoice-checkout-lifecycle.test.js
           server/tests/factures.test.js
+          server/tests/stock.test.js
           server/routes/clients.js
           server/tests/client-history-protection.test.js
           server/routes/public.js
@@ -165,6 +177,11 @@ jobs:
           server/tests/refund-accounting-integrity.test.js
           server/tests/refund-request-concurrency.test.js
           server/routes/auth.js
+          server/routes/security-alerts.js
+          server/utils/audit-ledger.js
+          server/utils/security-alert-engine.js
+          server/tests/security-alerts.test.js
+          server/tests/security-alerts-ui.test.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
           server/routes/factures.js
@@ -178,11 +195,16 @@ jobs:
           server/tests/setup.js
           server/tests/company-group-ui.test.js
           server/tests/company-groups.test.js
+          server/tests/catalogue-type.test.js
           server/tests/invoice-quota-migration-v8.test.js
           server/tests/facture-pdf.test.js
           server/tests/invoice-line-input-widths.test.js
           server/tests/invoice-tax-input-validation.test.js
           server/config/backup.js
+          server/config/audit-ledger-schema.js
+          server/workers/backup-worker.js
+          server/tests/audit-ledger-schema.test.js
+          server/tests/audit-ledger-deployment.test.js
           server/tests/restore-backup-roundtrip.test.js
           server/tests/auth.test.js
           server/utils/google-account.js
