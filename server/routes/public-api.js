@@ -5,6 +5,7 @@ const { computeTotals, insererLignesFacture, ajusterStockFacture } = require('./
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
+const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 
 const router = express.Router();
 
@@ -141,6 +142,14 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       await conn.rollback();
       return res.status(401).json({ error: 'Compte associé à la clé API introuvable.' });
     }
+    // Verrou commun avec DELETE /produits : si la suppression gagne la course,
+    // la ligne devient une saisie libre ; si la facture gagne, la suppression
+    // attend puis détecte la ligne historique avant de supprimer le produit.
+    const lockedProductIds = await lockTenantProductIds(
+      conn, uid, totals.computedLignes.map(line => line.produit_id)
+    );
+    detachMissingProductIds(totals.computedLignes, lockedProductIds);
+
     companyCurrency = String(lockedCompany.devise || 'FCFA').toUpperCase();
     if (!hasExplicitEmissionDate) {
       dateEmission = localDateString(lockedCompany.fuseau_horaire || 'Africa/Dakar');
