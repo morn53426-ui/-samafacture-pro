@@ -141,3 +141,18 @@ Au dernier relevé des steps :
 Gitleaks, ESLint, audit statique/Knip et ZIP ont des checks réussis sur ce HEAD. Le workflow ne doit pas être présenté comme globalement terminé tant que la recette visuelle ne l'est pas. Le contenu des logs de sortie n'a pas pu être récupéré (réponse 404 du blob des logs) ; aucun nombre total de tests ni résultat détaillé de `npm audit` n'est repris ici.
 
 La suite de test `audit-ledger-professional-events.test.js` couvre les événements de crédit note, dépôt/acompte, refund, payment link, cash register et cash operation. Ajouter explicitement les scénarios de commande, de transition de commande et de livraison si ces activités doivent faire partie du périmètre du registre signé.
+
+
+### Correction — run #48752640780 entièrement terminé
+
+La relecture des logs après la fin du run confirme, sur le HEAD `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2` :
+- tests Node/MySQL : 892 tests, 83 suites, 890 passés, 0 échec, 2 ignorés ;
+- `npm audit` : `found 0 vulnerabilities` ; avertissements `allowScripts` pour `@scarf/scarf@1.4.0` et `puppeteer@25.17.0` ;
+- restauration chiffrée AES-256-GCM via mysqldump/mysql : 1 test réussi ;
+- smoke cluster MySQL/Redis et Socket.IO entre deux instances : réussite ;
+- recette visuelle Chromium : 182 captures, 7 largeurs, dataset=worst ;
+- Gitleaks, ESLint, Knip/audit statique, ZIP et workflow tests : tous en succès.
+
+Lien du run : [Tests automatisés — consolidation v2](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752640780).
+
+Le nombre exact de tests est maintenant établi pour cette branche. Les deux tests ignorés sont ceux du runner Node général ; le test de restauration est exécuté séparément et passe.
