@@ -124,3 +124,24 @@ Le HEAD courant de la branche d’intégration #301 (`0641b72a8699791857fedb6eab
 Les PR #303–#310 restent ouvertes en brouillon ; plusieurs bases sont divergentes de 128 à 167 commits. Leurs CI historiques sont vertes sur certains SHA exacts, mais les branches ne sont pas intégrables sans réconciliation. #321 et #322 restent ouvertes et non mergeables ; #323 a déjà porté le garde-fou restauration jusqu’au socle #301. #320 demeure une PR de validation combinée, pas une PR fonctionnelle à fusionner.
 
 Les statuts et SHA sont consignés dans `docs/PR_TRACKING.md` et les métriques de divergence dans `docs/BRANCH_RECONCILIATION.md`.
+
+
+## Mise à jour de suivi — 11 décembre 2026, 08:18 UTC
+
+### HEAD et CI recontrôlés
+- `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`.
+- #347, branche documentaire `docs/technical-audit-20261211` : HEAD audité `42192fa40bfb53fda37b2aa39c2f4dc93dbbdb99`, base `main`, 34 commits en avance et 0 en retard, 6 fichiers. La PR est ouverte en brouillon.
+- #347 : tests automatisés run [48742195323](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742195323), ZIP source run [48742195392](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742195392), Gitleaks run [48742195407](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742195407) : tous `completed/success` sur ce SHA exact.
+- #348, HEAD `dac90a51cea0c89afa65dc2aacb997b81c31d29d`, base `main` au SHA `59a4a383...`, 12 commits en avance, 0 en retard et 11 fichiers modifiés. PR ouverte, brouillon, non fusionnée, mergeable selon GitHub.
+- #348 : ZIP, Gitleaks, ESLint et Knip `completed/success`. Le workflow Tests Node.js/MySQL [48742045932](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045932) est encore `in_progress`. Job `Tests Node.js et MySQL` ID `149836389722`, étape « Exécuter les tests » en cours ; restauration chiffrée, smoke test cluster MySQL/Redis, diffusion Socket.IO et recette responsive encore en attente. Aucun résultat final n’est revendiqué.
+
+### Divergence et incompatibilité de la pile du registre
+- #240 : HEAD `5bf202a141e088845b1737c7350b2c5b75bd7b10`; comparaison avec le HEAD actuel de `main` : `diverged`, 79 commits en avance et 13 en retard. GitHub signale `mergeable=false`.
+- #301 : HEAD `0641b72a8699791857fedb6eab88d7fd486cf85c`, 185 commits en avance et 0 en retard sur le HEAD exact de #240 ; sa base déclarée est ce HEAD #240.
+- #326 → #327 → #328 → #329 → #330 → #331 → #332 conservent les bases empilées attendues ; chaque branche est en avance sur son parent direct et sans retard : respectivement 4, 3, 9, 4, 3, 3 et 8 commits.
+- #240 et #348 ont neuf chemins modifiés en commun : `.env.example`, `docs/security/AUDIT_LEDGER_OPERATIONS.md`, `server/.env.example`, `server/app.js`, `server/config/db.js`, `server/database/migrations/015_audit_ledger.sql`, `server/middleware/tenant.js`, `server/routes/audit-events.js`, `server/utils/audit-ledger.js`. Les deux branches créent `pro_audit_events` et `pro_audit_chain_heads`, ainsi que les endpoints de consultation/export/intégrité. Ce sont deux lignées concurrentes du même registre.
+- Les versions de schéma diffèrent : #240 porte `CURRENT_SCHEMA_VERSION = 26`, #348 porte également 26 depuis `main`, tandis que le HEAD #301 porte 28. La convergence doit choisir une migration linéaire unique et préserver les migrations v26+ du parent retenu.
+- Le HEAD #301 de `server/config/db.js` ne reprend pas l’import `buildMysqlSecurityOptions` / `mysql-security-options` présent dans le fichier du HEAD actuel de `main`. Cet écart de protection de connexion MySQL doit être corrigé avant toute intégration.
+
+### Décision
+Garder #240, #301–#332 et #348 ouvertes et intactes. Ne pas empiler #348 par-dessus #240 ni l’inverse sans branche dédiée de convergence du registre et du numéro de schéma. Examiner d’abord la divergence de #240 et la protection de connexion MySQL, puis relancer les suites sur les nouveaux HEAD exacts. Aucun test local, démarrage Docker local, restauration locale ou test Safari n’a été exécuté dans cette étape.
