@@ -126,3 +126,12 @@ La v2 est la meilleure piste identifiée pour consolider #349 avec les événeme
 Le run `48752640780` sur `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2` est terminé avec succès : suite Node/MySQL 892 tests (890 passés, 0 échec, 2 ignorés), restauration chiffrée 1/1, smoke cluster MySQL/Redis et Socket.IO, recette Chromium 182 captures / 7 largeurs. Gitleaks, ESLint, Knip et ZIP sont également réussis. `npm audit` signale 0 vulnérabilité, mais les scripts d'installation de @scarf/scarf et puppeteer restent à examiner.
 
 La v2 reste une branche sans PR et n'a pas été fusionnée.
+
+
+## Nouvelle PR empilée — #353
+
+| PR | État | Base | HEAD | Vérification |
+|---|---|---|---|---|
+| #353 | ouverte, draft | `feat/audit-ledger-consolidated-main-20261211-v2` | `e54abe9476f05ea255d5166d38a8ce3774dd6bac` | mergeable_state clean ; aucun check-run retourné au relevé |
+
+#353 ne cible pas main. Elle ajoute l'audit atomique des commandes, statuts et bons de livraison, avec tests de rollback. Elle doit rester ouverte en brouillon jusqu'aux résultats CI exacts et à la revue du diff.
