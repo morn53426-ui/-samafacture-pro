@@ -1,0 +1,117 @@
+# Suivi des Pull Requests — audit financier et sécurité
+
+Date de vérification : 11 décembre 2026, 07:17 UTC  
+Dépôt : `morn53426-ui/-samafacture-pro`  
+HEAD observé de `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
+
+## PR sources et dépendances
+
+| PR | Titre abrégé | Base | HEAD | État | Mergeable |
+|---|---|---|---|---|---|
+| #240 | Registre d’audit signé | `main` | `5bf202a141e088845b1737c7350b2c5b75bd7b10` | ouverte, brouillon, non fusionnée | non |
+| #301 | Durcissement intégré #244 | branche #240 | `0641b72a8699791857fedb6eab88d7fd486cf85c` | ouverte, brouillon, non fusionnée | oui |
+| #326 | API publique et factures récurrentes | branche #301 | `b2f69d8e141dc06439a410f10cbba37d84055cb5` | ouverte, brouillon, non fusionnée | oui |
+| #327 | Dépenses et paiements fournisseurs | branche #326 | `1e517f610d2b14cfcfecf07e09ba2ffa2cf767f2` | ouverte, brouillon, non fusionnée | oui |
+| #328 | Acomptes et remboursements | branche #327 | `cf6fdb685c7ecef5a8ca8a232ec96711345bb079` | ouverte, brouillon, non fusionnée | oui |
+| #329 | Avoirs, liens de paiement et caisse | branche #328 | `a8ec60c5abfebb543721b35b41d5017a5392b52e` | ouverte, brouillon, non fusionnée | oui |
+| #330 | Configuration des prestataires marchands | branche #329 | `cceab113eaf7eead98afb537b2cbbd1ef9d9d2bf` | ouverte, brouillon, non fusionnée | oui |
+| #331 | Cycle de vie des essais gratuits | branche #330 | `0d596765db5e2ea86b1b9b085d254fc27fb43589` | ouverte, brouillon, non fusionnée | oui |
+| #332 | Google et expirations concurrentes | branche #331 | `2d2008c1e997ddc7f54ffa3433d88d54b252d740` | ouverte, brouillon, non fusionnée | oui |
+| #243 | Alertes et investigations | ancienne base #240 à `c24e432...` | `410fb8dec9a6cf1899ef41a3ca39fcfaeb736782` | ouverte, brouillon, non fusionnée | oui, base obsolète |
+| #244 | Durcissement SQL et atomicité | ancienne base #240 à `c24e432...` | `0bde422247572da0776ad3da90f5f6a85c9333cb` | ouverte, brouillon, non fusionnée | non |
+
+Les états, SHA, branches de base et indicateurs `merged` / `mergeable` sont issus des métadonnées des PR vérifiées, pas de leur seule description.
+
+## Runs CI sur les HEAD exacts
+
+### PR #240 — HEAD `5bf202a141e088845b1737c7350b2c5b75bd7b10`
+
+Les cinq workflows sont terminés avec succès :
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48407266993)
+- [Détection de secrets](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48407267006)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48407266827)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48407266780)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48407266870)
+
+### PR #301 — HEAD `0641b72a8699791857fedb6eab88d7fd486cf85c`
+
+Les quatre workflows sont terminés avec succès :
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48643532105)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48643532057)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48643532179)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48643531870)
+
+### PR #326 — HEAD `b2f69d8e141dc06439a410f10cbba37d84055cb5`
+
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650084961)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650084658)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650085164)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650085114)
+
+### PR #327 — HEAD `1e517f610d2b14cfcfecf07e09ba2ffa2cf767f2`
+
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650424011)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650424136)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650424029)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48650424044)
+
+### PR #328 — HEAD `cf6fdb685c7ecef5a8ca8a232ec96711345bb079`
+
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651038827)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651038907)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651038858)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651038969)
+
+### PR #329 — HEAD `a8ec60c5abfebb543721b35b41d5017a5392b52e`
+
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651161994)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651161948)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651161904)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651161906)
+
+### PR #330 — HEAD `cceab113eaf7eead98afb537b2cbbd1ef9d9d2bf`
+
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651279713)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651279880)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651279664)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651280457)
+
+### PR #331 — HEAD `0d596765db5e2ea86b1b9b085d254fc27fb43589`
+
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651383140)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651383234)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651383217)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651383195)
+
+### PR #332 — HEAD `2d2008c1e997ddc7f54ffa3433d88d54b252d740`
+
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651601716)
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651601820)
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651601731)
+- [Package ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651602348)
+
+Les quatre workflows de chaque groupe sont revenus `status=completed`, `conclusion=success` sur le SHA indiqué dans le titre de chaque section. Les runs sont liés au SHA fourni à l’API GitHub pour le contrôle ; ne pas les transférer à un autre commit.
+
+## PR dont la fusion est confirmée
+
+- #314 : `state=closed`, `merged=true`, merge commit `5bf202a141e088845b1737c7350b2c5b75bd7b10`, intégrée à la branche de #240 le 9 décembre 2026.
+- #337 : `state=closed`, `merged=true`, merge commit `01d66ebcfff07cc370947d86cd87b9c4607010af`, intégrée à `main` le 10 décembre 2026.
+
+Une PR fermée ne doit jamais être considérée comme fusionnée sans le champ GitHub `merged=true) et/ou un merge commit vérifié.
+
+## PR #243 et #244 — CI historique
+
+- #244 — HEAD `0bde422247572da0776ad3da90f5f6a85c9333cb` : tests, ESLint, audit statique et ZIP terminés avec succès ([tests](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45919963759), [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45919963796), [audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45919963770), [ZIP](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45919963757)).
+- #243 — HEAD `410fb8dec9a6cf1899ef41a3ca39fcfaeb736782` : tests, ESLint, audit statique et ZIP terminés avec succès ([tests](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45916063885), [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45916063755), [audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45916063743), [ZIP](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/45916063784)).
+
+Ces runs sont des validations de leurs HEAD historiques. Ils ne prouvent pas que ces branches sont compatibles avec le HEAD actuel de #240 ni avec `main`.
+
+## Revue humaine
+
+L’API de reviews et de threads de revue pour #301 a retourné des listes vides au moment du contrôle. Les validations CI ne sont pas une approbation humaine. Les autres PR de la pile doivent également recevoir une revue de code avant toute intégration.
+
+## Consignes
+
+- Aucun changement de statut ou de base de PR n’a été effectué par ce suivi.
+- Aucune PR n’a été fusionnée ou fermée par ce suivi.
+- Une nouvelle exécution CI est nécessaire après chaque modification de branche.
