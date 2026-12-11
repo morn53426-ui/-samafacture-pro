@@ -28,7 +28,12 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
       error_url: errorUrl
     })
   });
-  const data = await res.json();
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    // Le statut HTTP reste exploitable même si le corps du refus n'est pas du JSON valide.
+  }
   if (!res.ok) {
     const error = new Error(data?.message || "Impossible de créer la session de paiement Wave.");
     // Une réponse 4xx de validation/authentification confirme que Wave a rejeté
@@ -36,6 +41,12 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
     // peut avoir été créée malgré la perte de la réponse HTTP.
     error.providerRejected = res.status >= 400 && res.status < 500 &&
       ![408, 409, 425, 429].includes(res.status);
+    error.providerStatus = res.status;
+    throw error;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    const error = new Error('Réponse Wave invalide lors de la création de la session.');
+    error.providerRejected = false;
     error.providerStatus = res.status;
     throw error;
   }
@@ -150,8 +161,13 @@ async function creerFacturePaydunya({ amount, description, reference, storeName,
       }
     })
   });
-  const data = await res.json();
-  if (!res.ok || data.response_code !== '00') {
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    // Ne pas perdre la classification d'un 4xx explicite sur un corps illisible.
+  }
+  if (!res.ok || data?.response_code !== '00') {
     const error = new Error(data?.response_text || data?.description || 'Impossible de créer la facture PayDunya.');
     // Un 5xx HTTP reste ambigu : le provider peut avoir créé la facture avant
     // que la réponse soit perdue. Un rejet applicatif reçu en 2xx, ou un 4xx
