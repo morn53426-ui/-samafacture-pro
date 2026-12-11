@@ -218,3 +218,32 @@ Les 13 commits absents de #240 doivent être conservés et testés lors de toute
 - Staging : base/volumes distincts, MailHog, clés sandbox, pas de paiement live, runbooks de restauration/incidents.
 
 Ces scénarios sont des exigences de convergence ; ils ne sont pas déclarés manquants sur le HEAD #348 lorsque la suite courante prouve déjà leur passage. Chaque portage ultérieur doit avoir une CI liée au nouveau SHA.
+
+
+## Résultats CI ajoutés — 11 décembre 2026
+
+### PR #348 — HEAD `17d4c920e842779025ee60ea4067a89b8b652977`
+Run Tests Node.js/MySQL [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) : `completed/success`. Toutes les étapes listées dans le job se terminent en succès :
+- install, smoke Redis Streams du worker PDF, détection Chromium, extraction/validation de la clé RSA publique MySQL ;
+- tests Node.js/MySQL ;
+- restauration réelle d'une sauvegarde chiffrée ;
+- démarrage cluster MySQL/Redis ;
+- diffusion Socket.IO entre deux instances Redis ;
+- recette responsive avec données extrêmes et publication des captures.
+Les contrôles ZIP, ESLint, Knip et Gitleaks du même HEAD sont également `completed/success`. Ces résultats CI ne remplacent pas une recette Safari physique/réelle.
+
+### PR #347 — HEAD `24f23f648d3899c326e78205f2b90721509c7b1f`
+Tests automatisés [48750497896](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48750497896), ZIP [48750498029](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48750498029), Gitleaks [48750497981](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48750497981) : tous réussis sur le HEAD exact. Le présent addendum modifiera ce HEAD et déclenchera une nouvelle validation documentaire.
+
+### Autres piles sécurité
+Les contrôles Tests/ZIP/ESLint/Knip des HEAD #243, #244, #304–#310, #320 et #322 ont tous terminé en succès individuellement. #303 et #321 n'ont aucun run CI retrouvé pour leurs HEAD. Les bases de plusieurs PR ont fortement divergé ; ces résultats ne prouvent pas une validation après rebase ou fusion combinée.
+
+### Scénarios exigés avant intégration combinée
+1. Upgrade MySQL v25→v27 depuis un socle sans audit, puis depuis un socle v26 avec registre et chaînes déjà remplies.
+2. Confirmer que la migration sécurité 016 crée ses tables pour un tenant dont le marqueur de schéma était déjà v26.
+3. Vérifier les triggers audit append-only, les chaînes HMAC et la vérification après restauration chiffrée.
+4. Vérifier que le pool runtime et les connexions migratoires appliquent les options TLS/RSA du socle courant.
+5. Recette cross-tenant sur liste/consultation/export des alertes, dossiers et pièces d'investigation.
+6. Concurrence stock sous ordre de verrouillage commun (produit → commande → lignes), y compris deadlock/retry et isolation tenant.
+
+Aucun test de convergence multi-PR n'a été exécuté dans cette étape.
