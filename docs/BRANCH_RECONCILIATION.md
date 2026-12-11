@@ -222,3 +222,65 @@ La comparaison Git directe confirme que la branche #346 descend de la branche #3
 #346 modifie les mêmes tests `server/tests/payment-timeouts.test.js) que #345, conserve les trois tests de classification, ajoute des corps Wave/PayDunya invalides/non JSON et modifie `server/config/payments.js` pour préserver la classification du statut HTTP en cas d’échec de parsing JSON.
 
 Conclusion : ordre de pile #345 → #346. Le candidat consolidé est le HEAD #346. Ne pas intégrer #345 comme PR indépendante en plus de #346. Garder #345 ouverte et en brouillon jusqu’à arbitrage humain ; aucun statut ou base de PR n’a été modifié.
+
+
+## Réconciliation sécurité/sauvegardes #302–#325 — vérification du 11 décembre 2026
+
+### Intégrations réellement fusionnées dans la chaîne #301
+
+Les métadonnées GitHub confirment les PR fermées avec `merged=true`, et les comparaisons de commits confirment que leurs commits de fusion sont ancêtres du HEAD actuel de `integration/audit-ledger-hardening-20261209` (`0641b72a8699791857fedb6eab88d7fd486cf85c)) :
+
+| PR | Sujet | État | Merge commit | Inclusion dans le HEAD #301 |
+|---|---|---|---|---|
+| #302 | Alertes et investigations v27 | fermée, fusionnée | `0641b72a8699791857fedb6eab88d7fd486cf85c` | HEAD #301 identique au merge #302 |
+| #311 | Surveillance append-only | fermée, fusionnée | `0143d4b4c3173c88f6edf31b37bddd73c4083eda` | ancêtre confirmé |
+| #312 | Ordre des verrous stock/facture | fermée, fusionnée | `533e25c5b5c9ccc3935cb9ac7c6f49f015918e5b` | ancêtre confirmé |
+| #313 | Durcissement sécurité v28 | fermée, fusionnée dans la branche #302 | `738675c00bb8ca19765b23c200cad6e40c42c6ac` | ancêtre confirmé via #302 |
+| #319 | Conservation des archives sans purge | fermée, fusionnée | `cfdab9fd250b2c9ba00e7376bb87673dc96ae7a0` | ancêtre confirmé |
+| #323 | Garde-fou restauration production | fermée, fusionnée | `4ee28bf2bfcfc20dcda54a67f4a223ce76ef2021` | ancêtre confirmé |
+| #324 | Wrapper Windows mysqldump | fermée, fusionnée | `e4336b5e809feab20fad369cd19b5389732d6fab` | ancêtre confirmé |
+| #325 | Verrouillage API publique/récurrent | fermée, fusionnée | `e532b901e1cf1d2b972f358b3d941342535007f2` | ancêtre confirmé |
+
+#314 est aussi réellement fusionnée dans la branche racine #240 au SHA `5bf202a141e088845b1737c7350b2c5b75bd7b10`. #337 est réellement fusionnée dans `main` au SHA `01d66ebcfff07cc370947d86cd87b9c4607010af`.
+
+### Variantes ouvertes et divergentes #303–#310
+
+Toutes les PR #303 à #310 sont encore ouvertes et en brouillon. Les comparaisons Git ont été relancées entre leur branche de base déclarée et leur branche de tête :
+
+| PR | Comparaison base → tête | En avance | En retard | Statut compare | Mergeable GitHub |
+|---|---|---:|---:|---|---|
+| #303 | #302 security v27 → alert guards v27 | 22 | 128 | divergent | non |
+| #304 | #303 alert guards → stock lock v27 | 13 | 8 | divergent | oui |
+| #305 | #301 hardening → audit drift monitor | 14 | 167 | divergent | oui |
+| #306 | #302 security v27 → audit drift v27 | 9 | 128 | divergent | non |
+| #307 | #306 audit drift v27 → stock lock after audit | 11 | 0 | ahead | oui |
+| #308 | #302 security v27 → audit drift v28 | 17 | 128 | divergent | non |
+| #309 | #308 audit drift v28 → inventory lock v29 | 9 | 0 | ahead | oui |
+| #310 | #302 security v27 → stock lock | 5 | 128 | divergent | non |
+
+Les bases #303/#304/#306/#307/#308/#309/#310 reposent sur des variantes historiques de #302 ; #305 est elle-même 167 commits en retard par rapport à sa base actuelle. #307 et #309 n’ont pas de retard relatif à leur parent direct, mais leurs parents (#306 et #308) sont obsolètes de 128 commits. Les PR #311 et #312 ont déjà été réellement fusionnées dans la chaîne #301 et couvrent la surveillance append-only et l’ordre des verrous. Les anciennes variantes #303–#310 ne doivent pas être intégrées sur la base de leurs seules CI vertes ; comparer leurs patches avec les lots effectivement fusionnés (#302, #311, #312, #313) avant toute réutilisation.
+
+### CI observée sur les HEAD exacts des branches ouvertes
+
+- #303 — HEAD `0e7060976c06effe3952c9b21fea5cffd6295e47` : aucun workflow `pull_request` retourné pour ce SHA par l’API lors du contrôle.
+- #304 — HEAD `a5403b9b67adbd7e40f3bac39f60bd843216ffec` : 4 workflows terminés avec succès.
+- #305 — HEAD `3c3bc3f295a7ec9e8305d3ad43ef2aaa44c6f707` : 4 workflows terminés avec succès.
+- #306 — HEAD `ea81628d6257c9be632b00e9edc9ba110e4e8ec8` : 4 workflows terminés avec succès.
+- #307 — HEAD `2990a792a2c006437a46ed615bf2f871c2d771b2` : 4 workflows terminés avec succès.
+- #308 — HEAD `4f5bee91ecd9e0b34b15beccc1364b4606f22707` : 4 workflows terminés avec succès.
+- #309 — HEAD `fdd543814fcd34be9c31c1c7dcb3703e0ee45863` : 4 workflows terminés avec succès.
+- #310 — HEAD `fd06842e1fd020341e64dea806cd1058ed5734e4` : 4 workflows terminés avec succès.
+
+Ces résultats sont attachés à ces SHA historiques et ne remplacent pas une nouvelle CI sur une branche réconciliée avec #301/#240.
+
+### PR #320–#325
+
+- #320 : ouverte, brouillon, mergeable ; PR de validation combinée uniquement, base #301 au SHA `0641b72...`. Ne pas fusionner comme doublon des PR sources.
+- #321 : ouverte, brouillon, non mergeable ; copie de staging, aucun workflow retourné pour son HEAD.
+- #322 : ouverte, brouillon, non mergeable ; 4 workflows historiques réussis sur son HEAD, mais la PR #323 de garde-fou restauration a été réellement fusionnée dans #301 sur la même base historique. Ne pas intégrer #322 sans comparer précisément son patch à #323.
+- #323 : fermée, réellement fusionnée dans #301.
+- #324 et #325 : fermées, réellement fusionnées dans #301.
+
+## Décision d'intégration
+
+Le socle de sécurité et de sauvegarde est déjà agrégé dans la branche #301 : #302 + #311 + #312 + #313 + #319 + #323 + #324 + #325. Le contrôle combiné #320 n’est qu’un artefact de validation. Les anciennes variantes ouvertes #303–#310 et #321/#322 sont à conserver mais à examiner comme branches historiques, pas à intégrer directement. Les mises à jour de cette pile nécessitent une nouvelle branche dédiée depuis un HEAD exact et une nouvelle CI.
