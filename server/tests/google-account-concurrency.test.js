@@ -146,7 +146,7 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
   }
 
 
-  test('une nouvelle inscription Google journalise le démarrage unique de son essai de 15 jours', async t => {
+  test('une nouvelle inscription Google journalise le démarrage unique de son essai de 7 jours', async t => {
     const email = emailDeTest('google-trial-start');
     emailsCreated.push(email);
     const googleId = 'google-trial-' + Date.now();
@@ -175,7 +175,7 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     assert.equal(user.plan, 'pro');
     assert.equal(user.trial_plan, 'pro');
     assert.equal(user.trial_status, 'trialing');
-    assert.equal(Number(user.duration_seconds), 15 * 24 * 60 * 60);
+    assert.equal(Number(user.duration_seconds), 7 * 24 * 60 * 60);
 
     const [events] = await pool.query(
       "SELECT actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
@@ -189,7 +189,7 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
       ? JSON.parse(events[0].metadata_json)
       : events[0].metadata_json;
     assert.equal(metadata.trial_plan, 'pro');
-    assert.equal(metadata.duration_days, 15);
+    assert.equal(metadata.duration_days, 7);
     assert.equal((await verifyAuditChain(user.id)).valid, true);
   });
 
