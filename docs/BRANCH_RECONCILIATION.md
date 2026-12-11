@@ -444,3 +444,14 @@ Aucune branche n'a été rebasée, retargetée, supprimée ou fusionnée pendant
 
 ### Avoirs
 #337 a été fusionnée dans `main` (2026-12-10 23:21:57 UTC). Le diff de #336 sur `sales-team.js` et `professional-tenant.test.js` est identique au diff de #337. #336 cible une branche `refactor/professional-routes-clean-pr-20261210` dont la tête est à 2 commits en avance / 4 en retard sur `main`. Ne pas reprendre le même correctif une deuxième fois.
+
+
+## Rectification — checkout déjà intégré au main actuel
+
+L'inspection du HEAD actuel `main` `59a4a383c2717dec488174dd0fb2f9bed2da8651` montre que le service `server/services/invoice-checkout-lifecycle.js` (blob `cc4e49c086fffe4202f052dc858631332da2bdd8`) comprend déjà une logique plus complète que les variantes #253/#269/#270 :
+- facture verrouillée avec `SELECT ... FOR UPDATE` avant réservation ;
+- checkout actif conservé tant qu'un statut terminal du prestataire n'a pas été confirmé ; `expire_at` déclenche une réconciliation mais ne libère pas seul ;
+- confirmation terminale explicite Wave (`checkout_status=expired`) et PayDunya (`cancelled`, `canceled`, `failed`) ;
+- blocage d'un nouveau checkout lorsqu'un avoir est en brouillon ou un acompte est à encaisser.
+
+Les trois branches anciennes vérifiaient l'expiration locale de façon différente (et #269 ajoutait une marge), mais aucune ne reproduit la règle plus stricte déjà sur `main`. Les trois PR doivent être classées **supersédées pour la logique de réservation**. Ne pas les rebaser ou recopier sans un delta précis démontré par un test ; ne pas les fermer automatiquement. La base actuelle est l'autorité de convergence.
