@@ -583,7 +583,7 @@ router.post('/google', async (req, res, next) => {
  * /auth/logout:
  *   post:
  *     summary: Efface le cookie de session HttpOnly (voir SECURITY_REPORT.md)
- *     description: "N'invalide pas le jeton lui-même (JWT sans état, révocation non implémentée) — se contente de retirer le cookie posé lors de la connexion. Le frontend continue par ailleurs de vider son propre stockage local (voir Api.clearSession() dans public/js/api.js), ce qui suffisait déjà avant l'introduction du cookie ; cette route complète ce nettoyage côté cookie."
+ *     description: "Révoque les anciennes sessions du compte en incrémentant token_version, ce qui invalide les anciens jetons Bearer sur tous les workers, puis efface le cookie HttpOnly courant et l'ancien cookie de compatibilité."
  *     tags: [Auth]
  *     responses:
  *       204: { description: "Cookie effacé." }
