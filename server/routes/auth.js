@@ -17,6 +17,7 @@ const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../ut
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { expireTrialWithinTransaction } = require('../services/free-trial-lifecycle');
 
 
 const router = express.Router();
@@ -46,10 +47,13 @@ async function avecAuditAuthAtomique(req, action, construireEvenement) {
   try {
     await conn.beginTransaction();
     const result = await action(conn);
-    const event = typeof construireEvenement === 'function'
+    const eventPayload = typeof construireEvenement === 'function'
       ? construireEvenement(result)
       : construireEvenement;
-    await journaliserEvenementAuth(req, event, conn);
+    const events = Array.isArray(eventPayload) ? eventPayload : [eventPayload];
+    for (const event of events) {
+      if (event) await journaliserEvenementAuth(req, event, conn);
+    }
     await conn.commit();
     return result;
   } catch (err) {
@@ -104,27 +108,43 @@ async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null,
     }
     if (!targetUser) throw new Error('Compte Google introuvable après authentification.');
 
-    await conn.query(
-      "UPDATE users SET plan = 'gratuit', trial_status = 'expired' " +
-      "WHERE id = ? AND trial_status = 'trialing' " +
-      "AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())",
-      [targetUser.id]
-    );
+    await expireTrialWithinTransaction(conn, targetUser.id);
     const [currentRows] = await conn.query('SELECT * FROM users WHERE id = ?', [targetUser.id]);
     const authenticatedUser = currentRows[0];
     if (!authenticatedUser) throw new Error('Compte Google introuvable après mise à jour de l’essai.');
 
-    return { user: authenticatedUser, token: signToken(authenticatedUser) };
-  }, result => ({
-    tenantId: Number(result.user.id),
-    actorUserId: Number(result.user.id),
-    eventType: 'auth.login.succeeded',
-    category: 'security',
-    entityType: 'account',
-    entityId: result.user.id,
-    outcome: 'success',
-    metadata: { auth_method: 'google' }
-  }));
+    return {
+      user: authenticatedUser,
+      token: signToken(authenticatedUser),
+      trialStarted: Boolean(newAccount && authenticatedUser.trial_status === 'trialing')
+    };
+  }, result => {
+    const events = [{
+      tenantId: Number(result.user.id),
+      actorUserId: Number(result.user.id),
+      eventType: 'auth.login.succeeded',
+      category: 'security',
+      entityType: 'account',
+      entityId: result.user.id,
+      outcome: 'success',
+      metadata: { auth_method: 'google' }
+    }];
+    if (result.trialStarted) {
+      events.push({
+        tenantId: Number(result.user.id),
+        actorUserId: Number(result.user.id),
+        actorKind: 'user',
+        eventType: 'subscription.trial_started',
+        category: 'billing',
+        severity: 'info',
+        entityType: 'subscription_trial',
+        entityId: result.user.id,
+        outcome: 'success',
+        metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+      });
+    }
+    return events;
+  });
 }
 
 
@@ -344,16 +364,33 @@ router.post('/register', registerLimiter, async (req, res, next) => {
         const user = rows[0];
         if (!user) throw new Error('Le compte créé est introuvable dans sa transaction.');
         return { user, token: signToken(user) };
-      }, result => ({
-        tenantId: Number(result.user.id),
-        actorUserId: Number(result.user.id),
-        eventType: 'auth.account.registered',
-        category: 'identity',
-        entityType: 'account',
-        entityId: result.user.id,
-        outcome: 'success',
-        metadata: { auth_method: 'password', trial_plan: result.user.trial_plan || null }
-      }));
+      }, result => {
+        const events = [{
+          tenantId: Number(result.user.id),
+          actorUserId: Number(result.user.id),
+          eventType: 'auth.account.registered',
+          category: 'identity',
+          entityType: 'account',
+          entityId: result.user.id,
+          outcome: 'success',
+          metadata: { auth_method: 'password', trial_plan: result.user.trial_plan || null }
+        }];
+        if (result.user.trial_status === 'trialing') {
+          events.push({
+            tenantId: Number(result.user.id),
+            actorUserId: Number(result.user.id),
+            actorKind: 'user',
+            eventType: 'subscription.trial_started',
+            category: 'billing',
+            severity: 'info',
+            entityType: 'subscription_trial',
+            entityId: result.user.id,
+            outcome: 'success',
+            metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+          });
+        }
+        return events;
+      });
     } catch (err) {
       // L'index unique reste l'arbitre des inscriptions concurrentes ; l'échec
       // annule aussi la ligne d'audit dans la transaction avant le 409.
@@ -418,12 +455,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     }
 
     const authResult = await avecAuditAuthAtomique(req, async conn => {
-      await conn.query(
-        "UPDATE users SET plan = 'gratuit', trial_status = 'expired' " +
-        "WHERE id = ? AND trial_status = 'trialing' " +
-        "AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())",
-        [user.id]
-      );
+      await expireTrialWithinTransaction(conn, user.id);
       const [currentRows] = await conn.query('SELECT * FROM users WHERE id = ?', [user.id]);
       const currentUser = currentRows[0];
       if (!currentUser) throw new Error('Compte introuvable après authentification.');
