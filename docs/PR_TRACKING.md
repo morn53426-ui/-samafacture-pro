@@ -119,3 +119,10 @@ La branche `feat/audit-ledger-consolidated-main-20261211-v2` (HEAD `8ed12e482e0b
 - La variante v1 est divergente : +8/-8 par rapport à v2.
 
 La v2 est la meilleure piste identifiée pour consolider #349 avec les événements professionnels issus du portage parallèle. Elle n'est pas une PR, n'a pas été fusionnée et n'a pas été modifiée dans le cadre de ce suivi. Aucune nouvelle PR n'est ouverte afin d'éviter de multiplier des propositions superposées avant la fin de ses validations.
+
+
+### Résultat CI final du candidat v2
+
+Le run `48752640780` sur `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2` est terminé avec succès : suite Node/MySQL 892 tests (890 passés, 0 échec, 2 ignorés), restauration chiffrée 1/1, smoke cluster MySQL/Redis et Socket.IO, recette Chromium 182 captures / 7 largeurs. Gitleaks, ESLint, Knip et ZIP sont également réussis. `npm audit` signale 0 vulnérabilité, mais les scripts d'installation de @scarf/scarf et puppeteer restent à examiner.
+
+La v2 reste une branche sans PR et n'a pas été fusionnée.
