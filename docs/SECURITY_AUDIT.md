@@ -103,7 +103,7 @@ Maintenir le moindre privilège et les sauvegardes indépendantes comme exigence
 ## Contrôle ciblé complémentaire — PR #343 sauvegardes Windows
 
 La PR #343 (HEAD `5f9b091d1e9ed122ca41e0bfbe9e80bdfe94cfef`) apporte :
-- une normalisation des guillemets entourant `MYSQLDUMP_PATH) ;
+- une normalisation des guillemets entourant `MYSQLDUMP_PATH` ;
 - `shell=true` uniquement sous Windows pour les wrappers `.cmd/.bat`, chemin de commande explicitement cité ;
 - `shell=false` pour les exécutables `.exe` et sur Linux/macOS ;
 - un smoke test Windows réel qui crée un wrapper `.cmd` temporaire dans un chemin contenant des espaces, l’exécute puis vérifie le code retour et stdout.
@@ -116,7 +116,7 @@ Réserve sécurité à conserver : `shell=true` signifie que tous les arguments 
 
 Le helper `server/utils/product-locking.js` :
 - convertit et filtre les identifiants positifs, déduplique et trie en ordre croissant ;
-- verrouille uniquement les produits du tenant avec `SELECT ... ORDER BY id FOR UPDATE) ;
+- verrouille uniquement les produits du tenant avec `SELECT ... ORDER BY id FOR UPDATE` ;
 - retourne les identifiants effectivement verrouillés ;
 - détache les références absentes/non détenues du tenant sans effacer la désignation, la quantité ou le prix de la ligne.
 
