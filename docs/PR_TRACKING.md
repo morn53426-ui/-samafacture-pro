@@ -466,3 +466,10 @@ Les patches de `server/restore-backup.js` et `server/tests/backup.test.js` de #3
 Les trois PR checkout changent les mêmes quatre chemins cœur. #269 a une validation du fournisseur et une marge locale de 5 minutes sur l'expiration ; #253/#270 sont des variantes différentes. Une seule lignée doit être retenue et adaptée au HEAD main après revue. Aucun paiement réel n'est activé.
 
 #336 porte le même patch fonctionnel et le même test de tenant que #337 déjà fusionnée. La laisser ouverte tant que l'utilisateur n'a pas autorisé sa fermeture, mais ne pas la réintégrer en double.
+
+
+### Rectification checkout après comparaison au code de main
+
+Les PR #253/#269/#270 sont ouvertes et non fusionnées, mais leurs fonctionnalités de réservation sont maintenant dépassées par `main` au HEAD `59a4a383...`. Le service actuel `server/services/invoice-checkout-lifecycle.js` (blob `cc4e49c0...`) conserve une réservation jusqu'à confirmation terminale du prestataire ; l'échéance locale ne libère pas la facture. Il bloque aussi une nouvelle réservation si un avoir brouillon ou un acompte à encaisser existe. Le test actuel `server/tests/invoice-checkout-concurrency.test.js` (blob `0fd28c23...`) couvre ces règles, les états terminaux Wave/PayDunya et la concurrence.
+
+**Statut de suivi :** garder #253/#269/#270 ouvertes sans les rebaser/porter telles quelles. Ne pas fusionner leur service ou les quatre fichiers communs par-dessus main ; ne considérer qu'un défaut nouveau, non déjà testé, après comparaison de comportement.
