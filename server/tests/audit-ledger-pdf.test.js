@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { genererPdfDepuisHtml, urlPdfHtmlAutorisee } = require('../utils/pdf');
 
-test('le PDF du registre bloque les requêtes réseau et n'autorise que des ressources embarquées inertes', () => {
+test("le PDF du registre bloque les requêtes réseau et n'autorise que des ressources embarquées inertes", () => {
   assert.equal(urlPdfHtmlAutorisee('about:blank'), true);
   assert.equal(urlPdfHtmlAutorisee('data:image/png;base64,AAAA'), true);
   assert.equal(urlPdfHtmlAutorisee('data:font/woff2;base64,AAAA'), true);
