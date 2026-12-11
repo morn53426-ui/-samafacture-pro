@@ -161,3 +161,28 @@ Un test d'intégration vérifie maintenant l'endpoint `/api/pro/audit-events/exp
 
 ### Anciens échecs à ne pas attribuer au HEAD courant
 Le timeout 12 minutes du HEAD `dac90a51...` et les attentes version 25 du HEAD `02b43e5...` sont des runs historiques. Ils ont déclenché les correctifs décrits ci-dessus. Seul le run attaché à `38fba311...` déterminera l'état actuel.
+
+
+## Résultats et tests étendus — 11 décembre 2026
+
+### PR #347 — validation finale du HEAD 0a50138
+Run [48746708053](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708053) : `completed/success), 875 tests, 873 pass, 0 fail, 2 skipped. Restauration réelle chiffrée, cluster MySQL/Redis, Socket.IO entre deux serveurs et recette responsive worst réussis. Captures : 182 sur 7 largeurs, artefact 16501813109.
+
+### PR #348 — scénario complet des événements professionnels
+Le test `audit-ledger-professional-events.test.js` vérifie désormais les types suivants, ordonnés dans la chaîne :
+- création et transition d'avoir ;
+- création de lien de paiement ;
+- création et encaissement d'acompte ;
+- demande et transition de remboursement ;
+- création de caisse et mouvement de caisse.
+
+Il vérifie 11 lignes d'événement, les résultats `success`, `denied` et `pending), l'intégrité de la chaîne et l'absence de motifs privés, références de caisse, tokens ou hashes dans les métadonnées. Il teste aussi l'export PDF réel en mode binaire et sa signature `%PDF-`.
+
+Le scénario de migration v20 conserve l'assertion qu'aucun essai déjà actif n'est effacé/réinitialisé. Les tests conservent aussi les assertions de dépense bancaire, d'événements comptables, d'idempotence et de version finale v26.
+
+CI du HEAD courant `17d4c920e842779025ee60ea4067a89b8b652977) :
+- ZIP 48747856726 : succès.
+- Gitleaks 48747856819 : succès.
+- ESLint 48747856940 : succès.
+- Knip 48747856725 : succès.
+- Tests Node/MySQL 48747856850 : en cours au dernier contrôle, étape 6 construction Docker. Ne pas valider les tests nouvellement ajoutés avant la fin du run.
