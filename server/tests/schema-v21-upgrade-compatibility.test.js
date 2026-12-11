@@ -149,6 +149,13 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
     [userId, 'Dépense banque conservée pendant upgrade v20', 2500, 'fournitures', 'banque', date]
   );
 
+  // La migration v20 ne doit jamais effacer ou réinitialiser les périodes d'essai.
+  const [[activeTrials]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM users WHERE trial_status = 'trialing' OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL"
+  );
+  assert.equal(Number(activeTrials.total), 0,
+    'Ne pas supprimer les dates d’essai déjà attribuées.');
+
   // L’état neutre est vérifié sur le compte de ce scénario après migration.
   const [[eventCount]] = await pool.query(
     'SELECT COUNT(*) AS total FROM pro_compta_facture_events'
