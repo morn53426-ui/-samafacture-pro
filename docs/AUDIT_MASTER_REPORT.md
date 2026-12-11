@@ -192,3 +192,30 @@ La PR #350, créée sur une base antérieure `02b43e5b...`, a divergé après l'
 - La divergence de #240 reste inchangée : 79 commits en avance, 13 en retard sur `main`, `mergeable=false`.
 - #240 et #348 restent deux implémentations concurrentes du registre sur neuf chemins ; #301 demeure à version de schéma 28. La convergence des branches du registre doit encore choisir une seule lignée et ordonner les migrations.
 - Aucune modification directe de `main`, aucun merge, aucune fermeture de PR, suppression de branche, paiement réel ni déploiement n'a eu lieu.
+
+
+## Mise à jour des preuves et de la couverture HMAC — 11 décembre 2026
+
+### PR #347 — validation complète du HEAD 0a50138
+- HEAD testé : `0a50138e246ae45272943104f88af6f37d32d5ca`, base `main), PR ouverte en brouillon.
+- Run Tests [48746708053](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708053) : `completed/success`, 875 tests, 873 réussis, 0 échec, 2 ignorés.
+- Restauration réelle d'une sauvegarde chiffrée, démarrage du cluster MySQL/Redis, diffusion Socket.IO inter-serveurs et recette responsive : réussis.
+- Recette visuelle : 182 captures, 7 largeurs, dataset `worst`.
+- ZIP source [48746708061](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708061) et détection de secrets [48746708050](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708050) : succès.
+- Artefact responsive [16501813109](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708053/artifacts/16501813109), `samafacture-recette-visuelle-2687), 103 300 104 octets, SHA-256 `64ea0de73115e8f89707c79c5598342b05029089c967607113fdbb3bf90421a8`, expiration 25 décembre 2026 à 08:45:06 UTC.
+
+### PR #348 — HEAD courant 17d4c92
+- HEAD : `17d4c920e842779025ee60ea4067a89b8b652977), base `main` à `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 25 commits en avance, 0 en retard, 18 fichiers modifiés. PR ouverte en brouillon et mergeable selon GitHub.
+- ZIP [48747856726](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856726), Gitleaks [48747856819](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856819), audit statique [48747856725](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856725) et ESLint [48747856940](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856940) : `completed/success`.
+- Tests Node/MySQL [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) : `in_progress` au dernier relevé, encore en construction Docker. Les assertions d'acomptes, remboursements, export PDF et upgrade v20 n'ont donc pas encore de résultat CI final sur ce HEAD.
+- En complément des événements avoir/lien/caisse, #348 journalise maintenant dans la chaîne HMAC les événements `deposit.created`, `deposit.received`, `refund.requested` et `refund.status_changed`, en passant la même connexion transactionnelle au moteur HMAC avant `COMMIT`.
+- Les tests d'intégration couvrent 11 événements ordonnés, leurs résultats, la redaction des motifs privés et la signature binaire PDF. Aucun endpoint de prestataire de paiement n'est appelé ; aucun remboursement réel n'est exécuté.
+- Le scénario d'upgrade v20 conserve aussi la vérification qu'aucune date d'essai active n'est réinitialisée ; cette assertion a été reprise depuis la variante #350.
+
+### PR #350 — code repris, branche historique conservée
+Les six fichiers de tests portés par #350 sont maintenant équivalents à ceux de #348 ; pour `schema-v21-upgrade-compatibility.test.js`, la dernière assertion de conservation des périodes d'essai a aussi été reprise dans #348. La seule différence restante est un commentaire et des espacements. La PR #350 reste ouverte en brouillon sur son ancienne base `02b43e5...`, head `492b856...`, sans modification unique à reprendre. Ne pas l'intégrer séparément ; aucune fermeture n'a été effectuée.
+
+### Réconciliation qui reste bloquante
+- #240 demeure divergée de `main` : 79 commits en avance, 13 en retard, `mergeable=false`.
+- #240 et #348 partagent neuf chemins et restent deux lignées d'implémentation du registre.
+- #301 annonce une version de schéma v28 alors que la lignée #348 est v26. Choisir une seule migration canonique et préserver les protections MySQL avant toute intégration.
