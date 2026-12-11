@@ -358,3 +358,27 @@ La cause la plus probable de l'ancien blocage est le nettoyage de fixtures : `pr
 - #240 : 79 ahead / 13 behind sur `main`, `mergeable=false`.
 - Lignée #240/#348 : neuf fichiers communs et implémentations concurrentes du registre.
 - #301 : schéma v28 ; revalider l'import de sécurité MySQL avant convergence avec le HEAD #348 courant.
+
+
+## Suivi CI actualisé — 11 décembre 2026
+
+### PR #347 — rapports documentaires
+- HEAD `0a50138e246ae45272943104f88af6f37d32d5ca), base `main), ouverte en brouillon.
+- Tests [48746708053](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708053) : `completed/success`; 875 tests, 873 passés, 0 échec, 2 ignorés.
+- ZIP [48746708061](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708061) et Gitleaks [48746708050](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708050) : succès.
+- Étapes additionnelles de restauration chiffrée, cluster MySQL/Redis, Socket.IO et responsive : succès ; 182 captures / 7 largeurs.
+- Artefact captures 16501813109, SHA-256 `64ea0de73115e8f89707c79c5598342b05029089c967607113fdbb3bf90421a8`, expiration 25/12/2026 08:45:06 UTC.
+
+### PR #348 — registre et événements financiers
+- HEAD courant `17d4c920e842779025ee60ea4067a89b8b652977), base `main`, 25 commits en avance / 0 en retard, 18 fichiers, PR ouverte en brouillon, mergeable.
+- ZIP 48747856726, Gitleaks 48747856819, audit statique 48747856725 et ESLint 48747856940 : succès.
+- Tests Node/MySQL [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) : en cours au dernier relevé, construction Docker ; aucune réussite globale présumée.
+- Couverture HMAC ajoutée : `deposit.created`, `deposit.received`, `refund.requested`, `refund.status_changed), tous dans la transaction métier. Le test vérifie 11 événements, l'absence de motifs privés et l'export PDF binaire.
+- Ajout d'une vérification activeTrials au scénario de migration v20, pour préserver les périodes d'essai existantes.
+
+### PR #350 — variante de tests
+- HEAD `492b856785bd5c4de1e5a7d136d9bcb5105b5d05`, ancienne base `02b43e5...`, PR ouverte en brouillon.
+- Les six fichiers de test sont maintenant équivalents à ceux de #348 ; la vérification d'essai actif a été reprise dans #348. Aucune correction unique ne reste. Ne pas intégrer séparément ; aucune fermeture ni suppression.
+
+### Risques actifs
+#240 diverge toujours 79/13 de `main). Les lignées #240/#348 se chevauchent sur neuf fichiers ; #301 est en version v28 et doit être reconcilié avec une seule migration v26+ continue.
