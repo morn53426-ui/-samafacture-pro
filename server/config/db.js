@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 25;
+const CURRENT_SCHEMA_VERSION = 26;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -186,6 +186,7 @@ async function runMigrations(conn) {
   // v23 : correspondances comptables propres à chaque entreprise, pour ventes et catégories de dépenses.
   // v24 : statistiques de fréquentation pseudonymisées pour le centre administrateur Sunupilot.
   // v25 : reçus d'idempotence pour rejouer sans doublon les créations mises en file hors ligne.
+  // v26 : registre d’audit signé, append-only, avec chaîne HMAC indépendante du cycle de vie des comptes.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -562,6 +563,42 @@ async function runMigrations(conn) {
     .filter(Boolean);
   for (const statement of idempotencyStatements) {
     await conn.query(statement);
+  }
+
+  // v26 : tables du registre d’audit. Le contenu est additif et ne modifie aucune donnée métier.
+  const auditLedgerPath = path.join(__dirname, '..', 'database', 'migrations', '015_audit_ledger.sql');
+  const auditLedgerSql = fs.readFileSync(auditLedgerPath, 'utf8');
+  const auditLedgerStatements = auditLedgerSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of auditLedgerStatements) {
+    await conn.query(statement);
+  }
+
+  // CREATE TRIGGER n’a pas de IF NOT EXISTS sous MySQL. Vérifier chaque trigger
+  // séparément rend la migration reprenable après une interruption partielle.
+  const auditTriggerNames = [
+    'trg_pro_audit_events_block_update',
+    'trg_pro_audit_events_block_delete'
+  ];
+  const [existingAuditTriggers] = await conn.query(
+    'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME IN (?, ?)',
+    auditTriggerNames
+  );
+  const existingAuditTriggerNames = new Set(existingAuditTriggers.map(row => row.TRIGGER_NAME));
+  if (!existingAuditTriggerNames.has(auditTriggerNames[0])) {
+    await conn.query(
+      "CREATE TRIGGER trg_pro_audit_events_block_update BEFORE UPDATE ON pro_audit_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'pro_audit_events is append-only'"
+    );
+  }
+  if (!existingAuditTriggerNames.has(auditTriggerNames[1])) {
+    await conn.query(
+      "CREATE TRIGGER trg_pro_audit_events_block_delete BEFORE DELETE ON pro_audit_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'pro_audit_events is append-only'"
+    );
   }
 
 }
