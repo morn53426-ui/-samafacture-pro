@@ -35,15 +35,18 @@ La migration v26 ajoute seulement les tables et les triggers du registre. Elle n
 
 ## Couverture portée par cette PR
 
-Cette étape active l'API et ajoute des événements transactionnels pour cinq opérations professionnelles :
-- création d'un avoir ;
-- validation ou rejet d'un avoir ;
-- création d'un lien de paiement ;
-- création d'une caisse ;
-- création d'un mouvement de caisse.
+Cette PR active l'API et instrumente les événements métier suivants dans une transaction MySQL avec l'opération concernée :
+- authentification : inscription, connexion réussie (mot de passe/Google) et échec de connexion ;
+- clients : création, mise à jour (liste des champs modifiés) et suppression ;
+- facturation : création de facture et réception de paiement de facture ;
+- avoirs : création, validation ou rejet ;
+- acomptes : création et encaissement ;
+- remboursements : demande et changement de statut ;
+- liens de paiement : création ;
+- caisse : création d'une caisse et d'un mouvement.
 
-Les métadonnées n'incluent ni motif libre, ni référence libre, ni jeton de paiement, ni URL de paiement. Les événements sont ajoutés dans la même transaction MySQL que l'opération métier : si l'écriture d'audit échoue, la transaction métier est annulée.
+Les lectures, vérifications d'intégrité et exports du registre sont également journalisés. Les événements de ces mutations métier sont ajoutés dans la même transaction MySQL que l'opération concernée : si l'écriture d'audit échoue, la mutation est annulée. Les métadonnées évitent notamment les motifs et références libres ainsi que les jetons et URL de paiement.
 
-Les journaux historiques `pro_audit_logs` restent présents. Les autres flux (authentification, clients, factures, remboursements, acomptes, abonnements, webhooks, etc.) ne sont pas réputés couverts par cette PR. L'interface professionnelle du registre, les alertes et les dossiers d'investigation restent hors périmètre.
+**La couverture reste partielle et événementielle, pas exhaustive par domaine.** Toutes les modifications de profil, transitions de facture, opérations d'abonnement, webhooks et actions d'administration ne sont pas nécessairement instrumentés. Les journaux historiques `pro_audit_logs` restent présents. L'interface professionnelle du registre, les alertes et les dossiers d'investigation restent hors périmètre.
 
 Ce registre améliore la détection d'altération, mais ne constitue ni une garantie inviolable contre un administrateur privilégié, ni une certification SYSCOHADA/OHADA, AML/KYC ou de conformité réglementaire.
