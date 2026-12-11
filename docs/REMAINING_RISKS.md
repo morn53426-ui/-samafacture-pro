@@ -6,7 +6,7 @@
 |---|---|---|
 | Pile audit non réconciliée | #240 diverge de main ; #244/#301/#326–#332 empilées | Inventaire des bases et consolidation sans perte d'historique |
 | Portages #348/#349 en double | Fichiers communs, migration SQL différente | Choisir un seul cœur, fusionner les couvertures fonctionnelles dans une branche dédiée |
-| Sauvegarde #319 hors main | Fusionnée dans une branche d'intégration, pas dans main | Vérifier la propagation sûre et revalider restauration |
+| Sauvegarde #319 hors main | Fusionnée dans une branche d'intégration ; le HEAD #301 est descendant du merge commit #319, pas main | Vérifier la propagation sûre vers main et revalider restauration |
 | Permissions SQL | Les triggers de ligne ne suffisent pas à prouver l'immutabilité administrative | Vérifier comptes, privilèges DML/DDL, séparation migration/runtime |
 | Paiements obsolètes | #253, #268, #269, #270 ont 54 à 128 commits de retard | Rebaser ou reconstruire, puis rejouer concurrence et idempotence |
 
@@ -19,6 +19,19 @@
 - Les scripts de maintenance attendus renvoient 404 à la racine de main.
 - La revue de redaction du registre ne garantit pas l'absence de données personnelles dans les champs texte libres.
 - La migration SQL du registre varie entre #348 et #349 ; la version #349 inspectée ajoute des triggers UPDATE/DELETE absents de #348.
+
+## Sauvegardes — risque de capacité
+
+Le patch #319 retire le paramètre `BACKUP_RETENTION_DAYS`, la fonction de purge et son appel après sauvegarde. Le test ajouté vérifie qu'une archive de plus d'un an reste présente après la création d'un nouveau dump.
+
+Ce changement respecte l'objectif de ne supprimer aucune archive automatiquement. Il entraîne toutefois une croissance non bornée du volume local si aucun archivage hors site ni contrôle de capacité n'est en place. Aucun mécanisme de quota, alerte de capacité ou politique d'archivage n'a été vérifié dans ce patch ciblé.
+
+Avant d'intégrer la conservation sans purge :
+- mesurer l'espace consommé par les sauvegardes en pratique ;
+- prévoir une destination hors site chiffrée et supervisée ;
+- alerter avant saturation du volume ;
+- vérifier le chiffrement, la rotation et la disponibilité de la clé de restauration ;
+- tester une restauration dans une base isolée.
 
 ## Fonctionnel non certifié
 
