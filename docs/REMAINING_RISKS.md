@@ -65,3 +65,42 @@ Les fichiers `audit-branches-non-destructif.sh` et `supprimer-branches-fusionnee
 6. Mettre en place un environnement isolé pour restauration chiffrée, Docker, PDF et OHADA.
 
 **Règle de sortie :** aucune mention « prêt pour production » ou « fusionnable » sans preuve spécifique au HEAD exact, vérification des règles de merge et validation humaine des risques résiduels.
+
+
+## Addendum de vérification — ruleset, CI et couverture (11 décembre 2026)
+
+### Protection GitHub de main
+
+La protection est vérifiée via le ruleset GitHub `protect main`, ID `27410527`, actif sur `refs/heads/main`. Il interdit la suppression et les force-push, impose une PR, la résolution des fils de revue, et des status checks stricts (`Tests Node.js et MySQL` et `Build complete source archive`). Aucun bypass actor n'est configuré et l'accès de bypass de l'intégration est `never`.
+
+**Risque résiduel :** le nombre d'approbations obligatoires est zéro et aucun reviewer obligatoire n'est défini. La politique n'impose donc pas une approbation humaine positive avant merge. L'endpoint classique protection a retourné 403, mais le ruleset actif est bien accessible.
+
+### Preuves de tests CI qui lèvent certains blocages
+
+Le workflow #301 sur le HEAD `0641b72a8699791857fedb6eab88d7fd486cf85c` a été inspecté dans ses logs :
+- 891/892 tests Node réussis, 0 échec, 1 ignoré ;
+- npm audit : 0 vulnérabilité pour les dépendances vérifiées ;
+- restauration complète d'une sauvegarde AES-256-GCM via vrais clients MySQL dans une base cible éphémère ;
+- comptes SQL backup/runtime avec droits différenciés et export de triggers par mysqldump ;
+- cluster deux workers avec MySQL et Redis prêts, endpoints readiness/config 200 ;
+- `nginx -t` réussi ;
+- recette Chromium : 182 captures sur 7 largeurs, dataset worst.
+
+Ces preuves sont propres à la CI du HEAD #301. Elles ne certifient pas main, le déploiement de l'utilisateur, Safari ou l'impression A4 physique. Le test de restauration a utilisé une base éphémère créée et nettoyée dans le runner ; aucune donnée utilisateur n'a été touchée.
+
+### HEADs de PR ayant évolué
+
+- #343 : HEAD `c2f7b2f9560c85eaa44378a1763b5340a8ed6677`, tests encore en cours.
+- #349 : HEAD `d1a090b4b51292bc288f512787332d8bb4641e8d`, tests encore en cours.
+- #351 : HEAD `333184719ef161639a2f9de978495efccb148a4e`, tests encore en cours.
+
+Les anciennes CI vertes de #343/#349 appartiennent à leurs SHA antérieurs et ne doivent pas être recyclées comme preuve sur leurs têtes actuelles.
+
+### État des piles fermées dans leurs branches de base
+
+Les PR #311, #312, #313, #319, #323, #324 et #325 sont fusionnées, mais dans des branches d'intégration/sécurité empilées et non directement dans main. Ne pas les marquer « livrées sur main ».
+
+### Inventaire
+
+L'API paginée a recensé 186 branches et 348 PR. Le fichier exhaustif `docs/BRANCH_INVENTORY_20261211.md` conserve les 186 noms et SHA complets. La classe « aucune association directe à une PR » ne prouve pas qu'une branche est inutilisée ; aucune suppression n'est recommandée.
+
