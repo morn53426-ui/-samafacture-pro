@@ -125,3 +125,10 @@ Les parcours `POST /api/v1/invoices` et `genererFactureDepuisModele` appellent l
 CI du HEAD #344 `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` : tests, restauration chiffrée, cluster MySQL/Redis, Socket.IO, recette responsive, captures, ESLint, audit statique, Gitleaks et ZIP terminés avec succès.
 
 Réserve : cette revue de code ciblée n’est pas une preuve exhaustive d’absence de deadlock pour toutes les routes stock/catalogue. Conserver l’ordre global des verrous lors de futurs changements et exécuter des tests de concurrence spécifiques à toute nouvelle route qui lie des produits à une facture.
+
+
+## État réel des PR du socle sécurité/sauvegardes
+
+Les lots #302, #311, #312, #313, #319, #323, #324 et #325 sont fermés avec `merged=true` dans les branches d’intégration de #301 ; leurs commits de fusion sont des ancêtres du HEAD #301 `0641b72...`. Ils ne sont toutefois pas fusionnés dans `main`, puisque la PR #301 reste elle-même ouverte et non fusionnée, et #240 reste ouverte/divergente.
+
+Les variantes #303–#310 sont encore ouvertes en brouillon, avec divergences importantes. Les CI qui existent sont historiques, associées aux SHA de ces branches ; elles ne doivent pas être présentées comme les checks d’une branche synchronisée actuelle. Préserver ces branches/PR mais ne pas les intégrer sans comparer leur contenu avec les lots fusionnés dans #301.
