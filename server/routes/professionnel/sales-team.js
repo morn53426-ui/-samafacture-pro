@@ -956,15 +956,36 @@ router.get('/establishments', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 router.post('/establishments', async (req, res, next) => {
+  let conn;
   try {
     const nom = String(req.body.nom || '').trim().slice(0, 190);
     if (!nom) return res.status(400).json({ error: 'Le nom de l’établissement est obligatoire.' });
-    const [result] = await pool.query('INSERT INTO pro_etablissements (user_id, nom, code, adresse, telephone, email, responsable) VALUES (?, ?, ?, ?, ?, ?, ?)', [owner(req), nom, String(req.body.code || '').trim().slice(0, 40) || null, String(req.body.adresse || '').slice(0, 255) || null, String(req.body.telephone || '').slice(0, 40) || null, String(req.body.email || '').slice(0, 190) || null, String(req.body.responsable || '').slice(0, 190) || null]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query('INSERT INTO pro_etablissements (user_id, nom, code, adresse, telephone, email, responsable) VALUES (?, ?, ?, ?, ?, ?, ?)', [owner(req), nom, String(req.body.code || '').trim().slice(0, 40) || null, String(req.body.adresse || '').slice(0, 255) || null, String(req.body.telephone || '').slice(0, 40) || null, String(req.body.email || '').slice(0, 190) || null, String(req.body.responsable || '').slice(0, 190) || null]);
+    await appendAuditEvent({
+      tenantId: owner(req),
+      actorUserId: actor(req),
+      eventType: 'team.establishment.created',
+      category: 'team',
+      severity: 'info',
+      entityType: 'establishment',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { fields_present: ['nom', 'code', 'adresse', 'telephone', 'email', 'responsable'].filter(field => Object.prototype.hasOwnProperty.call(req.body || {}, field)) }
+    }, conn);
+    await conn.commit();
     await audit(req, 'etablissement.cree', 'etablissement', result.insertId, { nom });
     res.status(201).json({ id: result.insertId, nom });
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ce code d’établissement existe déjà.' });
     next(err);
+  } finally {
+    if (conn) conn.release();
   }
 });
 
@@ -1119,17 +1140,38 @@ router.get('/team', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 router.post('/team/roles', async (req, res, next) => {
+  let conn;
   try {
     const nom = String(req.body.nom || '').trim().slice(0, 100);
     const allowed = ['dashboard.read','clients.read','clients.write','products.read','products.write','invoices.read','invoices.write','payments.read','payments.write','expenses.read','expenses.write','reports.read','documents.read','documents.write','sales.read','sales.write','cash.read','cash.write','team.read','team.manage','integrations.read','integrations.manage','automations.read','automations.manage','purchasing.read','purchasing.write','inventory.read','inventory.write','accounting.read','accounting.write','crm.read','crm.write','localization.read','localization.write','audit.read'];
     const permissions = Array.isArray(req.body.permissions) ? [...new Set(req.body.permissions.filter(p => allowed.includes(p)))] : [];
     if (!nom || !permissions.length) return res.status(400).json({ error: 'Nom et au moins une permission valide obligatoires.' });
-    const [result] = await pool.query('INSERT INTO pro_team_roles (user_id, nom, permissions_json) VALUES (?, ?, ?)', [owner(req), nom, JSON.stringify(permissions)]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query('INSERT INTO pro_team_roles (user_id, nom, permissions_json) VALUES (?, ?, ?)', [owner(req), nom, JSON.stringify(permissions)]);
+    await appendAuditEvent({
+      tenantId: owner(req),
+      actorUserId: actor(req),
+      eventType: 'team.role.created',
+      category: 'team',
+      severity: 'info',
+      entityType: 'team_role',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { permission_count: permissions.length }
+    }, conn);
+    await conn.commit();
     await audit(req, 'equipe.role_cree', 'role', result.insertId, { nom, permissions });
     res.status(201).json({ id: result.insertId, nom, permissions });
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ce rôle existe déjà.' });
     next(err);
+  } finally {
+    if (conn) conn.release();
   }
 });
 router.post('/team/invitations', async (req, res, next) => {
@@ -1199,6 +1241,20 @@ router.post('/team/invitations', async (req, res, next) => {
       'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [owner(req), actor(req), 'equipe.invitation_creee', 'invitation', String(result.insertId), JSON.stringify({ email, role, email_queued: true }), req.ip || null]
     );
+    await appendAuditEvent({
+      tenantId: owner(req),
+      actorUserId: actor(req),
+      eventType: 'team.invitation.created',
+      category: 'team',
+      severity: 'info',
+      entityType: 'team_invitation',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { role, permission_count: permissions.length, email_queued: true, invitation_ttl_days: 7 }
+    }, conn);
     await conn.commit();
     res.status(201).json({
       id: result.insertId, email, role, email_en_file: true, email_statut: 'queued',
@@ -1305,6 +1361,20 @@ router.post('/team/invitations/accept', async (req, res, next) => {
       'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [invite.user_id, actor(req), 'equipe.invitation_verification_demandee', 'invitation', String(invite.id), JSON.stringify({ email_verified: false }), req.ip || null]
     );
+    await appendAuditEvent({
+      tenantId: Number(invite.user_id),
+      actorUserId: actor(req),
+      eventType: 'team.invitation.verification_requested',
+      category: 'team',
+      severity: 'info',
+      entityType: 'team_invitation',
+      entityId: String(invite.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { verification_window_minutes: 20, email_queued: true }
+    }, conn);
     await conn.commit();
     res.set('Cache-Control', 'no-store, private');
     res.set('Pragma', 'no-cache');
@@ -1407,6 +1477,24 @@ router.post('/team/invitations/accept/verify', async (req, res, next) => {
       'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [invite.user_id, actor(req), 'equipe.invitation_acceptee', 'invitation', String(invite.id), JSON.stringify({ owner_user_id: invite.user_id, email_verified: true }), req.ip || null]
     );
+    await appendAuditEvent({
+      tenantId: Number(invite.user_id),
+      actorUserId: actor(req),
+      eventType: 'team.invitation.accepted',
+      category: 'team',
+      severity: 'medium',
+      entityType: 'team_invitation',
+      entityId: String(invite.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        role: invite.role,
+        permission_count: Array.isArray(parseJson(invite.permissions_json, [])) ? parseJson(invite.permissions_json, []).length : 0,
+        email_verified: true
+      }
+    }, conn);
     await conn.commit();
     res.set('Cache-Control', 'no-store, private');
     res.set('Pragma', 'no-cache');
@@ -1426,13 +1514,39 @@ router.post('/team/invitations/accept/verify', async (req, res, next) => {
 });
 
 router.delete('/team/:memberId', async (req, res, next) => {
+  let conn;
   try {
     if (!idOk(req.params.memberId)) return res.status(400).json({ error: 'Identifiant de membre invalide.' });
-    const [result] = await pool.query('UPDATE pro_team_members SET active = 0 WHERE id = ? AND owner_user_id = ?', [req.params.memberId, owner(req)]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Membre introuvable.' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query('UPDATE pro_team_members SET active = 0 WHERE id = ? AND owner_user_id = ?', [req.params.memberId, owner(req)]);
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Membre introuvable.' });
+    }
+    await appendAuditEvent({
+      tenantId: owner(req),
+      actorUserId: actor(req),
+      eventType: 'team.member.deactivated',
+      category: 'team',
+      severity: 'medium',
+      entityType: 'team_member',
+      entityId: String(req.params.memberId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { active: false }
+    }, conn);
+    await conn.commit();
     await audit(req, 'equipe.membre_desactive', 'membre', req.params.memberId, {});
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 router.get('/team/companies', async (req, res, next) => {
   try {
