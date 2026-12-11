@@ -180,3 +180,14 @@ Les CI vertes ne résolvent pas la concurrence entre les implémentations #240 e
 
 ### R27 — Conformité métier et exploitation
 Les tests CI ne certifient pas la conformité OHADA, la validité de tous les traitements TVA/avoirs/acompte, la politique des dates d'essai en production ni l'impression Safari/A4 réelle sur tous les documents. Ces recettes spécialisées doivent rester explicitement distinctes des succès CI.
+
+
+## Mise à jour — divergence legacy : 13 commits manquants, 11 décembre 2026
+
+### R28 — Correctifs main absents de la pile #240/#301/#326
+La comparaison montre 13 commits main non intégrés à la racine #240. Parmi eux : correction unzipper 0.12.5, mysql2 3.26.0 + TLS/RSA épinglée, Redis 6.4.0, upgrades bcryptjs/nodemailer/dotenv, routeur professionnel découpé, garde-fous d'avoir, staging/runbooks sécurisés et essai à 7 jours. Risque : régression de sécurité, incompatibilité API et comportement produit divergent si l'ancienne pile est intégrée sans portage.
+
+### R29 — Ancien socle #301
+Le HEAD #301 observé conserve mysql2 ^3.11.0, bcryptjs ^2.4.3, nodemailer ^10.5.0, redis ^4.7.0, un routeur professionnel monolithique et TRIAL_DAYS=15. Ces éléments divergent du main actuel. #301 est 264 commits en avance sur main et 13 en retard ; #326 est 268 en avance et 13 en retard. Les branches sont des piles historiques, pas des PR directement intégrables dans main.
+
+Mesure : construire une convergence basée sur main, porter chaque lot utile domaine par domaine, conserver TLS/RSA, Gitleaks, staging et essais 7 jours, migration d'audit unique, puis CI complète et revue humaine. Ne pas effectuer de rebase forcé ou de merge en bloc.
