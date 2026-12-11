@@ -76,11 +76,13 @@ test('Wave distingue les refus définitifs des statuts transitoires et des timeo
 
   const cases = [
     { status: 401, expectedRejected: true },
+    { status: 401, invalidJson: true, expectedRejected: true },
     { status: 408, expectedRejected: false },
     { status: 409, expectedRejected: false },
     { status: 425, expectedRejected: false },
     { status: 429, expectedRejected: false },
-    { status: 503, expectedRejected: false }
+    { status: 503, expectedRejected: false },
+    { status: 503, invalidJson: true, expectedRejected: false }
   ];
 
   try {
@@ -88,7 +90,10 @@ test('Wave distingue les refus définitifs des statuts transitoires et des timeo
       global.fetch = async () => ({
         ok: false,
         status: scenario.status,
-        json: async () => ({ message: 'Réponse Wave simulée' })
+        json: async () => {
+          if (scenario.invalidJson) throw new SyntaxError('Réponse Wave non JSON simulée');
+          return { message: 'Réponse Wave simulée' };
+        }
       });
 
       await assert.rejects(
@@ -98,6 +103,17 @@ test('Wave distingue les refus définitifs des statuts transitoires et des timeo
         'Wave HTTP ' + scenario.status + ' doit être classé correctement'
       );
     }
+
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => { throw new SyntaxError('Réponse Wave non JSON simulée'); }
+    });
+    await assert.rejects(
+      creerSessionWave(input),
+      error => error.providerRejected === false && error.providerStatus === 200,
+      'un corps Wave illisible en HTTP 200 reste ambigu'
+    );
 
     global.fetch = async () => {
       const timeout = new Error('Timeout simulé');
@@ -134,12 +150,15 @@ test('PayDunya distingue le refus métier définitif des réponses HTTP ambiguë
   const cases = [
     { ok: true, status: 200, payload: { response_code: '14', response_text: 'Refus métier' }, expectedRejected: true },
     { ok: false, status: 401, payload: { response_text: 'Identifiants refusés' }, expectedRejected: true },
+    { ok: false, status: 401, payload: null, invalidJson: true, expectedRejected: true },
     { ok: false, status: 408, payload: { response_text: 'Timeout HTTP' }, expectedRejected: false },
     { ok: false, status: 409, payload: { response_text: 'Conflit temporaire' }, expectedRejected: false },
     { ok: false, status: 425, payload: { response_text: 'Trop tôt' }, expectedRejected: false },
     { ok: false, status: 429, payload: { response_text: 'Limite de débit' }, expectedRejected: false },
     { ok: false, status: 503, payload: { response_text: 'Service indisponible' }, expectedRejected: false },
-    { ok: true, status: 200, payload: { response_text: 'Réponse sans code' }, expectedRejected: false }
+    { ok: false, status: 503, payload: null, invalidJson: true, expectedRejected: false },
+    { ok: true, status: 200, payload: { response_text: 'Réponse sans code' }, expectedRejected: false },
+    { ok: true, status: 200, payload: null, invalidJson: true, expectedRejected: false }
   ];
 
   try {
@@ -147,7 +166,10 @@ test('PayDunya distingue le refus métier définitif des réponses HTTP ambiguë
       global.fetch = async () => ({
         ok: scenario.ok,
         status: scenario.status,
-        json: async () => scenario.payload
+        json: async () => {
+          if (scenario.invalidJson) throw new SyntaxError('Réponse PayDunya non JSON simulée');
+          return scenario.payload;
+        }
       });
 
       await assert.rejects(
@@ -155,7 +177,7 @@ test('PayDunya distingue le refus métier définitif des réponses HTTP ambiguë
         error => error.providerRejected === scenario.expectedRejected &&
           error.providerStatus === scenario.status,
         'PayDunya (' + scenario.status + ', code ' +
-          String(scenario.payload.response_code || 'absent') + ') doit être classé correctement'
+          String(scenario.payload?.response_code || 'absent') + ') doit être classé correctement'
       );
     }
 
