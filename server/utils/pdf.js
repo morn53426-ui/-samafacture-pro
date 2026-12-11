@@ -196,6 +196,50 @@ async function genererPdfFacture(factureId, user) {
   }
 }
 
+/**
+ * Rend un document HTML autonome en PDF A4 paysage. Réutilise le navigateur partagé
+ * et la même file bornée que les factures. L'HTML d'export ne doit pas pouvoir provoquer
+ * de requêtes vers le réseau interne ou des hôtes tiers : seules les ressources inline
+ * (data:/blob:) et about:blank sont autorisées.
+ */
+async function genererPdfDepuisHtml(html) {
+  if (typeof html !== 'string' || !html.trim()) {
+    throw new TypeError('Le contenu HTML du PDF est obligatoire.');
+  }
+
+  await acquireSlot();
+  let page;
+  try {
+    const browser = await getBrowser();
+    page = await browser.newPage();
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+      const url = request.url();
+      const allowed = url.startsWith('data:') || url.startsWith('blob:') || url === 'about:blank';
+      const action = allowed ? request.continue() : request.abort('blockedbyclient');
+      action.catch(() => {});
+    });
+
+    await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.emulateMediaType('print');
+    await page.evaluate(async () => {
+      if (document.fonts) await document.fonts.ready;
+    });
+
+    const pdfData = await page.pdf({
+      format: 'A4',
+      landscape: true,
+      preferCSSPageSize: true,
+      printBackground: true,
+      scale: 1
+    });
+    return Buffer.from(pdfData);
+  } finally {
+    if (page) await page.close().catch(() => {});
+    releaseSlot();
+  }
+}
+
 // Ferme proprement le navigateur Chromium partagé (s'il a été lancé). À appeler lors de
 // l'arrêt propre du serveur/worker, et dans le teardown des tests : sans cet appel, le
 // process Chromium reste ouvert indéfiniment (aucun `browser.close()` n'existait avant),
@@ -213,4 +257,4 @@ async function closeBrowser() {
   }
 }
 
-module.exports = { genererPdfFacture, closeBrowser, urlPdfAutorisee };
+module.exports = { genererPdfFacture, genererPdfDepuisHtml, closeBrowser, urlPdfAutorisee };
