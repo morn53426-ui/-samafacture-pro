@@ -333,3 +333,28 @@ La cause la plus probable de l'ancien blocage est le nettoyage de fixtures : `pr
 - Tests automatisés 48744181387 : en cours au smoke test de démarrage cluster MySQL/Redis.
 - Gitleaks 48744181310 et ZIP source 48744181571 : succès sur ce SHA avant le nouvel addendum.
 - Les exécutions précédentes ne valident pas le nouveau HEAD créé par ce complément documentaire.
+
+
+## Relevé actualisé — 11 décembre 2026
+
+### PR #347 — audit documentaire
+- HEAD contrôlé avant ce nouvel addendum : `798717edf22764a89c6847b4b2edd8f820691eee`, base `main`, PR ouverte en brouillon.
+- Tests [48744940316](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940316) : `completed/success`, 875 tests, 873 passés, 0 échec, 2 ignorés.
+- ZIP [48744940357](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940357) et Gitleaks [48744940414](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940414) : succès.
+- Étapes complémentaires : restauration réelle chiffrée, cluster MySQL/Redis, Socket.IO multi-instance et responsive réussis ; 182 captures / 7 largeurs.
+- Artefact responsive ID `16500084786`, nom `samafacture-recette-visuelle-2678`, SHA-256 `4e496e993111bffaf74bf0886eef2945737c624729f77224ec224e5d26b909b6`, expiration 25/12/2026 08:34:23 UTC.
+
+### PR #348 — portage audit ledger
+- HEAD courant `38fba311d7f6f499b8ba2c14097f18c657d4993b`, base `main`, 22 commits en avance / 0 en retard, 18 fichiers modifiés, ouverte et brouillon.
+- Six suites de compatibilité ont été adaptées au schéma final v26 ; le contrôle des dates d'essai et la conservation des données restent inchangés.
+- Le renderer PDF manquant a été ajouté à `server/utils/pdf.js`, avec restrictions réseau et partage de la file de concurrence. Le test d'intégration appelle l'export PDF en binaire.
+- CI courante : ZIP 48746495449 `success`, Gitleaks 48746495479 `success`; tests 48746495512, Knip 48746495492, ESLint 48746495520 en cours lors du dernier relevé. Aucun succès global n'est présumé sur ce SHA.
+
+### PR #350 — branche v26 de tests
+- HEAD `492b856785bd5c4de1e5a7d136d9bcb5105b5d05`, base historique `fix/audit-ledger-module-port-20261211` à `02b43e5...`.
+- Après avancée de la branche #348, les mêmes corrections de cinq fichiers et le dernier fichier `company-groups.test.js` ont été appliqués directement dans #348. #350 est ouverte, brouillon, `mergeable=false`, sans CI pertinente pour son ancien HEAD. Ne pas l'intégrer séparément ; aucune fermeture effectuée.
+
+### Anciens blocages toujours ouverts
+- #240 : 79 ahead / 13 behind sur `main`, `mergeable=false`.
+- Lignée #240/#348 : neuf fichiers communs et implémentations concurrentes du registre.
+- #301 : schéma v28 ; revalider l'import de sécurité MySQL avant convergence avec le HEAD #348 courant.
