@@ -246,3 +246,49 @@ Les deux tests MySQL réels couvrent :
 - suppression gagnant avant la génération récurrente : facture générée avec `produit_id = NULL`, libellé, quantité et prix conservés.
 
 HEAD #344 `eea303e4694c2cbc254c9801fbfc7eb4e14347ed) : les cinq workflows sont terminés avec succès. Cette revue est ciblée sur les fichiers modifiés et n’équivaut pas à un audit exhaustif de toutes les routes du catalogue.
+
+
+## Statuts réels #302–#325 — contrôle du 11 décembre 2026
+
+### Fermées avec fusion confirmée
+
+| PR | Merged | Merge commit | Destination logique |
+|---|---|---|---|
+| #302 | true | `0641b72a8699791857fedb6eab88d7fd486cf85c` | branche #301 |
+| #311 | true | `0143d4b4c3173c88f6edf31b37bddd73c4083eda` | branche #301 |
+| #312 | true | `533e25c5b5c9ccc3935cb9ac7c6f49f015918e5b` | branche #301 |
+| #313 | true | `738675c00bb8ca19765b23c200cad6e40c42c6ac` | branche #302, puis #301 |
+| #319 | true | `cfdab9fd250b2c9ba00e7376bb87673dc96ae7a0` | branche #301 |
+| #323 | true | `4ee28bf2bfcfc20dcda54a67f4a223ce76ef2021` | branche #301 |
+| #324 | true | `e4336b5e809feab20fad369cd19b5389732d6fab` | branche #301 |
+| #325 | true | `e532b901e1cf1d2b972f358b3d941342535007f2` | branche #301 |
+
+La comparaison des merge commits avec `integration/audit-ledger-hardening-20261209` confirme qu’ils sont tous ancêtres du HEAD #301 `0641b72a8699791857fedb6eab88d7fd486cf85c`. Le HEAD #301 est identique au merge commit de #302.
+
+### Toujours ouvertes en brouillon
+
+| PR | État mergeable | En avance / retard sur base déclarée | CI sur HEAD exact |
+|---|---|---:|---|
+| #303 | non | 22 / 128, divergent | aucun run pull_request retourné |
+| #304 | oui | 13 / 8, divergent | 4/4 success |
+| #305 | oui | 14 / 167, divergent | 4/4 success |
+| #306 | non | 9 / 128, divergent | 4/4 success |
+| #307 | oui | 11 / 0 sur parent direct | 4/4 success |
+| #308 | non | 17 / 128, divergent | 4/4 success |
+| #309 | oui | 9 / 0 sur parent direct | 4/4 success |
+| #310 | non | 5 / 128, divergent | 4/4 success |
+| #320 | oui | PR de validation combinée | historique 7/7 success au HEAD documenté dans sa description |
+| #321 | non | branche de staging | aucun run pull_request retourné |
+| #322 | non | copie de garde restauration | 4/4 success sur son HEAD historique |
+
+Les HEAD exacts et exécutions historiques :
+- #304 `a5403b9b67adbd7e40f3bac39f60bd843216ffec` : tests `48313740513`, ESLint `48313740500`, audit statique `48313740375`, ZIP `48313740355`.
+- #305 `3c3bc3f295a7ec9e8305d3ad43ef2aaa44c6f707` : tests `48316650548`, ESLint `48316650643`, audit statique `48316650485`, ZIP `48316650665`.
+- #306 `ea81628d6257c9be632b00e9edc9ba110e4e8ec8` : tests `48321422438), ESLint `48321422546`, audit statique `48321422740`, ZIP `48321422595`.
+- #307 `2990a792a2c006437a46ed615bf2f871c2d771b2` : tests `48324639028`, ESLint `48324639702`, audit statique `48324639078`, ZIP `48324639018`.
+- #308 `4f5bee91ecd9e0b34b15beccc1364b4606f22707` : tests `48344327450`, ESLint `48344327121`, audit statique `48344327238`, ZIP `48344327154`.
+- #309 `fdd543814fcd34be9c31c1c7dcb3703e0ee45863` : tests `48368845137`, ESLint `48368845234`, audit statique `48368845114`, ZIP `48368845154`.
+- #310 `fd06842e1fd020341e64dea806cd1058ed5734e4` : tests `48351998137`, ESLint `48351998871`, audit statique `48351998221`, ZIP `48351998755`.
+- #322 `6188e480748761bb466422a84f985f161e723347` : tests `48412337559`, ESLint `48412337428`, audit statique `48412337425`, ZIP `48412337401`.
+
+Ces runs sont historiques sur des HEAD souvent très en retard sur leur branche de base. Ne pas en déduire que les anciennes PR sont prêtes à intégrer.
