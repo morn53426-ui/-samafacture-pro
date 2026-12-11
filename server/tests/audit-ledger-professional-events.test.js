@@ -530,6 +530,211 @@ test('prestataires marchands et cycle achats : événements HMAC atomiques, mini
   assert.equal((await verifyAuditChain(accountId)).valid, true);
 });
 
+
+test('catalogue produits et stocks : preuves HMAC atomiques, minimisées et idempotentes', async () => {
+  const warehousesResponse = await request(app)
+    .get('/api/pro/warehouses')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(warehousesResponse.status, 200, warehousesResponse.text);
+  const mainWarehouse = warehousesResponse.body.entrepots.find(row => row.code === 'PRINCIPAL');
+  assert.ok(mainWarehouse, 'l’entrepôt principal doit être initialisé');
+  const secondaryWarehouseResponse = await request(app)
+    .post('/api/pro/warehouses')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ code: 'AUDIT-SEC', nom: 'Entrepôt privé secondaire', adresse: 'Adresse entrepôt privée' });
+  assert.equal(secondaryWarehouseResponse.status, 201, secondaryWarehouseResponse.text);
+
+  const productBody = {
+    nom: 'Produit privé audit catalogue',
+    type_catalogue: 'produit',
+    reference: 'REF-PRIVEE-CATALOGUE',
+    prix_ht: 1200,
+    prix_achat: 500,
+    tva: 18,
+    stock: 5,
+    stock_minimum: 1,
+    categorie: 'Catégorie privée',
+    description: 'Description privée à ne pas recopier dans le registre'
+  };
+  const idempotencyKey = 'catalogue-audit-20261211-01';
+  const created = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(productBody);
+  assert.equal(created.status, 201, created.text);
+  const productId = Number(created.body.produit.id);
+  assert.ok(productId > 0);
+
+  const replay = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(productBody);
+  assert.equal(replay.status, 201, replay.text);
+  assert.equal(replay.headers['idempotent-replay'], 'true');
+  assert.equal(Number(replay.body.produit.id), productId);
+
+  const adjustment = await request(app)
+    .post('/api/pro/inventory/adjustments')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      produit_id: productId,
+      entrepot_id: mainWarehouse.id,
+      quantite: 2,
+      motif: 'Motif privé de régularisation'
+    });
+  assert.equal(adjustment.status, 200, adjustment.text);
+  assert.equal(Number(adjustment.body.stock_entrepot), 7);
+
+  const transfer = await request(app)
+    .post('/api/pro/inventory/transfers')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      produit_id: productId,
+      entrepot_source_id: mainWarehouse.id,
+      entrepot_destination_id: secondaryWarehouseResponse.body.id,
+      quantite: 3
+    });
+  assert.equal(transfer.status, 200, transfer.text);
+  assert.ok(transfer.body.reference);
+
+  const updated = await request(app)
+    .put('/api/produits/' + productId)
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Produit privé audit modifié', prix_ht: 1500, stock: 9 });
+  assert.equal(updated.status, 200, updated.text);
+  assert.equal(Number(updated.body.produit.stock), 9);
+
+  const disposable = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Produit privé supprimable', type_catalogue: 'produit', stock: 0 });
+  assert.equal(disposable.status, 201, disposable.text);
+  const deleted = await request(app)
+    .delete('/api/produits/' + disposable.body.produit.id)
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(deleted.status, 200, deleted.text);
+
+  const expectedTypes = [
+    'product.created',
+    'stock.adjustment_recorded',
+    'stock.transferred',
+    'product.updated',
+    'stock.catalogue_adjusted',
+    'product.created',
+    'product.deleted'
+  ];
+  const [events] = await pool.query(
+    `SELECT event_type, entity_id, metadata_json
+       FROM pro_audit_events
+      WHERE tenant_scope_id = ? AND event_type IN (${expectedTypes.map(() => '?').join(', ')})
+      ORDER BY chain_sequence`,
+    [accountId, ...expectedTypes]
+  );
+  assert.deepEqual(events.map(row => row.event_type), expectedTypes);
+  assert.equal(Number(events[0].entity_id), productId);
+  assert.equal(Number(events[1].entity_id) > 0, true);
+  assert.equal(events[2].entity_id, transfer.body.reference);
+  assert.equal(Number(events[3].entity_id), productId);
+  assert.equal(Number(events[4].entity_id), productId);
+  assert.equal(Number(events[5].entity_id), Number(disposable.body.produit.id));
+  assert.equal(Number(events[6].entity_id), Number(disposable.body.produit.id));
+
+  const metadata = events.map(row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json);
+  assert.ok(metadata[0].fields_present.includes('description'));
+  assert.equal(metadata[0].catalogue_type, 'produit');
+  assert.equal(Number(metadata[0].initial_stock_quantity), 5);
+  assert.equal(Number(metadata[1].quantity_before), 5);
+  assert.equal(Number(metadata[1].quantity_delta), 2);
+  assert.equal(Number(metadata[1].quantity_after), 7);
+  assert.equal(Number(metadata[2].quantity), 3);
+  assert.equal(Number(metadata[2].source_quantity_before), 7);
+  assert.equal(Number(metadata[2].source_quantity_after), 4);
+  assert.equal(Number(metadata[2].target_quantity_before), 0);
+  assert.equal(Number(metadata[2].target_quantity_after), 3);
+  assert.equal(Number(metadata[3].resulting_stock_quantity), 9);
+  assert.ok(metadata[3].fields_updated.includes('prix_ht'));
+  assert.equal(Number(metadata[4].quantity_delta), 2);
+  assert.equal(Number(metadata[4].resulting_stock_quantity), 9);
+  assert.equal(metadata[6].stock_managed, true);
+
+  const [createdCount] = await pool.query(
+    "SELECT COUNT(*) AS total FROM produits WHERE user_id = ? AND nom = ?",
+    [accountId, productBody.nom]
+  );
+  assert.equal(Number(createdCount[0].total), 1, 'le rejeu idempotent ne doit pas créer un deuxième produit');
+  const serializedMetadata = JSON.stringify(metadata);
+  assert.doesNotMatch(serializedMetadata, /Produit privé|REF-PRIVEE-CATALOGUE|Catégorie privée|Description privée|Motif privé|Entrepôt privé|Adresse entrepôt privée/i,
+    'les noms, références, descriptions, motifs et adresses ne doivent pas être copiés dans les métadonnées HMAC');
+  assert.equal((await verifyAuditChain(accountId)).valid, true);
+
+  // Une erreur de signature doit annuler les mouvements de stock et les modifications catalogue.
+  const previousKeyring = process.env.AUDIT_LOG_HMAC_KEYRING;
+  const invalidKeyring = '{';
+  try {
+    process.env.AUDIT_LOG_HMAC_KEYRING = invalidKeyring;
+
+    const failedAdjustment = await request(app)
+      .post('/api/pro/inventory/adjustments')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ produit_id: productId, entrepot_id: mainWarehouse.id, quantite: 1, motif: 'Rollback ajustement privé' });
+    assert.equal(failedAdjustment.status, 500, failedAdjustment.text);
+
+    const failedTransfer = await request(app)
+      .post('/api/pro/inventory/transfers')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        produit_id: productId,
+        entrepot_source_id: mainWarehouse.id,
+        entrepot_destination_id: secondaryWarehouseResponse.body.id,
+        quantite: 1
+      });
+    assert.equal(failedTransfer.status, 500, failedTransfer.text);
+
+    const failedUpdate = await request(app)
+      .put('/api/produits/' + productId)
+      .set('Authorization', 'Bearer ' + token)
+      .send({ nom: 'Modification qui doit être annulée' });
+    assert.equal(failedUpdate.status, 500, failedUpdate.text);
+
+    const failedCreateKey = 'catalogue-audit-rollback-20261211';
+    const failedCreate = await request(app)
+      .post('/api/produits')
+      .set('Authorization', 'Bearer ' + token)
+      .set('Idempotency-Key', failedCreateKey)
+      .send({ nom: 'Produit création rollback', type_catalogue: 'produit', stock: 0 });
+    assert.equal(failedCreate.status, 500, failedCreate.text);
+
+    const [[stockState]] = await pool.query(
+      'SELECT p.stock, p.nom, SUM(CASE WHEN s.entrepot_id = ? THEN s.quantite ELSE 0 END) AS source_stock, SUM(CASE WHEN s.entrepot_id = ? THEN s.quantite ELSE 0 END) AS target_stock FROM produits p LEFT JOIN pro_stocks_entrepots s ON s.user_id = p.user_id AND s.produit_id = p.id WHERE p.id = ? AND p.user_id = ? GROUP BY p.id',
+      [mainWarehouse.id, secondaryWarehouseResponse.body.id, productId, accountId]
+    );
+    assert.equal(Number(stockState.stock), 9);
+    assert.equal(Number(stockState.source_stock), 6);
+    assert.equal(Number(stockState.target_stock), 3);
+    assert.equal(stockState.nom, 'Produit privé audit modifié');
+
+    const [[failedProductCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM produits WHERE user_id = ? AND nom = ?',
+      [accountId, 'Produit création rollback']
+    );
+    assert.equal(Number(failedProductCount.total), 0);
+
+    const [[failedReceiptCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM idempotency_receipts WHERE user_id = ? AND scope = ? AND idempotency_key = ?',
+      [accountId, 'produits', failedCreateKey]
+    );
+    assert.equal(Number(failedReceiptCount.total), 0, 'le reçu idempotence et le produit doivent être annulés ensemble');
+    assert.equal((await verifyAuditChain(accountId)).valid, true);
+  } finally {
+    if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
+  }
+});
+
 after(async () => {
   try {
     if (accountId) {
