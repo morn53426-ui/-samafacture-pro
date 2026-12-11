@@ -58,7 +58,7 @@ GitHub signale la PR #240 comme non fusionnable (`mergeable=false`). Le retard d
 
 ## Branches sécurité anciennes #243 et #244
 
-Les PR #243 et #244 utilisent encore comme `base_sha` l’ancien commit `c24e4328896f3147cb889fce9a2578ee6afc5391) de la branche du lot 1. La branche actuelle de #240 est au SHA `5bf202a141e088845b1737c7350b2c5b75bd7b10`, soit 138 commits plus loin que ce point de base selon le compare GitHub.
+Les PR #243 et #244 utilisent encore comme `base_sha` l’ancien commit `c24e4328896f3147cb889fce9a2578ee6afc5391` de la branche du lot 1. La branche actuelle de #240 est au SHA `5bf202a141e088845b1737c7350b2c5b75bd7b10`, soit 138 commits plus loin que ce point de base selon le compare GitHub.
 
 - #244 : ouverte, brouillon, `mergeable=false`.
 - #243 : ouverte, brouillon, `mergeable=true`, mais base obsolète.
@@ -138,11 +138,11 @@ Cette intersection est un indicateur de risque de réconciliation, pas un résul
 ## Portage prioritaire à vérifier
 
 - `server/routes/professionnel.js` : le découpage récent en modules de domaines et les ajouts des lots de sécurité/audit ne doivent pas être superposés en écrasant les nouveaux modules. Vérifier en particulier les ajouts #328/#329 de remboursement, acomptes, avoirs et caisse.
-- `server/routes/auth.js`, `server/middleware/auth.js`, `server/utils/free-trial.js), `server/tests/free-trial.test.js` : préserver la durée de 7 jours de `main` et le cycle d’audit de #331, sans réinitialiser les essais historiques.
-- `server/config/db.js`, `server/config/backup.js`, `server/restore-backup.js), `docker-compose.yml) : conserver le durcissement SQL, les comptes séparés, le worker de sauvegarde et les configurations de déploiement/staging.
+- `server/routes/auth.js`, `server/middleware/auth.js`, `server/utils/free-trial.js`, `server/tests/free-trial.test.js` : préserver la durée de 7 jours de `main` et le cycle d’audit de #331, sans réinitialiser les essais historiques.
+- `server/config/db.js`, `server/config/backup.js`, `server/restore-backup.js`, `docker-compose.yml` : conserver le durcissement SQL, les comptes séparés, le worker de sauvegarde et les configurations de déploiement/staging.
 - `server/package.json` et `server/package-lock.json` : recalculer la résolution combinée et exécuter `npm audit` sur le résultat, sans réintroduire l’ancienne version vulnérable d’un paquet.
-- `public/js/whatsapp-share.js) : vérifier que le correctif du destinataire #298 demeure présent, sans duplication de logique.
-- `server/utils/pdf.js), routes facture et tests associés : conserver les corrections d’impression, de pagination et de données longues.
+- `public/js/whatsapp-share.js` : vérifier que le correctif du destinataire #298 demeure présent, sans duplication de logique.
+- `server/utils/pdf.js`, routes facture et tests associés : conserver les corrections d’impression, de pagination et de données longues.
 
 ## Recommandation après cette analyse
 
@@ -160,7 +160,7 @@ La PR #329 ajoute les appels `appendAuditEvent` dans l’ancien fichier monolith
 - `POST /cash/registers` → `cash_register.created` ;
 - `POST /cash/registers/:id/operations` → `cash_operation.created`.
 
-Dans `main), ces routes se trouvent désormais dans `server/routes/professionnel/sales-team.js`. Les fichiers `sales-team.js`, `operations.js` et `shared.js` examinés ne contiennent pas d’appel `appendAuditEvent` au moment du contrôle.
+Dans `main`,  ces routes se trouvent désormais dans `server/routes/professionnel/sales-team.js`. Les fichiers `sales-team.js`, `operations.js` et `shared.js` examinés ne contiennent pas d’appel `appendAuditEvent` au moment du contrôle.
 
 Point essentiel : le code de crédit d’avoir présent dans `sales-team.js` contient déjà les contrôles d’éligibilité de facture active, la revalidation au moment de la validation et le verrouillage transactionnel, apportés par la PR #337 réellement fusionnée dans `main`. Le patch #329 ne doit pas remplacer ces contrôles par son ancienne version monolithique. Il faut porter uniquement les événements d’audit et leurs assertions dans le module courant, en conservant les vérifications métier déjà présentes.
 

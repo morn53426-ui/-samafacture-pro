@@ -1,7 +1,7 @@
 # Audit de sécurité — registre, SQL, sauvegardes et paiements
 
 Date : 11 décembre 2026  
-HEAD de référence `main) : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
+HEAD de référence `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
 
 ## Éléments examinés
 

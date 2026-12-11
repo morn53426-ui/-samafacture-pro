@@ -7,9 +7,9 @@ HEAD vérifié de `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
 
 ### R1 — Divergence de la branche racine du registre (#240)
 - HEAD : `5bf202a141e088845b1737c7350b2c5b75bd7b10`.
-- Comparaison Git avec `main) : 79 commits en avance, 13 en retard, état `diverged`.
+- Comparaison Git avec `main` : 79 commits en avance, 13 en retard, état `diverged`.
 - GitHub indique `mergeable=false`.
-- Risque : omissions ou conflits sur les changements entrés dans `main) depuis la base de la pile.
+- Risque : omissions ou conflits sur les changements entrés dans `main` depuis la base de la pile.
 - Mesure : examiner les 13 commits en retard et leurs fichiers touchés ; préparer une branche de réconciliation distincte ; revalider tous les lots enfants. Aucun rebase forcé ni mise à jour destructive.
 
 ### R2 — Bases obsolètes des PR #243 et #244
@@ -20,8 +20,8 @@ HEAD vérifié de `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
 - Mesure : comparer les patches #243/#244 avec le contenu effectif de #301 et ses enfants ; établir une matrice des changements conservés avant toute décision.
 
 ### R3 — Absence du script d’inventaire non destructif demandé
-- `audit-branches-non-destructif.sh) : HTTP 404 à la racine de `main`.
-- `supprimer-branches-fusionnees.sh) : HTTP 404 à la racine de `main`.
+- `audit-branches-non-destructif.sh` : HTTP 404 à la racine de `main`.
+- `supprimer-branches-fusionnees.sh` : HTTP 404 à la racine de `main`.
 - Risque : inventaire automatisé non reproductible ; impossible d’inspecter les protections du script destructif absent.
 - Mesure : récupérer la version correcte depuis une source vérifiée ou créer un nouveau script d’inventaire en lecture seule sur branche dédiée, avec tests de syntaxe et dry-run. Ne jamais exécuter le script de suppression.
 
@@ -83,7 +83,7 @@ Aucune suppression de branche, PR, base, volume ou sauvegarde ; aucune fermeture
 Le code courant de `main` a `TRIAL_DAYS = 7`. #332 conserve encore 15 jours dans son code et ses attentes de test. Sa CI est verte sur ce comportement, mais ne valide donc pas l’alignement avec la politique actuelle.
 
 Le correctif déjà disponible est la chaîne #331 → #339 → #341 :
-- #339 porte le changement à 7 jours dans `server/utils/free-trial.js`, `server/routes/auth.js), les tests et la documentation.
+- #339 porte le changement à 7 jours dans `server/utils/free-trial.js`, `server/routes/auth.js`, les tests et la documentation.
 - #341 conserve les deux tests Google/concurrence en remplaçant les attentes 15 jours par 7 jours.
 - Les CI des HEAD exacts #339 (4/4) et #341 (5/5) sont toutes terminées avec succès.
 

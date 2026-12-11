@@ -97,7 +97,7 @@ Les quatre workflows de chaque groupe sont revenus `status=completed`, `conclusi
 - #314 : `state=closed`, `merged=true`, merge commit `5bf202a141e088845b1737c7350b2c5b75bd7b10`, intégrée à la branche de #240 le 9 décembre 2026.
 - #337 : `state=closed`, `merged=true`, merge commit `01d66ebcfff07cc370947d86cd87b9c4607010af`, intégrée à `main` le 10 décembre 2026.
 
-Une PR fermée ne doit jamais être considérée comme fusionnée sans le champ GitHub `merged=true) et/ou un merge commit vérifié.
+Une PR fermée ne doit jamais être considérée comme fusionnée sans le champ GitHub `merged=true`) et/ou un merge commit vérifié.
 
 ## PR #243 et #244 — CI historique
 

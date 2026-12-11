@@ -1,7 +1,7 @@
 # Registre des tests de régression — SamaFacture-Pro
 
 Date de mise à jour : 11 décembre 2026  
-HEAD de référence `main) : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
+HEAD de référence `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
 
 ## Règle de preuve
 
@@ -82,7 +82,7 @@ La présence d’un fichier de test dans une PR ne prouve pas que chaque cas mé
 
 La politique actuellement présente dans `main` est `TRIAL_DAYS = 7`. La branche #341 a été examinée sur son contenu exact :
 - `server/utils/free-trial.js` : `TRIAL_DAYS = 7`.
-- `server/routes/auth.js` : insertions email/Google en `INTERVAL 7 DAY), métadonnées d’audit `duration_days: 7`.
+- `server/routes/auth.js` : insertions email/Google en `INTERVAL 7 DAY`, métadonnées d’audit `duration_days: 7`.
 - `server/tests/free-trial.test.js` : attentes de 7 jours.
 - `server/tests/google-account-concurrency.test.js` : test de création Google, événement d’audit et durée attendue de 7 jours.
 
