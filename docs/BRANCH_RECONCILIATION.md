@@ -33,6 +33,8 @@ La chaîne #326 → #332 est empilée. Les nombres de commits de chaque PR ne do
 
 La PR #319 a été fusionnée le 9 décembre 2026 à 22:42:57 UTC dans `integration/audit-ledger-hardening-20261209`. Le SHA de merge est `cfdab9fd250b2c9ba00e7376bb87673dc96ae7a0`.
 
+**Lignée vérifiée :** la comparaison du merge commit #319 `cfdab9fd250b2c9ba00e7376bb87673dc96ae7a0` vers le HEAD #301 `0641b72a8699791857fedb6eab88d7fd486cf85c` retourne `ahead`, 147 commits en avance et 0 en retard. Le HEAD #301 descend donc du merge commit #319. La correction de conservation des archives est présente dans cette pile, mais pas démontrée comme intégrée à main.
+
 ## 3. Paiements
 
 | PR | HEAD | Commits propres vs main | Retard vs main | État |
