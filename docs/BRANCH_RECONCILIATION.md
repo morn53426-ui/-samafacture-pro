@@ -370,3 +370,30 @@ HEAD `bbaecd6be05410c38c6ccbc0b89e6fd08c388f0f), base `main). Tests [48748232087
 
 ### Structure non résolue
 La divergence de #240 (79 ahead / 13 behind, `mergeable=false`) et le chevauchement de neuf fichiers entre #240/#348 subsistent. #301 conserve sa version de schéma v28. Les validations CI vertes de #348 ne résolvent pas automatiquement le graphe de migrations ni n'autorisent une fusion. Les PR restent ouvertes en brouillon.
+
+
+## Matrice des 13 commits de main absents de #240 — 11 décembre 2026
+
+Comparaisons contre le main actuel 59a4a383 :
+- #240 HEAD 5bf202a : main est 13 commits devant ; #240 a 79 commits non présents dans main ; diverged.
+- #301 HEAD 0641b72 : main est 13 commits devant ; #301 a 264 commits propres à la branche ; diverged par rapport au main, bien que mergeable contre sa base historique #240.
+- #326 HEAD b2f69d8 : main est 13 commits devant ; #326 a 268 commits propres à la branche ; diverged par rapport au main.
+
+Les 13 commits absents de la pile sont :
+1. 1a1652bf — WhatsApp : fallback du téléphone et code pays entreprise.
+2. 23659af2 — Dépendance unzipper corrigée avec override 0.12.5.
+3. b991a9bd — bcryptjs 3.0.3.
+4. f5d286db — nodemailer 10.6.4.
+5. 0544e4f7 — dotenv 18.0.10.
+6. d7ca1f50 — Gitleaks Action v3.
+7. 32cc8a0e — Redis 6.4.0.
+8. 898fb8ab — mysql2 3.26.0.
+9. 5027a3dd — clés RSA éphémères de fixtures de tests.
+10. 80c34bac — découpage du routeur professionnel par domaine.
+11. 01d66ebc — éligibilité des avoirs, verrouillage et concurrence.
+12. 14e5afbb — quick wins sécurité et runbooks staging/incident/release.
+13. 59a4a383 — essai gratuit ramené à 7 jours.
+
+Le diff global comprend notamment server/config/mysql-security-options.js, le passage de server/routes/professionnel.js à cinq modules, les scénarios de tests de sécurité MySQL, le staging et les runbooks. Le HEAD #240 ne possède pas le module MySQL TLS/RSA et garde le routeur monolithique. #301 conserve également le monolithe et, à son HEAD contrôlé, les dépendances et l'essai v15.
+
+Plan sûr : branche de convergence depuis main, portage métier sélectif des changements encore utiles de #301/#326, conservation du module sécurité MySQL et du découpage professionnel, puis migration d'audit canonique et monotone. Pas de rebase forcé ni de merge global.
