@@ -270,3 +270,46 @@ Constats code :
 - #348 reprend le pool MySQL protégé et l'architecture professionnelle refactorisée de main. Sa CI complète est verte, mais cette validation n'inclut pas automatiquement les 264 commits propres à #301.
 
 Décision : pas de rebase global ni de merge de #240/#301/#326. Créer une branche de convergence basée sur le HEAD actuel de main ; porter par domaine les changements métier encore utiles, préserver les commits listés, choisir une migration d'audit unique et monotone (main v25, #348 v26, #301 v28), puis relancer toute la CI et faire une revue humaine. Aucun rebase, retarget, merge ou fermeture n'a été exécuté.
+
+
+## Addendum — suivi des piles sécurité, sauvegarde et migrations, 11 décembre 2026
+
+### Réussites CI confirmées sur les HEAD exacts
+- PR #348, HEAD `17d4c920e842779025ee60ea4067a89b8b652977`, base `main`, 25 commits, 18 fichiers, ouverte en brouillon. ZIP, ESLint, Knip, Gitleaks et workflow Tests Node.js/MySQL sont tous `completed/success`. Le run [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) a aussi terminé avec succès la restauration réelle d'une sauvegarde chiffrée, le smoke test du cluster MySQL/Redis, la diffusion Socket.IO entre deux instances et la recette visuelle responsive avec données extrêmes.
+- PR #347, HEAD `24f23f648d3899c326e78205f2b90721509c7b1f`, 6 fichiers documentaires, ouverte en brouillon. ZIP [48750498029](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48750498029), Gitleaks [48750497981](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48750497981) et tests automatisés [48750497896](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48750497896) : tous `completed/success` sur ce SHA. Le job Node/MySQL, restauration, cluster, Socket.IO et recette responsive sont tous terminés en succès.
+- #243 : les quatre workflows Tests, ZIP, ESLint et Knip sont réussis sur `410fb8dec9a6cf1899ef41a3ca39fcfaeb736782`, mais la branche a divergé du parent vivant.
+- #244 : les quatre workflows Tests, ZIP, ESLint et Knip sont réussis sur `0bde422247572da0776ad3da90f5f6a85c9333cb`, mais la PR reste non fusionnable selon GitHub et sa base a fortement divergé.
+- #304, #305, #306, #307, #308, #309, #310, #320 et #322 : tests automatisés, ZIP, ESLint et Knip réussis sur chacun de leurs HEAD relevés. Ces succès individuels ne prouvent pas que les piles combinées sont compatibles.
+- Aucun run associé au HEAD actuel n'a été retourné pour #303 ni #321.
+
+### Divergence des branches sécurité contre leurs références de base vivantes
+| PR | HEAD | Avance / retard sur la branche de base vivante | CI HEAD |
+|---|---|---:|---|
+| #243 | `410fb8de` | 50 / 138 | 4 contrôles réussis |
+| #244 | `0bde4222` | 72 / 138 | 4 contrôles réussis |
+| #303 | `0e706097` | 22 / 128 | aucun run trouvé |
+| #304 | `a5403b9b` | 13 / 8 | 4 contrôles réussis |
+| #305 | `3c3bc3f2` | 14 / 167 | 4 contrôles réussis |
+| #306 | `ea81628d` | 9 / 128 | 4 contrôles réussis |
+| #307 | `2990a792` | 11 / 0 | 4 contrôles réussis |
+| #308 | `4f5bee91` | 17 / 128 | 4 contrôles réussis |
+| #309 | `fdd54381` | 9 / 0 | 4 contrôles réussis |
+| #310 | `fd06842e` | 5 / 128 | 4 contrôles réussis |
+| #320 | `da22dd33` | 30 / 0 | 4 contrôles réussis |
+| #321 | `0c3e3555` | 2 / 68 | aucun run trouvé |
+| #322 | `6188e480` | 12 / 152 | 4 contrôles réussis |
+
+### Collision migration #243 / #240 / #348
+La branche cible vivante `feat/compliance-audit-ledger-lot1-20261126` contient déjà `CURRENT_SCHEMA_VERSION = 26` et applique `015_audit_ledger.sql`. La branche #243 est 138 commits en retard sur cette cible ; son `server/config/db.js` porte aussi `CURRENT_SCHEMA_VERSION = 26`, mais ajoute `015_security_alerts_cases.sql` et ne reprend pas le runner `015_audit_ledger.sql` du parent vivant. Le runner n'exécute les migrations que si `meta.version < CURRENT_SCHEMA_VERSION` : un tenant déjà en v26 risque donc de ne jamais créer les tables d'alertes après un portage naïf. Les deux migrations utilisent en outre le préfixe 015 et le même palier v26. Décision : convergence requise ; garder le registre v26, porter les alertes en v27 / migration 016, rebaser #243 sur le parent vivant, puis revalider les upgrades v25→v27 et v26→v27.
+  
+### Piles parallèles et doublons
+- #243 et #244 partagent la même base de branche ; elles modifient toutes deux `server/app.js` et `server/config/db.js`.
+- #303/#304 se recouvrent sur le routeur et les tests d'alertes ; #304 diverge aussi de sa base vivante.
+- #305/#306/#308 portent des variantes superposées de `audit-ledger-schema.js`, `backup.js`, `backup-worker.js` et des tests de restauration.
+- #304/#307/#309/#310 se recouvrent sur les routes d'achats/stock et les tests de verrouillage ; garder un seul ordre de verrouillage canonique.
+- #321 reproduit exactement les changements de garde de restauration présents dans #323, déjà fusionnée dans la branche d'intégration audit-ledger-hardening. #321 n'a pas de CI HEAD et doit être considérée comme doublon à réconcilier, sans la fermer automatiquement.
+
+### PR #350 — correctif de tests v26 devenu redondant
+#350 reste ouverte en brouillon sur HEAD `492b856785bd5c4de1e5a7d136d9bcb5105b5d05`, base initiale `02b43e5b7cc02581028aaaaae9aa168206afd007`. La branche parente #348 a depuis avancé à `17d4c920e842779025ee60ea4067a89b8b652977` ; comparaison au parent vivant : #350 est 6 commits en avance et 12 en retard. Ses six modifications de tests v26 sont maintenant déjà présentes dans le diff de #348. Aucun run CI n'a été retourné pour le HEAD #350. Garder la PR ouverte mais ne pas intégrer sa copie séparément.
+
+Les résultats de recette CI ci-dessus ne constituent pas une validation Safari réelle ni un déploiement de production. Aucune PR n'a été fermée ou fusionnée pendant cet audit.
