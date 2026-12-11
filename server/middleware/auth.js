@@ -1,7 +1,8 @@
 const jwt = require('jsonwebtoken');
-const { pool } = require('../config/db');
+
 const { getSessionContext } = require('../utils/session');
 const { readSessionToken } = require('../utils/session-cookie');
+const { expireTrialIfDue } = require('../services/free-trial-lifecycle');
 
 // Méthodes qui modifient un état côté serveur — précisément celles qu'une requête intersites
 // forgée (CSRF) chercherait à déclencher. GET/HEAD/OPTIONS ne devraient jamais avoir d'effet de
@@ -57,13 +58,8 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ error: 'Session invalide ou expirée. Veuillez vous reconnecter.' });
     }
     if (Number(account.trial_expired) === 1) {
-      await pool.query(
-        `UPDATE users
-         SET plan = 'gratuit', trial_status = 'expired'
-         WHERE id = ? AND trial_status = 'trialing'
-           AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-        [payload.id]
-      );
+      // La transition et sa preuve HMAC sont atomiques et idempotentes entre workers.
+      await expireTrialIfDue(payload.id);
       account.plan = 'gratuit';
       account.trial_status = 'expired';
     }
