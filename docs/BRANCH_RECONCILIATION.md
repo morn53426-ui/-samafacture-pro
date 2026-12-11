@@ -165,3 +165,47 @@ Dans `main), ces routes se trouvent désormais dans `server/routes/professionnel
 Point essentiel : le code de crédit d’avoir présent dans `sales-team.js` contient déjà les contrôles d’éligibilité de facture active, la revalidation au moment de la validation et le verrouillage transactionnel, apportés par la PR #337 réellement fusionnée dans `main`. Le patch #329 ne doit pas remplacer ces contrôles par son ancienne version monolithique. Il faut porter uniquement les événements d’audit et leurs assertions dans le module courant, en conservant les vérifications métier déjà présentes.
 
 Cette inspection confirme un portage manuel nécessaire, pas une fusion de fichiers ou une simple résolution automatique de conflit. Les tests associés doivent confirmer que l’événement est écrit dans la même transaction SQL que l’opération métier, que les refus/rollbacks ne créent pas d’événement de succès et que les courses concurrentes conservent leurs protections.
+
+
+## Mise à jour de la pile des essais — 11 décembre 2026, 07:25 UTC
+
+La vérification fraîche des métadonnées des PR confirme le graphe suivant, sans modification des bases :
+```text
+#330
+└── #331  feat/audit-ledger-trial-lifecycle-20261210
+    ├── #332  test/trial-audit-google-concurrency-20261210       [15 jours — ancienne règle]
+    └── #339  fix/trial-seven-days-parent-331                    [7 jours]
+        └── #341  fix/trial-seven-days-google-332-stacked         [7 jours + tests Google/concurrence]
+```
+
+| PR | Base exacte | HEAD | Commits propres sur sa base | Fichiers modifiés | Conclusion |
+|---|---|---|---:|---:|---|
+| #331 | HEAD #330 `cceab113eaf7eead98afb537b2cbbd1ef9d9d2bf` | `0d596765db5e2ea86b1b9b085d254fc27fb43589` | 3 | 5 | Socle cycle de vie, 7 jours à porter depuis main |
+| #332 | HEAD #331 `0d596765db5e2ea86b1b9b085d254fc27fb43589` | `2d2008c1e997ddc7f54ffa3433d88d54b252d740` | 8 | 2 | Tests Google/concurrence, attentes de 15 jours |
+| #339 | HEAD #331 `0d596765db5e2ea86b1b9b085d254fc27fb43589` | `4f02bf6653faf1f3b5545bba2527b1f63c535783` | 9 | 9 | Correctif de politique 7 jours |
+| #341 | HEAD #339 `4f02bf6653faf1f3b5545bba2527b1f63c535783` | `c0a97b9108b4fba6e873108c8fbf3d0d1c0b49d4` | 2 | 2 | Correctif de tests Google/concurrence alignés à 7 jours |
+
+Les quatre PR sont ouvertes, en brouillon et non fusionnées. GitHub les marque fusionnables à la dernière interrogation.
+
+### Comparaison exacte #332 / #341
+
+Les branches divergent depuis #331 :
+- #332 : 8 commits propres de test, base #331 ;
+- #341 : 11 commits depuis #331 (9 commits de #339 + 2 commits spécifiques de #341).
+
+Les deux branches modifient `server/tests/free-trial.test.js` et `server/tests/google-account-concurrency.test.js`. Une comparaison ligne à ligne des assertions confirme que #341 conserve les tests de concurrence et les assertions d’événement de #332, en remplaçant uniquement les attentes de durée de 15 par 7 jours. #341 inclut également le code applicatif de #339 ; #332 ne doit donc pas être intégrée indépendamment dans la pile.
+
+### Contrôle des sources sur #341
+
+Sur `fix/trial-seven-days-google-332-stacked` :
+- `server/utils/free-trial.js` expose `TRIAL_DAYS = 7` ;
+- `server/routes/auth.js` utilise `INTERVAL 7 DAY` pour la création email et Google et journalise `duration_days: 7` ;
+- `docs/security/AUDIT_LEDGER_OPERATIONS.md` documente les essais de 7 jours ;
+- `server/tests/free-trial.test.js` attend 7 jours ;
+- `server/tests/google-account-concurrency.test.js` attend 7 jours et conserve le scénario concurrent.
+
+Sur la branche #332, la constante, les parcours d'inscription et les tests attendent encore 15 jours. La CI de #332 est verte pour son propre comportement historique, mais cette règle n'est pas alignée avec `main`.
+
+### Ordre recommandé
+
+Conserver la chaîne #330 → #331 → #339 → #341. Garder #332 ouverte comme branche historique de tests, mais ne pas la fusionner séparément ni reporter ses assertions de 15 jours dans la pile. Avant toute intégration, actualiser et valider le parent #330/#331 selon l'ordre autorisé, puis exécuter une nouvelle CI sur les HEAD exacts.
