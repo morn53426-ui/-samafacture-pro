@@ -401,3 +401,23 @@ La cause la plus probable de l'ancien blocage est le nettoyage de fixtures : `pr
 - Artefact 16502905991, SHA-256 `686b67ff8e7196d4d3f51de3fbed7b673634c33fa3b73063ced92cec5d19cf5e`, expiration 25/12/2026 08:55:23 UTC.
 
 La prochaine mise à jour documentaire sur #347 déclenche une nouvelle CI ; les preuves ci-dessus sont attachées exclusivement aux HEAD indiqués.
+
+
+## Mise à jour — commits de main absents de la pile #240/#301/#326
+
+Comparaison actuelle :
+| PR | HEAD | Main en avance | Commits propres à la branche | Statut contre main |
+|---|---|---:|---:|---|
+| #240 | 5bf202a... | 13 | 79 | diverged, non mergeable |
+| #301 | 0641b72... | 13 | 264 | diverged |
+| #326 | b2f69d8... | 13 | 268 | diverged |
+
+Les 13 commits absents de la pile incluent : fix WhatsApp (#298), override unzipper 0.12.5, upgrades bcryptjs 3.0.3 / nodemailer 10.6.4 / dotenv 18.0.10 / Redis 6.4.0 / mysql2 3.26.0, Gitleaks v3, clés RSA temporaires de tests, routeur professionnel découpé, éligibilité/locking des avoirs, runbooks et staging sécurisés, essai gratuit 7 jours.
+
+Écarts les plus dangereux :
+- #240/#301 ne conservent pas buildMysqlSecurityOptions de main ; #348 le préserve.
+- #240/#301 gardent le routeur professionnel monolithique au lieu des cinq modules actuels.
+- #301 garde à son HEAD TRIAL_DAYS=15 et plusieurs dépendances antérieures aux versions main.
+- #301 est v28, #348 v26 ; le choix de migration doit être fait sur le parent réellement retenu, sans diminuer ni dupliquer les versions.
+
+Aucune branche de cette pile n'a été rebasée, fusionnée, retargetée ou fermée.
