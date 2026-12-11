@@ -196,6 +196,59 @@ async function genererPdfFacture(factureId, user) {
   }
 }
 
+
+function urlPdfHtmlAutorisee(url) {
+  return typeof url === 'string' && (
+    url === 'about:blank' ||
+    url.startsWith('blob:') ||
+    /^data:(?:image\/|font\/|application\/font-woff)/i.test(url)
+  );
+}
+
+// Render an internal report without a session token or network access.
+async function genererPdfDepuisHtml(html) {
+  if (typeof html !== 'string' || !html.trim()) throw new TypeError('Le contenu HTML du PDF est obligatoire.');
+  if (Buffer.byteLength(html, 'utf8') > 5 * 1024 * 1024) {
+    throw new RangeError('Le document HTML dépasse la limite de 5 Mo.');
+  }
+
+  await acquireSlot();
+  let page;
+  try {
+    const browser = await getBrowser();
+    page = await browser.newPage();
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+      if (urlPdfHtmlAutorisee(request.url())) request.continue();
+      else request.abort('blockedbyclient');
+    });
+    await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.emulateMediaType('print');
+    await page.evaluate(async () => {
+      if (document.fonts) await document.fonts.ready;
+      await Promise.all(Array.from(document.images).map(image => {
+        if (typeof image.decode === 'function') return image.decode().catch(() => {});
+        if (image.complete) return Promise.resolve();
+        return new Promise(resolve => {
+          image.addEventListener('load', resolve, { once: true });
+          image.addEventListener('error', resolve, { once: true });
+        });
+      }));
+    });
+    await page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    ));
+    const pdfData = await page.pdf({
+      format: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true, scale: 1
+    });
+    return Buffer.from(pdfData);
+  } finally {
+    if (page) await page.close().catch(() => {});
+    releaseSlot();
+  }
+}
+
 // Ferme proprement le navigateur Chromium partagé (s'il a été lancé). À appeler lors de
 // l'arrêt propre du serveur/worker, et dans le teardown des tests : sans cet appel, le
 // process Chromium reste ouvert indéfiniment (aucun `browser.close()` n'existait avant),
@@ -213,4 +266,4 @@ async function closeBrowser() {
   }
 }
 
-module.exports = { genererPdfFacture, closeBrowser, urlPdfAutorisee };
+module.exports = { genererPdfFacture, genererPdfDepuisHtml, closeBrowser, urlPdfAutorisee, urlPdfHtmlAutorisee };
