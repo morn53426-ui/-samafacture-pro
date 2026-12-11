@@ -220,3 +220,12 @@ HEAD actuel interrogé : `2b97478e9da1d79b1f79021afee83ba611031f59`. PR ouverte,
 Sur le run des tests, les étapes suivantes étaient terminées avec succès : validation Docker Compose et variables, build image, dépendances, smoke Redis Streams du PDF worker, détection Chromium, clé RSA publique MySQL CI, audit dépendances, vérification du script staging, tests, restauration réelle d’une sauvegarde chiffrée, smoke cluster MySQL/Redis et diffusion Socket.IO entre instances. La recette responsive extrême était encore en cours ; elle n’est pas déclarée réussie ici. Les captures restent à publier.
 
 Ne pas reporter ces statuts sur un SHA ultérieur sans nouvelle interrogation.
+
+
+## Dépendance exacte des PR paiement #345 et #346
+
+Le compare endpoint a été relancé sur les noms de branches exacts :
+- `test/checkout-provider-rejection-classification-20261211` → `fix/provider-rejection-invalid-json-20261211) : 3 commits en avance, 0 retard, merge-base égal au HEAD de #345 (`072d214edf06939b4b8cbe9f1eb56b77c2e2a073`).
+- La comparaison inverse établit que #345 est 3 commits en retard sur #346.
+
+Le HEAD #346 `b2403105160c85fc119c425a1e9c544485757134` est donc un descendant de #345 et constitue son prolongement. #346 est le candidat consolidé à la revue. Ne pas fusionner #345 et #346 en deux opérations séparées ; conserver #345 ouverte, sans fermeture ni retargeting.
