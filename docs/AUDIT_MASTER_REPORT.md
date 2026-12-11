@@ -145,3 +145,23 @@ Les statuts et SHA sont consignés dans `docs/PR_TRACKING.md` et les métriques 
 
 ### Décision
 Garder #240, #301–#332 et #348 ouvertes et intactes. Ne pas empiler #348 par-dessus #240 ni l’inverse sans branche dédiée de convergence du registre et du numéro de schéma. Examiner d’abord la divergence de #240 et la protection de connexion MySQL, puis relancer les suites sur les nouveaux HEAD exacts. Aucun test local, démarrage Docker local, restauration locale ou test Safari n’a été exécuté dans cette étape.
+
+
+## Incident CI #348 et correctif observé — 11 décembre 2026, 08:26 UTC
+
+### Échec initial exact
+- HEAD #348 `dac90a51cea0c89afa65dc2aacb997b81c31d29d`, run Tests Node.js/MySQL [48742045932](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045932) : `completed/failure`.
+- L'étape « Exécuter les tests » s'est terminée par `Process timed out after 12m`, code 124. Deux assertions du test `audit-ledger-professional-events.test.js` étaient en succès avant l'échec du fichier et le timeout du runner.
+- Rapport Node [diagnostic artifact 16500172146](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045932/artifacts/16500172146) : thread JS inactif, un processus enfant actif PID 10346, pipes actifs FD 23/25 ; pas de stack JS exploitable.
+
+### Cause probable étayée par les sources
+Le test crée des avoirs et des acomptes liés à une facture. Les tables `pro_avoirs` et `pro_acomptes` référencent `factures.id` avec `ON DELETE RESTRICT` dans `server/database/migrations/003_professional_modules.sql`. Le helper partagé `nettoyerUtilisateur()` ne les supprimait pas explicitement avant le compte. Si la suppression du compte échouait, l'ancien hook `after` n'appelait pas le teardown. Le journal CI n'a pas capturé le message SQL initial : cette cause est donc qualifiée de probable, pas démontrée par reproduction.
+
+### Correctif poussé sur #348
+- Nouveau HEAD : `02b43e5b7cc02581028aaaaae9aa168206afd007`.
+- Commit : [test(audit): nettoyer explicitement les avoirs avant les factures](https://github.com/morn53426-ui/-samafacture-pro/commit/02b43e5b7cc02581028aaaaae9aa168206afd007).
+- Le hook `after` supprime explicitement `pro_avoirs` et `pro_acomptes` avant `nettoyerUtilisateur()`, et place `teardownTestEnvironment()` dans un `finally` afin de fermer le serveur/pool même si le nettoyage échoue.
+- Sur ce nouveau SHA, ZIP #348 run 48744470055, ESLint 48744470082, Knip 48744470350 et Gitleaks 48744470149 sont `completed/success`. Tests Node/MySQL run [48744470126](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744470126) : `in_progress` lors du dernier contrôle ; aucune réussite globale revendiquée.
+
+### PR documentaire
+La PR #347 reste ouverte en brouillon sur HEAD `a91a9281f5231b80b3c640c3cccce073fe82b3b2`. ZIP 48744181571 et Gitleaks 48744181310 : succès. Tests automatisés 48744181387 : encore en cours, au smoke test de démarrage cluster MySQL/Redis au dernier relevé. Ces résultats doivent être relus sur le dernier HEAD après la présente mise à jour.
