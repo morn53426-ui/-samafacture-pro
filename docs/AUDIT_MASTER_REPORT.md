@@ -190,3 +190,36 @@ L'inventaire branches/PR est terminé au snapshot ci-dessus. Le workflow #301 a 
 - #343 HEAD `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` : workflow tests `48752011577` terminé avec succès ; ZIP, ESLint, Gitleaks et audit statique réussis.
 - #349 HEAD `d1a090b4b51292bc288f512787332d8bb4641e8d` : workflow tests `48751823643` terminé avec succès ; ZIP, ESLint, Gitleaks et audit statique réussis.
 - #351 HEAD `781b38e5cfd38209504e9a3add56be915dd79d3c` : PR documentaire ouverte, draft, non fusionnée, 18 commits, 7 fichiers ; tests `48753281236` encore en cours, Gitleaks et ZIP réussis.
+
+
+## 10. Candidat de consolidation découvert — audit du registre v2
+
+Une branche distante sans PR associée a été examinée : `feat/audit-ledger-consolidated-main-20261211-v2`, HEAD `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2`.
+
+Comparaison GitHub :
+- avec `main` : 39 commits en avance, 0 en retard ;
+- avec le HEAD #349 `d1a090b4b51292bc288f512787332d8bb4641e8d` : 6 commits en avance, 0 en retard ;
+- la variante v1 `99e8694b841229df6f03349c9e01ace6e6d794ad` diverge de v2 (8 commits de chaque côté). La v2 est donc la candidate la plus linéaire par rapport à #349.
+
+La v2 conserve le cœur et la migration de #349, et ajoute la documentation d'exploitation, les événements professionnels et tests de ces événements, ainsi que des changements tenant/auth et de compatibilité de schéma. Elle constitue une piste pour éviter d'intégrer séparément #348 et #349, mais n'est pas encore une PR et n'est pas déclarée prête à fusion.
+
+### CI du candidat v2
+
+Workflow Tests automatisés : run `48752640780`, HEAD `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2`. Au dernier relevé des jobs :
+- setup, build Docker, installation dépendances et smoke Redis Streams : réussis ;
+- vérification de dépendances/vulnérabilités : étape terminée avec succès ;
+- step d'exécution des tests : terminé avec succès ;
+- test de restauration chiffrée via les vrais clients MySQL : terminé avec succès ;
+- smoke test du cluster MySQL/Redis, diffusion Socket.IO entre deux instances : terminés avec succès ;
+- recette responsive visuelle : encore en cours ;
+- publication des captures : en attente.
+
+Les jobs Gitleaks, ESLint, audit statique et ZIP retournés sur ce HEAD sont réussis. Les logs de sortie complets du job n'ont pas été récupérés lors de cette consultation (endpoint du blob de logs renvoyant 404) ; aucun nombre de tests n'est donc avancé ici. [Run CI du candidat v2](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752640780).
+
+### Portée et limite découverte dans les routes professionnelles
+
+La revue de `server/routes/professionnel/sales-team.js` montre que les événements signés de certaines opérations (avoirs, acomptes, remboursements, liens de paiement, caisses et mouvements) sont insérés via `appendAuditEvent(..., conn)` dans la transaction SQL correspondante.
+
+En revanche, les routes `POST /orders`, `PUT /orders/:id/status` et `POST /orders/:id/delivery-note` continuent d'appeler `audit()` du module `server/routes/professionnel/shared.js`, qui écrit seulement dans l'ancien `pro_audit_logs` après l'opération et intercepte les erreurs d'écriture. Ces actions ne sont donc pas couvertes par la chaîne HMAC signée et ne disposent pas de la même garantie atomique. Il s'agit d'une limite de périmètre à résoudre si la cible est une couverture complète des opérations professionnelles.
+
+**Décision du relevé :** conserver la v2 comme meilleure base candidate à examiner ; ne pas créer une quatrième proposition de portage, ne pas fusionner #348/#349, et ne pas déclarer la v2 prête tant que la recette visuelle n'est pas terminée et que la portée des événements professionnels n'est pas validée.
