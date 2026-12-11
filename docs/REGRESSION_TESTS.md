@@ -104,3 +104,25 @@ Scénarios à maintenir simultanément :
 8. Aucune carte bancaire ni aucun paiement réel pendant les tests.
 
 Recommandation : utiliser #341 comme branche de tests consolidée pour le cycle de vie à 7 jours, sans fusionner #332 en parallèle. Les tests doivent être relancés si la base de la chaîne change.
+
+
+## Mise à jour de preuve CI — 11 décembre 2026, 08:18 UTC
+
+| PR | HEAD exact | Tests automatisés | Gitleaks | ESLint | Knip | ZIP source |
+|---|---|---|---|---|---|---|
+| #347 | `42192fa40bfb53fda37b2aa39c2f4dc93dbbdb99` | completed/success | completed/success | non retourné pour ce SHA | non retourné pour ce SHA | completed/success |
+| #348 | `dac90a51cea0c89afa65dc2aacb997b81c31d29d` | in_progress | completed/success | completed/success | completed/success | completed/success |
+
+Pour #348, le job Tests Node.js/MySQL `149836389722` reste actif à l’étape « Exécuter les tests ». Les étapes suivantes sont encore en attente : restauration réelle d’une sauvegarde chiffrée, smoke test cluster MySQL/Redis, diffusion Socket.IO entre deux instances Redis, recette responsive et publication des captures. Ne pas cocher ces validations avant les conclusions du run.
+
+Le test d’intégration de #348 couvre sept événements provenant des avoirs, d’un lien de paiement, de la caisse et d’une opération de caisse ; il vérifie la chaîne HMAC, des champs de métadonnées et les triggers append-only. Le code de test a été inspecté, mais son exécution n’est pas considérée réussie tant que le job #348 est en cours.
+
+### Tests bloquants de convergence des deux lignées
+- Appliquer les migrations #240, #301 et #348 uniquement sur bases MySQL isolées et distinctes.
+- Vérifier que la version de schéma est monotone et que les migrations v26 à v28 sont uniques et ordonnées.
+- Relancer le runner pour vérifier l’idempotence des triggers ; simuler une interruption entre tables et triggers.
+- Effectuer des append concurrents sur un tenant et sur deux tenants distincts.
+- Vérifier le rollback métier, puis les refus cross-tenant sur liste, intégrité, CSV et PDF.
+- Vérifier le pool MySQL contre le durcissement du HEAD actuel de `main` (TLS vérifié / RSA épinglée).
+
+Aucun de ces tests supplémentaires n’a été exécuté localement.
