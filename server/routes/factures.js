@@ -20,6 +20,7 @@ const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
@@ -684,6 +685,29 @@ router.post('/', async (req, res, next) => {
     if (docType === 'facture') {
       await appliquerAjustementsStock(conn, req.tenantId, invoiceWarehouseId, computedLignes.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite })));
     }
+
+    // Le signal de montant inhabituel est évalué dans la même transaction que la facture.
+    // Les métadonnées ne contiennent ni coordonnées du client ni libellé de lignes.
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      actorKind: 'user',
+      eventType: docType === 'facture' ? 'invoice.created' : 'quote.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: docType === 'facture' ? 'facture' : 'devis',
+      entityId: String(factureId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        document_type: docType,
+        total: Number(total),
+        currency: documentCurrency,
+        line_count: computedLignes.length
+      }
+    }, conn);
 
     await conn.commit();
     // Réutiliser la connexion déjà acquise jusqu'au finally : si 10 requêtes concurrentes
