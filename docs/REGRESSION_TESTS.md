@@ -261,3 +261,17 @@ Sur les HEAD exacts des PR #253 (`5a6763fc...`), #269 (`0643d2aa...`) et #270 (`
 
 ### Avoirs
 #337, fusionnée dans `main`, contient les tests refusant les avoirs sur devis/factures annulées et vérifiant la concurrence. Les patches correspondants de #336 sont identiques et ne constituent pas une seconde preuve indépendante. Le test de non-dépassement du TTC et le rollback des fixtures doivent rester dans la suite canonique.
+
+
+## Rectification des tests de checkout déjà présents sur main
+
+Les tests de checkout de `main` au HEAD `59a4a383c2717dec488174dd0fb2f9bed2da8651`, fichier `server/tests/invoice-checkout-concurrency.test.js` (blob `0fd28c23b10819c546a54e40e241c9359b7c9941`), couvrent déjà :
+- deux réservations concurrentes et unicité d'une réservation active ;
+- délais Wave et PayDunya ;
+- refus d'un checkout en présence d'un avoir brouillon ou d'un acompte non encaissé ;
+- throttling de polling provider et réconciliation via Wave ;
+- confirmation webhook PayDunya et idempotence d'un rejeu ;
+- refus cross-tenant ;
+- statuts terminaux Wave/PayDunya : une session Wave ouverte avec un paiement échoué n'est pas terminale, une session payée n'est pas une expiration, PayDunya pending n'est pas terminal.
+
+Les PR #253/#269/#270 ont chacune une CI verte sur leurs HEAD anciens, mais elles ne constituent pas le socle de ces tests actuels. Les tests de `main` sont le socle courant ; toute correction future doit d'abord démontrer un scénario non couvert ou un test échouant sur main. Aucun nouveau test local n'a été exécuté dans cet addendum.
