@@ -233,3 +233,15 @@ La séparation des privilèges dans #244 est pertinente, mais doit être validé
 
 ### Conflits de piles
 Les routes alertes (#303/#304), les variantes de validation du schéma de registre/sauvegarde (#305/#306/#308), et les changements d'ordre de verrous stock (#304/#307/#309/#310) se recouvrent. Les CI réussies sont isolées à chaque HEAD. Une suite combinée sur une branche de convergence reste nécessaire avant intégration.
+
+
+## Addendum — réservations checkout
+
+Les HEAD des #253, #269 et #270 ont des tests CI réussis mais sont respectivement 128, 57 et 54 commits derrière `main`, tous `mergeable=false`. Chaque PR modifie le même service `server/services/invoice-checkout-lifecycle.js` et les mêmes routes facture/professionnel ; leurs implémentations de réservation diffèrent :
+- #253/#270 retiennent le verrou facture et l'expiration enregistrée ; leur helper ne valide pas explicitement la liste des fournisseurs dans le code examiné.
+- #269 ajoute une whitelist `wave/paydunya`, une marge de 5 minutes au verrou local et un repli temporel par fournisseur pour détecter une session encore payable.
+
+La marge et le contrôle fournisseur de #269 sont des éléments à réévaluer lors de la convergence, pas un choix d'intégration automatique : tester l'appel réseau du prestataire, le décalage d'horloge, les webhooks tardifs, la reprise après panne et les paiements manuels concurrents. Ne pas fusionner les variantes indépendamment et ne pas activer de paiement réel.
+
+### Déduplication de la correction d'avoirs
+Les modifications de #336 sont identiques à #337, déjà fusionnée dans `main` : refus de créer/valider un avoir pour un devis ou une facture annulée, et tests correspondants. #336 vise une branche refactorisée qui a divergé 2 ahead / 4 behind de main ; vérifier le diff net avant tout portage additionnel.
