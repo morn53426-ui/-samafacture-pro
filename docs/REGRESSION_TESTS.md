@@ -204,3 +204,17 @@ Run [48748232087](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/
 Restauration chiffrée, cluster, Socket.IO, responsive et publication captures réussis ; 182 captures / 7 largeurs. Artefact 16502905991, SHA-256 `686b67ff8e7196d4d3f51de3fbed7b673634c33fa3b73063ced92cec5d19cf5e`.
 
 Les résultats sont associés aux HEAD exacts. La prochaine modification documentaire sur #347 relance la CI.
+
+
+## Cas de non-régression liés à la divergence legacy — 11 décembre 2026
+
+Les 13 commits absents de #240 doivent être conservés et testés lors de toute convergence :
+- WhatsApp : champ WhatsApp invalide → repli téléphone ; pays entreprise transmis.
+- Dépendances : unzipper 0.12.5, bcryptjs 3.0.3, nodemailer 10.6.4, dotenv 18.0.10, Redis 6.4.0, mysql2 3.26.0.
+- Connexion MySQL : clé publique RSA éphémère de test, épinglage RSA ou TLS vérifié, rejet de clés invalides, jamais de récupération publique non authentifiée.
+- Routeur professionnel : tous les domaines de l'ancien fichier monolithique mappés vers les cinq modules refactorisés ; ordre d'enregistrement et permissions conservés.
+- Avoirs : devis/facture annulée refusés, brouillon revalidé à l'approbation, demandes concurrentes sérialisées et cumul limité au TTC.
+- Essai gratuit : 7 jours pour les nouvelles inscriptions email et Google ; ne pas réinitialiser les dates existantes.
+- Staging : base/volumes distincts, MailHog, clés sandbox, pas de paiement live, runbooks de restauration/incidents.
+
+Ces scénarios sont des exigences de convergence ; ils ne sont pas déclarés manquants sur le HEAD #348 lorsque la suite courante prouve déjà leur passage. Chaque portage ultérieur doit avoir une CI liée au nouveau SHA.
