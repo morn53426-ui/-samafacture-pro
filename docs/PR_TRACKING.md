@@ -229,3 +229,20 @@ Le compare endpoint a été relancé sur les noms de branches exacts :
 - La comparaison inverse établit que #345 est 3 commits en retard sur #346.
 
 Le HEAD #346 `b2403105160c85fc119c425a1e9c544485757134` est donc un descendant de #345 et constitue son prolongement. #346 est le candidat consolidé à la revue. Ne pas fusionner #345 et #346 en deux opérations séparées ; conserver #345 ouverte, sans fermeture ni retargeting.
+
+
+## Revue technique ciblée #343 et #344 — 11 décembre 2026
+
+### #343 — wrapper Windows mysqldump
+Le code normalise les guillemets optionnels de `MYSQLDUMP_PATH`. Seuls les wrappers `.cmd/.bat` sous Windows passent par le shell et leur chemin complet est cité ; `.exe` reste `shell=false), tout comme les plateformes non Windows. Le smoke test crée un wrapper factice dans un chemin avec espaces sur un vrai runner Windows, vérifie sa sortie et le code retour, puis supprime son répertoire temporaire. La configuration reste locale opérateur, jamais issue d’une entrée HTTP.
+
+HEAD #343 `5f9b091d1e9ed122ca41e0bfbe9e80bdfe94cfef` : les six contrôles sont tous réussis, incluant restauration chiffrée, cluster MySQL/Redis, Socket.IO, recette visuelle et captures, plus le job Windows indépendant.
+
+### #344 — verrouillage produit
+Le helper déduplique, trie et verrouille les lignes produit du tenant au moyen de `SELECT ... FOR UPDATE`. Les deux routes de création de facture appellent ce helper à l’intérieur de la transaction avant insertion des lignes. Si le produit est déjà supprimé ou n’appartient pas au tenant, l’association est détachée, sans perdre le libellé, la quantité ni le prix.
+
+Les deux tests MySQL réels couvrent :
+- API publique ayant le verrou en premier : facture conservée avec `produit_id`, suppression refusée avec HTTP 409 ;
+- suppression gagnant avant la génération récurrente : facture générée avec `produit_id = NULL`, libellé, quantité et prix conservés.
+
+HEAD #344 `eea303e4694c2cbc254c9801fbfc7eb4e14347ed) : les cinq workflows sont terminés avec succès. Cette revue est ciblée sur les fichiers modifiés et n’équivaut pas à un audit exhaustif de toutes les routes du catalogue.
