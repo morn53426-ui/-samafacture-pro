@@ -239,3 +239,16 @@ La relecture ultérieure du run `48752640780` a confirmé que tous ses jobs sont
 - Gitleaks, ESLint, audit statique/Knip et ZIP : succès.
 
 Ce run complet fait de la v2 une candidate techniquement mieux validée que les portages indépendants #348/#349. La lacune de couverture signée des commandes et bons de livraison reste à résoudre ou à exclure formellement avant PR.
+
+
+## 11. Correction proposée — PR #353 (non validée)
+
+Une branche dédiée `fix/audit-ledger-sales-orders-delivery-atomic-20261211` a été créée depuis la candidate v2. La PR brouillon [#353](https://github.com/morn53426-ui/-samafacture-pro/pull/353) cible uniquement `feat/audit-ledger-consolidated-main-20261211-v2`, pas main.
+
+- HEAD : `e54abe9476f05ea255d5166d38a8ce3774dd6bac`.
+- Trois commits au-dessus de v2, aucun retard.
+- Deux fichiers modifiés : `server/routes/professionnel/sales-team.js` et `server/tests/audit-ledger-professional-events.test.js`.
+- Les trois opérations commande, changement de statut et bon de livraison écrivent désormais l'événement signé avant le commit et gardent l'ancien journal pour compatibilité.
+- Deux tests sont ajoutés : chemin de succès et rollback en cas de configuration HMAC invalide.
+
+À la dernière consultation, le HEAD était propre/mergeable selon GitHub, mais aucun check-run n'était encore retourné. Aucun test local n'a été exécuté. **Cette PR reste en attente de CI et de revue ; ne pas fusionner.**
