@@ -446,7 +446,6 @@ test('prestataires marchands et cycle achats : événements HMAC atomiques, mini
     .send({
       fournisseur_id: supplier.body.id,
       date_commande: '2026-12-11',
-      devise: 'XOF',
       notes: 'Note commande privée non auditée',
       lignes: [{ designation, quantite: 2, prix_unitaire: 600, tva: 18 }]
     });
