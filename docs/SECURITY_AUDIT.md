@@ -50,29 +50,47 @@ Dans la migration #349 `015_audit_ledger.sql` :
 
 La migration équivalente de #348 ne contenait pas ces deux triggers dans le fichier inspecté. Cette différence doit être réconciliée avant portage.
 
-## 2. Risques et preuves encore manquantes
+## 2. Preuves CI supplémentaires — HEAD #301
 
-1. **Frontière de privilèges SQL non certifiée.** Les triggers de ligne ne remplacent pas une séparation entre compte applicatif DML et compte de migration/administration. Vérifier les droits effectifs : UPDATE, DELETE, TRUNCATE, DROP, ALTER et gestion des triggers.
-2. **Atomicité des appels métier à prouver.** Le helper accepte une connexion existante, mais il faut vérifier que tous les événements critiques sont écrits dans la même transaction métier et que les échecs d'audit annulent bien l'opération correspondante.
+Le workflow [Tests automatisés, run 48643532105](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48643532105) est terminé en succès sur `0641b72a8699791857fedb6eab88d7fd486cf85c`. Les logs du job `Tests Node.js et MySQL` (ID `149499291880`) ont été examinés.
+
+Résultats observés dans le runner CI éphémère :
+
+- Provisionnement d'une base isolée et de comptes runtime, migration et sauvegarde distincts.
+- Vérification de la conformité des triggers par le compte de sauvegarde.
+- Vérification que le runtime peut effectuer du DML prévu, mais ne peut pas créer une table permanente et ne voit pas les définitions des triggers.
+- Vérification que le compte sauvegarde peut exporter les triggers avec mysqldump.
+- Tests d'audit signés : redaction, concurrence/intégrité de chaîne, immuabilité SQL, isolation stricte des tenants, pagination/filtres et atomicité de certains événements métier.
+- La CI fait état de 891 tests réussis, 0 échec et 1 test ignoré dans la suite générale ; le test de round-trip est lancé à part.
+- Le test distinct de sauvegarde/restauration chiffrée AES-256-GCM réussit sur des bases source/cible éphémères.
+- Le contrôle npm audit de ce HEAD renvoie 0 vulnérabilité dans le journal de ce job.
+
+Ces résultats sont des preuves CI du HEAD #301 et non un audit ou un test exécuté sur une installation de production.
+
+## 3. Risques et preuves encore manquantes
+
+1. **Frontière de privilèges SQL à compléter.** La CI vérifie notamment l'échec d'un `CREATE TABLE` avec le runtime, mais n'établit pas dans les logs inspectés le refus explicite de chaque opération `TRUNCATE`, `DROP`, `ALTER` et de la gestion des triggers. Vérifier tous les privilèges effectifs.
+2. **Atomicité des appels métier à compléter.** La CI montre des cas client/facture/encaissement atomiques, mais il faut inventorier tous les événements financiers/sécurité critiques et leur comportement en cas d'échec d'audit.
 3. **Redaction non exhaustive.** Le code masque certaines clés sensibles, les valeurs Bearer et les numéros de carte détectés. Une donnée personnelle insérée dans un champ libre non reconnu peut encore être conservée.
-4. **Isolation tenant à tester de bout en bout.** Les filtres par tenant sont présents, mais les scénarios adversariaux d'export et de vérification inter-tenant ne sont pas validés dans cet audit.
+4. **Isolation tenant à prolonger.** La CI couvre l'isolation stricte de certaines routes d'audit, mais les scénarios adversariaux exhaustifs couvrant tous les exports, webhooks et intégrations restent à tester.
 5. **Rotation des clés à tester.** Vérifier la vérification d'historiques signés par anciennes versions et le comportement quand une clé d'historique manque.
 6. **Persistance append-only.** Les triggers empêchent UPDATE/DELETE par ligne, mais ne constituent pas une protection contre toutes les opérations DDL ou une restauration administrative de la base.
 7. **Permissions de migration.** La création des triggers dans le cycle de migration doit être compatible avec le compte de migration réellement utilisé et ne doit pas exiger des privilèges permanents excessifs pour le compte runtime.
+8. **Chaîne d'approvisionnement Node.** Le journal CI signale que les scripts d'installation de `@scarf/scarf` et `puppeteer` ne sont pas encore couverts par `allowScripts`. Décider explicitement de leur approbation ou de leur désactivation selon la politique du projet.
 
-## 3. Tests complémentaires exigés
+## 4. Tests complémentaires exigés
 
 - Deux écritures simultanées sur un même tenant : séquences contiguës, absence de double tête.
 - Écritures simultanées sur deux tenants distincts : absence de blocage transversal injustifié.
 - Échec d'insertion après verrouillage : rollback complet, aucune tête avancée.
 - Altération de payload, hash, séquence ou clé : vérification invalide.
 - Rotation de clé avec keyring historique : historique ancien toujours vérifiable.
-- UPDATE/DELETE via rôle applicatif : refus SQL.
-- Tentative contrôlée de TRUNCATE/DDL via le compte applicatif : refus par les privilèges.
+- UPDATE/DELETE via rôle runtime : refus SQL.
+- Tentatives contrôlées de TRUNCATE/DROP/ALTER/CREATE TRIGGER via rôle runtime : refus par les privilèges.
 - Export inter-tenant et rôle sans `audit.export` : refus et absence de fuite.
 - Métadonnées avec secrets dans champs structurés et libres : politique de redaction testée.
 - Export CSV ouvert dans Excel/LibreOffice : aucune formule injectable.
 
-## 4. Statut
+## 5. Statut
 
-L'analyse est une revue de code ciblée sur la proposition #349 et les fichiers communs à #348. Aucun accès SQL réel, test d'intrusion, Gitleaks local, revue complète des routes ou vérification de configuration de production n'a été effectué. Aucun niveau de conformité ou de sécurité production n'est attribué.
+La revue statique est ciblée sur la proposition #349 et les fichiers communs à #348 ; les preuves d'intégration CI détaillées concernent le HEAD #301. Aucun test d'intrusion ni contrôle de privilèges sur une base de production n'a été effectué. Aucun niveau de conformité ou de sécurité production n'est attribué.
