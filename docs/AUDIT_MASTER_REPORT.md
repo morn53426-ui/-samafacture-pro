@@ -337,3 +337,17 @@ Les trois PR modifient les mêmes quatre chemins : `server/routes/factures.js`, 
 
 ### CI documentaire au moment de cet addendum
 Avant ce nouvel addendum, PR #347 était sur HEAD `f7c94b6722fb7ae05ebc028860599cd4a382cd0b` : ZIP [48752259847](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752259847) et Gitleaks [48752259833](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752259833) réussis ; Tests automatisés [48752259922](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752259922) en cours à l'initialisation des conteneurs. Le présent ajout changera encore le HEAD ; les nouveaux contrôles doivent être relus sur le SHA final après ces écritures.
+
+
+### Rectification après inspection directe du code actuel de main — checkout (11 décembre 2026)
+
+L'évaluation précédente des PR #253/#269/#270 ne tenait pas compte de l'implémentation plus récente déjà présente dans `main` au HEAD `59a4a383c2717dec488174dd0fb2f9bed2da8651). Inspection directe :
+- `server/services/invoice-checkout-lifecycle.js`, blob `cc4e49c086fffe4202f052dc858631332da2bdd8` : `findActiveInvoiceCheckout()` ne traite pas `expire_at` comme une libération automatique. Le commentaire impose une confirmation du prestataire ; l'expiration locale déclenche une réconciliation uniquement.
+- La même implémentation fournit `confirmedTerminalCheckoutStatus()` : Wave n'est terminal que lorsque `checkout_status === 'expired'`; PayDunya seulement pour `cancelled`, `canceled` ou `failed`. Les états incomplets/pending ne libèrent pas.
+- `reserveInvoiceCheckout()` verrouille la facture avec `FOR UPDATE`, vérifie le statut de la facture, les checkouts existants, les avoirs `brouillon` et les acomptes `a_encaisser`, puis contrôle le montant/devise avant insertion.
+- `server/routes/factures.js`, blob `d75a2c9c512fdb11dcb25e480185f333b4e386cb`, importe aussi les helpers d'avoir/checkout ; `server/routes/professionnel/sales-team.js`, blob `c49379ce9282170e7524b48fe1711fcf08361beb`, appelle les helpers et la réconciliation des checkouts. `server/routes/payment-webhooks.js`, blob `e140f606973e26ea32efbfcffdef64cd00361899`, utilise `confirmedTerminalCheckoutStatus` et conserve la réservation en cas d'erreur réseau/provider.
+- `server/tests/invoice-checkout-concurrency.test.js`, blob `0fd28c23b10819c546a54e40e241c9359b7c9941`, teste le verrou de concurrence, les durées Wave/PayDunya, le blocage par avoir en brouillon/acompte en attente, la réconciliation/provider polling, l'isolation tenant et les statuts terminaux confirmés.
+
+**Décision corrigée :** #253/#269/#270 sont des variantes plus anciennes/supersédées de logique déjà intégrée dans `main`, pas des candidats à porter/rebaser. Leurs helpers libèrent sur base de l'expiration locale seule, contrairement au code actuel qui exige un statut terminal du prestataire. Ne pas recopier leurs fichiers ni leur service sur `main`. Conserver leurs PR ouvertes conformément à la règle, mais ne pas les intégrer comme correctifs autonomes. Si un écart fonctionnel est identifié, créer d'abord un test de non-régression contre le comportement actuel, puis une PR ciblée sur le delta manquant seulement.
+
+Les CI de #253/#269/#270 restent des preuves historiques sur leurs SHA respectifs, et ne doivent pas être présentées comme la validation du checkout actuel. Le statut intégré courant est celui du code et des tests du HEAD `main`; aucune recette locale supplémentaire n'a été lancée dans ce suivi.
