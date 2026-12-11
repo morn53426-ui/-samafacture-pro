@@ -172,9 +172,9 @@ Les têtes suivantes ont changé après le premier relevé et remplacent les SHA
 
 | PR | HEAD actualisé | Écart à main (59a4a383...) | État CI observé |
 |---|---|---|---|
-| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | 9 en avance, 0 en retard | tests en cours ; ESLint, Gitleaks, audit statique, ZIP réussis |
-| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | 33 en avance, 0 en retard | tests en cours ; ESLint, Gitleaks, audit statique, ZIP réussis |
-| #351 | `333184719ef161639a2f9de978495efccb148a4e` | 12 en avance, 0 en retard | tests en cours ; Gitleaks et ZIP réussis |
+| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | 9 en avance, 0 en retard | tests, ESLint, Gitleaks, audit statique et ZIP réussis |
+| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | 33 en avance, 0 en retard | tests, ESLint, Gitleaks, audit statique et ZIP réussis |
+| #351 | `781b38e5cfd38209504e9a3add56be915dd79d3c` | 12 en avance, 0 en retard | tests en cours ; Gitleaks et ZIP réussis |
 
 #344 reste à `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` et #348 à `17d4c920e842779025ee60ea4067a89b8b652977`, tous contrôles Actions retournés réussis sur ces SHA. Les anciens succès #343 (`5f9b...`) et #349 (`db9bbc...`) ne remplacent pas la validation encore en cours de leurs nouveaux HEAD.
 
@@ -183,3 +183,10 @@ La PR #351 reste ouverte, en brouillon, non fusionnée et cible `main`. Elle con
 ### Actualisation des limites
 
 L'inventaire branches/PR est terminé au snapshot ci-dessus. Le workflow #301 a aussi démontré, dans un runner CI éphémère, une restauration chiffrée AES-256-GCM, un smoke cluster MySQL/Redis, un test Nginx et une recette Chromium responsive. Ces résultats ne constituent pas une validation locale, Safari, impression A4 physique ou production.
+
+
+### Dernière relecture CI — 11 décembre 2026, 09:20 UTC
+
+- #343 HEAD `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` : workflow tests `48752011577` terminé avec succès ; ZIP, ESLint, Gitleaks et audit statique réussis.
+- #349 HEAD `d1a090b4b51292bc288f512787332d8bb4641e8d` : workflow tests `48751823643` terminé avec succès ; ZIP, ESLint, Gitleaks et audit statique réussis.
+- #351 HEAD `781b38e5cfd38209504e9a3add56be915dd79d3c` : PR documentaire ouverte, draft, non fusionnée, 18 commits, 7 fichiers ; tests `48753281236` encore en cours, Gitleaks et ZIP réussis.
