@@ -216,3 +216,20 @@ Les 13 commits de main absents de #240 incluent plusieurs corrections de sécuri
 Le HEAD #240 ne comporte pas l'import MySQL sécurité dans server/config/db.js. Le HEAD #301 contrôlé utilise mysql2 ^3.11.0 et recrée un pool sans les options TLS/RSA visibles sur main. Le HEAD #348 les applique au pool et à la connexion de bootstrap.
 
 Les tests CI #348 sont verts ; cela valide son chemin, pas la sécurité exhaustive de toutes les anciennes routes de la pile. Avant de porter d'autres lots, conserver les options de connexion, les tests négatifs RSA/TLS et les contraintes de staging.
+
+
+## Addendum — collision des migrations d'audit et alertes, 11 décembre 2026
+
+### Conflit de version #243 vs registre d'audit déjà présent
+La base de branche vivante `feat/compliance-audit-ledger-lot1-20261126` est à `CURRENT_SCHEMA_VERSION = 26` et son runner applique `015_audit_ledger.sql`. #243 est 138 commits en retard sur cette branche et sa variante de `server/config/db.js` déclare également v26, mais appelle `015_security_alerts_cases.sql` sans reprendre le runner `015_audit_ledger.sql` du parent actuel. Cela crée deux versions incompatibles d'un palier v26 : sur une base déjà marquée v26, le test `meta.version < CURRENT_SCHEMA_VERSION` est faux et la migration d'alertes n'est pas rejouée. Une simple résolution textuelle de conflit ne suffit pas.
+
+**Correction architecturale à préparer :** préserver le registre d'audit v26 ; déplacer les alertes vers la migration 016, porter le schéma à v27, réutiliser les helpers/permissions du parent et mettre à jour le rollback correspondant. Exiger des recettes d'upgrade v25→v27 et v26→v27, dont une base ayant déjà le registre et des événements HMAC existants.
+
+### Durcissement du pool MySQL dans #244
+#244 crée un pool de migration dédié et une connexion racine de migration, mais son patch ne propage pas les options `mysql-security-options` aux deux connexions. Le `server/config/db.js` du HEAD actuel de `main` importe et applique `buildMysqlSecurityOptions` au pool et à la connexion initiale. Lors d'une convergence sur le socle actuel, ces options de TLS vérifié / clé RSA épinglée doivent être passées également au pool et à la connexion de migration ; ne pas réintroduire de récupération RSA non vérifiée ou contourner la validation des certificats.
+
+### Séparation runtime / migration
+La séparation des privilèges dans #244 est pertinente, mais doit être validée avec une identité de migration réellement distincte, l'absence de privilèges DDL du runtime, et un chemin d'upgrade/restart sûr. Vérifier que l'API ne reçoit pas de trafic quand `DB_SKIP_MIGRATIONS=true` et que la version du schéma est effectivement vérifiée avant écoute.
+
+### Conflits de piles
+Les routes alertes (#303/#304), les variantes de validation du schéma de registre/sauvegarde (#305/#306/#308), et les changements d'ordre de verrous stock (#304/#307/#309/#310) se recouvrent. Les CI réussies sont isolées à chaque HEAD. Une suite combinée sur une branche de convergence reste nécessaire avant intégration.
