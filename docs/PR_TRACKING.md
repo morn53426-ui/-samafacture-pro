@@ -421,3 +421,33 @@ Les 13 commits absents de la pile incluent : fix WhatsApp (#298), override unzip
 - #301 est v28, #348 v26 ; le choix de migration doit être fait sur le parent réellement retenu, sans diminuer ni dupliquer les versions.
 
 Aucune branche de cette pile n'a été rebasée, fusionnée, retargetée ou fermée.
+
+
+## Suivi des PR sécurité/sauvegarde — 11 décembre 2026
+
+| PR | État | HEAD abrégé | CI sur HEAD | Base vivante |
+|---|---|---|---|---|
+| #243 | ouverte, draft | `410fb8de` | Tests/ZIP/ESLint/Knip OK | +50 / −138 |
+| #244 | ouverte, draft, mergeable=false | `0bde4222` | Tests/ZIP/ESLint/Knip OK | +72 / −138 |
+| #303 | ouverte, draft | `0e706097` | aucun run retourné | +22 / −128 |
+| #304 | ouverte, draft | `a5403b9b` | Tests/ZIP/ESLint/Knip OK | +13 / −8 |
+| #305 | ouverte, draft | `3c3bc3f2` | Tests/ZIP/ESLint/Knip OK | +14 / −167 |
+| #306 | ouverte, draft | `ea81628d` | Tests/ZIP/ESLint/Knip OK | +9 / −128 |
+| #307 | ouverte, draft | `2990a792` | Tests/ZIP/ESLint/Knip OK | +11 / 0 |
+| #308 | ouverte, draft | `4f5bee91` | Tests/ZIP/ESLint/Knip OK | +17 / −128 |
+| #309 | ouverte, draft | `fdd54381` | Tests/ZIP/ESLint/Knip OK | +9 / 0 |
+| #310 | ouverte, draft | `fd06842e` | Tests/ZIP/ESLint/Knip OK | +5 / −128 |
+| #320 | ouverte, draft | `da22dd33` | Tests/ZIP/ESLint/Knip OK | +30 / 0 |
+| #321 | ouverte, draft | `0c3e3555` | aucun run retourné | +2 / −68 |
+| #322 | ouverte, draft | `6188e480` | Tests/ZIP/ESLint/Knip OK | +12 / −152 |
+
+`+` et `−` mesurent l'avance et le retard par rapport à la référence de base vivante nommée. Ils ne représentent pas les commits propres face à `main`.
+
+### PR fermées et fusionnées dans des branches d'intégration
+Les PR #311, #312, #313, #319, #323, #324 et #325 sont bien fermées avec `merged=true`, mais leurs bases sont des branches `integration/*` ou `fix/*`, pas `main`. Leur fusion ne prouve donc pas que leurs changements sont présents dans `main`.
+
+### PR #321 / #323 — même garde de restauration
+Les patches de `server/restore-backup.js` et `server/tests/backup.test.js` de #321 sont identiques à ceux de #323 (garde empêchant `RESTORE_ALLOW_NON_EMPTY=true` en production). #323 est déjà fusionnée dans `integration/audit-ledger-hardening-20261209`; #321 reste ouverte sur une autre pile et n'a aucun run CI pour son HEAD. Ne pas intégrer en doublon ; garder ouverte jusqu'à réconciliation.
+
+### PR #350 — branche de tests v26 obsolète
+#350 reste ouverte en brouillon, HEAD `492b856785bd5c4de1e5a7d136d9bcb5105b5d05`, base mémorisée `02b43e5b...`. Son parent #348 a avancé au HEAD `17d4c920...` ; la comparaison au parent vivant donne 6 ahead / 12 behind. Les six modifications de tests v26 de #350 sont déjà présentes dans la PR #348 actuelle. Aucun run CI exact n'a été retourné pour #350. Ne pas fusionner séparément et ne pas fermer automatiquement.
