@@ -429,3 +429,18 @@ La référence vivante `feat/compliance-audit-ledger-lot1-20261126` possède dé
 - #304, #307, #309 et #310 : `server/routes/factures.js`, `server/routes/professionnel.js`, `server/tests/stock.test.js` (à des degrés différents).
 
 Aucune branche n'a été rebasée, retargetée, supprimée ou fusionnée pendant ce contrôle.
+
+
+## Addendum — checkout et avoirs
+
+### Paiements — comparaison aux refs vivantes
+| PR | Branche de base | HEAD | Ahead | Behind | Fichiers communs checkout |
+|---|---|---|---:|---:|---|
+| #253 | `main` | `5a6763fc` | 9 | 128 | oui |
+| #269 | `main` | `0643d2aa` | 14 | 57 | oui |
+| #270 | `main` | `2efd4b02` | 7 | 54 | oui |
+
+#253, #269 et #270 changent les mêmes fichiers de routes facture/professionnel, le service `invoice-checkout-lifecycle.js` et le test de concurrence. Leurs bases déclarées sont anciennes ; elles doivent être portées sur le main actuel avant intégration, puis validées ensemble. Les CI sur les SHA listés sont toutes terminées en succès, mais n'effacent pas les divergences.
+
+### Avoirs
+#337 a été fusionnée dans `main` (2026-12-10 23:21:57 UTC). Le diff de #336 sur `sales-team.js` et `professional-tenant.test.js` est identique au diff de #337. #336 cible une branche `refactor/professional-routes-clean-pr-20261210` dont la tête est à 2 commits en avance / 4 en retard sur `main`. Ne pas reprendre le même correctif une deuxième fois.
