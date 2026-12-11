@@ -133,3 +133,53 @@ Aucun des deux scripts n'a été exécuté. Leur emplacement réel reste à dét
 6. Exécuter la matrice PDF A4/Safari, OHADA et abonnements dans un environnement isolé.
 
 **État final de ce relevé :** lecture GitHub, revue de code ciblée, inspection détaillée des logs CI #301 et documentation partielle réalisées ; aucune intégration de code applicatif effectuée.
+
+
+## 9. Addendum — inventaire exhaustif et protections (11 décembre 2026, actualisation)
+
+### Inventaire GitHub paginé
+
+L'inventaire a ensuite été terminé par pagination de toutes les pages GitHub :
+
+- **186 branches distantes** ;
+- **348 Pull Requests** : 73 ouvertes et 275 fermées ;
+- parmi les PR fermées : **175 fusionnées** et **100 fermées sans fusion**.
+
+Classification exclusive des branches selon la relation PR directe observée :
+- 73 têtes de PR ouverte ;
+- 71 têtes de PR fusionnée, sans PR ouverte sur le même nom ;
+- 23 têtes de PR fermée sans fusion, sans PR ouverte/fusionnée sur le même nom ;
+- 1 branche utilisée seulement comme base : `main` ;
+- 18 branches sans association directe en tête ou base de PR.
+
+L'inventaire détaillé avec les noms, SHA complets, classes et numéros de PR est dans [docs/BRANCH_INVENTORY_20261211.md](BRANCH_INVENTORY_20261211.md). Ce classement ne constitue jamais une autorisation de suppression : scripts, workflows, descendants et références externes restent à contrôler.
+
+### Ruleset actif sur main
+
+Le ruleset GitHub `protect main` (ID `27410527`) est actif et cible exactement `refs/heads/main`. Il impose :
+- interdiction de suppression de la branche ;
+- interdiction de force-push/non-fast-forward ;
+- passage par Pull Request ;
+- résolution des fils de revue et contrôle supplémentaire des modifications non attribuées ;
+- contrôles de statut stricts : `Tests Node.js et MySQL` et `Build complete source archive` ;
+- aucun acteur de bypass et `current_user_can_bypass=never`.
+
+**Réserve importante :** le nombre d'approbations obligatoires est configuré à **0** et aucun reviewer obligatoire n'est défini. Le ruleset impose donc une PR, mais ne garantit pas à lui seul une approbation humaine positive. L'endpoint classique `branches/main/protection` renvoie 403 à l'intégration ; le ruleset, qui est l'élément de protection effectivement consulté, est bien lisible.
+
+### Actualisation des HEAD de PR ayant bougé
+
+Les têtes suivantes ont changé après le premier relevé et remplacent les SHA historiques donnés plus haut pour toute décision actuelle :
+
+| PR | HEAD actualisé | Écart à main (59a4a383...) | État CI observé |
+|---|---|---|---|
+| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | 9 en avance, 0 en retard | tests en cours ; ESLint, Gitleaks, audit statique, ZIP réussis |
+| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | 33 en avance, 0 en retard | tests en cours ; ESLint, Gitleaks, audit statique, ZIP réussis |
+| #351 | `333184719ef161639a2f9de978495efccb148a4e` | 12 en avance, 0 en retard | tests en cours ; Gitleaks et ZIP réussis |
+
+#344 reste à `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` et #348 à `17d4c920e842779025ee60ea4067a89b8b652977`, tous contrôles Actions retournés réussis sur ces SHA. Les anciens succès #343 (`5f9b...`) et #349 (`db9bbc...`) ne remplacent pas la validation encore en cours de leurs nouveaux HEAD.
+
+La PR #351 reste ouverte, en brouillon, non fusionnée et cible `main`. Elle contient sept fichiers de documentation uniquement, dont l'inventaire exhaustif. Aucun code applicatif n'y est modifié.
+
+### Actualisation des limites
+
+L'inventaire branches/PR est terminé au snapshot ci-dessus. Le workflow #301 a aussi démontré, dans un runner CI éphémère, une restauration chiffrée AES-256-GCM, un smoke cluster MySQL/Redis, un test Nginx et une recette Chromium responsive. Ces résultats ne constituent pas une validation locale, Safari, impression A4 physique ou production.
