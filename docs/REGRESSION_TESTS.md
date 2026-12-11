@@ -140,3 +140,24 @@ Le commit #348 `02b43e5b7cc02581028aaaaae9aa168206afd007` supprime les deux type
 
 ### Revalidation à attendre
 Le run Tests Node/MySQL [48744470126](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744470126) est encore `in_progress` sur ce nouveau HEAD. Les contrôles ZIP, ESLint, Knip et Gitleaks du même SHA sont terminés avec succès. Les tests de restauration chiffrée, cluster MySQL/Redis, Socket.IO et responsive ne sont pas considérés validés avant l'achèvement de leurs étapes.
+
+
+## Mise à jour — résultats #347 et corrections #348, 11 décembre 2026
+
+### Résultat complet documenté sur #347
+HEAD `798717edf22764a89c6847b4b2edd8f820691eee), run [48744940316](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940316) : `completed/success), 875 tests, 873 pass, 0 fail, 2 skipped. Les étapes séparées ont aussi réussi :
+- restauration chiffrée réelle avec clients MySQL ;
+- cluster MySQL/Redis ;
+- Socket.IO entre deux serveurs ;
+- recette responsive worst : 182 captures, 7 largeurs.
+  
+Artefact captures 16500084786, SHA-256 `4e496e993111bffaf74bf0886eef2945737c624729f77224ec224e5d26b909b6`. Les workflows ZIP 48744940357 et Gitleaks 48744940414 sont aussi réussis.
+
+### Tests de migration v26 sur #348
+Les tests catalogue, dashboard, groupes, quota v7, upgrades v19/v20/v21 et abonnement ont été alignés sur la version finale 26. Les assertions de conservation des essais et des données restent actives ; l'échec secondaire `activeTrials=1` provenait du fait qu'un test v19 interrompu avant son nettoyage laissait son fixture actif.
+  
+### Export PDF du registre sur #348
+Un test d'intégration vérifie maintenant l'endpoint `/api/pro/audit-events/export.pdf` avec parsing binaire explicite Supertest, réponse 200, `Content-Type: application/pdf` et signature `%PDF-`. Le renderer HTML est désormais exporté depuis `server/utils/pdf.js`. CI du HEAD `38fba311...` encore en cours au dernier relevé ; la correction n'est pas déclarée validée.
+
+### Anciens échecs à ne pas attribuer au HEAD courant
+Le timeout 12 minutes du HEAD `dac90a51...` et les attentes version 25 du HEAD `02b43e5...` sont des runs historiques. Ils ont déclenché les correctifs décrits ci-dessus. Seul le run attaché à `38fba311...` déterminera l'état actuel.
