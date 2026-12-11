@@ -69,6 +69,7 @@ on:
       - 'server/tests/invoice-line-input-widths.test.js'
       - 'server/tests/invoice-tax-input-validation.test.js'
       - 'server/config/backup.js'
+      - 'server/scripts/test-mysqldump-windows.js'
       - 'server/tests/restore-backup-roundtrip.test.js'
       - 'server/tests/auth.test.js'
       - 'server/utils/google-account.js'
@@ -193,6 +194,7 @@ jobs:
           server/tests/invoice-line-input-widths.test.js
           server/tests/invoice-tax-input-validation.test.js
           server/config/backup.js
+          server/scripts/test-mysqldump-windows.js
           server/tests/restore-backup-roundtrip.test.js
           server/tests/auth.test.js
           server/utils/google-account.js
