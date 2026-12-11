@@ -451,3 +451,18 @@ Les patches de `server/restore-backup.js` et `server/tests/backup.test.js` de #3
 
 ### PR #350 — branche de tests v26 obsolète
 #350 reste ouverte en brouillon, HEAD `492b856785bd5c4de1e5a7d136d9bcb5105b5d05`, base mémorisée `02b43e5b...`. Son parent #348 a avancé au HEAD `17d4c920...` ; la comparaison au parent vivant donne 6 ahead / 12 behind. Les six modifications de tests v26 de #350 sont déjà présentes dans la PR #348 actuelle. Aucun run CI exact n'a été retourné pour #350. Ne pas fusionner séparément et ne pas fermer automatiquement.
+
+
+## Suivi des PR checkout et avoirs — 11 décembre 2026
+
+| PR | État | HEAD | Ahead / behind sur base vivante | CI |
+|---|---|---|---:|---|
+| #253 | ouverte, non draft, mergeable=false | `5a6763fc2a34100a2c37bc61c8626a6f66a644b3` | 9 / 128 vs main | Tests/ZIP/ESLint/Knip OK |
+| #269 | ouverte, draft, mergeable=false | `0643d2aaeca545310212fdb67436904d54203f0c` | 14 / 57 vs main | Tests/ZIP/ESLint/Knip OK |
+| #270 | ouverte, draft, mergeable=false | `2efd4b02a2e059b624806c2dad8c2eff2416f2ff` | 7 / 54 vs main | Tests/ZIP/ESLint/Knip OK |
+| #336 | ouverte, non draft, mergeable=true | `93f93653895996859fd0462dbd87c74e0f73a48f` | 3 / 0 vs sa base refactor (base elle-même 2 / 4 vs main) | aucun run retourné |
+| #337 | fermée, merged=true | `f25f25f55a01789c588a7bb7293e615c9dbf45fa` | PR fusionnée dans main | merged 2026-12-10 23:21:57 UTC |
+
+Les trois PR checkout changent les mêmes quatre chemins cœur. #269 a une validation du fournisseur et une marge locale de 5 minutes sur l'expiration ; #253/#270 sont des variantes différentes. Une seule lignée doit être retenue et adaptée au HEAD main après revue. Aucun paiement réel n'est activé.
+
+#336 porte le même patch fonctionnel et le même test de tenant que #337 déjà fusionnée. La laisser ouverte tant que l'utilisateur n'a pas autorisé sa fermeture, mais ne pas la réintégrer en double.
