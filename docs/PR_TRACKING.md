@@ -106,3 +106,16 @@ Ruleset GitHub `protect main` ID `27410527`, actif :
 L'API classique de protection de branche a renvoyé 403, mais le ruleset actif a été lu intégralement. Les détails de l'inventaire sont dans `docs/BRANCH_INVENTORY_20261211.md`.
 
 Aucune PR n'a été fusionnée ou fermée dans ce suivi ; aucune branche n'a été supprimée.
+
+
+## Branche de consolidation sans PR — candidate audit v2
+
+La branche `feat/audit-ledger-consolidated-main-20261211-v2` (HEAD `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2`) n'avait pas de PR associée au snapshot.
+
+- 39 commits en avance, 0 retard vs main.
+- 6 commits en avance, 0 retard vs HEAD #349.
+- run CI `48752640780` : tests, restauration chiffrée, smoke cluster, Socket.IO réussis ; recette visuelle encore en cours.
+- Gitleaks, ESLint, audit statique et ZIP réussis.
+- La variante v1 est divergente : +8/-8 par rapport à v2.
+
+La v2 est la meilleure piste identifiée pour consolider #349 avec les événements professionnels issus du portage parallèle. Elle n'est pas une PR, n'a pas été fusionnée et n'a pas été modifiée dans le cadre de ce suivi. Aucune nouvelle PR n'est ouverte afin d'éviter de multiplier des propositions superposées avant la fin de ses validations.
