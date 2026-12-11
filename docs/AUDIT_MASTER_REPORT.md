@@ -313,3 +313,27 @@ La branche cible vivante `feat/compliance-audit-ledger-lot1-20261126` contient d
 #350 reste ouverte en brouillon sur HEAD `492b856785bd5c4de1e5a7d136d9bcb5105b5d05`, base initiale `02b43e5b7cc02581028aaaaae9aa168206afd007`. La branche parente #348 a depuis avancé à `17d4c920e842779025ee60ea4067a89b8b652977` ; comparaison au parent vivant : #350 est 6 commits en avance et 12 en retard. Ses six modifications de tests v26 sont maintenant déjà présentes dans le diff de #348. Aucun run CI n'a été retourné pour le HEAD #350. Garder la PR ouverte mais ne pas intégrer sa copie séparément.
 
 Les résultats de recette CI ci-dessus ne constituent pas une validation Safari réelle ni un déploiement de production. Aucune PR n'a été fermée ou fusionnée pendant cet audit.
+
+
+## Addendum — paiements, avoirs et essai de convergence, 11 décembre 2026
+
+### Checkout et concurrence des paiements
+| PR | HEAD | Avance / retard sur `main` vivant | Mergeable | CI sur HEAD |
+|---|---|---:|---|---|
+| #253 | `5a6763fc2a34100a2c37bc61c8626a6f66a644b3` | 9 / 128 | non | Tests, ZIP, ESLint, Knip réussis |
+| #269 | `0643d2aaeca545310212fdb67436904d54203f0c` | 14 / 57 | non | Tests, ZIP, ESLint, Knip réussis |
+| #270 | `2efd4b02a2e059b624806c2dad8c2eff2416f2ff` | 7 / 54 | non | Tests, ZIP, ESLint, Knip réussis |
+
+Les trois PR modifient les mêmes quatre chemins : `server/routes/factures.js`, `server/routes/professionnel.js`, `server/services/invoice-checkout-lifecycle.js`, `server/tests/invoice-checkout-concurrency.test.js`, plus le workflow lint. Elles représentent des variantes du même verrou de réservation facture/checkout. #269 ajoute notamment une validation explicite du fournisseur et une marge de 5 minutes sur l'expiration de réservation, mais reste 57 commits derrière `main`. Les CI vertes sont isolées à leurs HEAD anciens et ne valident pas leur portage sur le code actuel. Recommander une seule implémentation canonique après rebase/portage, avec recette checkout concurrent, paiement manuel concurrent, annulation et expiration Wave/PayDunya. Aucun paiement réel n'a été activé ni exécuté.
+
+### Facturation / avoirs
+- #337 : fermée et réellement fusionnée dans `main` le 10 décembre 2026 à 23:21:57 UTC ; HEAD de la PR `f25f25f55a01789c588a7bb7293e615c9dbf45fa`.
+- #336 : toujours ouverte, non brouillon, base `refactor/professional-routes-clean-pr-20261210`, HEAD `93f93653895996859fd0462dbd87c74e0f73a48f`. Sa branche parente elle-même diverge de `main` (2 ahead / 4 behind). Les patches des deux fichiers modifiés (`server/routes/professionnel/sales-team.js` et `server/tests/professional-tenant.test.js`) sont identiques aux patches de #337 déjà fusionnée. #336 est donc redondante sur son contenu actuel ; la conserver ouverte selon la règle de conservation, ne pas réintégrer en double.
+  
+### Pile financière #240 / #301 / #326–#332 rafraîchie
+- #240 : `5bf202a141e088845b1737c7350b2c5b75bd7b10`, 79 commits en avance / 13 en retard sur `main`, `mergeable=false`.
+- #301 : `0641b72a8699791857fedb6eab88d7fd486cf85c`, base #240, 185 / 0.
+- #326 → #327 → #328 → #329 → #330 → #331 → #332 : chaque maillon reste empilé et en avance / retard sur son parent direct de 4/0, 3/0, 9/0, 4/0, 3/0, 3/0, 8/0 respectivement. Toutes restent ouvertes en brouillon. Cette cohérence parentale n'annule pas la divergence initiale de #240 avec `main`.
+
+### CI documentaire au moment de cet addendum
+Avant ce nouvel addendum, PR #347 était sur HEAD `f7c94b6722fb7ae05ebc028860599cd4a382cd0b` : ZIP [48752259847](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752259847) et Gitleaks [48752259833](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752259833) réussis ; Tests automatisés [48752259922](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752259922) en cours à l'initialisation des conteneurs. Le présent ajout changera encore le HEAD ; les nouveaux contrôles doivent être relus sur le SHA final après ces écritures.
