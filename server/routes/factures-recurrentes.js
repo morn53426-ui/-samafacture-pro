@@ -6,6 +6,7 @@ const { positiveNumber, percentage } = require('../utils/validation');
 const { computeTotals, insererLignesFacture, ajusterStockFacture, resoudreEntrepotFacture } = require('./factures');
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { localDateString } = require('../utils/local-date');
+const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 
 const router = express.Router();
 function parseBooleanInput(value, fieldName, fallback) {
@@ -434,6 +435,13 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false } = {}
     // brut (sans tenir compte de la remise), ce qui surestimait la TVA des factures
     // générées automatiquement dès qu'un modèle récurrent avait une remise configurée.
     const { computedLignes, sous_total, total_tva, total, remise: remiseAppliquee } = computeTotals(lignes, modele.remise, modele.frais_livraison);
+
+    // Un produit supprimé depuis la création du modèle devient une ligne libre ;
+    // la désignation, la quantité et le prix restent conservés.
+    const lockedProductIds = await lockTenantProductIds(
+      conn, userId, computedLignes.map(line => line.produit_id)
+    );
+    detachMissingProductIds(computedLignes, lockedProductIds);
 
     // Numérotation atomique (même mécanisme que POST /api/factures)
     const prefix = 'FAC';

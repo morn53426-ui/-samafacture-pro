@@ -80,6 +80,9 @@ on:
       - 'server/tests/saas-subscription-simulation-runner.test.js'
       - 'server/config/scheduler.js'
       - 'server/tests/backup.test.js'
+      - 'server/utils/product-locking.js'
+      - 'server/tests/product-locking.test.js'
+      - 'server/tests/product-locking-races.test.js'
       - 'server/app.js'
       - 'server/utils/log-sanitizer.js'
       - 'server/tests/log-sanitizer.test.js'
@@ -205,6 +208,9 @@ jobs:
           server/tests/saas-subscription-simulation-runner.test.js
           server/config/scheduler.js
           server/tests/backup.test.js
+          server/utils/product-locking.js
+          server/tests/product-locking.test.js
+          server/tests/product-locking-races.test.js
           server/app.js
           server/utils/log-sanitizer.js
           server/tests/log-sanitizer.test.js
