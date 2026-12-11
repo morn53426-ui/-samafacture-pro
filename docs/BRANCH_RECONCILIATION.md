@@ -397,3 +397,35 @@ Les 13 commits absents de la pile sont :
 Le diff global comprend notamment server/config/mysql-security-options.js, le passage de server/routes/professionnel.js à cinq modules, les scénarios de tests de sécurité MySQL, le staging et les runbooks. Le HEAD #240 ne possède pas le module MySQL TLS/RSA et garde le routeur monolithique. #301 conserve également le monolithe et, à son HEAD contrôlé, les dépendances et l'essai v15.
 
 Plan sûr : branche de convergence depuis main, portage métier sélectif des changements encore utiles de #301/#326, conservation du module sécurité MySQL et du découpage professionnel, puis migration d'audit canonique et monotone. Pas de rebase forcé ni de merge global.
+
+
+## Addendum — comparaison aux références de branche vivantes, 11 décembre 2026
+
+Les valeurs ci-dessous sont des comparaisons du HEAD de chaque PR à la référence de base nommée actuellement, pas uniquement à l'ancien `base_sha` mémorisé dans l'objet PR.
+
+| PR | Branche base vivante | HEAD | Ahead | Behind | Note |
+|---|---|---|---:|---:|---|
+| #243 | `feat/compliance-audit-ledger-lot1-20261126` | `410fb8de` | 50 | 138 | base obsolète ; version de schéma v26 concurrente |
+| #244 | même branche | `0bde4222` | 72 | 138 | base obsolète ; mergeable=false |
+| #303 | `integration/security-alerts-lot2-v27-20261209` | `0e706097` | 22 | 128 | divergence |
+| #304 | `integration/security-alert-guards-v27-20261209` | `a5403b9b` | 13 | 8 | divergence ; recouvrement avec #303 et #307 |
+| #305 | `integration/audit-ledger-hardening-20261209` | `3c3bc3f2` | 14 | 167 | divergence forte |
+| #306 | `integration/security-alerts-lot2-v27-20261209` | `ea81628d` | 9 | 128 | divergence |
+| #307 | `integration/audit-ledger-drift-v27-20261209` | `2990a792` | 11 | 0 | parent aligné |
+| #308 | `integration/security-alerts-lot2-v27-20261209` | `4f5bee91` | 17 | 128 | divergence |
+| #309 | `integration/audit-ledger-drift-v28-20261209` | `fdd54381` | 9 | 0 | parent aligné |
+| #310 | `integration/security-alerts-lot2-v27-20261209` | `fd06842e` | 5 | 128 | divergence |
+| #320 | `integration/audit-ledger-hardening-20261209` | `da22dd33` | 30 | 0 | parent aligné |
+| #321 | `integration/stacked-security-stock-audit-verify-20261209` | `0c3e3555` | 2 | 68 | divergence, doublon probable de #323 |
+| #322 | `integration/audit-ledger-hardening-20261209` | `6188e480` | 12 | 152 | divergence forte |
+
+### Collision de migrations v26
+La référence vivante `feat/compliance-audit-ledger-lot1-20261126` possède déjà `CURRENT_SCHEMA_VERSION = 26` et appelle `015_audit_ledger.sql`. Le HEAD #243, 138 commits en retard sur cette référence, déclare aussi v26 mais ajoute `015_security_alerts_cases.sql` sans reprendre l'appel du registre d'audit du parent vivant. Comme les migrations de bases existantes ne sont relancées que si `meta.version < CURRENT_SCHEMA_VERSION`, un tenant déjà en v26 pourrait sauter la migration des tables d'alertes. Prévoir v27 + migration 016, puis mettre à jour tests et rollbacks ; ne pas diminuer la version ni remplacer le registre d'audit.
+
+### Piles avec fichiers communs
+- #243 et #244 : `server/app.js`, `server/config/db.js`.
+- #303 et #304 : workflows, documentation alertes, `server/routes/security-alerts.js`, `server/tests/security-alerts.test.js`.
+- #305, #306 et #308 : schéma d'audit, configuration de sauvegarde, worker et tests de restauration.
+- #304, #307, #309 et #310 : `server/routes/factures.js`, `server/routes/professionnel.js`, `server/tests/stock.test.js` (à des degrés différents).
+
+Aucune branche n'a été rebasée, retargetée, supprimée ou fusionnée pendant ce contrôle.
