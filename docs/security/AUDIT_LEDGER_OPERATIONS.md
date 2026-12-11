@@ -33,20 +33,32 @@ Les tables ne possèdent volontairement pas de clé étrangère vers `users` : l
 
 La migration v26 ajoute seulement les tables et les triggers du registre. Elle ne modifie ni ne supprime les données métier existantes.
 
-## Couverture portée par cette PR
+## Couverture HMAC livrée par la PR #352
 
-Cette PR active l'API et instrumente les événements métier suivants dans une transaction MySQL avec l'opération concernée :
-- authentification : inscription, connexion réussie (mot de passe/Google) et échec de connexion ;
-- clients : création, mise à jour (liste des champs modifiés) et suppression ;
-- facturation : création de facture et réception de paiement de facture ;
-- avoirs : création, validation ou rejet ;
-- acomptes : création et encaissement ;
-- remboursements : demande et changement de statut ;
-- liens de paiement : création ;
-- caisse : création d'une caisse et d'un mouvement.
+La migration v26 crée les tables du registre et les triggers d'immutabilité. Les routes HMAC et leurs tests couvrent actuellement les domaines suivants :
 
-Les lectures, vérifications d'intégrité et exports du registre sont également journalisés. Les événements de ces mutations métier sont ajoutés dans la même transaction MySQL que l'opération concernée : si l'écriture d'audit échoue, la mutation est annulée. Les métadonnées évitent notamment les motifs et références libres ainsi que les jetons et URL de paiement.
+- **Authentification** : `auth.account.registered`, `auth.login.succeeded`, `auth.login.failed`, `auth.logout`.
+- **Clients** : `client.created`, `client.updated`, `client.deleted`.
+- **Factures et encaissements** : `invoice.created` pour les factures émises (pas les devis) et `payment.received` pour les règlements reçus.
+- **Ventes et finances professionnelles** : `credit_note.created`, `credit_note.status_changed`, `deposit.created`, `deposit.received`, `refund.requested`, `refund.status_changed`, `payment_link.created`, `cash_register.created`, `cash_operation.created`.
+- **Accès au registre** : `audit.events.read`, `audit.events.integrity_checked`, `audit.events.exported`.
 
-**La couverture reste partielle et événementielle, pas exhaustive par domaine.** Toutes les modifications de profil, transitions de facture, opérations d'abonnement, webhooks et actions d'administration ne sont pas nécessairement instrumentés. Les journaux historiques `pro_audit_logs` restent présents. L'interface professionnelle du registre, les alertes et les dossiers d'investigation restent hors périmètre.
+### Interface et permissions
+
+L'interface du registre est intégrée à l'espace professionnel, indépendamment de la carte des intégrations. Elle propose filtres, pagination, vérification d'intégrité et exports CSV/PDF. La consultation exige `audit.read` ; les exports exigent séparément `audit.export`. Les rôles manager et comptable disposent de la consultation, mais pas de l'export par défaut. L'affichage des événements et métadonnées est échappé avant insertion dans le DOM.
+
+### Atomicité des événements
+
+Quand la route fournit la connexion MySQL existante à `appendAuditEvent`, l'écriture de l'événement HMAC partage la transaction avec la mutation métier. C'est le cas notamment des inscriptions/connexions réussies/déconnexions, du CRUD client, de la création de facture, de l'encaissement et des opérations financières professionnelles instrumentées. Une erreur de signature ou d'insertion annule alors la mutation associée.
+
+Les tentatives de connexion échouées et les opérations de lecture/vérification/export du registre sont journalisées dans leur propre transaction : elles ne valident pas une mutation métier qui leur serait associée.
+
+### Limites et dépendances restantes
+
+**Commandes et bons de livraison :** sur le HEAD de #352, ces routes écrivent encore dans l'ancien journal `pro_audit_logs` via le helper historique. La PR empilée #353 porte `order.created`, `order.status_changed` et `delivery_note.created` vers le registre HMAC ; elle ajoute aussi l'atomicité de la transition vers `preparee` lors de la création d'un bon de livraison. Cette couverture ne doit être considérée active qu'après fusion et validation de #353 sur son HEAD exact.
+
+Cette version ne prétend pas couvrir exhaustivement le cycle des abonnements/essais, la configuration des passerelles de paiement, les webhooks prestataires, les dépenses, les achats ou les paiements fournisseurs, ni les alertes et dossiers d'investigation. Les anciens journaux `pro_audit_logs` restent conservés ; aucune suppression de leur historique n'est effectuée.
+
+Les métadonnées sont normalisées, limitées en taille/profondeur et filtrées par clés sensibles. Elles peuvent toutefois contenir certains libellés métier (par exemple le nom transmis à `client.created`). Les événements conservent aussi tenant/acteur, IP, user-agent et identifiant de requête. Restreindre l'accès au registre et définir une durée de conservation opérationnelle appropriée ; ne jamais y ajouter de secret, jeton, URL de paiement ou motif libre.
 
 Ce registre améliore la détection d'altération, mais ne constitue ni une garantie inviolable contre un administrateur privilégié, ni une certification SYSCOHADA/OHADA, AML/KYC ou de conformité réglementaire.
