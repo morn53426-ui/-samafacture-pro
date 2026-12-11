@@ -247,3 +247,17 @@ Les contrôles Tests/ZIP/ESLint/Knip des HEAD #243, #244, #304–#310, #320 et #
 6. Concurrence stock sous ordre de verrouillage commun (produit → commande → lignes), y compris deadlock/retry et isolation tenant.
 
 Aucun test de convergence multi-PR n'a été exécuté dans cette étape.
+
+
+## Addendum — checkout et avoirs
+
+### Paiements en concurrence
+Sur les HEAD exacts des PR #253 (`5a6763fc...`), #269 (`0643d2aa...`) et #270 (`2efd4b02...`), les workflows Tests automatisés, ZIP, ESLint et Knip sont `completed/success`. Cependant, les trois PR sont divergées de `main` et changent les mêmes routes/services/tests. Les suites doivent être rejouées après portage sur un unique HEAD actuel, notamment pour :
+- réservation simultanée de deux checkouts pour la même facture ;
+- course entre checkout, paiement manuel et annulation ;
+- délai local versus expiration effective Wave/PayDunya ;
+- webhook tardif ou doublon après expiration ;
+- isolation tenant et idempotence.
+
+### Avoirs
+#337, fusionnée dans `main`, contient les tests refusant les avoirs sur devis/factures annulées et vérifiant la concurrence. Les patches correspondants de #336 sont identiques et ne constituent pas une seconde preuve indépendante. Le test de non-dépassement du TTC et le rollback des fixtures doivent rester dans la suite canonique.
