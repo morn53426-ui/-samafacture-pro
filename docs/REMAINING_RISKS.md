@@ -132,3 +132,8 @@ La branche n'a pas de PR. Ne pas créer une nouvelle proposition de fusion tant 
 Le workflow #48752640780 est maintenant complètement vert sur le candidat v2 : 890/892 tests Node/MySQL réussis (0 échec, 2 ignorés), npm audit sans vulnérabilité détectée, restauration AES-256-GCM 1/1 réussie, smoke MySQL/Redis, Socket.IO multi-instance et recette Chromium de 182 captures sur 7 largeurs réussis. Gitleaks, ESLint, Knip et ZIP sont également verts.
 
 Les avertissements npm sur les scripts d'installation de @scarf/scarf et puppeteer demeurent. La couverture HMAC des commandes et bons de livraison n'est pas acquise. Safari et l'impression A4 réelle ne sont toujours pas validés.
+
+
+## PR #353 — validation non terminée
+
+Le correctif ciblé est ouvert en brouillon sur la branche enfant de la v2. Le diff est limité à deux fichiers et GitHub le signale mergeable/clean, mais aucun check-run n'était disponible au snapshot. Tant que les tests et checks requis n'ont pas terminé sur le HEAD exact `e54abe9476f05ea255d5166d38a8ce3774dd6bac`, la correction reste non validée.
