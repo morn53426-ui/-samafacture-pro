@@ -97,7 +97,7 @@ Les quatre workflows de chaque groupe sont revenus `status=completed`, `conclusi
 - #314 : `state=closed`, `merged=true`, merge commit `5bf202a141e088845b1737c7350b2c5b75bd7b10`, intégrée à la branche de #240 le 9 décembre 2026.
 - #337 : `state=closed`, `merged=true`, merge commit `01d66ebcfff07cc370947d86cd87b9c4607010af`, intégrée à `main` le 10 décembre 2026.
 
-Une PR fermée ne doit jamais être considérée comme fusionnée sans le champ GitHub `merged=true`) et/ou un merge commit vérifié.
+Une PR fermée ne doit jamais être considérée comme fusionnée sans le champ GitHub `merged=true` et/ou un merge commit vérifié.
 
 ## PR #243 et #244 — CI historique
 
@@ -163,39 +163,39 @@ Décision de suivi : privilégier #331 → #339 → #341. Ne pas intégrer #332 
 HEAD `5f9b091d1e9ed122ca41e0bfbe9e80bdfe94cfef`, ouverte, brouillon, non fusionnée, base `main` au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 5 commits, 5 fichiers, mergeable.
 - [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48728619915) — success.
 - [Smoke test wrapper Windows](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48728619958) — success.
-- ESLint : run `48728619943) — success.
-- Audit statique : run `48728619901) — success.
-- Détection de secrets : run `48728619911) — success.
-- ZIP source : run `48728619985) — success.
+- ESLint : run `48728619943` — success.
+- Audit statique : run `48728619901` — success.
+- Détection de secrets : run `48728619911` — success.
+- ZIP source : run `48728619985` — success.
 Fichiers : workflows de lint/tests, `server/config/backup.js`, script smoke Windows et tests de backup.
 
 ### PR #344 — verrouillage des produits API publique et facturation récurrente
 
-HEAD `eea303e4694c2cbc254c9801fbfc7eb4e14347ed`, ouverte, brouillon, non fusionnée, base `main) au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 6 commits, 6 fichiers, mergeable.
+HEAD `eea303e4694c2cbc254c9801fbfc7eb4e14347ed`, ouverte, brouillon, non fusionnée, base `main` au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 6 commits, 6 fichiers, mergeable.
 - Tests automatisés : [run 48728756109](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48728756109) — success.
-- ESLint : run `48728756210) — success.
-- Audit statique : run `48728756103) — success.
-- Détection de secrets : run `48728756205) — success.
-- ZIP source : run `48728756151) — success.
+- ESLint : run `48728756210` — success.
+- Audit statique : run `48728756103` — success.
+- Détection de secrets : run `48728756205` — success.
+- ZIP source : run `48728756151` — success.
 Fichiers : `server/utils/product-locking.js`, routes API publique et factures récurrentes, tests de verrouillage et workflows.
 
 ### PR #345 — classification des rejets prestataires
 
-HEAD `072d214edf06939b4b8cbe9f1eb56b77c2e2a073`, ouverte, brouillon, non fusionnée, base `main) au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 1 commit, 1 fichier, mergeable.
+HEAD `072d214edf06939b4b8cbe9f1eb56b77c2e2a073`, ouverte, brouillon, non fusionnée, base `main` au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 1 commit, 1 fichier, mergeable.
 - Tests automatisés : [run 48730538137](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48730538137) — success.
-- Audit statique : run `48730538150) — success.
-- Détection de secrets : run `48730538188) — success.
-- ZIP source : run `48730538220) — success.
+- Audit statique : run `48730538150` — success.
+- Détection de secrets : run `48730538188` — success.
+- ZIP source : run `48730538220` — success.
 Fichier : `server/tests/payment-timeouts.test.js`. Scénarios Wave/PayDunya pour séparer refus définitifs, réponses transitoires et timeouts.
 
 ### PR #346 — réponses prestataires invalides/non JSON
 
-HEAD `b2403105160c85fc119c425a1e9c544485757134`, ouverte, brouillon, non fusionnée, base `main) au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 4 commits, 2 fichiers, mergeable.
+HEAD `b2403105160c85fc119c425a1e9c544485757134`, ouverte, brouillon, non fusionnée, base `main` au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 4 commits, 2 fichiers, mergeable.
 - Tests automatisés : [run 48732309017](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48732309017) — success.
-- ESLint : run `48732308821) — success.
-- Audit statique : run `48732308952) — success.
-- Détection de secrets : run `48732308811) — success.
-- ZIP source : run `48732309122) — success.
+- ESLint : run `48732308821` — success.
+- Audit statique : run `48732308952` — success.
+- Détection de secrets : run `48732308811` — success.
+- ZIP source : run `48732309122` — success.
 Fichiers : `server/config/payments.js` et `server/tests/payment-timeouts.test.js`.
 
 ### Dépendance/recouvrement #345 et #346
@@ -231,7 +231,7 @@ Ces résultats certifient uniquement le HEAD `94047e48...`. Toute modification d
 ## Dépendance exacte des PR paiement #345 et #346
 
 Le compare endpoint a été relancé sur les noms de branches exacts :
-- `test/checkout-provider-rejection-classification-20261211` → `fix/provider-rejection-invalid-json-20261211) : 3 commits en avance, 0 retard, merge-base égal au HEAD de #345 (`072d214edf06939b4b8cbe9f1eb56b77c2e2a073`).
+- `test/checkout-provider-rejection-classification-20261211` → `fix/provider-rejection-invalid-json-20261211` :  3 commits en avance, 0 retard, merge-base égal au HEAD de #345 (`072d214edf06939b4b8cbe9f1eb56b77c2e2a073`).
 - La comparaison inverse établit que #345 est 3 commits en retard sur #346.
 
 Le HEAD #346 `b2403105160c85fc119c425a1e9c544485757134` est donc un descendant de #345 et constitue son prolongement. #346 est le candidat consolidé à la revue. Ne pas fusionner #345 et #346 en deux opérations séparées ; conserver #345 ouverte, sans fermeture ni retargeting.
@@ -240,7 +240,7 @@ Le HEAD #346 `b2403105160c85fc119c425a1e9c544485757134` est donc un descendant d
 ## Revue technique ciblée #343 et #344 — 11 décembre 2026
 
 ### #343 — wrapper Windows mysqldump
-Le code normalise les guillemets optionnels de `MYSQLDUMP_PATH`. Seuls les wrappers `.cmd/.bat` sous Windows passent par le shell et leur chemin complet est cité ; `.exe` reste `shell=false), tout comme les plateformes non Windows. Le smoke test crée un wrapper factice dans un chemin avec espaces sur un vrai runner Windows, vérifie sa sortie et le code retour, puis supprime son répertoire temporaire. La configuration reste locale opérateur, jamais issue d’une entrée HTTP.
+Le code normalise les guillemets optionnels de `MYSQLDUMP_PATH`. Seuls les wrappers `.cmd/.bat` sous Windows passent par le shell et leur chemin complet est cité ; `.exe` reste `shell=false`, tout comme les plateformes non Windows. Le smoke test crée un wrapper factice dans un chemin avec espaces sur un vrai runner Windows, vérifie sa sortie et le code retour, puis supprime son répertoire temporaire. La configuration reste locale opérateur, jamais issue d’une entrée HTTP.
 
 HEAD #343 `5f9b091d1e9ed122ca41e0bfbe9e80bdfe94cfef` : les six contrôles sont tous réussis, incluant restauration chiffrée, cluster MySQL/Redis, Socket.IO, recette visuelle et captures, plus le job Windows indépendant.
 
@@ -251,7 +251,7 @@ Les deux tests MySQL réels couvrent :
 - API publique ayant le verrou en premier : facture conservée avec `produit_id`, suppression refusée avec HTTP 409 ;
 - suppression gagnant avant la génération récurrente : facture générée avec `produit_id = NULL`, libellé, quantité et prix conservés.
 
-HEAD #344 `eea303e4694c2cbc254c9801fbfc7eb4e14347ed) : les cinq workflows sont terminés avec succès. Cette revue est ciblée sur les fichiers modifiés et n’équivaut pas à un audit exhaustif de toutes les routes du catalogue.
+HEAD #344 `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` : les cinq workflows sont terminés avec succès. Cette revue est ciblée sur les fichiers modifiés et n’équivaut pas à un audit exhaustif de toutes les routes du catalogue.
 
 
 ## Statuts réels #302–#325 — contrôle du 11 décembre 2026
@@ -290,7 +290,7 @@ La comparaison des merge commits avec `integration/audit-ledger-hardening-202612
 Les HEAD exacts et exécutions historiques :
 - #304 `a5403b9b67adbd7e40f3bac39f60bd843216ffec` : tests `48313740513`, ESLint `48313740500`, audit statique `48313740375`, ZIP `48313740355`.
 - #305 `3c3bc3f295a7ec9e8305d3ad43ef2aaa44c6f707` : tests `48316650548`, ESLint `48316650643`, audit statique `48316650485`, ZIP `48316650665`.
-- #306 `ea81628d6257c9be632b00e9edc9ba110e4e8ec8` : tests `48321422438), ESLint `48321422546`, audit statique `48321422740`, ZIP `48321422595`.
+- #306 `ea81628d6257c9be632b00e9edc9ba110e4e8ec8` : tests `48321422438`, ESLint `48321422546`, audit statique `48321422740`, ZIP `48321422595`.
 - #307 `2990a792a2c006437a46ed615bf2f871c2d771b2` : tests `48324639028`, ESLint `48324639702`, audit statique `48324639078`, ZIP `48324639018`.
 - #308 `4f5bee91ecd9e0b34b15beccc1364b4606f22707` : tests `48344327450`, ESLint `48344327121`, audit statique `48344327238`, ZIP `48344327154`.
 - #309 `fdd543814fcd34be9c31c1c7dcb3703e0ee45863` : tests `48368845137`, ESLint `48368845234`, audit statique `48368845114`, ZIP `48368845154`.
