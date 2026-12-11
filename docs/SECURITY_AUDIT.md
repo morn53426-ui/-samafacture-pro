@@ -245,3 +245,15 @@ La marge et le contrôle fournisseur de #269 sont des éléments à réévaluer 
 
 ### Déduplication de la correction d'avoirs
 Les modifications de #336 sont identiques à #337, déjà fusionnée dans `main` : refus de créer/valider un avoir pour un devis ou une facture annulée, et tests correspondants. #336 vise une branche refactorisée qui a divergé 2 ahead / 4 behind de main ; vérifier le diff net avant tout portage additionnel.
+
+
+## Rectification technique — réservation et réconciliation provider sur main
+
+Le HEAD actuel de `main` possède une stratégie fail-closed plus robuste que les variantes #253/#269/#270 :
+- `expire_at` ne libère jamais à lui seul une réservation ; les checkouts `creation/en_attente` restent bloquants jusqu'à réconciliation et état terminal confirmé.
+- Wave : seul `checkout_status === 'expired'` marque le checkout expiré.
+- PayDunya : seuls `cancelled`, `canceled`, `failed` sont traités comme terminaux ; `pending` conserve le verrou.
+- L'erreur réseau/provider pendant la réconciliation conserve la réservation ; un échec d'appel n'est pas une preuve d'expiration.
+- Les nouveaux checkouts sont bloqués si une note de crédit `brouillon` ou un acompte `a_encaisser` demeure sur la facture ; les opérations facture et réservation utilisent le verrou de la facture.
+
+Ces protections sont dans `server/services/invoice-checkout-lifecycle.js` et `server/routes/payment-webhooks.js` du main courant ; les tests couvrent statuts terminaux, concurrence, throttling de réconciliation, webhook PayDunya idempotent et isolation tenant. Les anciennes variantes #253/#269/#270 reposent sur la fenêtre locale `expire_at` et sont donc moins strictes. Ne pas reprendre ce code ancien, même si sa CI historique est verte.
