@@ -151,3 +151,19 @@ La PR #350 conserve un HEAD basé sur l'ancien #348. Les corrections de ses six 
   
 ### R22 — Validation CI du HEAD #348 courant
 Sur `38fba311...), ZIP et Gitleaks sont réussis ; tests Node/MySQL, ESLint et Knip étaient encore en cours au dernier relevé. Aucune conclusion de réussite globale, recette locale, recette OHADA ou validation Safari n'est revendiquée.
+
+
+## Mise à jour — couverture HMAC et état des CI, 11 décembre 2026
+
+### R23 — Couverture des événements financiers HMAC sur #348
+Les parcours d'acomptes et de remboursements utilisaient encore uniquement `pro_audit_logs`. Ils ajoutent désormais `deposit.created`, `deposit.received`, `refund.requested` et `refund.status_changed) dans la transaction métier. Les tests contrôlent les métadonnées redacted et les statuts. Risque restant : la CI du HEAD #348 `17d4c920...` est encore en cours ; les nouveaux événements ne sont pas encore certifiés par un run vert.
+
+### R24 — Export PDF du registre
+Le renderer HTML est ajouté et le test utilise le parsing binaire Supertest. Risque restant : attendre le résultat CI du nouveau HEAD afin de valider Chromium et la signature PDF en environnement runner.
+
+### R25 — PR #350 sans changement unique
+Les six fichiers de tests de la branche #350 ont été comparés à ceux de #348. Le dernier écart de contenu utile (assertion activeTrials dans l'upgrade v20) a été repris dans #348 ; les différences restantes dans ce fichier sont seulement un commentaire et des blancs. La PR #350 reste ouverte et brouillon, mais n'a plus de correctif unique à intégrer. Ne pas fusionner en parallèle ni fermer sans autorisation.
+
+### Preuves récentes
+PR #347 HEAD `0a50138e...` : Tests/ZIP/Gitleaks réussis ; 875 tests, 873 pass, 0 fail, 2 skipped ; restauration chiffrée, cluster, Socket.IO et responsive réussis (182 captures / 7 largeurs).
+PR #348 HEAD `17d4c920...` : ZIP/Gitleaks/ESLint/Knip réussis ; tests Node/MySQL run 48747856850 encore en cours au dernier relevé.
