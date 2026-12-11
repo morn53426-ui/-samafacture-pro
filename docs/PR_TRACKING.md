@@ -315,3 +315,21 @@ Ces runs sont historiques sur des HEAD souvent très en retard sur leur branche 
 
 ### Anomalie d’intégration
 #240 et #348 partagent neuf chemins et les mêmes tables de registre. Leurs numéros de schéma v26 entrent en collision avec la lignée #301 en v28. Le HEAD #301 ne reprend pas l’import de sécurité MySQL présent sur `main`. Ne pas intégrer les deux lignées indépendamment ; une convergence de schéma et de code est requise.
+
+
+## Suivi CI complémentaire — #348 et #347, 11 décembre 2026, 08:26 UTC
+
+### PR #348 — correction du teardown
+- Échec initial sur HEAD `dac90a51cea0c89afa65dc2aacb997b81c31d29d` : Tests Node.js/MySQL [48742045932](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045932) `failure`, dépassement process timeout 12 minutes, code 124.
+- Diagnostic archivé [artifact 16500172146](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045932/artifacts/16500172146) : enfant PID 10346 et pipes FD 23/25 restés actifs, thread principal JavaScript inactif.
+- Nouveau HEAD #348 : `02b43e5b7cc02581028aaaaae9aa168206afd007`, commit de test qui supprime explicitement avoirs et acomptes avant le nettoyage du compte, puis garantit le teardown par `finally`.
+- Nouveaux contrôles : ZIP 48744470055, ESLint 48744470082, Knip 48744470350, Gitleaks 48744470149 = `completed/success`.
+- Tests Node/MySQL [48744470126](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744470126) : `in_progress`, étape tests active. Restauration chiffrée, smoke cluster, Socket.IO et recette responsive non encore validés.
+
+La cause la plus probable de l'ancien blocage est le nettoyage de fixtures : `pro_avoirs` et `pro_acomptes` ont des FK vers `factures` en `ON DELETE RESTRICT`, alors que le helper de nettoyage ne les supprimait pas. Le log de l'ancien run ne contient pas l'erreur SQL de suppression ; conserver cette conclusion comme hypothèse fortement étayée, en attente de preuve par le nouveau run.
+
+### PR #347 — rapports documentaires
+- HEAD avant le présent addendum : `a91a9281f5231b80b3c640c3cccce073fe82b3b2`.
+- Tests automatisés 48744181387 : en cours au smoke test de démarrage cluster MySQL/Redis.
+- Gitleaks 48744181310 et ZIP source 48744181571 : succès sur ce SHA avant le nouvel addendum.
+- Les exécutions précédentes ne valident pas le nouveau HEAD créé par ce complément documentaire.
