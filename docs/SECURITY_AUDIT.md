@@ -132,3 +132,24 @@ Réserve : cette revue de code ciblée n’est pas une preuve exhaustive d’abs
 Les lots #302, #311, #312, #313, #319, #323, #324 et #325 sont fermés avec `merged=true` dans les branches d’intégration de #301 ; leurs commits de fusion sont des ancêtres du HEAD #301 `0641b72...`. Ils ne sont toutefois pas fusionnés dans `main`, puisque la PR #301 reste elle-même ouverte et non fusionnée, et #240 reste ouverte/divergente.
 
 Les variantes #303–#310 sont encore ouvertes en brouillon, avec divergences importantes. Les CI qui existent sont historiques, associées aux SHA de ces branches ; elles ne doivent pas être présentées comme les checks d’une branche synchronisée actuelle. Préserver ces branches/PR mais ne pas les intégrer sans comparer leur contenu avec les lots fusionnés dans #301.
+
+
+## Mise à jour — registre d’audit et sécurité MySQL, 11 décembre 2026, 08:18 UTC
+
+### Deux implémentations concurrentes du registre
+#240 et #348 ajoutent toutes deux `pro_audit_events`, `pro_audit_chain_heads`, le moteur HMAC, la vérification de chaîne et les endpoints de consultation/export/intégrité. Neuf chemins sont communs, dont `server/config/db.js`, `server/database/migrations/015_audit_ledger.sql`, `server/routes/audit-events.js` et `server/utils/audit-ledger.js`. Une double intégration peut provoquer conflit de migration, création concurrente de triggers ou divergence de version ; une seule implémentation canonique doit être retenue.
+
+### Configuration de connexion MySQL à préserver
+Le HEAD `main` `59a4a383c2717dec488174dd0fb2f9bed2da8651` importe `buildMysqlSecurityOptions` depuis `server/config/mysql-security-options.js` et applique `mysqlSecurityOptions` au pool `mysql2`. Le HEAD #301 `0641b72a8699791857fedb6eab88d7fd486cf85c` ne présente pas cet import dans le début relu de `server/config/db.js` et initialise le pool sans ces options dans l’extrait contrôlé. Traiter cela comme risque de régression du durcissement RSA/TLS avant intégration. Ne pas supprimer ou contourner la validation TLS / l’épinglage RSA.
+
+### Vérifications exigées sur la branche canonique
+1. MySQL TLS vérifié ou clé RSA publique explicitement épinglée ; jamais `allowPublicKeyRetrieval`.
+2. Privilèges runtime/migration/backup séparés ; pas de DDL au démarrage applicatif si le modèle de déploiement l’interdit.
+3. Refus cross-tenant sur liste, intégrité, export CSV et PDF ; tester aussi les scopes système et les permissions.
+4. Triggers UPDATE/DELETE idempotents, présents après relance du runner et après interruption partielle.
+5. Rotation HMAC : conserver les clés historiques dans le keyring pour vérifier les événements antérieurs.
+6. Exclure tokens, secrets, emails, téléphones, données carte et motifs libres des métadonnées.
+7. Commit/rollback de l’événement d’audit dans la même transaction métier.
+8. Vérification de chaîne cohérente pendant des append concurrents ; détecter trous, altérations et tête divergente.
+
+Ces éléments restent des exigences de revue et de recette ; aucun test local ni migration MySQL n’a été exécuté ici.
