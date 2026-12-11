@@ -1,0 +1,38 @@
+name: Windows mysqldump wrapper smoke test
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'server/config/backup.js'
+      - 'server/scripts/test-mysqldump-windows.js'
+      - '.github/workflows/test-mysqldump-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-wrapper:
+    runs-on: windows-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Installer les dépendances du serveur
+        run: npm ci
+        working-directory: server
+
+      - name: Exécuter un vrai wrapper .cmd dans un chemin contenant des espaces
+        run: node scripts/test-mysqldump-windows.js
+        working-directory: server
