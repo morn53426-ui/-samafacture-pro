@@ -105,7 +105,7 @@ Le script `server/database/rollbacks/015_audit_ledger.down.sql` retire uniquemen
 
 Le premier lot journalise actuellement :
 - inscription et événements d'authentification (succès/échec de connexion par mot de passe, connexion Google, déconnexion et réinitialisation du mot de passe) ;
-- démarrage des essais de 15 jours sur inscription (mot de passe et Google) et expiration automatique, avec transition vers Gratuit ;
+- démarrage des essais de 7 jours sur inscription (mot de passe et Google) et expiration automatique, avec transition vers Gratuit ;
 - création de facture/devis (y compris via l’API publique et depuis un modèle récurrent), conversion devis-facture, duplication, changement de statut, suppression de devis et paiement manuel ;
 - création, modification et suppression des modèles de factures récurrentes, ainsi que les générations manuelles et planifiées ;
 - création, modification et suppression de clients ;
