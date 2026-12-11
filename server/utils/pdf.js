@@ -225,20 +225,8 @@ async function genererPdfDepuisHtml(html) {
     });
     await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.emulateMediaType('print');
-    await page.evaluate(async () => {
-      if (document.fonts) await document.fonts.ready;
-      await Promise.all(Array.from(document.images).map(image => {
-        if (typeof image.decode === 'function') return image.decode().catch(() => {});
-        if (image.complete) return Promise.resolve();
-        return new Promise(resolve => {
-          image.addEventListener('load', resolve, { once: true });
-          image.addEventListener('error', resolve, { once: true });
-        });
-      }));
-    });
-    await page.evaluate(() => new Promise(resolve =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve))
-    ));
+    // Le HTML du registre ne contient que du CSS et des données déjà échappées.
+    // Aucune évaluation de script n'est nécessaire : Chromium garde JavaScript désactivé.
     const pdfData = await page.pdf({
       format: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true, scale: 1
     });
