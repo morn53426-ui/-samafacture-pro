@@ -191,3 +191,24 @@ La comparaison montre 13 commits main non intégrés à la racine #240. Parmi eu
 Le HEAD #301 observé conserve mysql2 ^3.11.0, bcryptjs ^2.4.3, nodemailer ^10.5.0, redis ^4.7.0, un routeur professionnel monolithique et TRIAL_DAYS=15. Ces éléments divergent du main actuel. #301 est 264 commits en avance sur main et 13 en retard ; #326 est 268 en avance et 13 en retard. Les branches sont des piles historiques, pas des PR directement intégrables dans main.
 
 Mesure : construire une convergence basée sur main, porter chaque lot utile domaine par domaine, conserver TLS/RSA, Gitleaks, staging et essais 7 jours, migration d'audit unique, puis CI complète et revue humaine. Ne pas effectuer de rebase forcé ou de merge en bloc.
+
+
+## Nouveaux risques de convergence — 11 décembre 2026
+
+### R19 — Version v26 partagée entre registre et alertes de sécurité
+Le parent vivant audit-ledger lot1 est déjà à v26 et exécute `015_audit_ledger.sql`. #243, 138 commits en retard sur ce parent, déclare aussi v26 pour `015_security_alerts_cases.sql`. Les bases déjà marquées v26 ne rejouent plus le runner (`meta.version < CURRENT_SCHEMA_VERSION`) : les tables d'alertes peuvent donc manquer après portage. Résolution obligatoire : migration v27/016, runner monotone et tests d'upgrade v25/v26.
+
+### R20 — Connexion MySQL de migration sans options héritées
+#244 crée un pool de migration et une connexion initiale sans propager les options `mysql-security-options` de `main`. Risque de régression TLS/RSA lors de la convergence. Mesure : appliquer le même builder de sécurité à pool runtime, pool migratoire et connexion initiale ; vérifier que le compte runtime n'a pas de privilèges DDL.
+
+### R21 — Branches de sécurité empilées fortement en retard
+Les PR #243/#244 sont à 138 commits de retard sur leur base vivante ; #303/#306/#308/#310 à 128 commits ; #305 à 167 ; #322 à 152 ; #321 à 68. Même avec une CI verte sur leur propre HEAD, elles ne sont pas intégrables telles quelles. Mesure : choisir un parent canonique, rebaser ou porter par petits lots réversibles, puis relancer CI sur les nouveaux SHA.
+
+### R22 — Variantes concurrentes sur alertes, sauvegardes et stock
+#303/#304 se recouvrent sur route et tests alertes ; #305/#306/#308 répètent les mêmes fichiers du schéma d'audit et du worker de sauvegarde ; #304/#307/#309/#310 reprennent les mêmes routes stock/achats et tests. Mesure : une implémentation canonique par domaine, conserver les protections tenant et tester la pile assemblée.
+
+### R23 — Correctif de garde restauration dupliqué
+Le patch de #321 est identique au patch de #323 déjà fusionné dans la branche d'intégration audit-ledger-hardening ; #321 n'a pas de CI HEAD. Risque de doublon et de divergence de base. Mesure : ne pas réintégrer séparément ; conserver PR ouverte en attendant une réconciliation explicite.
+
+### R24 — PR #350 obsolète après avancée de #348
+#350 est 6 commits en avance et 12 en retard sur la branche #348 vivante. Les six changements de tests v26 sont déjà présents dans #348, validée en CI sur `17d4c920...`. #350 n'a pas de CI retrouvée sur son HEAD. Mesure : garder ouverte selon la règle de conservation des PR, ne pas fusionner sa copie ; demander une décision avant toute fermeture ou retarget.
