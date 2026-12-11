@@ -209,3 +209,16 @@ Sur la branche #332, la constante, les parcours d'inscription et les tests atten
 ### Ordre recommandé
 
 Conserver la chaîne #330 → #331 → #339 → #341. Garder #332 ouverte comme branche historique de tests, mais ne pas la fusionner séparément ni reporter ses assertions de 15 jours dans la pile. Avant toute intégration, actualiser et valider le parent #330/#331 selon l'ordre autorisé, puis exécuter une nouvelle CI sur les HEAD exacts.
+
+
+## Mise à jour — chaîne de classification des paiements (#345 → #346)
+
+La comparaison Git directe confirme que la branche #346 descend de la branche #345 :
+- Base #345 : `test/checkout-provider-rejection-classification-20261211`, HEAD `072d214edf06939b4b8cbe9f1eb56b77c2e2a073`.
+- Tête #346 : `fix/provider-rejection-invalid-json-20261211`, HEAD `b2403105160c85fc119c425a1e9c544485757134`.
+- Compare #345 → #346 : `ahead`, 3 commits en avance, 0 en retard, merge-base exact = HEAD #345.
+- Compare inverse #346 → #345 : #345 est 3 commits en retard, aucun commit spécifique.
+
+#346 modifie les mêmes tests `server/tests/payment-timeouts.test.js) que #345, conserve les trois tests de classification, ajoute des corps Wave/PayDunya invalides/non JSON et modifie `server/config/payments.js` pour préserver la classification du statut HTTP en cas d’échec de parsing JSON.
+
+Conclusion : ordre de pile #345 → #346. Le candidat consolidé est le HEAD #346. Ne pas intégrer #345 comme PR indépendante en plus de #346. Garder #345 ouverte et en brouillon jusqu’à arbitrage humain ; aucun statut ou base de PR n’a été modifié.
