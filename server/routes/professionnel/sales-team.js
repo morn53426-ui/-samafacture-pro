@@ -200,10 +200,31 @@ router.post('/orders/:id/delivery-note', async (req, res, next) => {
       'INSERT INTO pro_bons_livraison (user_id, commande_id, numero, date_livraison, destinataire, adresse_livraison, lignes_json, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, order.id, numero, await safeDateForUser(req.body.date_livraison, uid), clientRows[0]?.nom || null, req.body.adresse_livraison || clientRows[0]?.adresse || null, order.lignes_json, String(req.body.notes || '').slice(0, 2000) || null]
     );
+    const previousStatus = order.statut;
     await conn.query(
       'UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?',
       ['preparee', order.id, uid]
     );
+    if (previousStatus !== 'preparee') {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'order.status_changed',
+        category: 'billing',
+        severity: 'info',
+        entityType: 'order',
+        entityId: String(order.id),
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          order_number: String(order.numero || '').slice(0, 100),
+          previous_status: previousStatus,
+          new_status: 'preparee'
+        }
+      }, conn);
+    }
     await appendAuditEvent({
       tenantId: uid,
       actorUserId: actor(req),
