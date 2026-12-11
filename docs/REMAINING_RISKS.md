@@ -212,3 +212,12 @@ Le patch de #321 est identique au patch de #323 déjà fusionné dans la branche
 
 ### R24 — PR #350 obsolète après avancée de #348
 #350 est 6 commits en avance et 12 en retard sur la branche #348 vivante. Les six changements de tests v26 sont déjà présents dans #348, validée en CI sur `17d4c920...`. #350 n'a pas de CI retrouvée sur son HEAD. Mesure : garder ouverte selon la règle de conservation des PR, ne pas fusionner sa copie ; demander une décision avant toute fermeture ou retarget.
+
+
+## Nouveaux risques checkout / facturation — 11 décembre 2026
+
+### R25 — Trois variantes concurrentes de réservation checkout
+#253, #269 et #270 modifient les mêmes quatre fichiers cœur et sont respectivement à 128, 57 et 54 commits de retard sur `main`; toutes sont `mergeable=false`. Leurs CI vertes ne correspondent qu'à leurs HEAD anciens. Risque : reprendre une variante sur une route/service déjà refactorisé ou perdre une protection d'expiration. Mesure : choisir un parent unique, porter une implémentation canonique, préserver verrou facture, whitelisting provider et fenêtre de paiement réellement valide, puis relancer les tests de concurrence.
+
+### R26 — PR #336 redondante avec #337
+Le diff exact de #336 sur les deux fichiers est identique à celui de #337 déjà fusionnée dans `main`. Sa branche parent refactor est 2 ahead / 4 behind de main. Risque : double application du même patch ou divergence. Mesure : conserver #336 ouverte conformément à la règle, mais ne pas réintégrer son contenu sans changement net nouveau.
