@@ -1,0 +1,75 @@
+# Rapport maître d’audit technique — SamaFacture-Pro
+
+- Date du contrôle : 11 décembre 2026, 07:17 UTC
+- Dépôt : `morn53426-ui/-samafacture-pro`
+- Branche principale observée : `main`
+- HEAD observé de `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
+- Branche documentaire : `docs/technical-audit-20261211`, créée depuis ce HEAD exact.
+- Périmètre : PR #240, #243, #244, #301, #326 à #332, #314 et #337 ; comparaison Git des branches empilées ; états CI des HEAD exacts.
+
+## Synthèse exécutive
+
+1. La pile financière/audit actuelle est explicitement reliée par les bases des PR : #240 → #301 → #326 → #327 → #328 → #329 → #330 → #331 → #332.
+2. #240 est ouverte, brouillon et non fusionnable. Sa branche contient 79 commits en avance et 13 commits en retard par rapport au HEAD actuel de `main`. Cette divergence est le blocage principal avant tout projet d’intégration.
+3. #301 est ouverte et brouillon. Son HEAD est 185 commits en avance sur le HEAD actuel de #240, sans retard. #326 à #332 suivent leurs parents immédiats et sont chacune en avance, sans retard.
+4. Les quatre workflows observés sur les HEAD exacts de #301 et de #326 à #332 sont terminés avec succès. Ces résultats CI ne valent ni revue humaine, ni autorisation de fusion, ni validation fonctionnelle exhaustive.
+5. #244 et #243 sont encore basées sur l’ancien état de #240 (`c24e432...`). Le HEAD courant de la branche de #240 est `5bf202a...`, soit 138 commits après cet ancien point de référence. #244 est non fusionnable ; #243 est déclarée fusionnable, mais sa base est obsolète.
+6. #314 est réellement fusionnée dans la branche de #240, avec le commit d’intégration `5bf202a141e088845b1737c7350b2c5b75bd7b10`. #337 est réellement fusionnée dans `main`, avec le commit `01d66ebcfff07cc370947d86cd87b9c4607010af`.
+7. La branche `replay/audit-ledger-v26-main-20261211` existe, mais compare comme identique à `main` : 0 commit en avance, 0 en retard, aucun fichier modifié. Elle ne contient pas un rejeu distinct du registre d’audit.
+8. Les scripts `audit-branches-non-destructif.sh` et `supprimer-branches-fusionnees.sh` ne sont pas présents à la racine de `main` : la lecture des chemins a retourné HTTP 404. Aucun script de suppression n’a été exécuté.
+
+## État vérifié des branches et PR
+
+| PR | HEAD exact | Base | Commits en avance / retard sur parent vérifié | Fichiers modifiés | État |
+|---|---|---|---:|---:|---|
+| #240 | `5bf202a141e088845b1737c7350b2c5b75bd7b10` | `main` | 79 / 13 | 33 | Ouverte, brouillon, non fusionnable |
+| #301 | `0641b72a8699791857fedb6eab88d7fd486cf85c` | #240 | 185 / 0 | 53 | Ouverte, brouillon, fusionnable |
+| #326 | `b2f69d8e141dc06439a410f10cbba37d84055cb5` | #301 | 4 / 0 | 8 | Ouverte, brouillon, fusionnable |
+| #327 | `1e517f610d2b14cfcfecf07e09ba2ffa2cf767f2` | #326 | 3 / 0 | 5 | Ouverte, brouillon, fusionnable |
+| #328 | `cf6fdb685c7ecef5a8ca8a232ec96711345bb079` | #327 | 9 / 0 | 4 | Ouverte, brouillon, fusionnable |
+| #329 | `a8ec60c5abfebb543721b35b41d5017a5392b52e` | #328 | 4 / 0 | 3 | Ouverte, brouillon, fusionnable |
+| #330 | `cceab113eaf7eead98afb537b2cbbd1ef9d9d2bf` | #329 | 3 / 0 | 3 | Ouverte, brouillon, fusionnable |
+| #331 | `0d596765db5e2ea86b1b9b085d254fc27fb43589` | #330 | 3 / 0 | 5 | Ouverte, brouillon, fusionnable |
+| #332 | `2d2008c1e997ddc7f54ffa3433d88d54b252d740` | #331 | 8 / 0 | 2 | Ouverte, brouillon, fusionnable |
+
+Les mesures ci-dessus proviennent de comparaisons GitHub entre chaque branche et sa base déclarée ; pour #240, la comparaison est faite contre le HEAD actuel de `main`.
+
+## Intégration déjà confirmée
+
+- PR #314 : état `closed`, `merged=true`, fusionnée le 9 décembre 2026 à 21:16:35 UTC dans la branche de #240. Merge commit : `5bf202a141e088845b1737c7350b2c5b75bd7b10`.
+- PR #337 : état `closed`, `merged=true`, fusionnée dans `main` le 10 décembre 2026 à 23:21:57 UTC. Merge commit : `01d66ebcfff07cc370947d86cd87b9c4607010af`.
+
+## CI sur les HEAD exacts
+
+- #240 — HEAD `5bf202a...` : détection de secrets, tests automatisés, ZIP source, ESLint et audit statique terminés avec conclusion `success`.
+- #301 — HEAD `0641b72...` : tests automatisés, ZIP source, ESLint et audit statique terminés avec conclusion `success`.
+- #326 — HEAD `b2f69d8...` : les quatre workflows ci-dessus sont `success`.
+- #327 — HEAD `1e517f6...` : les quatre workflows ci-dessus sont `success`.
+- #328 — HEAD `cf6fdb6...` : les quatre workflows ci-dessus sont `success`.
+- #329 — HEAD `a8ec60c...` : les quatre workflows ci-dessus sont `success`.
+- #330 — HEAD `cceab11...` : les quatre workflows ci-dessus sont `success`.
+- #331 — HEAD `0d59676...` : les quatre workflows ci-dessus sont `success`.
+- #332 — HEAD `2d2008c...` : les quatre workflows ci-dessus sont `success`.
+
+Les identifiants des exécutions sont consignés dans `docs/PR_TRACKING.md`. Les anciens runs de #243 et #244 sont terminés avec succès sur leurs anciens HEAD, mais ne valident pas la pile actuelle.
+
+## Limites et points non démontrés
+
+- Le dépôt n’a pas été cloné dans un environnement local pendant ce contrôle. Aucun test local, build local, test Docker ou exécution de script n’est revendiqué.
+- Les chemins demandés pour les deux scripts d’audit sont absents de `main`. Leur contenu n’a donc pas pu être audité ni exécuté.
+- Les contrôles CI disponibles ne suffisent pas à démontrer la conformité comptable OHADA, la sécurité de toutes les routes multi-tenant, le fonctionnement réel de Safari/A4, ou la capacité de restauration sur une infrastructure de production.
+- La liste exhaustive des branches distantes, des PR ouvertes et de tout l’historique des PR fermées n’a pas été recalculée dans ce lot. Ce rapport se limite aux PR explicitement vérifiées.
+- Aucune revue humaine ni aucun thread de revue n’était enregistré pour #301 au moment du contrôle.
+
+## Décisions recommandées
+
+1. Ne pas fusionner #240 tant que ses 13 commits de retard sur `main` n’ont pas été analysés et que la mergeabilité GitHub n’est pas rétablie.
+2. Ne pas fusionner #243 ou #244 sur leur ancienne base. Comparer leurs patches à #301 et aux commits effectivement présents dans la pile avant de conclure qu’ils sont redondants.
+3. Conserver les dépendances #301 → #326 → #327 → #328 → #329 → #330 → #331 → #332 ; ne pas retargeter les PR enfants en bloc.
+4. Maintenir #320 (si elle est toujours ouverte) comme branche de validation combinée seulement, pas comme lot indépendant à fusionner.
+5. Exiger une revue humaine et une nouvelle CI sur chaque HEAD après toute actualisation de base.
+6. Utiliser uniquement des branches dédiées pour toute correction documentaire ou technique. Aucun merge, fermeture, suppression ou déploiement n’est autorisé par ce rapport.
+
+## Garde-fous observés
+
+Pendant ce contrôle : aucune modification de `main`, aucune fusion ou fermeture de PR, aucune suppression de branche, de base, de volume Docker ou de sauvegarde, aucun paiement réel et aucun déploiement de production.
