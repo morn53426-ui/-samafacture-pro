@@ -202,3 +202,17 @@ Le HEAD #348 `17d4c920e842779025ee60ea4067a89b8b652977` a une CI complète réus
 La couverture HMAC comprend désormais les transitions d'avoirs, liens de paiement, caisse, acomptes et remboursements. Les nouveaux événements acompte/remboursement sont ajoutés via la connexion transactionnelle partagée avant le commit métier. Les tests vérifient la redaction des motifs sensibles et le rollback.
 
 Limites de preuve : cette CI n'est pas une revue exhaustive de toutes les routes authentifiées/multi-tenant ; les routes hors périmètre mentionné dans la PR conservent l'ancien journal `pro_audit_logs`. Le risque d'altération par un compte DBA disposant de privilèges DDL, la rotation des secrets HMAC et les checkpoints externes restent à traiter dans le modèle opérationnel.
+
+
+## Écarts de sécurité manquants dans la pile legacy #240/#301
+
+Les 13 commits de main absents de #240 incluent plusieurs corrections de sécurité et de chaîne d'approvisionnement :
+- mysql2 3.26.0 accompagné de mysql-security-options.js : TLS CA vérifiée, validation du certificat, clé publique RSA explicitement épinglée, aucun allowPublicKeyRetrieval=true.
+- Génération de clés RSA temporaires pour les tests ; éviter d'intégrer du matériel de clé privé statique.
+- Override unzipper 0.12.5 pour corriger la dépendance transitive signalée par le commit main.
+- Upgrades bcryptjs, nodemailer, dotenv, Redis et Gitleaks.
+- Rate limiting partagé, cookies de session et mesures staging sécurisées dans les commits runbooks.
+
+Le HEAD #240 ne comporte pas l'import MySQL sécurité dans server/config/db.js. Le HEAD #301 contrôlé utilise mysql2 ^3.11.0 et recrée un pool sans les options TLS/RSA visibles sur main. Le HEAD #348 les applique au pool et à la connexion de bootstrap.
+
+Les tests CI #348 sont verts ; cela valide son chemin, pas la sécurité exhaustive de toutes les anciennes routes de la pile. Avant de porter d'autres lots, conserver les options de connexion, les tests négatifs RSA/TLS et les contraintes de staging.
