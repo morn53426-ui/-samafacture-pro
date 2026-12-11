@@ -85,11 +85,11 @@ Snapshot paginé GitHub : **348 PR**, dont 73 ouvertes, 275 fermées, 175 fusion
 
 | PR | HEAD actuel | Statut |
 |---|---|---|
-| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | tests en cours ; Gitleaks, ESLint, audit statique et ZIP réussis |
+| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | tous les checks retournés réussis |
 | #344 | `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` | tests, Gitleaks, ESLint, audit statique et ZIP réussis |
 | #348 | `17d4c920e842779025ee60ea4067a89b8b652977` | tests, Gitleaks, ESLint, audit statique et ZIP réussis |
-| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | tests en cours ; Gitleaks, ESLint, audit statique et ZIP réussis |
-| #351 | `333184719ef161639a2f9de978495efccb148a4e` | tests en cours ; Gitleaks et ZIP réussis |
+| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | tous les checks retournés réussis |
+| #351 | `781b38e5cfd38209504e9a3add56be915dd79d3c` | tests en cours ; Gitleaks et ZIP réussis |
 
 Les anciens checks verts de #343 sur `5f9b091d...` et de #349 sur `db9bbcdb...` ne certifient pas leurs HEAD actualisés.
 
