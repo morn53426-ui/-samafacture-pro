@@ -104,3 +104,24 @@ Les PR #311, #312, #313, #319, #323, #324 et #325 sont fusionnées, mais dans de
 
 L'API paginée a recensé 186 branches et 348 PR. Le fichier exhaustif `docs/BRANCH_INVENTORY_20261211.md` conserve les 186 noms et SHA complets. La classe « aucune association directe à une PR » ne prouve pas qu'une branche est inutilisée ; aucune suppression n'est recommandée.
 
+
+## Risque supplémentaire — couverture incomplète du journal signé professionnel
+
+La revue du candidat `feat/audit-ledger-consolidated-main-20261211-v2` révèle que certaines opérations professionnelles utilisent toujours le journal historique :
+- création de commande : `POST /orders` ;
+- changement de statut de commande : `PUT /orders/:id/status` ;
+- création de bon de livraison : `POST /orders/:id/delivery-note`.
+
+Dans `server/routes/professionnel/shared.js`, le helper `audit()` écrit dans `pro_audit_logs`, séparément de la transaction métier, et intercepte les erreurs d'écriture. Ces événements ne sont donc pas garantis dans le registre HMAC et leur journalisation n'est pas atomique. Le candidat v2 couvre dans sa suite de tests des avoirs, acomptes, remboursements, liens de paiement et caisses, pas l'ensemble des commandes et livraisons.
+
+Avant de prétendre à une couverture professionnelle exhaustive :
+- instrumenter les trois opérations avec `appendAuditEvent` dans la connexion transactionnelle ;
+- ajouter des tests de succès, de rollback et de panne d'audit ;
+- vérifier l'absence de fuite inter-tenant ;
+- vérifier que les journaux legacy sont conservés sans double compte ni perte historique.
+
+## Candidat v2 : validations incomplètes
+
+La branche `feat/audit-ledger-consolidated-main-20261211-v2` est 6 commits devant #349, sans retard, et 39 commits devant main. La CI a terminé avec succès le test Node, la restauration chiffrée, le smoke cluster et la diffusion Socket.IO ; la recette visuelle restait en cours. Les logs détaillés n'ont pas pu être lus (404 sur l'artefact de logs) et le décompte exact des tests n'est donc pas confirmé.
+
+La branche n'a pas de PR. Ne pas créer une nouvelle proposition de fusion tant que la recette visuelle est achevée et que les lacunes de couverture signée ont été traitées ou explicitement exclues.
