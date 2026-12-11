@@ -219,7 +219,7 @@ La comparaison Git directe confirme que la branche #346 descend de la branche #3
 - Compare #345 → #346 : `ahead`, 3 commits en avance, 0 en retard, merge-base exact = HEAD #345.
 - Compare inverse #346 → #345 : #345 est 3 commits en retard, aucun commit spécifique.
 
-#346 modifie les mêmes tests `server/tests/payment-timeouts.test.js) que #345, conserve les trois tests de classification, ajoute des corps Wave/PayDunya invalides/non JSON et modifie `server/config/payments.js` pour préserver la classification du statut HTTP en cas d’échec de parsing JSON.
+#346 modifie les mêmes tests `server/tests/payment-timeouts.test.js` que #345, conserve les trois tests de classification, ajoute des corps Wave/PayDunya invalides/non JSON et modifie `server/config/payments.js` pour préserver la classification du statut HTTP en cas d’échec de parsing JSON.
 
 Conclusion : ordre de pile #345 → #346. Le candidat consolidé est le HEAD #346. Ne pas intégrer #345 comme PR indépendante en plus de #346. Garder #345 ouverte et en brouillon jusqu’à arbitrage humain ; aucun statut ou base de PR n’a été modifié.
 
@@ -228,7 +228,7 @@ Conclusion : ordre de pile #345 → #346. Le candidat consolidé est le HEAD #34
 
 ### Intégrations réellement fusionnées dans la chaîne #301
 
-Les métadonnées GitHub confirment les PR fermées avec `merged=true`, et les comparaisons de commits confirment que leurs commits de fusion sont ancêtres du HEAD actuel de `integration/audit-ledger-hardening-20261209` (`0641b72a8699791857fedb6eab88d7fd486cf85c)) :
+Les métadonnées GitHub confirment les PR fermées avec `merged=true`, et les comparaisons de commits confirment que leurs commits de fusion sont ancêtres du HEAD actuel de `integration/audit-ledger-hardening-20261209` (`0641b72a8699791857fedb6eab88d7fd486cf85c) :
 
 | PR | Sujet | État | Merge commit | Inclusion dans le HEAD #301 |
 |---|---|---|---|---|
