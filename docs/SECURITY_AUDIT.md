@@ -94,3 +94,12 @@ Ces résultats sont des preuves CI du HEAD #301 et non un audit ou un test exéc
 ## 5. Statut
 
 La revue statique est ciblée sur la proposition #349 et les fichiers communs à #348 ; les preuves d'intégration CI détaillées concernent le HEAD #301. Aucun test d'intrusion ni contrôle de privilèges sur une base de production n'a été effectué. Aucun niveau de conformité ou de sécurité production n'est attribué.
+
+
+## 6. Protection de branche GitHub
+
+Le ruleset `protect main`, ID `27410527`, est actif et cible exactement `refs/heads/main`. Son contenu consulté impose une PR, interdit la suppression et le non-fast-forward, exige la résolution des conversations et des status checks stricts `Tests Node.js et MySQL` et `Build complete source archive`.
+
+Aucun bypass actor n'est configuré et `current_user_can_bypass=never`. **Cependant, required_approving_review_count=0 et required_reviewers=[]** : une approbation d'un reviewer n'est pas obligatoire par ce ruleset. Il faut traiter cela comme un risque de gouvernance à revoir avec l'administrateur du dépôt.
+
+L'endpoint classique de protection de branche a renvoyé 403 à l'intégration ; le ruleset actif a été lu directement et fournit la preuve actuelle de cette protection.
