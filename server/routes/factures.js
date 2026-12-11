@@ -660,6 +660,39 @@ router.post('/', async (req, res, next) => {
       }
       invoiceWarehouseId = Number(warehouse.id);
     }
+    // Sérialiser les créations de factures/devis avec DELETE /produits.
+    // Le contrôle pré-transaction reste utile pour la validation rapide, mais seule
+    // cette lecture verrouillée décide si le lien produit peut être conservé.
+    const productIdsToLock = [...new Set(computedLignes
+      .map(line => Number(line.produit_id))
+      .filter(id => Number.isSafeInteger(id) && id > 0)
+    )].sort((a, b) => a - b);
+    const lockedProductIds = new Set();
+    if (productIdsToLock.length) {
+      const placeholders = productIdsToLock.map(() => '?').join(',');
+      const [lockedProducts] = await conn.query(
+        `SELECT id FROM produits
+         WHERE user_id = ? AND id IN (${placeholders})
+         ORDER BY id FOR UPDATE`,
+        [req.tenantId, ...productIdsToLock]
+      );
+      for (const product of lockedProducts) lockedProductIds.add(Number(product.id));
+    }
+    for (const line of computedLignes) {
+      if (line.produit_id === null || line.produit_id === undefined || line.produit_id === '') {
+        line.produit_id = null;
+        continue;
+      }
+      const productId = Number(line.produit_id);
+      if (!Number.isSafeInteger(productId) || productId <= 0 || !lockedProductIds.has(productId)) {
+        // Le produit a été supprimé (ou n'appartient pas au tenant) avant le verrou :
+        // la facture reste valide en ligne libre, sans perdre sa désignation ni son prix.
+        line.produit_id = null;
+      } else {
+        line.produit_id = productId;
+      }
+    }
+
     const numero = await nextNumero(conn, req.tenantId, docType, Number(companyLocalDate.slice(0, 4)));
     const [result] = await conn.query(
       `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
