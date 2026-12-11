@@ -109,12 +109,15 @@ Les workflows récents ont déclenché de nouveaux commits pendant l'audit. Les 
 
 | PR | HEAD courant au dernier relevé | Tests principaux | Autres checks |
 |---|---|---|---|
-| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | run `48752011577` en cours | Gitleaks, ESLint, audit statique et ZIP réussis |
+| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | run `48752011577` réussi | Gitleaks, ESLint, audit statique et ZIP réussis |
 | #344 | `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` | run `48728756109` réussi | Gitleaks, ESLint, audit statique et ZIP réussis |
 | #348 | `17d4c920e842779025ee60ea4067a89b8b652977` | run `48747856850` réussi | Gitleaks, ESLint, audit statique et ZIP réussis |
-| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | run `48751823643` en cours | Gitleaks, ESLint, audit statique et ZIP réussis |
-| #351 | `333184719ef161639a2f9de978495efccb148a4e` | run `48752892903` en cours | Gitleaks et ZIP réussis |
+| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | run `48751823643` réussi | Gitleaks, ESLint, audit statique et ZIP réussis |
+| #351 | `781b38e5cfd38209504e9a3add56be915dd79d3c` | run `48753281236` en cours | Gitleaks et ZIP réussis |
 
 Les anciennes exécutions #343 (`5f9b091d...`) et #349 (`db9bbcdb...`) ont été réussies sur leurs SHA historiques mais ne certifient pas les HEAD actuels.
 
-#351 est documentaire uniquement : sept fichiers docs, 12 commits d'avance et zéro retard par rapport à main au HEAD observé. La PR reste draft, ouverte et non fusionnée.
+#351 est documentaire uniquement : sept fichiers docs, 18 commits d'avance et zéro retard par rapport à main au HEAD observé. La PR reste draft, ouverte et non fusionnée.
+
+
+La dernière relecture a confirmé le succès des jobs de tests #343 et #349 sur les HEAD listés ci-dessus. Le workflow de tests de #351 est toujours en cours sur son HEAD documentaire `781b38e5cfd38209504e9a3add56be915dd79d3c`; seuls Gitleaks et le ZIP étaient terminés avec succès au dernier relevé.
