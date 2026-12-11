@@ -51,3 +51,58 @@ Les statuts ci-dessous sont ceux retournés par GitHub au moment du relevé. `me
 ## Politique de suivi
 
 Aucune PR n'a été fusionnée ou fermée pendant ce relevé. Ne pas modifier les bases des PR empilées sans comparaison préalable et sans préserver les HEAD et l'historique existants.
+
+
+## Actualisation exhaustive — 11 décembre 2026
+
+Snapshot paginé GitHub : **348 PR**, dont 73 ouvertes, 275 fermées, 175 fusionnées et 100 fermées sans fusion.
+
+### Pile sécurité, sauvegardes et stock
+
+| PR | État | Base | HEAD | Fusion réelle |
+|---|---|---|---|---|
+| #243 | ouverte, draft | lot #240 | `410fb8dec9a6cf1899ef41a3ca39fcfaeb736782` | non |
+| #303 | ouverte, draft, mergeable=false | alertes v27 | `0e7060976c06effe3952c9b21fea5cffd6295e47` | non |
+| #304 | ouverte, draft | branche #303 | `a5403b9b67adbd7e40f3bac39f60bd843216ffec` | non |
+| #305 | ouverte, draft | audit hardening | `3c3bc3f295a7ec9e8305d3ad43ef2aaa44c6f707` | non |
+| #306 | ouverte, draft, mergeable=false | alertes v27 | `ea81628d6257c9be632b00e9edc9ba110e4e8ec8` | non |
+| #307 | ouverte, draft | branche #306 | `2990a792a2c006437a46ed615bf2f871c2d771b2` | non |
+| #308 | ouverte, draft, mergeable=false | alertes v27 | `4f5bee91ecd9e0b34b15beccc1364b4606f22707` | non |
+| #309 | ouverte, draft | branche #308 | `fdd543814fcd34be9c31c1c7dcb3703e0ee45863` | non |
+| #310 | ouverte, draft, mergeable=false | alertes v27 | `fd06842e1fd020341e64dea806cd1058ed5734e4` | non |
+| #311 | fermée, fusionnée | audit hardening | `07203bb2b1ed812c657e30f9d908a8756b7f662c` | dans branche empilée |
+| #312 | fermée, fusionnée | audit hardening | `c6fcc2fc86611f918f876faad0e4b94f8d3ff274` | dans branche empilée |
+| #313 | fermée, fusionnée | alertes v27 | `46c046eed91b93c1e14acc4ecb1505f684c52d1e` | dans branche empilée |
+| #319 | fermée, fusionnée | audit hardening | `f82f2eeb2f14b549378a3f6a6e8d59840252b285` | dans branche empilée |
+| #320 | ouverte, draft | audit hardening | `da22dd334ea1d2cc689d75385c21b33533ee87d8` | non |
+| #321 | ouverte, draft, mergeable=false | branche #320 | `0c3e3555a30c357e29a3ad2091acaf40350d8ebd` | non |
+| #322 | ouverte, draft, mergeable=false | audit hardening | `6188e480748761bb466422a84f985f161e723347` | non |
+| #323 | fermée, fusionnée | audit hardening | `6f8299b5ba99806b2626dfb57618d17ce0927ae3` | dans branche empilée |
+| #324 | fermée, fusionnée | audit hardening | `df9c51facb58165600ec7a6245c917b174ee97a0` | dans branche empilée |
+| #325 | fermée, fusionnée | audit hardening | `8951a5c3eab0a986f3198d911de1d878c2818c00` | dans branche empilée |
+
+### Têtes main et état CI actuel
+
+| PR | HEAD actuel | Statut |
+|---|---|---|
+| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | tests en cours ; Gitleaks, ESLint, audit statique et ZIP réussis |
+| #344 | `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` | tests, Gitleaks, ESLint, audit statique et ZIP réussis |
+| #348 | `17d4c920e842779025ee60ea4067a89b8b652977` | tests, Gitleaks, ESLint, audit statique et ZIP réussis |
+| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | tests en cours ; Gitleaks, ESLint, audit statique et ZIP réussis |
+| #351 | `333184719ef161639a2f9de978495efccb148a4e` | tests en cours ; Gitleaks et ZIP réussis |
+
+Les anciens checks verts de #343 sur `5f9b091d...` et de #349 sur `db9bbcdb...` ne certifient pas leurs HEAD actualisés.
+
+### Protection de main
+
+Ruleset GitHub `protect main` ID `27410527`, actif :
+- interdiction de suppression et force-push ;
+- passage obligatoire par PR ;
+- résolution des conversations requise ;
+- status checks stricts obligatoires : `Tests Node.js et MySQL`, `Build complete source archive` ;
+- aucun bypass actor et bypass impossible ;
+- **zéro approbation obligatoire et aucun reviewer requis**.
+
+L'API classique de protection de branche a renvoyé 403, mais le ruleset actif a été lu intégralement. Les détails de l'inventaire sont dans `docs/BRANCH_INVENTORY_20261211.md`.
+
+Aucune PR n'a été fusionnée ou fermée dans ce suivi ; aucune branche n'a été supprimée.
