@@ -44,6 +44,7 @@ on:
       - 'server/tests/invoice-checkout-concurrency.test.js'
       - 'server/tests/invoice-checkout-lifecycle.test.js'
       - 'server/tests/factures.test.js'
+      - 'server/tests/factures-product-locking-races.test.js'
       - 'server/routes/clients.js'
       - 'server/tests/client-history-protection.test.js'
       - 'server/routes/public.js'
@@ -168,6 +169,7 @@ jobs:
           server/tests/invoice-checkout-concurrency.test.js
           server/tests/invoice-checkout-lifecycle.test.js
           server/tests/factures.test.js
+          server/tests/factures-product-locking-races.test.js
           server/routes/clients.js
           server/tests/client-history-protection.test.js
           server/routes/public.js
