@@ -3,6 +3,30 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const { app, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
+async function sansCleAudit(callback) {
+  const names = [
+    'AUDIT_LOG_HMAC_KEY_VERSION',
+    'AUDIT_LOG_HMAC_KEYRING',
+    'AUDIT_LOG_HMAC_KEY',
+    'DATA_ENCRYPTION_KEY'
+  ];
+  const previous = new Map(names.map(name => [name, process.env[name]]));
+  process.env.AUDIT_LOG_HMAC_KEY_VERSION = '2';
+  process.env.AUDIT_LOG_HMAC_KEYRING = '{}';
+  process.env.AUDIT_LOG_HMAC_KEY = '';
+  process.env.DATA_ENCRYPTION_KEY = '';
+  try {
+    return await callback();
+  } finally {
+    for (const name of names) {
+      const value = previous.get(name);
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+
 describe('Authentification', () => {
   let userId;
   const email = emailDeTest('auth');
@@ -29,6 +53,16 @@ describe('Authentification', () => {
     assert.equal(res.body.user.reset_token_hash, undefined, 'le hash de réinitialisation ne doit jamais être renvoyé');
     assert.equal(res.body.user.reset_token_expires, undefined, 'la date d’expiration interne ne doit jamais être renvoyée');
     userId = res.body.user.id;
+
+    const { pool } = require('../config/db');
+    const [[audit]] = await pool.query(
+      'SELECT tenant_id, actor_user_id, event_type, outcome FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = ? ORDER BY chain_sequence DESC LIMIT 1',
+      [userId, 'auth.account.registered']
+    );
+    assert.ok(audit, 'l’inscription doit produire son événement HMAC');
+    assert.equal(Number(audit.tenant_id), userId);
+    assert.equal(Number(audit.actor_user_id), userId);
+    assert.equal(audit.outcome, 'success');
   });
 
   test("l'inscription sans acceptation des documents est refusée", async () => {
@@ -78,6 +112,91 @@ describe('Authentification', () => {
       cookies.some(c => /^sf_token=/.test(c) && /HttpOnly/i.test(c) && /SameSite=Lax/i.test(c)),
       'le cookie de session HttpOnly doit être posé : ' + cookies.join(' | ')
     );
+
+    const { pool } = require('../config/db');
+    const [[audit]] = await pool.query(
+      'SELECT actor_user_id, event_type, outcome FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = ? ORDER BY chain_sequence DESC LIMIT 1',
+      [userId, 'auth.login.succeeded']
+    );
+    assert.ok(audit, 'la connexion réussie doit produire son événement HMAC');
+    assert.equal(Number(audit.actor_user_id), userId);
+    assert.equal(audit.outcome, 'success');
+  });
+
+
+  test('une signature HMAC indisponible annule atomiquement la création du compte', async () => {
+    const { pool } = require('../config/db');
+    const failedEmail = emailDeTest('register-audit-rollback');
+
+    const response = await sansCleAudit(() => request(app)
+      .post('/api/auth/register')
+      .send({
+        nom: 'Compte audit rollback',
+        email: failedEmail,
+        password,
+        entreprise_nom: 'Société audit rollback',
+        acceptTerms: true
+      }));
+
+    assert.equal(response.status, 500, response.text);
+    const [[account]] = await pool.query('SELECT COUNT(*) AS total FROM users WHERE email = ?', [failedEmail]);
+    assert.equal(Number(account.total), 0, 'le compte ne doit pas être conservé sans preuve HMAC');
+  });
+
+  test('une panne de signature annule aussi la transition d’expiration lors de la connexion', async () => {
+    const { pool } = require('../config/db');
+    await pool.query(
+      "UPDATE users SET plan = 'pro', trial_plan = 'pro', trial_status = 'trialing', " +
+      "trial_started_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 8 DAY), " +
+      "trial_ends_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY) WHERE id = ?",
+      [userId]
+    );
+
+    const response = await sansCleAudit(() => request(app)
+      .post('/api/auth/login')
+      .send({ email, password: currentPassword }));
+    assert.equal(response.status, 500, response.text);
+
+    const [[account]] = await pool.query(
+      'SELECT plan, trial_status FROM users WHERE id = ?',
+      [userId]
+    );
+    assert.equal(account.plan, 'pro');
+    assert.equal(account.trial_status, 'trialing',
+      'la transition d’expiration doit être rollbackée avec l’événement HMAC');
+
+    await pool.query(
+      "UPDATE users SET plan = 'gratuit', trial_plan = NULL, trial_started_at = NULL, " +
+      "trial_ends_at = NULL, trial_status = 'not_started' WHERE id = ?",
+      [userId]
+    );
+  });
+
+  test('une panne de signature annule la révocation de session à la déconnexion', async () => {
+    const { pool } = require('../config/db');
+    const connexion = await request(app).post('/api/auth/login').send({ email, password: currentPassword });
+    assert.equal(connexion.status, 200, connexion.text);
+    const token = connexion.body.token;
+    const [[before]] = await pool.query('SELECT token_version FROM users WHERE id = ?', [userId]);
+
+    const response = await sansCleAudit(() => request(app)
+      .post('/api/auth/logout')
+      .set('Authorization', 'Bearer ' + token));
+    assert.equal(response.status, 500, response.text);
+
+    const [[after]] = await pool.query('SELECT token_version FROM users WHERE id = ?', [userId]);
+    assert.equal(Number(after.token_version), Number(before.token_version),
+      'token_version doit rester inchangé si le journal HMAC ne peut pas être écrit');
+    assert.equal(
+      (await request(app).get('/api/auth/me').set('Authorization', 'Bearer ' + token)).status,
+      200,
+      'le jeton doit rester valide puisque la révocation a été rollbackée'
+    );
+    const [[logoutEvents]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = ?',
+      [userId, 'auth.logout']
+    );
+    assert.equal(Number(logoutEvents.total), 0, 'aucun événement de déconnexion ne doit être conservé');
   });
 
   test("la réinitialisation du mot de passe révoque les sessions déjà ouvertes (token_version)", async () => {
@@ -429,6 +548,15 @@ describe('Authentification', () => {
       .post('/api/auth/logout')
       .set('Authorization', `Bearer ${token}`);
     assert.equal(logout.status, 204, logout.text);
+
+    const { pool } = require('../config/db');
+    const [[audit]] = await pool.query(
+      'SELECT actor_user_id, event_type, outcome FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = ? ORDER BY chain_sequence DESC LIMIT 1',
+      [userId, 'auth.logout']
+    );
+    assert.ok(audit, 'la déconnexion doit produire son événement HMAC');
+    assert.equal(Number(audit.actor_user_id), userId);
+    assert.equal(audit.outcome, 'success');
 
     const ancienneSession = await request(app)
       .get('/api/auth/me')

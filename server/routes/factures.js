@@ -15,6 +15,7 @@ const { genererPdfFacture } = require('../utils/pdf');
 const { notifierUtilisateur } = require('../realtime');
 const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
@@ -683,6 +684,16 @@ router.post('/', async (req, res, next) => {
     // supprimée ou annulée (voir DELETE /:id et PUT /:id/statut plus bas).
     if (docType === 'facture') {
       await appliquerAjustementsStock(conn, req.tenantId, invoiceWarehouseId, computedLignes.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite })));
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'invoice.created',
+        category: 'billing',
+        entityType: 'invoice',
+        entityId: factureId,
+        outcome: 'success',
+        metadata: { numero, currency: documentCurrency, total, line_count: computedLignes.length }
+      }, conn);
     }
 
     await conn.commit();
@@ -1507,7 +1518,7 @@ router.post('/:id/paiements', async (req, res, next) => {
       });
     }
 
-    await conn.query(
+    const [paymentInsert] = await conn.query(
       'INSERT INTO paiements (user_id, facture_id, montant, methode, reference, idempotency_key) VALUES (?, ?, ?, ?, ?, ?)',
       [req.tenantId, facture.id, montantNum, methodeValidee, referenceValidee, idempotencyKey]
     );
@@ -1518,6 +1529,16 @@ router.post('/:id/paiements', async (req, res, next) => {
       'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
       [nouveauMontantPaye, nouveauStatut, facture.id, req.tenantId]
     );
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'payment.received',
+      category: 'billing',
+      entityType: 'payment',
+      entityId: paymentInsert.insertId,
+      outcome: 'success',
+      metadata: { invoice_id: facture.id, amount: montantNum, method: methodeValidee }
+    }, conn);
     await conn.commit();
 
     queueWebhookEvent(req.tenantId, 'payment.received', {
