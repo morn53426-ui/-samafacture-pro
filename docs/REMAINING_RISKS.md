@@ -221,3 +221,7 @@ Le patch de #321 est identique au patch de #323 déjà fusionné dans la branche
 
 ### R26 — PR #336 redondante avec #337
 Le diff exact de #336 sur les deux fichiers est identique à celui de #337 déjà fusionnée dans `main`. Sa branche parent refactor est 2 ahead / 4 behind de main. Risque : double application du même patch ou divergence. Mesure : conserver #336 ouverte conformément à la règle, mais ne pas réintégrer son contenu sans changement net nouveau.
+
+
+### R25 — Requalification des anciennes PR checkout (résolu comme doublon fonctionnel, suivi historique conservé)
+La logique de réservation plus robuste est déjà présente dans `main` : verrou facture, réconciliation provider, absence de libération par seule expiration locale, vérification terminale explicite Wave/PayDunya, blocage sur avoir brouillon et acompte en attente. #253/#269/#270 portent des variantes plus anciennes et sont supersédées pour ces mêmes fonctionnalités. Risque résiduel : ne pas considérer leurs CI historiques comme validation du comportement actuel et ne pas recopier leur code plus faible par-dessus main. Mesure : garder les PR historiques intactes ; toute évolution future doit être motivée par un écart démontré via un nouveau test.
