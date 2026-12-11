@@ -240,3 +240,33 @@ Les six fichiers de tests portés par #350 sont maintenant équivalents à ceux 
 - Artefact [16502905991](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232087/artifacts/16502905991), `samafacture-recette-visuelle-2693`, 103 193 382 octets, SHA-256 `686b67ff8e7196d4d3f51de3fbed7b673634c33fa3b73063ced92cec5d19cf5e), expiration 25 décembre 2026 à 08:55:23 UTC.
 
 Les deux succès sont associés uniquement aux HEAD exacts ci-dessus. La présente mise à jour documentaire changera le HEAD de #347 et déclenchera une nouvelle validation documentaire.
+
+
+## Matrice de réconciliation — 13 commits de main absents de #240 (11 décembre 2026)
+
+Compare exact : #240 HEAD 5bf202a141e088845b1737c7350b2c5b75bd7b10 → main HEAD 59a4a383c2717dec488174dd0fb2f9bed2da8651. Résultat : diverged, main a 13 commits absents, #240 en a 79 absents de main. Comparaison similaire : #301 a 13 commits de retard et 264 commits propres à sa branche ; #326 a 13 commits de retard et 268 commits propres à sa branche.
+
+| SHA main absent de #240 | Sujet | À conserver au portage |
+|---|---|---|
+| 1a1652bf80cc0d5ef511ff544e479c9f791940a6 | WhatsApp | Fallback téléphone si le champ dédié est invalide ; code pays entreprise fourni au rendu facture. |
+| 23659af25088d35485e94276e091b946cff16a69 | Dépendance unzipper | Override vers unzipper 0.12.5 et lockfile corrigé. |
+| b991a9bd5b24dc762682ba345a9861bd162ae373 | bcryptjs | Upgrade à 3.0.3. |
+| f5d286dba51e3ca3d527b21e750b43888e34cbbb | nodemailer | Upgrade à 10.6.4. |
+| 0544e4f7d6b6ac60760b7ad454894da5e55941a9 | dotenv | Upgrade à 18.0.10. |
+| d7ca1f50b758b3eb2911c0aae738ab556bde0778 | Gitleaks | Action de détection de secrets v3. |
+| 32cc8a0e789f6802b8092c61dc3dcdeed9db4bc9 | Redis | Upgrade à 6.4.0. |
+| 898fb8ab08f53c09b51a171d840be27d687e0bf0 | mysql2 | Upgrade à 3.26.0 et changement des exigences d'authentification RSA. |
+| 5027a3dd3832089d8cb3d081bdf3098a4de195d3 | Fixtures MySQL | Générer des clés RSA éphémères dans les tests, sans PEM privé statique. |
+| 80c34bac1204902682bcfa90afda810a2e43fa49 | Routeur professionnel | Découpage en accounting-crm, company-group, operations, sales-team et shared. |
+| 01d66ebcfff07cc370947d86cd87b9c4607010af | Avoirs | Refuser devis/factures annulées, revalider les brouillons et sérialiser les créations concurrentes. |
+| 14e5afbb486e3b3b552c935e99288629dbe4e96c | Sécurité/staging | Cookies de session, rate-limit partagé, environnement staging séparé, runbooks release/incidents. |
+| 59a4a383c2717dec488174dd0fb2f9bed2da8651 | Essai gratuit | Durée de 7 jours pour les nouveaux comptes, email/Google ; préserver les dates historiques. |
+
+Constats code :
+- main/server/config/db.js importe et applique buildMysqlSecurityOptions ; #240 n'a pas cet import ni le module de sécurité sur sa branche.
+- main/server/routes/professionnel.js n'est plus le routeur métier monolithique ; #240 et #301 gardent l'ancien fichier d'environ 4 430 lignes et n'ont pas le module server/routes/professionnel/sales-team.js.
+- #301 garde TRIAL_DAYS = 15, contre 7 sur le main actuel.
+- #301 conserve mysql2 ^3.11.0, bcryptjs ^2.4.3, nodemailer ^10.5.0 et redis ^4.7.0 au HEAD vérifié.
+- #348 reprend le pool MySQL protégé et l'architecture professionnelle refactorisée de main. Sa CI complète est verte, mais cette validation n'inclut pas automatiquement les 264 commits propres à #301.
+
+Décision : pas de rebase global ni de merge de #240/#301/#326. Créer une branche de convergence basée sur le HEAD actuel de main ; porter par domaine les changements métier encore utiles, préserver les commits listés, choisir une migration d'audit unique et monotone (main v25, #348 v26, #301 v28), puis relancer toute la CI et faire une revue humaine. Aucun rebase, retarget, merge ou fermeture n'a été exécuté.
