@@ -219,3 +219,24 @@ Les six fichiers de tests portés par #350 sont maintenant équivalents à ceux 
 - #240 demeure divergée de `main` : 79 commits en avance, 13 en retard, `mergeable=false`.
 - #240 et #348 partagent neuf chemins et restent deux lignées d'implémentation du registre.
 - #301 annonce une version de schéma v28 alors que la lignée #348 est v26. Choisir une seule migration canonique et préserver les protections MySQL avant toute intégration.
+
+
+## Clôture des validations CI — 11 décembre 2026, 08:56 UTC
+
+### PR #348 — validation finale complète
+- HEAD exact : `17d4c920e842779025ee60ea4067a89b8b652977`, branche `fix/audit-ledger-module-port-20261211`, base `main`, PR ouverte en brouillon et mergeable.
+- Tests Node/MySQL [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) : `completed/success), 877 tests, 875 réussis, 0 échec, 2 ignorés, 83 suites.
+- Restauration réelle d'une sauvegarde chiffrée, smoke test du cluster MySQL/Redis, Socket.IO entre deux serveurs, recette responsive et publication des captures : toutes les étapes sont `completed/success`.
+- ESLint [48747856940](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856940), audit statique/Knip [48747856725](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856725), Gitleaks [48747856819](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856819) et ZIP [48747856726](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856726) : tous `completed/success`.
+- Recette responsive : 182 captures, 7 largeurs, dataset `worst`.
+- Artefact [16502222770](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850/artifacts/16502222770), `samafacture-recette-visuelle-2690`, 103 239 081 octets, SHA-256 `18c6e8442ca48b37de195f11438b615d72599e8e1e516602879343ed082b1720), expiration 25 décembre 2026 à 08:53:47 UTC.
+
+### PR #347 — validation finale documentaire
+- HEAD exact avant la présente mise à jour : `bbaecd6be05410c38c6ccbc0b89e6fd08c388f0f`, base `main), PR ouverte en brouillon et mergeable.
+- Tests [48748232087](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232087) : `completed/success), 875 tests, 873 réussis, 0 échec, 2 ignorés, 83 suites.
+- Restauration chiffrée réelle, cluster MySQL/Redis, Socket.IO, recette responsive et captures : succès.
+- ZIP [48748232032](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232032) et Gitleaks [48748232018](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232018) : succès.
+- Recette responsive : 182 captures, 7 largeurs, dataset `worst`.
+- Artefact [16502905991](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232087/artifacts/16502905991), `samafacture-recette-visuelle-2693`, 103 193 382 octets, SHA-256 `686b67ff8e7196d4d3f51de3fbed7b673634c33fa3b73063ced92cec5d19cf5e), expiration 25 décembre 2026 à 08:55:23 UTC.
+
+Les deux succès sont associés uniquement aux HEAD exacts ci-dessus. La présente mise à jour documentaire changera le HEAD de #347 et déclenchera une nouvelle validation documentaire.
