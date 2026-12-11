@@ -9,6 +9,7 @@ const path = require('node:path');
 const {
   TRIAL_DAYS, TRIAL_DURATION_MS, normalizeTrialPlan, isTrialActive
 } = require('../utils/free-trial');
+const { verifyAuditChain } = require('../utils/audit-ledger');
 const {
   app, pool, setupTestDatabase, emailDeTest, teardownTestEnvironment
 } = require('./setup');
@@ -105,6 +106,21 @@ test('une inscription avec chaque formule démarre un seul essai de exactement 7
       [response.body.user.id]
     );
     assert.equal(Number(timing.seconds), 7 * 24 * 60 * 60);
+
+    const [trialEvents] = await pool.query(
+      "SELECT event_type, actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
+      "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_started'",
+      [response.body.user.id]
+    );
+    assert.equal(trialEvents.length, 1, 'un essai créé doit avoir exactement une preuve HMAC');
+    assert.equal(trialEvents[0].actor_kind, 'user');
+    assert.equal(Number(trialEvents[0].actor_user_id), Number(response.body.user.id));
+    const metadata = typeof trialEvents[0].metadata_json === 'string'
+      ? JSON.parse(trialEvents[0].metadata_json)
+      : trialEvents[0].metadata_json;
+    assert.equal(metadata.trial_plan, canonical);
+    assert.equal(metadata.duration_days, 7);
+    assert.equal((await verifyAuditChain(response.body.user.id)).valid, true);
   }
 });
 
@@ -176,11 +192,51 @@ test('l’expiration ramène au Gratuit avant les routes protégées sans suppri
   assert.equal(me.body.user.plan, 'gratuit');
   assert.equal(me.body.user.trial_status, 'expired');
 
+  const [expirationEvents] = await pool.query(
+    "SELECT event_type, actor_kind, actor_user_id, outcome, metadata_json FROM pro_audit_events " +
+    "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_expired'",
+    [userId]
+  );
+  assert.equal(expirationEvents.length, 1,
+    'plusieurs requêtes protégées ne doivent produire qu’une seule expiration signée');
+  assert.equal(expirationEvents[0].actor_kind, 'system');
+  assert.equal(expirationEvents[0].actor_user_id, null);
+  assert.equal(expirationEvents[0].outcome, 'success');
+  const expirationMetadata = typeof expirationEvents[0].metadata_json === 'string'
+    ? JSON.parse(expirationEvents[0].metadata_json)
+    : expirationEvents[0].metadata_json;
+  assert.equal(expirationMetadata.previous_plan, 'entreprise');
+  assert.equal(expirationMetadata.new_plan, 'gratuit');
+  assert.equal(expirationMetadata.reason, 'period_elapsed');
+  assert.equal((await verifyAuditChain(userId)).valid, true);
+
   const [[remaining]] = await pool.query(
     'SELECT COUNT(*) AS total FROM clients WHERE user_id = ?',
     [userId]
   );
   assert.equal(Number(remaining.total), 1);
+});
+
+test('la connexion par mot de passe signe aussi une expiration arrivée à échéance', async () => {
+  const registration = await registerTrial('pro', 'trial-login-expire');
+  assert.equal(registration.status, 201, registration.text);
+  const userId = Number(registration.body.user.id);
+  await pool.query(
+    'UPDATE users SET trial_ends_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND) WHERE id = ?',
+    [userId]
+  );
+
+  const login = await request(app)
+    .post('/api/auth/login')
+    .send({ email: registration.body.user.email, password: 'motdepasse123' });
+  assert.equal(login.status, 200, login.text);
+
+  const [events] = await pool.query(
+    "SELECT event_type FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_expired'",
+    [userId]
+  );
+  assert.equal(events.length, 1);
+  assert.equal((await verifyAuditChain(userId)).valid, true);
 });
 
 test('un nouveau compte créé avec une invitation d’équipe ne reçoit pas un essai individuel concurrent', async () => {
