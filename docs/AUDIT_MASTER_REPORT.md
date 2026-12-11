@@ -73,3 +73,19 @@ Les identifiants des exécutions sont consignés dans `docs/PR_TRACKING.md`. Les
 ## Garde-fous observés
 
 Pendant ce contrôle : aucune modification de `main`, aucune fusion ou fermeture de PR, aucune suppression de branche, de base, de volume Docker ou de sauvegarde, aucun paiement réel et aucun déploiement de production.
+
+
+## Mise à jour complémentaire — réconciliation de l’essai gratuit (11 décembre 2026, 07:28 UTC)
+
+La comparaison directe des fichiers de #332 et #341 confirme :
+- `main` fixe `TRIAL_DAYS = 7`.
+- #332 attend encore 15 jours dans `server/utils/free-trial.js`, les tests et les métadonnées d’audit.
+- #339 modifie le service, les parcours email/Google, la documentation et les attentes à 7 jours.
+- #341 ajoute les deux fichiers de tests Google/concurrence à la chaîne #339, et remplace leurs attentes de durée de 15 à 7 jours.
+- Le HEAD exact de #339 (`4f02bf6653faf1f3b5545bba2527b1f63c535783`) dispose de quatre workflows terminés avec succès.
+- Le HEAD exact de #341 (`c0a97b9108b4fba6e873108c8fbf3d0d1c0b49d4`) dispose de cinq workflows terminés avec succès, dont la détection de secrets.
+- Le HEAD exact de #332 (`2d2008c1e997ddc7f54ffa3433d88d54b252d740`) a quatre workflows terminés avec succès, mais porte l’ancienne attente de 15 jours.
+
+Ordre de travail recommandé : #330 → #331 → #339 → #341. Ne pas intégrer #332 indépendamment. Les quatre PR restent ouvertes et en brouillon. Aucune branche applicative n’a été modifiée dans cette étape.
+
+La PR documentaire #347 intègre les mises à jour de la réconciliation. Son HEAD est à relire dans les métadonnées GitHub après chaque mise à jour documentaire. Les tests CI qui ne sont pas déclenchés ou terminés sur son SHA exact ne sont pas revendiqués.
