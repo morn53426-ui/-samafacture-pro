@@ -104,3 +104,18 @@ Les PR #303–#310 demeurent ouvertes et en brouillon comme variantes historique
 Les PR #321 et #322 restent ouvertes et non mergeables ; #321 n’a aucun run retourné pour son HEAD, et #322 possède des runs historiques réussis mais la correction de garde production #323 est déjà fusionnée dans le socle #301. Garder les PR ouvertes mais ne pas les intégrer sans comparaison patch par patch. #320 reste une PR de validation combinée, non un lot fonctionnel à fusionner.
 
 Aucun de ces statuts n’autorise à fermer ou supprimer les PR/branches historiques. La prochaine action de code doit partir d’un HEAD courant dédié et préserver les commits déjà agrégés dans #301.
+
+
+## Mise à jour — lignée concurrente du registre et schéma, 11 décembre 2026, 08:18 UTC
+
+### R13 — Deux implémentations concurrentes du même registre
+#240 et #348 ont neuf chemins communs et créent les mêmes tables, le même moteur HMAC et les mêmes endpoints. #240 est divergée de `main` (79 ahead / 13 behind, `mergeable=false`) ; #348 part du HEAD actuel de `main` (12 ahead / 0 behind). Risque : conflit de contenu, double migration, triggers concurrents et divergence de comportement. Mesure : convergence dédiée, une seule lignée canonique, PR historiques maintenues ouvertes.
+
+### R14 — Version de schéma et pool MySQL
+#240 et #348 portent chacune un incrément v26 ; #301 porte v28. Une intégration dans le mauvais ordre peut diminuer la version déclarée ou court-circuiter des migrations. Le HEAD #301 ne reprend pas l’import `mysql-security-options` visible sur `main`. Mesure : ordonner les migrations depuis le parent réellement retenu et préserver TLS vérifié / épinglage RSA ; comparer tout changement de `server/config/db.js`.
+
+### R15 — CI partielle du portage #348
+Au dernier contrôle, quatre workflows #348 étaient réussis mais le workflow Tests Node.js/MySQL restait en cours. La restauration chiffrée, le démarrage cluster, Socket.IO et la recette responsive étaient en attente. Mesure : attendre le statut final du SHA exact `dac90a51...` et lire les logs/artifacts des étapes de sauvegarde et de recette visuelle.
+
+### R16 — Recette locale non exécutée
+Aucun clone local ni environnement Docker de test n’a été utilisé dans ce lot. Les tests Node locaux, npm audit local, restauration isolée locale, Safari/A4 et validation OHADA restent non démontrés. Les résultats GitHub Actions listés ne remplacent pas ces recettes ciblées.
