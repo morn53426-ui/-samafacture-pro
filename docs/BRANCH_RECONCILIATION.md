@@ -83,3 +83,67 @@ Recommandation : comparer les patches #244 et #243 au contenu réel de #301 avan
 4. Pour les fichiers partagés — notamment `server/routes/professionnel.js`, `server/tests/audit-ledger.test.js`, les fichiers workflow, `server/config/backup.js` et les routes de facturation — vérifier explicitement que les contributions des lots précédents sont conservées.
 5. Ne pas fusionner une PR de validation combinée comme si elle était un lot fonctionnel distinct.
 6. Aucune action sur `main` n’est permise dans cette procédure sans autorisation explicite.
+
+
+## Revue détaillée des 13 commits manquants sur #240
+
+La comparaison `b13f200fb4e80026d8faa218cc323bb9fd3c0d77...main` confirme exactement 13 commits en avance sur la base historique. Les commits observés dans l’historique de `main` sont :
+
+1. `59a4a383c2717dec488174dd0fb2f9bed2da8651` — essai gratuit ramené à 7 jours pour les inscriptions email et Google.
+2. `14e5afbb486e3b3b552c935e99288629dbe4e96c` — durcissement de session/cookies, limitation de débit partagée et runbooks staging/incident.
+3. `01d66ebcfff07cc370947d86cd87b9c4607010af` — éligibilité des avoirs : refus sur devis/factures annulées, revalidation et sérialisation concurrente.
+4. `80c34bac1204902682bcfa90afda810a2e43fa49` — découpage des routes professionnelles par domaine.
+5. `5027a3dd3832089d8cb3d081bdf3098a4de195d3` — génération de clés RSA temporaires pour les tests.
+6. `898fb8ab08f53c09b51a171d840be27d687e0bf0` — mise à niveau de mysql2 vers 3.26.0.
+7. `32cc8a0e789f6802b8092c61dc3dcdeed9db4bc9` — mise à niveau de Redis/node-redis vers 6.4.0.
+8. `d7ca1f50b758b3eb2911c0aae738ab556bde0778` — mise à niveau de Gitleaks Action vers v3.
+9. `0544e4f7d6b6ac60760b7ad454894da5e55941a9` — mise à niveau de dotenv vers 18.0.10.
+10. `f5d286dba51e3ca3d527b21e750b43888e34cbbb` — mise à niveau de Nodemailer vers 10.6.4.
+11. `b991a9bd5b24dc762682ba345a9861bd162ae373` — mise à niveau de bcryptjs vers 3.0.3.
+12. `23659af25088d35485e94276e091b946cff16a69` — correction de la dépendance vulnérable unzipper vers 0.12.5.
+13. `1a1652bf80cc0d5ef511ff544e479c9f791940a6` — correction du destinataire des partages WhatsApp (#298).
+
+## Chemins communs entre le delta main et la pile #240 → #332
+
+La comparaison GitHub `main...test/trial-audit-google-concurrency-20261210` confirme que la pile complète #332 est 298 commits en avance et 13 commits en retard par rapport à `main`. Sur les 73 chemins touchés par le delta des 13 commits de `main`, 25 apparaissent aussi dans la comparaison de la pile #332 :
+
+- `.github/workflows/lint.yml`
+- `.github/workflows/test.yml`
+- `README.md`
+- `docker-compose.yml`
+- `public/js/whatsapp-share.js`
+- `server/.env.example`
+- `server/app.js`
+- `server/config/backup.js`
+- `server/config/db.js`
+- `server/middleware/auth.js`
+- `server/package-lock.json`
+- `server/package.json`
+- `server/restore-backup.js`
+- `server/routes/auth.js`
+- `server/routes/factures.js`
+- `server/routes/professionnel.js`
+- `server/tests/catalogue-type.test.js`
+- `server/tests/dashboard-regression.test.js`
+- `server/tests/factures.test.js`
+- `server/tests/free-trial.test.js`
+- `server/tests/restore-backup-roundtrip.test.js`
+- `server/tests/schema-v21-upgrade-compatibility.test.js`
+- `server/tests/setup.js`
+- `server/tests/whatsapp-share.test.js`
+- `server/utils/pdf.js`
+
+Cette intersection est un indicateur de risque de réconciliation, pas un résultat de conflit de contenu. Les modifications peuvent être compatibles, identiques ou nécessiter un portage manuel ; chaque fichier doit être examiné avant une mise à jour de base.
+
+## Portage prioritaire à vérifier
+
+- `server/routes/professionnel.js` : le découpage récent en modules de domaines et les ajouts des lots de sécurité/audit ne doivent pas être superposés en écrasant les nouveaux modules. Vérifier en particulier les ajouts #328/#329 de remboursement, acomptes, avoirs et caisse.
+- `server/routes/auth.js`, `server/middleware/auth.js`, `server/utils/free-trial.js), `server/tests/free-trial.test.js` : préserver la durée de 7 jours de `main` et le cycle d’audit de #331, sans réinitialiser les essais historiques.
+- `server/config/db.js`, `server/config/backup.js`, `server/restore-backup.js), `docker-compose.yml) : conserver le durcissement SQL, les comptes séparés, le worker de sauvegarde et les configurations de déploiement/staging.
+- `server/package.json` et `server/package-lock.json` : recalculer la résolution combinée et exécuter `npm audit` sur le résultat, sans réintroduire l’ancienne version vulnérable d’un paquet.
+- `public/js/whatsapp-share.js) : vérifier que le correctif du destinataire #298 demeure présent, sans duplication de logique.
+- `server/utils/pdf.js), routes facture et tests associés : conserver les corrections d’impression, de pagination et de données longues.
+
+## Recommandation après cette analyse
+
+Ne pas synchroniser #240 ou #332 en une seule opération. Créer une branche de réconciliation à partir du HEAD exact de #240, porter les 13 commits de `main` par intégration non destructive et vérifier les 25 chemins communs. Commencer par la refactorisation professionnelle, l’authentification/essai 7 jours, la configuration SQL/Docker et les dépendances. Exécuter les tests au fur et à mesure ; mettre à jour la pile enfant une branche à la fois. Aucune opération de ce type n’a encore été réalisée.
