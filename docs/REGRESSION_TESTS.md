@@ -126,3 +126,17 @@ Le test d’intégration de #348 couvre sept événements provenant des avoirs, 
 - Vérifier le pool MySQL contre le durcissement du HEAD actuel de `main` (TLS vérifié / RSA épinglée).
 
 Aucun de ces tests supplémentaires n’a été exécuté localement.
+
+
+## Analyse d'échec et revalidation attendue — 11 décembre 2026, 08:26 UTC
+
+### Run #348 initial : preuve
+Sur `dac90a51cea0c89afa65dc2aacb997b81c31d29d`, le run [48742045932](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045932) a échoué au bout de 12 minutes (code 124). Les tests de journalisation des opérations professionnelles et de rollback ont affiché des succès, mais le fichier de test a été marqué en échec et le runner a conservé un enfant PID 10346 ainsi que deux pipes actifs (FD 23/25). Le rapport Node diagnostic ne fournit pas de stack JavaScript.
+
+### Cause probable et correctif du hook
+Le test crée des lignes `pro_avoirs` et `pro_acomptes` pointant vers une facture ; les deux tables ont une FK vers `factures` avec `ON DELETE RESTRICT`. L'ancien helper ne les supprimait pas avant la suppression du compte, et l'ancien hook sautait le teardown si la suppression échouait. Le journal ne capture pas l'erreur SQL : ne pas présenter cette cause comme reproduite.
+
+Le commit #348 `02b43e5b7cc02581028aaaaae9aa168206afd007` supprime les deux types de fixtures avant le nettoyage utilisateur, puis appelle le teardown dans un `finally`.
+
+### Revalidation à attendre
+Le run Tests Node/MySQL [48744470126](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744470126) est encore `in_progress` sur ce nouveau HEAD. Les contrôles ZIP, ESLint, Knip et Gitleaks du même SHA sont terminés avec succès. Les tests de restauration chiffrée, cluster MySQL/Redis, Socket.IO et responsive ne sont pas considérés validés avant l'achèvement de leurs étapes.
