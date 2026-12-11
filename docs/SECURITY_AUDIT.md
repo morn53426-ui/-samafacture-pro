@@ -172,3 +172,20 @@ Contrairement à l'extrait initial de l'ancienne lignée #301, le HEAD #348 cour
 
 ### Permissions du registre
 Les endpoints audit sont montés sur `/api/pro` avant le routeur professionnel générique. `resolveTenant` fixe le tenant ; `permissionForRequest` distingue `audit.read` des exports `audit.export`. Les rôles administrateur/propriétaire disposent de `*`, tandis que les rôles manager/comptable qui ont `audit.read` n'obtiennent pas implicitement `audit.export`. Cette séparation restreint bien les exports aux rôles explicitement autorisés. Une recette complète des permissions personnalisées multi-tenant reste exigée.
+
+
+## Mise à jour — événements financiers HMAC, 11 décembre 2026
+
+### Acomptes et remboursements
+La revue a montré que ces parcours utilisaient encore uniquement l'ancien helper `audit()` (écriture dans `pro_audit_logs`). #348 les a maintenant reliés au registre signé :
+- `deposit.created` et `deposit.received` ;
+- `refund.requested` et `refund.status_changed` (approbation, rejet ou remboursement effectif).
+
+Les quatre événements sont écrits avec la même connexion transactionnelle que l'écriture métier, avant commit. Une erreur de signature fait donc échouer et annuler l'opération métier plutôt que de laisser un événement non signé. Les motifs et références de remboursement ne sont pas copiés dans le JSON de métadonnées.
+
+Les tests d'intégration simulent uniquement les enregistrements de la base de test. Ils n'appellent aucun prestataire marchand et n'effectuent aucun paiement/remboursement réel.
+
+### Validation du HEAD #348
+Sur `17d4c920e842779025ee60ea4067a89b8b652977), ZIP/Gitleaks/ESLint/Knip ont réussi. Tests Node/MySQL run 48747856850 était encore en construction Docker au dernier relevé. Le nouveau parcours de remboursement ne doit pas être considéré validé avant la fin de cette CI.
+
+La revue précédente de l'export PDF reste valable comme changement de code : le générateur est exporté, limite les requêtes externes et est testé en mode binaire ; son exécution nécessite encore une preuve CI du HEAD courant.
