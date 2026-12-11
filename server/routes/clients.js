@@ -7,6 +7,7 @@ const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 const { notifierUtilisateur } = require('../realtime');
 const { ajusterStockFacture } = require('./factures');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
@@ -128,33 +129,56 @@ router.get('/:id', async (req, res, next) => {
  *         content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } }
  */
 router.post('/', idempotentCreate('clients'), async (req, res, next) => {
+  let conn = req.idempotencyConnection || null;
+  const idempotent = typeof req.idempotencyAfterCommit === 'function';
   try {
     const { nom, email, telephone, whatsapp, adresse, notes, photo } = req.body;
     if (!nom) return res.status(400).json({ error: 'Le nom du client est obligatoire.' });
 
-    const db = req.idempotencyConnection || pool;
-    const [result] = await db.query(
+    if (!conn) {
+      conn = await pool.getConnection();
+      await conn.beginTransaction();
+    }
+    const [result] = await conn.query(
       `INSERT INTO clients (user_id, nom, email, telephone, whatsapp, adresse, notes, photo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [req.tenantId, nom, email || null, telephone || null, whatsapp || null, adresse || null, notes || null, photo || null]
     );
 
-    const [rows] = await db.query('SELECT * FROM clients WHERE id = ?', [result.insertId]);
-    const webhookPayload = { client_id: rows[0].id, nom: rows[0].nom };
-    const notify = () => notifierUtilisateur(req.tenantId, 'nouveau_client', { client: rows[0] });
-    if (typeof req.idempotencyAfterCommit === 'function') {
-      // La livraison webhook est une donnée durable : elle doit être créée dans
-      // la transaction métier, pas dans un callback post-COMMIT qui peut être perdu
-      // si le processus s'arrête immédiatement après la validation.
-      await queueWebhookEvent(req.tenantId, 'client.created', webhookPayload, db);
+    const [rows] = await conn.query(
+      'SELECT * FROM clients WHERE id = ? AND user_id = ?',
+      [result.insertId, req.tenantId]
+    );
+    const client = rows[0];
+    if (!client) throw new Error('Le client créé est introuvable dans son tenant.');
+    const webhookPayload = { client_id: client.id, nom: client.nom };
+    const notify = () => notifierUtilisateur(req.tenantId, 'nouveau_client', { client });
+
+    await queueWebhookEvent(req.tenantId, 'client.created', webhookPayload, conn);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'client.created',
+      category: 'crm',
+      entityType: 'client',
+      entityId: client.id,
+      outcome: 'success',
+      metadata: { name: client.nom }
+    }, conn);
+
+    if (idempotent) {
       req.idempotencyAfterCommit(notify);
-      res.status(201).json({ client: rows[0] });
-    } else {
-      res.status(201).json({ client: rows[0] });
-      notify();
-      queueWebhookEvent(req.tenantId, 'client.created', webhookPayload)
-        .catch(err => console.warn('Webhook client.created ignoré :', err.message));
+      return res.status(201).json({ client });
     }
-  } catch (err) { next(err); }
+
+    await conn.commit();
+    res.status(201).json({ client });
+    notify();
+  } catch (err) {
+    if (conn && !idempotent) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn && !idempotent) conn.release();
+  }
 });
 
 /**
@@ -178,30 +202,70 @@ router.post('/', idempotentCreate('clients'), async (req, res, next) => {
  *       409: { description: Client avec historique protégé., content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.put('/:id', async (req, res, next) => {
+  let conn;
   try {
-    const [existingRows] = await pool.query('SELECT * FROM clients WHERE id = ? AND user_id = ?', [req.params.id, req.tenantId]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [existingRows] = await conn.query(
+      'SELECT * FROM clients WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, req.tenantId]
+    );
     const existing = existingRows[0];
-    if (!existing) return res.status(404).json({ error: 'Client introuvable.' });
+    if (!existing) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Client introuvable.' });
+    }
 
     const { nom, email, telephone, whatsapp, adresse, notes, photo } = req.body;
-    // Le nom est obligatoire à la création (voir POST /clients ci-dessus) ; la mise à jour
-    // doit respecter la même règle — sans ce contrôle, envoyer `{ nom: "" }` effaçait
-    // silencieusement le nom d'un client existant (nom ?? existing.nom ne bloque que
-    // null/undefined, pas une chaîne vide explicitement fournie).
     if (nom !== undefined && !nom) {
+      await conn.rollback();
       return res.status(400).json({ error: 'Le nom du client est obligatoire.' });
     }
-    await pool.query(
-      `UPDATE clients SET nom=?, email=?, telephone=?, whatsapp=?, adresse=?, notes=?, photo=? WHERE id = ?`,
-      [
-        nom ?? existing.nom, email ?? existing.email, telephone ?? existing.telephone, whatsapp ?? existing.whatsapp,
-        adresse ?? existing.adresse, notes ?? existing.notes, photo ?? existing.photo, existing.id
-      ]
+    const updatedValues = {
+      nom: nom ?? existing.nom,
+      email: email ?? existing.email,
+      telephone: telephone ?? existing.telephone,
+      whatsapp: whatsapp ?? existing.whatsapp,
+      adresse: adresse ?? existing.adresse,
+      notes: notes ?? existing.notes,
+      photo: photo ?? existing.photo
+    };
+    const changedFields = Object.keys(updatedValues).filter(field =>
+      updatedValues[field] !== existing[field]
     );
 
-    const [rows] = await pool.query('SELECT * FROM clients WHERE id = ?', [existing.id]);
-    res.json({ client: rows[0] });
-  } catch (err) { next(err); }
+    await conn.query(
+      `UPDATE clients SET nom=?, email=?, telephone=?, whatsapp=?, adresse=?, notes=?, photo=? WHERE id = ? AND user_id = ?`,
+      [
+        updatedValues.nom, updatedValues.email, updatedValues.telephone,
+        updatedValues.whatsapp, updatedValues.adresse, updatedValues.notes,
+        updatedValues.photo, existing.id, req.tenantId
+      ]
+    );
+    const [rows] = await conn.query(
+      'SELECT * FROM clients WHERE id = ? AND user_id = ?',
+      [existing.id, req.tenantId]
+    );
+    if (changedFields.length) {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'client.updated',
+        category: 'crm',
+        entityType: 'client',
+        entityId: existing.id,
+        outcome: 'success',
+        metadata: { changed_fields: changedFields }
+      }, conn);
+    }
+    await conn.commit();
+    return res.json({ client: rows[0] });
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    return next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 /**
@@ -270,6 +334,16 @@ router.delete('/:id', async (req, res, next) => {
     }
 
     await conn.query('DELETE FROM clients WHERE id = ? AND user_id = ?', [clientId, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'client.deleted',
+      category: 'crm',
+      entityType: 'client',
+      entityId: clientId,
+      outcome: 'success',
+      metadata: { deleted: true }
+    }, conn);
     await conn.commit();
     res.json({ success: true });
   } catch (err) {
