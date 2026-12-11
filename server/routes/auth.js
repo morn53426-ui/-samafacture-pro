@@ -16,6 +16,7 @@ const { normalizeTrialPlan } = require('../utils/free-trial');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 
 const router = express.Router();
@@ -308,6 +309,28 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
     const user = rows[0];
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      // Ne jamais enregistrer l'adresse saisie : elle peut être personnelle ou inconnue.
+      // Seul un compte existant est associé à un tenant et peut déclencher une alerte.
+      try {
+        await appendAuditEvent({
+          tenantId: user ? Number(user.id) : null,
+          actorUserId: null,
+          actorKind: 'anonymous',
+          eventType: 'auth.login.failed',
+          category: 'security',
+          severity: 'medium',
+          entityType: user ? 'account' : null,
+          entityId: user ? String(user.id) : null,
+          outcome: 'failure',
+          ipAddress: req.ip || null,
+          userAgent: req.get('user-agent') || null,
+          requestId: req.requestId || null,
+          metadata: { auth_method: 'password', reason: 'invalid_credentials' }
+        });
+      } catch (auditError) {
+        // Une panne de journalisation ne doit pas révéler si le compte existe.
+        console.warn('Échec de journalisation d’une tentative de connexion refusée :', auditError.code || 'AUDIT_ERROR');
+      }
       return res.status(401).json({ error: 'Email ou mot de passe incorrect.' });
     }
 
