@@ -90,9 +90,9 @@ Ces preuves sont propres à la CI du HEAD #301. Elles ne certifient pas main, le
 
 ### HEADs de PR ayant évolué
 
-- #343 : HEAD `c2f7b2f9560c85eaa44378a1763b5340a8ed6677`, tests encore en cours.
-- #349 : HEAD `d1a090b4b51292bc288f512787332d8bb4641e8d`, tests encore en cours.
-- #351 : HEAD `333184719ef161639a2f9de978495efccb148a4e`, tests encore en cours.
+- #343 : HEAD `c2f7b2f9560c85eaa44378a1763b5340a8ed6677`, tous les checks retournés réussis.
+- #349 : HEAD `d1a090b4b51292bc288f512787332d8bb4641e8d`, tous les checks retournés réussis.
+- #351 : HEAD `781b38e5cfd38209504e9a3add56be915dd79d3c`, tests encore en cours.
 
 Les anciennes CI vertes de #343/#349 appartiennent à leurs SHA antérieurs et ne doivent pas être recyclées comme preuve sur leurs têtes actuelles.
 
