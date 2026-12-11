@@ -123,3 +123,23 @@ L'endpoint de protection classique a retourné 403, mais le ruleset effectif est
 ### Inventaire exhaustif
 
 Le snapshot paginé a retourné 186 branches et 348 PR. L'inventaire individuel est conservé dans `docs/BRANCH_INVENTORY_20261211.md`.
+
+
+## 8. Branche de consolidation candidate v2
+
+| Branche | HEAD | Écart à main | Écart à #349 | CI |
+|---|---|---:|---:|---|
+| `feat/audit-ledger-consolidated-main-20261211` | `99e8694b841229df6f03349c9e01ace6e6d794ad` | +39 / 0 | +8 / -2 (divergence) | aucun workflow retourné |
+| `feat/audit-ledger-consolidated-main-20261211-v2` | `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2` | +39 / 0 | +6 / 0 | tests Node et MySQL / visuel partiellement en cours |
+
+La v2 est strictement descendante de #349 selon la comparaison GitHub, avec six commits supplémentaires et aucun commit manquant de #349. Elle contient la migration, l'utilitaire et les routes de base du registre et ajoute notamment le portage dans les modules professionnels. La v1 et la v2 divergent de 8 commits chacune.
+
+La CI v2 (run `48752640780`) montre les étapes tests, restauration chiffrée, smoke cluster MySQL/Redis et diffusion Socket.IO terminées en succès. La recette responsive visuelle était encore en cours au dernier relevé ; le job global ne doit donc pas être déclaré terminé. Gitleaks, ESLint, audit statique et ZIP sont réussis.
+
+### Revue ciblée
+
+Le test `server/tests/audit-ledger-professional-events.test.js` couvre les événements d'avoirs, acomptes, remboursements, liens de paiement, caisses et opérations de caisse ; les handlers correspondants transmettent la connexion transactionnelle à `appendAuditEvent`.
+
+Le périmètre ne couvre pas encore les routes de commande, changement d'état de commande et création de bon de livraison : elles utilisent encore le helper historique `audit()` (`pro_audit_logs`) sans ajout à la chaîne signée. Le helper historique intercepte les erreurs de journalisation. Les revendiquer comme événements HMAC et atomiques serait inexact.
+
+Cette branche n'a pas de PR associée au snapshot. Ne pas la fusionner directement ni créer une nouvelle PR tant que la recette visuelle est incomplète et que la portée attendue n'est pas décidée.
