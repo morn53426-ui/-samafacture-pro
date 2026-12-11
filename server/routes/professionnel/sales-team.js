@@ -1491,9 +1491,7 @@ router.post('/team/invitations/accept/verify', async (req, res, next) => {
       requestId: req.requestId || null,
       metadata: {
         role: invite.role,
-        permission_count: Array.isArray(JSON.parse(typeof invite.permissions_json === 'string' ? invite.permissions_json : JSON.stringify(invite.permissions_json || '[]')))
-          ? JSON.parse(typeof invite.permissions_json === 'string' ? invite.permissions_json : JSON.stringify(invite.permissions_json || '[]')).length
-          : 0,
+        permission_count: Array.isArray(parseJson(invite.permissions_json, [])) ? parseJson(invite.permissions_json, []).length : 0,
         email_verified: true
       }
     }, conn);
