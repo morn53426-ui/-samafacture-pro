@@ -321,3 +321,21 @@ Neuf chemins communs ont été confirmés : `.env.example`, `docs/security/AUDIT
 7. Faire la convergence sur une branche dédiée ; garder toutes les PR historiques intactes.
 
 Aucune branche n’a été rebasée, retargetée, supprimée ou fusionnée dans cette mise à jour.
+
+
+## Mise à jour — CI #347 et convergence #348, 11 décembre 2026
+
+### PR #348 — HEAD actuel
+- Branche `fix/audit-ledger-module-port-20261211`, HEAD `38fba311d7f6f499b8ba2c14097f18c657d4993b`, base `main` (`59a4a383...`).
+- Compare GitHub : 22 commits en avance, 0 en retard ; statut `ahead`. GitHub indique la PR mergeable ; elle reste ouverte en brouillon.
+- Six tests de migration ont été alignés sur la version finale v26. Le correctif n'a pas modifié les transitions de données historiques.
+- Correctif supplémentaire : l'export PDF audit utilisait une fonction absente. `genererPdfDepuisHtml` est maintenant implémentée dans `server/utils/pdf.js`, exportée et testée via le endpoint PDF.
+- CI sur ce SHA : ZIP 48746495449 et Gitleaks 48746495479 réussis ; Tests 48746495512, audit statique 48746495492 et ESLint 48746495520 en cours lors du dernier contrôle.
+
+### PR #350 — ne pas intégrer en parallèle
+La PR #350 avait été créée comme enfant de l'ancien HEAD #348 `02b43e5...`. #348 a ensuite avancé, intégrant les changements d'attentes v26 dans cinq fichiers, puis le dernier fichier `company-groups.test.js`. Le HEAD de #350 est donc divergent de sa base actuelle et redondant. PR conservée ouverte en brouillon, sans fusion ni fermeture. Les changements utiles sont déjà présents sur #348.
+
+### PR #347 — preuve de réussite
+La PR documentaire `docs/technical-audit-20261211` a terminé le run [48744940316](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940316) avec `completed/success) : 875 tests, 873 passés, 0 échec, 2 ignorés ; restauration réelle, cluster MySQL/Redis, Socket.IO inter-serveurs et recette responsive réussis. 182 captures sur 7 largeurs. Artefact 16500084786, SHA-256 `4e496e993111bffaf74bf0886eef2945737c624729f77224ec224e5d26b909b6`, expiration 25 décembre 2026 08:34:23 UTC.
+  
+La mise à jour documentaire présente déclenchera une nouvelle CI ; le succès ci-dessus est strictement associé au HEAD `798717ed...`.
