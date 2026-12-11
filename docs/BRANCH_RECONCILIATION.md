@@ -147,3 +147,21 @@ Cette intersection est un indicateur de risque de réconciliation, pas un résul
 ## Recommandation après cette analyse
 
 Ne pas synchroniser #240 ou #332 en une seule opération. Créer une branche de réconciliation à partir du HEAD exact de #240, porter les 13 commits de `main` par intégration non destructive et vérifier les 25 chemins communs. Commencer par la refactorisation professionnelle, l’authentification/essai 7 jours, la configuration SQL/Docker et les dépendances. Exécuter les tests au fur et à mesure ; mettre à jour la pile enfant une branche à la fois. Aucune opération de ce type n’a encore été réalisée.
+
+
+## Cas concret de portage requis : PR #329 après le découpage des routes professionnelles
+
+Le code actuel de `main` ne conserve plus le routeur professionnel monolithique. `server/routes/professionnel.js` est désormais un dispatcher d’environ 18 lignes qui enregistre les modules `sales-team`, `company-group`, `operations` et `accounting-crm`.
+
+La PR #329 ajoute les appels `appendAuditEvent` dans l’ancien fichier monolithique `server/routes/professionnel.js`, notamment :
+- `POST /credit-notes` → `credit_note.created` ;
+- `PUT /credit-notes/:id/status` → `credit_note.status_changed` ;
+- `POST /payment-links` → `payment_link.created` ;
+- `POST /cash/registers` → `cash_register.created` ;
+- `POST /cash/registers/:id/operations` → `cash_operation.created`.
+
+Dans `main), ces routes se trouvent désormais dans `server/routes/professionnel/sales-team.js`. Les fichiers `sales-team.js`, `operations.js` et `shared.js` examinés ne contiennent pas d’appel `appendAuditEvent` au moment du contrôle.
+
+Point essentiel : le code de crédit d’avoir présent dans `sales-team.js` contient déjà les contrôles d’éligibilité de facture active, la revalidation au moment de la validation et le verrouillage transactionnel, apportés par la PR #337 réellement fusionnée dans `main`. Le patch #329 ne doit pas remplacer ces contrôles par son ancienne version monolithique. Il faut porter uniquement les événements d’audit et leurs assertions dans le module courant, en conservant les vérifications métier déjà présentes.
+
+Cette inspection confirme un portage manuel nécessaire, pas une fusion de fichiers ou une simple résolution automatique de conflit. Les tests associés doivent confirmer que l’événement est écrit dans la même transaction SQL que l’opération métier, que les refus/rollbacks ne créent pas d’événement de succès et que les courses concurrentes conservent leurs protections.
