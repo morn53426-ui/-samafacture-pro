@@ -734,7 +734,14 @@ test('catalogue produits et stocks : preuves HMAC atomiques, minimisées et idem
       [accountId, 'produits', failedCreateKey]
     );
     assert.equal(Number(failedReceiptCount.total), 0, 'le reçu idempotence et le produit doivent être annulés ensemble');
-    assert.equal((await verifyAuditChain(accountId)).valid, true);
+
+    // Les échecs ci-dessus sont provoqués en injectant un keyring JSON invalide.
+    // Restaurer la configuration avant de vérifier la chaîne : le vérificateur
+    // doit contrôler les signatures, pas échouer sur la clé volontairement cassée.
+    if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
+    const integrityAfterRollback = await verifyAuditChain(accountId);
+    assert.equal(integrityAfterRollback.valid, true, JSON.stringify(integrityAfterRollback));
   } finally {
     if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
     else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
