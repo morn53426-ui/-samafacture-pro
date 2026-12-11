@@ -89,3 +89,15 @@ La comparaison directe des fichiers de #332 et #341 confirme :
 Ordre de travail recommandé : #330 → #331 → #339 → #341. Ne pas intégrer #332 indépendamment. Les quatre PR restent ouvertes et en brouillon. Aucune branche applicative n’a été modifiée dans cette étape.
 
 La PR documentaire #347 intègre les mises à jour de la réconciliation. Son HEAD est à relire dans les métadonnées GitHub après chaque mise à jour documentaire. Les tests CI qui ne sont pas déclenchés ou terminés sur son SHA exact ne sont pas revendiqués.
+
+
+## Suivi complémentaire des PR récentes — 11 décembre 2026
+
+- #343 (restauration Windows mysqldump) : HEAD `5f9b091d1e9ed122ca41e0bfbe9e80bdfe94cfef`, 6 workflows réussis sur 6, 5 fichiers.
+- #344 (verrouillage API publique/factures récurrentes) : HEAD `eea303e4694c2cbc254c9801fbfc7eb4e14347ed`, 5 workflows réussis sur 5, 6 fichiers.
+- #345 (classification des réponses Wave/PayDunya) : HEAD `072d214edf06939b4b8cbe9f1eb56b77c2e2a073`, 4 workflows réussis sur 4, 1 fichier de tests.
+- #346 (corps prestataires non JSON) : HEAD `b2403105160c85fc119c425a1e9c544485757134`, 5 workflows réussis sur 5, 2 fichiers.
+
+#345 et #346 ciblent tous deux `main` au SHA `59a4a383...` et partagent `server/tests/payment-timeouts.test.js`. #346 contient les trois cas de tests nommés de #345, étend les réponses aux corps illisibles et modifie le code réel de lecture/classification dans `server/config/payments.js`. Recommandation : privilégier #346 pour la revue intégrée, garder #345 ouverte sans l’intégrer séparément tant que le recouvrement n’est pas arbitrée.
+
+La PR documentaire #347 est toujours ouverte en brouillon et mergeable. Sur son HEAD actuel lors de ce contrôle `2b97478e9da1d79b1f79021afee83ba611031f59`, Gitleaks/secrets et ZIP sont terminés avec succès ; les tests Node/MySQL restent en cours, bien que la restauration chiffrée, les smoke tests MySQL/Redis/Socket.IO et le lancement de la recette responsive aient déjà été accomplis avec succès. La recette responsive et la publication des captures n’étaient pas terminées ; aucun succès final des tests globaux n’est revendiqué.
