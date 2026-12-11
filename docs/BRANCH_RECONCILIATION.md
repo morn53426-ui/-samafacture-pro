@@ -358,3 +358,15 @@ HEAD `0a50138e246ae45272943104f88af6f37d32d5ca), run [48746708053](https://githu
 Les six fichiers de tests de #350 ont été comparés à ceux du HEAD #348 : cinq identiques au premier contrôle ; le dernier écart était l'assertion des essais actifs et a maintenant été repris dans #348. Après normalisation du commentaire supplémentaire et des lignes vides, les six fichiers sont équivalents. La PR #350 reste ouverte en brouillon sur l'ancienne base ; aucun changement unique à intégrer. Ne pas fermer ou supprimer la PR/branche sans autorisation.
 
 Les blocages #240 (79 ahead / 13 behind) et le conflit de lignées v26/#301 v28 restent inchangés.
+
+
+## Preuves CI finales — 11 décembre 2026, 08:56 UTC
+
+### #348 — branche d'audit signée
+HEAD `17d4c920e842779025ee60ea4067a89b8b652977), base `main), compare 25 commits en avance et 0 en retard. Tests [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) : succès, 877 tests, 875 pass, 0 fail, 2 skipped, 83 suites. Restauration chiffrée, cluster MySQL/Redis, Socket.IO, recette responsive et publication des captures réussis. 182 captures / 7 largeurs ; artefact 16502222770, SHA-256 `18c6e8442ca48b37de195f11438b615d72599e8e1e516602879343ed082b1720`. ESLint, Knip, Gitleaks et ZIP réussis.
+
+### #347 — branche documentaire
+HEAD `bbaecd6be05410c38c6ccbc0b89e6fd08c388f0f), base `main). Tests [48748232087](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232087) : succès, 875 tests, 873 pass, 0 fail, 2 skipped, 83 suites. Restauration chiffrée, cluster, Socket.IO, responsive et captures réussis. 182 captures / 7 largeurs ; artefact 16502905991, SHA-256 `686b67ff8e7196d4d3f51de3fbed7b673634c33fa3b73063ced92cec5d19cf5e`. ZIP et Gitleaks réussis.
+
+### Structure non résolue
+La divergence de #240 (79 ahead / 13 behind, `mergeable=false`) et le chevauchement de neuf fichiers entre #240/#348 subsistent. #301 conserve sa version de schéma v28. Les validations CI vertes de #348 ne résolvent pas automatiquement le graphe de migrations ni n'autorisent une fusion. Les PR restent ouvertes en brouillon.
