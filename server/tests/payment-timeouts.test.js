@@ -62,3 +62,114 @@ test('tous les appels sortants Wave et PayDunya portent un délai maximal', asyn
     global.fetch = originalFetch;
   }
 });
+
+
+test('Wave distingue les refus définitifs des statuts transitoires et des timeouts', async () => {
+  const originalFetch = global.fetch;
+  const input = {
+    amount: 100,
+    reference: 'test-wave-rejection-classification',
+    successUrl: 'https://example.test/success',
+    errorUrl: 'https://example.test/error',
+    credentials: { WAVE_API_KEY: 'test-key' }
+  };
+
+  const cases = [
+    { status: 401, expectedRejected: true },
+    { status: 408, expectedRejected: false },
+    { status: 409, expectedRejected: false },
+    { status: 425, expectedRejected: false },
+    { status: 429, expectedRejected: false },
+    { status: 503, expectedRejected: false }
+  ];
+
+  try {
+    for (const scenario of cases) {
+      global.fetch = async () => ({
+        ok: false,
+        status: scenario.status,
+        json: async () => ({ message: 'Réponse Wave simulée' })
+      });
+
+      await assert.rejects(
+        creerSessionWave(input),
+        error => error.providerRejected === scenario.expectedRejected &&
+          error.providerStatus === scenario.status,
+        'Wave HTTP ' + scenario.status + ' doit être classé correctement'
+      );
+    }
+
+    global.fetch = async () => {
+      const timeout = new Error('Timeout simulé');
+      timeout.name = 'TimeoutError';
+      throw timeout;
+    };
+    await assert.rejects(
+      creerSessionWave(input),
+      error => error.providerRejected !== true && error.providerStatus === undefined,
+      'un timeout réseau ne prouve pas un rejet du prestataire'
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test('PayDunya distingue le refus métier définitif des réponses HTTP ambiguës', async () => {
+  const originalFetch = global.fetch;
+  const input = {
+    amount: 100,
+    description: 'Test de classification',
+    reference: 'test-paydunya-rejection-classification',
+    returnUrl: 'https://example.test/success',
+    cancelUrl: 'https://example.test/cancel',
+    callbackUrl: 'https://example.test/callback',
+    credentials: {
+      PAYDUNYA_MODE: 'test',
+      PAYDUNYA_MASTER_KEY: 'master',
+      PAYDUNYA_PRIVATE_KEY: 'private',
+      PAYDUNYA_TOKEN: 'token'
+    }
+  };
+
+  const cases = [
+    { ok: true, status: 200, payload: { response_code: '14', response_text: 'Refus métier' }, expectedRejected: true },
+    { ok: false, status: 401, payload: { response_text: 'Identifiants refusés' }, expectedRejected: true },
+    { ok: false, status: 408, payload: { response_text: 'Timeout HTTP' }, expectedRejected: false },
+    { ok: false, status: 409, payload: { response_text: 'Conflit temporaire' }, expectedRejected: false },
+    { ok: false, status: 425, payload: { response_text: 'Trop tôt' }, expectedRejected: false },
+    { ok: false, status: 429, payload: { response_text: 'Limite de débit' }, expectedRejected: false },
+    { ok: false, status: 503, payload: { response_text: 'Service indisponible' }, expectedRejected: false },
+    { ok: true, status: 200, payload: { response_text: 'Réponse sans code' }, expectedRejected: false }
+  ];
+
+  try {
+    for (const scenario of cases) {
+      global.fetch = async () => ({
+        ok: scenario.ok,
+        status: scenario.status,
+        json: async () => scenario.payload
+      });
+
+      await assert.rejects(
+        creerFacturePaydunya(input),
+        error => error.providerRejected === scenario.expectedRejected &&
+          error.providerStatus === scenario.status,
+        'PayDunya (' + scenario.status + ', code ' +
+          String(scenario.payload.response_code || 'absent') + ') doit être classé correctement'
+      );
+    }
+
+    global.fetch = async () => {
+      const timeout = new Error('Timeout simulé');
+      timeout.name = 'TimeoutError';
+      throw timeout;
+    };
+    await assert.rejects(
+      creerFacturePaydunya(input),
+      error => error.providerRejected !== true && error.providerStatus === undefined,
+      'un timeout réseau ne prouve pas un rejet PayDunya'
+    );
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
