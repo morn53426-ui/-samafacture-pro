@@ -228,7 +228,7 @@ Conclusion : ordre de pile #345 → #346. Le candidat consolidé est le HEAD #34
 
 ### Intégrations réellement fusionnées dans la chaîne #301
 
-Les métadonnées GitHub confirment les PR fermées avec `merged=true`, et les comparaisons de commits confirment que leurs commits de fusion sont ancêtres du HEAD actuel de `integration/audit-ledger-hardening-20261209` (`0641b72a8699791857fedb6eab88d7fd486cf85c) :
+Les métadonnées GitHub confirment les PR fermées avec `merged=true`, et les comparaisons de commits confirment que leurs commits de fusion sont ancêtres du HEAD actuel de `integration/audit-ledger-hardening-20261209` (`0641b72a8699791857fedb6eab88d7fd486cf85c`) :
 
 | PR | Sujet | État | Merge commit | Inclusion dans le HEAD #301 |
 |---|---|---|---|---|
