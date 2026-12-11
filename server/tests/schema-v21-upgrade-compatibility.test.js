@@ -105,10 +105,10 @@ test('une base v19 conservant un essai actif migre vers v25 sans perdre ses date
 
   const migration = runMigrationInNewProcess();
   assert.equal(migration.error, undefined, migration.error?.message);
-  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v25 a échoué.');
+  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v26 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 25);
+  assert.equal(Number(meta.version), 26);
 
   const [[account]] = await pool.query(
     'SELECT plan, trial_plan, trial_started_at, trial_ends_at, trial_status FROM users WHERE id = ?',
@@ -128,7 +128,7 @@ test('une base v19 conservant un essai actif migre vers v25 sans perdre ses date
       trial_status: account.trial_status
     },
     trialBefore,
-    'La migration v19 → v25 ne doit ni redémarrer ni raccourcir l’essai actif.'
+    'La migration v19 → v26 ne doit ni redémarrer ni raccourcir l’essai actif.'
   );
 
   const [[expense]] = await pool.query(
@@ -178,7 +178,7 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
   assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v20 → v25 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 25);
+  assert.equal(Number(meta.version), 26);
 
   const [[account]] = await pool.query(
     'SELECT trial_plan, trial_started_at, trial_ends_at, trial_status FROM users WHERE id = ?',
@@ -272,7 +272,7 @@ test('une base v21 protège les événements comptables contre la suppression en
     assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v21 → v25 a échoué.');
 
     const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-    assert.equal(Number(meta.version), 25);
+    assert.equal(Number(meta.version), 26);
     const [[mappingTable]] = await pool.query(
       "SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_compta_correspondances'"
     );
