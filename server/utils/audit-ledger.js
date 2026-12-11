@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { pool } = require('../config/db');
+const { evaluateSecuritySignal } = require('./security-alert-engine');
 
 const GENESIS_HASH = '0'.repeat(64);
 const SENSITIVE_KEY = /(password|passwd|pwd|passphrase|secret|token|authorization|cookie|api.?key|private.?key|cvv|cvc|card.?number|otp|one.?time|verification.?code|reset.?token|signature|email|e.?mail|phone|telephone|mobile|iban|rib|bank.?account|account.?number|identity.?number|document.?number|ninea|rccm|birth|address)/i;
@@ -184,26 +185,37 @@ async function withConnection(task) {
   }
 }
 
+async function lockAuditChainHead(connection, tenantScopeId) {
+  if (!connection || typeof connection.query !== 'function') {
+    throw new TypeError('Une connexion MySQL valide est requise pour verrouiller la chaîne d’audit.');
+  }
+  const scopeId = Number(tenantScopeId);
+  if (!Number.isSafeInteger(scopeId) || scopeId < 0) {
+    throw new TypeError('Identifiant de portée d’audit invalide.');
+  }
+  await connection.query(
+    `INSERT INTO pro_audit_chain_heads (tenant_scope_id, last_sequence, last_hash)
+     VALUES (?, 0, ?)
+     ON DUPLICATE KEY UPDATE tenant_scope_id = VALUES(tenant_scope_id)`,
+    [scopeId, GENESIS_HASH]
+  );
+  const [rows] = await connection.query(
+    'SELECT last_sequence, last_hash FROM pro_audit_chain_heads WHERE tenant_scope_id = ? FOR UPDATE',
+    [scopeId]
+  );
+  if (!rows.length) throw new Error('Tête de chaîne d’audit introuvable.');
+  return rows[0];
+}
+
 async function appendAuditEvent(input, connection = null) {
   const event = normalizeEvent(input);
   const keyVersion = getCurrentKeyVersion();
   const key = getKeyForVersion(keyVersion);
 
   const append = async conn => {
-    await conn.query(
-      `INSERT INTO pro_audit_chain_heads (tenant_scope_id, last_sequence, last_hash)
-       VALUES (?, 0, ?)
-       ON DUPLICATE KEY UPDATE tenant_scope_id = VALUES(tenant_scope_id)`,
-      [event.tenantScopeId, GENESIS_HASH]
-    );
-    const [heads] = await conn.query(
-      'SELECT last_sequence, last_hash FROM pro_audit_chain_heads WHERE tenant_scope_id = ? FOR UPDATE',
-      [event.tenantScopeId]
-    );
-    if (!heads.length) throw new Error('Tête de chaîne d’audit introuvable.');
-
-    const sequence = Number(heads[0].last_sequence) + 1;
-    const previousHash = String(heads[0].last_hash);
+    const heads = await lockAuditChainHead(conn, event.tenantScopeId);
+    const sequence = Number(heads.last_sequence) + 1;
+    const previousHash = String(heads.last_hash);
     const [[timeRow]] = await conn.query(
       "SELECT DATE_FORMAT(UTC_TIMESTAMP(6), '%Y-%m-%d %H:%i:%s.%f') AS created_at"
     );
@@ -229,6 +241,32 @@ async function appendAuditEvent(input, connection = null) {
       'UPDATE pro_audit_chain_heads SET last_sequence = ?, last_hash = ? WHERE tenant_scope_id = ?',
       [sequence, eventHash, event.tenantScopeId]
     );
+
+    // Les signaux sont évalués dans la même transaction que l'événement source.
+    // Les comptes inconnus ne déclenchent pas de signal tenant-scoped.
+    const securitySignal = await evaluateSecuritySignal(conn, event, Number(insertResult.insertId));
+    if (securitySignal && (securitySignal.action === 'created' || securitySignal.action === 'reopened')) {
+      await appendAuditEvent({
+        tenantId: event.tenantId,
+        actorUserId: null,
+        actorKind: 'system',
+        eventType: securitySignal.action === 'created' ? 'security.alert.created' : 'security.alert.reopened',
+        category: 'security',
+        severity: securitySignal.severity || 'high',
+        entityType: 'security_alert',
+        entityId: String(securitySignal.alertId),
+        outcome: 'success',
+        requestId: event.requestId,
+        metadata: {
+          rule_code: securitySignal.ruleCode,
+          source_event_id: Number(insertResult.insertId),
+          ...(securitySignal.attempts === undefined ? {} : { attempts_in_window: securitySignal.attempts }),
+          ...(securitySignal.evidence || {}),
+          case_id: securitySignal.caseId || null
+        }
+      }, conn);
+    }
+
     return {
       id: Number(insertResult.insertId), tenantId: event.tenantId, sequence,
       previousHash, eventHash, keyVersion, createdAt
@@ -353,4 +391,4 @@ async function verifyAuditChain(tenantId, connection = null) {
   return { valid: true, checked, lastHash: previousHash };
 }
 
-module.exports = { appendAuditEvent, verifyAuditChain, AuditConfigurationError, GENESIS_HASH, normalizeMetadata };
+module.exports = { appendAuditEvent, lockAuditChainHead, verifyAuditChain, AuditConfigurationError, GENESIS_HASH, normalizeMetadata };
