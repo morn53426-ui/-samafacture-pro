@@ -668,8 +668,8 @@ test('catalogue produits et stocks : preuves HMAC atomiques, minimisées et idem
   assert.equal(metadata[6].stock_managed, true);
 
   const [createdCount] = await pool.query(
-    "SELECT COUNT(*) AS total FROM produits WHERE user_id = ? AND nom = ?",
-    [accountId, productBody.nom]
+    "SELECT COUNT(*) AS total FROM produits WHERE user_id = ? AND reference = ?",
+    [accountId, productBody.reference]
   );
   assert.equal(Number(createdCount[0].total), 1, 'le rejeu idempotent ne doit pas créer un deuxième produit');
   const serializedMetadata = JSON.stringify(metadata);
