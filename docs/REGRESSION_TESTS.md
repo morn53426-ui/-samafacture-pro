@@ -186,3 +186,21 @@ CI du HEAD courant `17d4c920e842779025ee60ea4067a89b8b652977) :
 - ESLint 48747856940 : succès.
 - Knip 48747856725 : succès.
 - Tests Node/MySQL 48747856850 : en cours au dernier contrôle, étape 6 construction Docker. Ne pas valider les tests nouvellement ajoutés avant la fin du run.
+
+
+## Résultats finaux de validation — 11 décembre 2026
+
+### HEAD #348 `17d4c920e842779025ee60ea4067a89b8b652977`
+Run [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) : `completed/success), 877 tests, 875 pass, 0 fail, 2 skipped, 83 suites.
+- Restauration réelle d'une sauvegarde chiffrée : succès.
+- Démarrage du cluster MySQL/Redis : succès.
+- Diffusion Socket.IO entre deux serveurs : succès.
+- Recette responsive avec données extrêmes : succès, 182 captures, 7 largeurs.
+- Publication des captures : succès ; artefact 16502222770, SHA-256 `18c6e8442ca48b37de195f11438b615d72599e8e1e516602879343ed082b1720`.
+- ESLint, Knip, Gitleaks et ZIP : succès.
+
+### HEAD #347 `bbaecd6be05410c38c6ccbc0b89e6fd08c388f0f`
+Run [48748232087](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232087) : `completed/success), 875 tests, 873 pass, 0 fail, 2 skipped, 83 suites.
+Restauration chiffrée, cluster, Socket.IO, responsive et publication captures réussis ; 182 captures / 7 largeurs. Artefact 16502905991, SHA-256 `686b67ff8e7196d4d3f51de3fbed7b673634c33fa3b73063ced92cec5d19cf5e`.
+
+Les résultats sont associés aux HEAD exacts. La prochaine modification documentaire sur #347 relance la CI.
