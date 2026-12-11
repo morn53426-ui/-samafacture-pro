@@ -109,3 +109,12 @@ La PR documentaire #347 est toujours ouverte en brouillon et mergeable. Sur son 
 - #344 : revue ciblée du helper de verrouillage produit et des routes API publique/générateur récurrent. Les verrous sont tenant-scoped et triés ; deux scénarios MySQL réels couvrent les courses création/suppression dans les deux sens. Les lignes historiques gardent désignation, quantité et prix si le produit est supprimé avant génération. CI complète réussie sur le HEAD exact #344.
 
 Ces revues sont limitées au diff de ces PR et ne constituent pas une certification générale de toutes les routes de sauvegarde ou de stock.
+
+
+## Réconciliation sécurité/sauvegardes — mise à jour du 11 décembre 2026
+
+Le HEAD courant de la branche d’intégration #301 (`0641b72a8699791857fedb6eab88d7fd486cf85c`) contient les fusions #302, #311, #312, #313, #319, #323, #324 et #325. Les états GitHub sont tous `closed` + `merged=true`, et les merge commits ont été comparés à la branche #301 : chacun est un ancêtre de son HEAD actuel. #302 est précisément le merge commit égal au HEAD #301.
+
+Les PR #303–#310 restent ouvertes en brouillon ; plusieurs bases sont divergentes de 128 à 167 commits. Leurs CI historiques sont vertes sur certains SHA exacts, mais les branches ne sont pas intégrables sans réconciliation. #321 et #322 restent ouvertes et non mergeables ; #323 a déjà porté le garde-fou restauration jusqu’au socle #301. #320 demeure une PR de validation combinée, pas une PR fonctionnelle à fusionner.
+
+Les statuts et SHA sont consignés dans `docs/PR_TRACKING.md` et les métriques de divergence dans `docs/BRANCH_RECONCILIATION.md`.
