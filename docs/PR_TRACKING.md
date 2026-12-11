@@ -298,3 +298,20 @@ Les HEAD exacts et exécutions historiques :
 - #322 `6188e480748761bb466422a84f985f161e723347` : tests `48412337559`, ESLint `48412337428`, audit statique `48412337425`, ZIP `48412337401`.
 
 Ces runs sont historiques sur des HEAD souvent très en retard sur leur branche de base. Ne pas en déduire que les anciennes PR sont prêtes à intégrer.
+
+
+## Suivi CI — PR #347 et #348, 11 décembre 2026, 08:18 UTC
+
+### PR #347 — rapports documentaires
+- État : ouverte, brouillon ; base `main` ; branche `docs/technical-audit-20261211`.
+- HEAD vérifié avant cette mise à jour documentaire : `42192fa40bfb53fda37b2aa39c2f4dc93dbbdb99`; 34 commits en avance, 0 en retard, 6 fichiers.
+- Tests automatisés [48742195323](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742195323), ZIP source [48742195392](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742195392), Gitleaks [48742195407](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742195407) : `completed/success` sur ce SHA avant la nouvelle mise à jour des six rapports. Les nouveaux commits documentaires exigent une nouvelle CI.
+
+### PR #348 — portage du registre sur le main refactorisé
+- État : ouverte, brouillon ; base `main` au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`.
+- Branche `fix/audit-ledger-module-port-20261211`, HEAD `dac90a51cea0c89afa65dc2aacb997b81c31d29d`, 12 commits en avance et 0 en retard, 11 fichiers (1 128 additions, 3 deletions).
+- ZIP [48742045966](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045966), Gitleaks [48742046012](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742046012), ESLint [48742046007](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742046007), Knip [48742045917](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045917) : `completed/success`.
+- Tests Node.js/MySQL [48742045932](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48742045932) : `in_progress` au dernier relevé. Job ID `149836389722`, étape « Exécuter les tests » en cours ; restauration chiffrée, smoke cluster, Socket.IO et recette responsive encore `pending`. Aucun verdict global final.
+
+### Anomalie d’intégration
+#240 et #348 partagent neuf chemins et les mêmes tables de registre. Leurs numéros de schéma v26 entrent en collision avec la lignée #301 en v28. Le HEAD #301 ne reprend pas l’import de sécurité MySQL présent sur `main`. Ne pas intégrer les deux lignées indépendamment ; une convergence de schéma et de code est requise.
