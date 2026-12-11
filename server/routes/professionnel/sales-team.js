@@ -92,6 +92,24 @@ router.post('/orders', async (req, res, next) => {
       'INSERT INTO pro_commandes (user_id, client_id, numero, statut, date_commande, date_livraison_prevue, devise, total, lignes_json, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, clientId, orderNumber, 'confirmee', await safeDateForUser(req.body.date_commande, uid), req.body.date_livraison_prevue || null, currency, total, JSON.stringify(normalized), String(req.body.notes || '').slice(0, 2000) || null]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'order.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'order',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_number: orderNumber,
+        total,
+        currency
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'commande.creee', 'commande', result.insertId, { numero: orderNumber });
     res.status(201).json({ id: result.insertId, total, devise: currency, lignes: normalized });
@@ -104,32 +122,115 @@ router.post('/orders', async (req, res, next) => {
 });
 
 router.put('/orders/:id/status', async (req, res, next) => {
+  let conn;
   try {
     const statuses = ['brouillon', 'confirmee', 'preparee', 'livree', 'annulee'];
     if (!statuses.includes(req.body.statut)) return res.status(400).json({ error: 'Statut de commande invalide.' });
-    const [result] = await pool.query('UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?', [req.body.statut, req.params.id, owner(req)]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Commande introuvable.' });
+    const uid = owner(req);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [orders] = await conn.query(
+      'SELECT id, numero, statut FROM pro_commandes WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
+    const order = orders[0];
+    if (!order) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Commande introuvable.' });
+    }
+    const previousStatus = order.statut;
+    const [result] = await conn.query(
+      'UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?',
+      [req.body.statut, req.params.id, uid]
+    );
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Commande introuvable.' });
+    }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'order.status_changed',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'order',
+      entityId: String(order.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_number: String(order.numero || '').slice(0, 100),
+        previous_status: previousStatus,
+        new_status: req.body.statut
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'commande.statut_modifie', 'commande', req.params.id, { statut: req.body.statut });
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.post('/orders/:id/delivery-note', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
-    const [rows] = await pool.query('SELECT * FROM pro_commandes WHERE id = ? AND user_id = ?', [req.params.id, uid]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [rows] = await conn.query(
+      'SELECT * FROM pro_commandes WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
     const order = rows[0];
-    if (!order) return res.status(404).json({ error: 'Commande introuvable.' });
-    const [clientRows] = await pool.query('SELECT nom, adresse FROM clients WHERE id = ? AND user_id = ?', [order.client_id, uid]);
+    if (!order) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Commande introuvable.' });
+    }
+    const [clientRows] = await conn.query(
+      'SELECT nom, adresse FROM clients WHERE id = ? AND user_id = ?',
+      [order.client_id, uid]
+    );
     const numero = randomRef('BL');
-    const [result] = await pool.query(
+    const [result] = await conn.query(
       'INSERT INTO pro_bons_livraison (user_id, commande_id, numero, date_livraison, destinataire, adresse_livraison, lignes_json, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, order.id, numero, await safeDateForUser(req.body.date_livraison, uid), clientRows[0]?.nom || null, req.body.adresse_livraison || clientRows[0]?.adresse || null, order.lignes_json, String(req.body.notes || '').slice(0, 2000) || null]
     );
-    await pool.query('UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?', ['preparee', order.id, uid]);
+    await conn.query(
+      'UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?',
+      ['preparee', order.id, uid]
+    );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'delivery_note.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'delivery_note',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_id: Number(order.id),
+        order_number: String(order.numero || '').slice(0, 100),
+        delivery_note_number: numero
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'bon_livraison.cree', 'bon_livraison', result.insertId, { commande_id: order.id, numero });
     res.status(201).json({ id: result.insertId, numero });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.get('/delivery-notes', async (req, res, next) => {
@@ -1098,244 +1199,3 @@ router.post('/team/invitations/accept', async (req, res, next) => {
     if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ error: 'Jeton d’invitation invalide.' });
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     conn = await pool.getConnection();
-    await conn.beginTransaction();
-    const [[currentAccount]] = await conn.query(
-      'SELECT id, email FROM users WHERE id = ? LIMIT 1 FOR UPDATE', [actor(req)]
-    );
-    if (!currentAccount?.email) {
-      await conn.rollback();
-      return res.status(403).json({ error: 'Le compte connecté doit disposer d’une adresse email.' });
-    }
-    const [invites] = await conn.query(
-      "SELECT * FROM pro_team_invitations WHERE token_hash = ? AND statut = 'envoyee' AND expire_at > NOW() LIMIT 1 FOR UPDATE",
-      [tokenHash]
-    );
-    const invite = invites[0];
-    if (!invite) {
-      await conn.rollback();
-      return res.status(404).json({ error: 'Invitation expirée, révoquée ou déjà utilisée.' });
-    }
-    if (Number(invite.user_id) === actor(req)) {
-      await conn.rollback();
-      return res.status(400).json({ error: 'Le propriétaire ne peut pas accepter sa propre invitation.' });
-    }
-    if (String(invite.email).toLowerCase() !== String(currentAccount.email).toLowerCase()) {
-      await conn.rollback();
-      return res.status(403).json({ error: 'Connectez-vous avec l’adresse email qui a reçu cette invitation.' });
-    }
-    const [[alreadyMember]] = await conn.query(
-      'SELECT id FROM pro_team_members WHERE owner_user_id = ? AND member_user_id = ? AND active = 1 LIMIT 1 FOR UPDATE',
-      [invite.user_id, actor(req)]
-    );
-    if (alreadyMember) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Vous êtes déjà membre de cette équipe.' });
-    }
-    const [[existingProof]] = await conn.query(
-      "SELECT id, used_at, (expires_at > NOW()) AS is_active, (sent_at > DATE_SUB(NOW(), INTERVAL 1 MINUTE)) AS recently_sent " +
-      "FROM pro_team_invitation_verifications WHERE invitation_id = ? LIMIT 1 FOR UPDATE",
-      [invite.id]
-    );
-    if (existingProof && !existingProof.used_at && Number(existingProof.is_active) === 1 &&
-        Number(existingProof.recently_sent) === 1) {
-      const [[outbox]] = await conn.query(
-        "SELECT statut FROM email_outbox WHERE entity_type = 'team_invitation_verification' AND entity_id = ? LIMIT 1",
-        [existingProof.id]
-      );
-      await conn.commit();
-      res.set('Cache-Control', 'no-store, private');
-      res.set('Pragma', 'no-cache');
-      res.set('Expires', '0');
-      return res.status(202).json({
-        verification_required: true, email_en_file: true, email_statut: outbox?.statut || 'queued',
-        message: 'Un lien de confirmation a déjà été demandé récemment. Consultez la boîte de réception de cette adresse avant de demander un nouvel envoi.'
-      });
-    }
-
-    const verificationToken = crypto.randomBytes(32).toString('hex');
-    const verificationHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
-    const expires = new Date(Date.now() + 20 * 60 * 1000);
-    await conn.query(
-      "INSERT INTO pro_team_invitation_verifications (invitation_id, member_user_id, token_hash, expires_at, sent_at, used_at) " +
-      "VALUES (?, ?, ?, ?, NOW(), NULL) ON DUPLICATE KEY UPDATE member_user_id = VALUES(member_user_id), " +
-      "token_hash = VALUES(token_hash), expires_at = VALUES(expires_at), sent_at = NOW(), used_at = NULL",
-      [invite.id, actor(req), verificationHash, expires]
-    );
-    const [[proof]] = await conn.query(
-      'SELECT id FROM pro_team_invitation_verifications WHERE invitation_id = ? LIMIT 1', [invite.id]
-    );
-    const base = (process.env.APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\/$/, '');
-    const verificationUrl = base + '/invitation.html?type=team#token=' +
-      encodeURIComponent(token) + '&verification_token=' + encodeURIComponent(verificationToken);
-    const subject = 'Confirmez votre adresse email pour rejoindre SamaFacture Pro';
-    const text = 'Une demande a été faite pour rejoindre une équipe SamaFacture Pro. Pour confirmer que vous contrôlez cette adresse email et autoriser le rattachement, ouvrez ce lien valable 20 minutes : ' +
-      verificationUrl + '\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez ce message. Aucun accès à l’équipe ne sera accordé sans cette confirmation.';
-    const payloadEnc = encryptEmailPayload({ to: invite.email, subject, text, verification_url: verificationUrl });
-    const idempotencyKey = crypto.createHash('sha256').update('team-invitation-verification:' + proof.id).digest('hex');
-    await conn.query(
-      "INSERT INTO email_outbox (owner_user_id, entity_type, entity_id, idempotency_key, payload_enc, statut, tentatives, prochaine_tentative) " +
-      "VALUES (?, 'team_invitation_verification', ?, ?, ?, 'queued', 0, NOW()) " +
-      "ON DUPLICATE KEY UPDATE payload_enc = VALUES(payload_enc), statut = 'queued', tentatives = 0, " +
-      "prochaine_tentative = NOW(), verrouille_le = NULL, lock_token = NULL, dernier_code_erreur = NULL, envoye_le = NULL, updated_at = NOW()",
-      [invite.user_id, proof.id, idempotencyKey, payloadEnc]
-    );
-    await conn.query(
-      'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [invite.user_id, actor(req), 'equipe.invitation_verification_demandee', 'invitation', String(invite.id), JSON.stringify({ email_verified: false }), req.ip || null]
-    );
-    await conn.commit();
-    res.set('Cache-Control', 'no-store, private');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-    return res.status(202).json({
-      verification_required: true, email_en_file: true, email_statut: 'queued',
-      message: 'Un lien de confirmation a été placé dans la file d’envoi sécurisée. L’accès à l’équipe ne sera accordé qu’après ouverture de ce lien depuis la boîte email invitée.'
-    });
-  } catch (err) {
-    if (conn) { try { await conn.rollback(); } catch (_) {} }
-    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Cette invitation ne peut plus être acceptée.' });
-    next(err);
-  } finally {
-    if (conn) conn.release();
-  }
-});
-
-router.post('/team/invitations/accept/verify', async (req, res, next) => {
-  let conn;
-  try {
-    const token = String(req.body.token || '');
-    const verificationToken = String(req.body.verification_token || '');
-    if (!/^[a-f0-9]{64}$/i.test(token) || !/^[a-f0-9]{64}$/i.test(verificationToken)) {
-      return res.status(400).json({ error: 'Lien de vérification invalide.' });
-    }
-    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const verificationHash = crypto.createHash('sha256').update(verificationToken).digest('hex');
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
-    const [[currentAccount]] = await conn.query(
-      'SELECT id, email FROM users WHERE id = ? LIMIT 1 FOR UPDATE', [actor(req)]
-    );
-    if (!currentAccount?.email) {
-      await conn.rollback();
-      return res.status(403).json({ error: 'Le compte connecté doit disposer d’une adresse email.' });
-    }
-    const [invites] = await conn.query(
-      "SELECT * FROM pro_team_invitations WHERE token_hash = ? AND statut = 'envoyee' AND expire_at > NOW() LIMIT 1 FOR UPDATE",
-      [tokenHash]
-    );
-    const invite = invites[0];
-    if (!invite) {
-      await conn.rollback();
-      return res.status(404).json({ error: 'Invitation expirée, révoquée ou déjà utilisée.' });
-    }
-    if (Number(invite.user_id) === actor(req)) {
-      await conn.rollback();
-      return res.status(400).json({ error: 'Le propriétaire ne peut pas accepter sa propre invitation.' });
-    }
-    if (String(invite.email).toLowerCase() !== String(currentAccount.email).toLowerCase()) {
-      await conn.rollback();
-      return res.status(403).json({ error: 'Connectez-vous avec le compte associé à l’adresse email invitée.' });
-    }
-    const [[alreadyMember]] = await conn.query(
-      'SELECT id FROM pro_team_members WHERE owner_user_id = ? AND member_user_id = ? AND active = 1 LIMIT 1 FOR UPDATE',
-      [invite.user_id, actor(req)]
-    );
-    if (alreadyMember) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Vous êtes déjà membre de cette équipe.' });
-    }
-    const [proofs] = await conn.query(
-      "SELECT id FROM pro_team_invitation_verifications WHERE invitation_id = ? AND member_user_id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > NOW() LIMIT 1 FOR UPDATE",
-      [invite.id, actor(req), verificationHash]
-    );
-    const proof = proofs[0];
-    if (!proof) {
-      await conn.rollback();
-      return res.status(404).json({ error: 'Le lien de confirmation est expiré, invalide ou déjà utilisé. Recommencez depuis votre invitation.' });
-    }
-    const [used] = await conn.query(
-      "UPDATE pro_team_invitation_verifications SET used_at = NOW() WHERE id = ? AND member_user_id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > NOW()",
-      [proof.id, actor(req), verificationHash]
-    );
-    if (used.affectedRows !== 1) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Ce lien de confirmation a déjà été utilisé.' });
-    }
-    const permissionsJson = typeof invite.permissions_json === 'string'
-      ? invite.permissions_json
-      : JSON.stringify(invite.permissions_json || []);
-    await conn.query(
-      'INSERT INTO pro_team_members (owner_user_id, member_user_id, role, permissions_json) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE role = VALUES(role), permissions_json = VALUES(permissions_json), active = 1',
-      [invite.user_id, actor(req), invite.role, permissionsJson]
-    );
-    const [accepted] = await conn.query(
-      "UPDATE pro_team_invitations SET statut = 'acceptee', accepted_user_id = ?, accepted_at = NOW() WHERE id = ? AND user_id = ? AND statut = 'envoyee'",
-      [actor(req), invite.id, invite.user_id]
-    );
-    if (accepted.affectedRows !== 1) {
-      await conn.rollback();
-      return res.status(409).json({ error: 'Cette invitation a déjà été acceptée.' });
-    }
-    await conn.query(
-      "UPDATE email_outbox SET statut = 'cancelled', verrouille_le = NULL, lock_token = NULL, dernier_code_erreur = 'invitation_accepted', updated_at = NOW() " +
-      "WHERE owner_user_id = ? AND ((entity_type = 'team_invitation' AND entity_id = ?) OR (entity_type = 'team_invitation_verification' AND entity_id = ?)) AND statut IN ('queued', 'retry')",
-      [invite.user_id, invite.id, proof.id]
-    );
-    await conn.query(
-      'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [invite.user_id, actor(req), 'equipe.invitation_acceptee', 'invitation', String(invite.id), JSON.stringify({ owner_user_id: invite.user_id, email_verified: true }), req.ip || null]
-    );
-    await conn.commit();
-    res.set('Cache-Control', 'no-store, private');
-    res.set('Pragma', 'no-cache');
-    res.set('Expires', '0');
-    res.json({
-      success: true,
-      entreprise_id: invite.user_id,
-      message: 'Adresse email confirmée. Invitation acceptée. Reconnectez-vous pour ouvrir l’espace de cette entreprise.'
-    });
-  } catch (err) {
-    if (conn) { try { await conn.rollback(); } catch (_) {} }
-    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Vous êtes déjà membre de cette équipe.' });
-    next(err);
-  } finally {
-    if (conn) conn.release();
-  }
-});
-
-router.delete('/team/:memberId', async (req, res, next) => {
-  try {
-    if (!idOk(req.params.memberId)) return res.status(400).json({ error: 'Identifiant de membre invalide.' });
-    const [result] = await pool.query('UPDATE pro_team_members SET active = 0 WHERE id = ? AND owner_user_id = ?', [req.params.memberId, owner(req)]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Membre introuvable.' });
-    await audit(req, 'equipe.membre_desactive', 'membre', req.params.memberId, {});
-    res.json({ success: true });
-  } catch (err) { next(err); }
-});
-router.get('/team/companies', async (req, res, next) => {
-  try {
-    const [teamRows] = await pool.query(
-      'SELECT m.owner_user_id AS id, u.entreprise_nom, u.nom, m.role, \'equipe\' AS source FROM pro_team_members m JOIN users u ON u.id = m.owner_user_id WHERE m.member_user_id = ? AND m.active = 1',
-      [actor(req)]
-    );
-    const [groupRows] = await pool.query(
-      `SELECT gc.company_owner_id AS id, u.entreprise_nom, u.nom,
-              'administrateur' AS role, 'groupe' AS source,
-              gc.is_primary, gc.linked_at
-       FROM pro_company_group_companies gc
-       JOIN pro_company_groups g ON g.id = gc.group_id
-       JOIN users u ON u.id = gc.company_owner_id
-       WHERE g.owner_user_id = ?
-       ORDER BY gc.is_primary DESC, u.entreprise_nom ASC`,
-      [actor(req)]
-    );
-    const byId = new Map();
-    for (const item of [...teamRows, ...groupRows]) byId.set(Number(item.id), item);
-    res.json({
-      entreprises: [...byId.values()],
-      entreprise_active: owner(req),
-      permissions: req.permissions || []
-    });
-  } catch (err) { next(err); }
-});
-};
