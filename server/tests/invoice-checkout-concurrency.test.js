@@ -166,6 +166,8 @@ test('la réconciliation du statut checkout limite les appels provider à un par
   );
 
   let providerCalls = 0;
+  let providerJsonResponses = 0;
+  let expiredCheckout = null;
   const originalFetch = global.fetch;
   global.fetch = async url => {
     providerCalls++;
@@ -174,16 +176,21 @@ test('la réconciliation du statut checkout limite les appels provider à un par
       String(url),
       'https://api.wave.com/v1/checkout/sessions/' + (isBusinessRetry ? 'cos-invoice-throttle-test' : providerRef)
     );
+    const responseCheckout = isBusinessRetry ? expiredCheckout : checkout;
+    assert.ok(responseCheckout, 'les données du checkout métier doivent être disponibles au faux fournisseur');
     return {
       ok: true,
-      json: async () => ({
-        id: isBusinessRetry ? 'cos-invoice-throttle-test' : providerRef,
-        client_reference: isBusinessRetry ? expiredCheckout.reference : checkout.reference,
-        amount: String(isBusinessRetry ? expiredCheckout.remaining : checkout.remaining),
-        currency: 'XOF',
-        checkout_status: 'open',
-        payment_status: 'processing'
-      })
+      json: async () => {
+        providerJsonResponses += 1;
+        return {
+          id: isBusinessRetry ? 'cos-invoice-throttle-test' : providerRef,
+          client_reference: responseCheckout.reference,
+          amount: String(responseCheckout.remaining),
+          currency: 'XOF',
+          checkout_status: 'open',
+          payment_status: 'processing'
+        };
+      }
     };
   };
   try {
@@ -197,7 +204,7 @@ test('la réconciliation du statut checkout limite les appels provider à un par
       'un second sondage immédiat ne doit pas effectuer un deuxième appel Wave');
 
     const expiredInvoiceId = await createInvoice('Checkout throttle operation retry');
-    const expiredCheckout = await reserve(expiredInvoiceId, 'invoice-throttle-', 'wave');
+    expiredCheckout = await reserve(expiredInvoiceId, 'invoice-throttle-', 'wave');
     const expiredProviderRef = 'cos-invoice-throttle-test';
     await pool.query(
       "UPDATE pro_invoice_checkouts SET reference_prestataire = ?, statut = 'en_attente', expire_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE), updated_at = DATE_SUB(NOW(), INTERVAL 1 MINUTE) WHERE id = ? AND user_id = ?",
@@ -210,6 +217,8 @@ test('la réconciliation du statut checkout limite les appels provider à un par
     assert.equal(secondBusinessRetry, undefined);
     assert.equal(providerCalls, 2,
       'les opérations métier et le polling doivent partager le même bail de 30 secondes');
+    assert.equal(providerJsonResponses, 2,
+      'chaque réconciliation autorisée doit traiter une réponse Wave simulée, sans exception masquée');
   } finally {
     global.fetch = originalFetch;
   }
