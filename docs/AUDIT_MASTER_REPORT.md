@@ -165,3 +165,30 @@ Le test crée des avoirs et des acomptes liés à une facture. Les tables `pro_a
 
 ### PR documentaire
 La PR #347 reste ouverte en brouillon sur HEAD `a91a9281f5231b80b3c640c3cccce073fe82b3b2`. ZIP 48744181571 et Gitleaks 48744181310 : succès. Tests automatisés 48744181387 : encore en cours, au smoke test de démarrage cluster MySQL/Redis au dernier relevé. Ces résultats doivent être relus sur le dernier HEAD après la présente mise à jour.
+
+
+## Mise à jour CI et revue fonctionnelle — 11 décembre 2026
+
+### PR documentaire #347 : suite complète réussie
+- HEAD : `798717edf22764a89c6847b4b2edd8f820691eee`, branche `docs/technical-audit-20261211`, base `main`, PR ouverte en brouillon.
+- Tests automatisés : run [48744940316](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940316), `completed/success` ; 875 tests, 873 réussis, 0 échec, 2 ignorés dans la suite principale.
+- Les étapes intégrées supplémentaires ont réussi : restauration réelle d'une sauvegarde chiffrée avec les clients MySQL, démarrage cluster MySQL/Redis, Socket.IO inter-serveurs et recette responsive.
+- Recette responsive : 182 captures, 7 largeurs, dataset `worst`.
+- Artefact captures : [16500084786](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940316/artifacts/16500084786), `samafacture-recette-visuelle-2678`, 103 212 927 octets, SHA-256 `4e496e993111bffaf74bf0886eef2945737c624729f77224ec224e5d26b909b6`, expiration le 25 décembre 2026 à 08:34:23 UTC.
+- ZIP source run 48744940357 et détection de secrets run 48744940414 : `completed/success`.
+
+### PR #348 : évolution jusqu'au HEAD 38fba
+- HEAD actuel observé : `38fba311d7f6f499b8ba2c14097f18c657d4993b`, base `main` à `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 22 commits en avance, 0 en retard, 18 fichiers touchés. PR ouverte en brouillon et mergeable selon GitHub.
+- Les six fichiers de tests d'upgrade ont désormais des attentes cohérentes avec le schéma final v26 : catalogue, dashboard, groupes, quota v7, compatibilité v19/v20/v21 et abonnement. Les assertions de conservation des dates d'essai, dépenses bancaires et événements comptables ont été conservées.
+- La CI précédente avait échoué avec des assertions `26 !== 25`. L'assertion `activeTrials = 0` qui échouait ensuite était un effet en cascade : le test v19 avait interrompu son exécution avant le nettoyage de son compte de test. La correction actualise les attentes finales, sans affaiblir la conservation des données.
+- Revue du PDF : `audit-events.js` appelait `genererPdfDepuisHtml`, fonction absente des exports de `server/utils/pdf.js`. Le générateur HTML a été ajouté, en réutilisant le navigateur partagé, la file de concurrence et en bloquant les requêtes réseau externes. Un test appelle maintenant `/api/pro/audit-events/export.pdf` en mode binaire et contrôle la signature `%PDF-`.
+- Le HEAD #348 courant possède les runs suivants : tests [48746495512](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746495512), audit statique 48746495492, ESLint 48746495520, ZIP 48746495449, Gitleaks 48746495479. À la dernière vérification : ZIP et Gitleaks réussis ; tests, Knip et ESLint en cours. Les anciens runs sur HEADs précédents ne certifient pas `38fba311...`.
+
+### PR #350 : branche enfant devenue redondante
+La PR #350, créée sur une base antérieure `02b43e5b...`, a divergé après l'avancement de #348. Les six ajustements d'attentes v26 ont été repris dans la branche #348 elle-même. #350 reste ouverte en brouillon, `mergeable=false`, sans CI pertinente sur son HEAD ; ne pas l'intégrer séparément. Aucun merge ni fermeture n'a été effectué.
+
+### Réconciliation sécurité et migration
+- Le HEAD #348 courant conserve bien `buildMysqlSecurityOptions` et applique `mysqlSecurityOptions` au pool et à la connexion initiale, conformément au HEAD de `main`.
+- La divergence de #240 reste inchangée : 79 commits en avance, 13 en retard sur `main`, `mergeable=false`.
+- #240 et #348 restent deux implémentations concurrentes du registre sur neuf chemins ; #301 demeure à version de schéma 28. La convergence des branches du registre doit encore choisir une seule lignée et ordonner les migrations.
+- Aucune modification directe de `main`, aucun merge, aucune fermeture de PR, suppression de branche, paiement réel ni déploiement n'a eu lieu.
