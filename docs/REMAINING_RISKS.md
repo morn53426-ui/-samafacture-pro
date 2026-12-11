@@ -125,3 +125,10 @@ Avant de prétendre à une couverture professionnelle exhaustive :
 La branche `feat/audit-ledger-consolidated-main-20261211-v2` est 6 commits devant #349, sans retard, et 39 commits devant main. La CI a terminé avec succès le test Node, la restauration chiffrée, le smoke cluster et la diffusion Socket.IO ; la recette visuelle restait en cours. Les logs détaillés n'ont pas pu être lus (404 sur l'artefact de logs) et le décompte exact des tests n'est donc pas confirmé.
 
 La branche n'a pas de PR. Ne pas créer une nouvelle proposition de fusion tant que la recette visuelle est achevée et que les lacunes de couverture signée ont été traitées ou explicitement exclues.
+
+
+### Résultat vérifié après fin de la CI v2
+
+Le workflow #48752640780 est maintenant complètement vert sur le candidat v2 : 890/892 tests Node/MySQL réussis (0 échec, 2 ignorés), npm audit sans vulnérabilité détectée, restauration AES-256-GCM 1/1 réussie, smoke MySQL/Redis, Socket.IO multi-instance et recette Chromium de 182 captures sur 7 largeurs réussis. Gitleaks, ESLint, Knip et ZIP sont également verts.
+
+Les avertissements npm sur les scripts d'installation de @scarf/scarf et puppeteer demeurent. La couverture HMAC des commandes et bons de livraison n'est pas acquise. Safari et l'impression A4 réelle ne sont toujours pas validés.
