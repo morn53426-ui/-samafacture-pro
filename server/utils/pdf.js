@@ -228,7 +228,12 @@ async function genererPdfDepuisHtml(html) {
     // Le HTML du registre ne contient que du CSS et des données déjà échappées.
     // Aucune évaluation de script n'est nécessaire : Chromium garde JavaScript désactivé.
     const pdfData = await page.pdf({
-      format: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true, scale: 1
+      format: 'A4',
+      landscape: true,
+      preferCSSPageSize: true,
+      printBackground: true,
+      waitForFonts: false,
+      scale: 1
     });
     return Buffer.from(pdfData);
   } finally {
