@@ -100,12 +100,12 @@ Les PR #343, #344, #348 et #349 ciblent le HEAD main `59a4a383c2717dec488174dd0f
 
 | PR | HEAD actuel | Avance / retard | CI du HEAD actuel |
 |---|---|---|---|
-| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | 9 / 0 | tests en cours ; autres checks retournés réussis |
+| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | 9 / 0 | tous les checks retournés réussis |
 | #344 | `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` | 6 / 0 | tous les checks retournés réussis |
 | #348 | `17d4c920e842779025ee60ea4067a89b8b652977` | 25 / 0 | tous les checks retournés réussis |
-| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | 33 / 0 | tests en cours ; autres checks retournés réussis |
+| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | 33 / 0 | tous les checks retournés réussis |
 
-#351 : documentation seulement, HEAD `333184719ef161639a2f9de978495efccb148a4e`, 12 commits en avance, 0 retard, PR draft ouverte.
+#351 : documentation seulement, HEAD `781b38e5cfd38209504e9a3add56be915dd79d3c`, 12 commits en avance, 0 retard, PR draft ouverte.
 
 ### Ruleset de main
 
