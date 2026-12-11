@@ -21,7 +21,7 @@ const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 
-async function journaliserEvenementAuth(req, event) {
+async function journaliserEvenementAuth(req, event, connection = null) {
   return appendAuditEvent({
     tenantId: event.tenantId === undefined ? null : event.tenantId,
     actorUserId: event.actorUserId === undefined ? null : event.actorUserId,
@@ -36,7 +36,28 @@ async function journaliserEvenementAuth(req, event) {
     userAgent: req.get('user-agent') || null,
     requestId: req.requestId || null,
     metadata: event.metadata || null
-  });
+  }, connection);
+}
+
+// La mutation d'authentification et sa preuve HMAC partagent la même transaction.
+// Si la signature ou l'insertion de l'événement échoue, la mutation métier est annulée.
+async function avecAuditAuthAtomique(req, action, construireEvenement) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await action(conn);
+    const event = typeof construireEvenement === 'function'
+      ? construireEvenement(result)
+      : construireEvenement;
+    await journaliserEvenementAuth(req, event, conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
 }
 
 // Incrémenter ces versions à chaque modification substantielle des documents publics.
@@ -60,6 +81,52 @@ async function hasPendingWorkspaceInvitation(email) {
   );
   return rows.length > 0;
 }
+
+
+async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null, linkExisting = false, newAccount = null }) {
+  return avecAuditAuthAtomique(req, async conn => {
+    let targetUser = user;
+    if (linkExisting) {
+      targetUser = await linkGoogleIdentity(conn, targetUser, googleId, () =>
+        bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+      );
+      if (!targetUser) {
+        const conflict = new Error('Cette adresse email est déjà associée à une autre identité Google.');
+        conflict.code = 'GOOGLE_IDENTITY_CONFLICT';
+        throw conflict;
+      }
+    }
+
+    if (newAccount) {
+      const [insertResult] = await conn.query(newAccount.sql, newAccount.params);
+      const [createdRows] = await conn.query('SELECT * FROM users WHERE id = ?', [insertResult.insertId]);
+      targetUser = createdRows[0];
+    }
+    if (!targetUser) throw new Error('Compte Google introuvable après authentification.');
+
+    await conn.query(
+      "UPDATE users SET plan = 'gratuit', trial_status = 'expired' " +
+      "WHERE id = ? AND trial_status = 'trialing' " +
+      "AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())",
+      [targetUser.id]
+    );
+    const [currentRows] = await conn.query('SELECT * FROM users WHERE id = ?', [targetUser.id]);
+    const authenticatedUser = currentRows[0];
+    if (!authenticatedUser) throw new Error('Compte Google introuvable après mise à jour de l’essai.');
+
+    return { user: authenticatedUser, token: signToken(authenticatedUser) };
+  }, result => ({
+    tenantId: Number(result.user.id),
+    actorUserId: Number(result.user.id),
+    eventType: 'auth.login.succeeded',
+    category: 'security',
+    entityType: 'account',
+    entityId: result.user.id,
+    outcome: 'success',
+    metadata: { auth_method: 'google' }
+  }));
+}
+
 
 // Personnalisation des modèles de facture (couleurs / logo / police) — voir la même liste de clés
 // et la même logique de validation côté client dans public/js/facture-templates.js
@@ -251,44 +318,52 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     }
 
     const hash = await bcrypt.hash(password, 10);
-    let result;
+    let authResult;
     try {
-      if (trialPlan) {
-        [result] = await pool.query(
-          `INSERT INTO users
-            (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version,
-             plan, trial_plan, trial_started_at, trial_ends_at, trial_status)
-           VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')`,
-          [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
-        );
-      } else {
-        // Rétrocompatibilité API : les anciens clients qui n'envoient pas de plan
-        // restent sur Gratuit. L'inscription web propose toujours un plan d'essai.
-        [result] = await pool.query(
-          `INSERT INTO users (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version)
-           VALUES (?, ?, ?, ?, NOW(), ?, ?)`,
-          [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION]
-        );
-      }
+      authResult = await avecAuditAuthAtomique(req, async conn => {
+        let result;
+        if (trialPlan) {
+          [result] = await conn.query(
+            "INSERT INTO users " +
+            "(nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version, " +
+            "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
+            "VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')",
+            [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
+          );
+        } else {
+          // Rétrocompatibilité API : les anciens clients qui n'envoient pas de plan
+          // restent sur Gratuit. L'inscription web propose toujours un plan d'essai.
+          [result] = await conn.query(
+            "INSERT INTO users (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version) " +
+            "VALUES (?, ?, ?, ?, NOW(), ?, ?)",
+            [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION]
+          );
+        }
+
+        const [rows] = await conn.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
+        const user = rows[0];
+        if (!user) throw new Error('Le compte créé est introuvable dans sa transaction.');
+        return { user, token: signToken(user) };
+      }, result => ({
+        tenantId: Number(result.user.id),
+        actorUserId: Number(result.user.id),
+        eventType: 'auth.account.registered',
+        category: 'identity',
+        entityType: 'account',
+        entityId: result.user.id,
+        outcome: 'success',
+        metadata: { auth_method: 'password', trial_plan: result.user.trial_plan || null }
+      }));
     } catch (err) {
-      // Deux inscriptions simultanées avec le même email passent toutes deux le SELECT ci-dessus :
-      // l'index unique uk_users_email départage (un seul compte, un seul essai). Les perdants
-      // doivent recevoir le même 409 qu'une inscription séquentielle, pas une erreur 500.
+      // L'index unique reste l'arbitre des inscriptions concurrentes ; l'échec
+      // annule aussi la ligne d'audit dans la transaction avant le 409.
       if (err && err.code === 'ER_DUP_ENTRY') {
         return res.status(409).json({ error: 'Un compte existe déjà avec cet email.' });
       }
       throw err;
     }
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
-    const user = rows[0];
-    await journaliserEvenementAuth(req, {
-      tenantId: Number(user.id), actorUserId: Number(user.id),
-      eventType: 'auth.account.registered', category: 'identity',
-      entityType: 'account', entityId: user.id, outcome: 'success',
-      metadata: { auth_method: 'password', trial_plan: user.trial_plan || null }
-    });
-    const token = signToken(user);
+    const { user, token } = authResult;
     definirCookieSession(res, token);
     res.status(201).json({ token, user: sanitizeUser(user) });
   } catch (err) { next(err); }
@@ -342,23 +417,29 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       return res.status(401).json({ error: 'Email ou mot de passe incorrect.' });
     }
 
-    await pool.query(
-      `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-       WHERE id = ? AND trial_status = 'trialing'
-         AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-      [user.id]
-    );
-    const [currentRows] = await pool.query('SELECT * FROM users WHERE id = ?', [user.id]);
-    const currentUser = currentRows[0];
-    await journaliserEvenementAuth(req, {
-      tenantId: Number(currentUser.id), actorUserId: Number(currentUser.id),
-      eventType: 'auth.login.succeeded', category: 'security',
-      entityType: 'account', entityId: currentUser.id, outcome: 'success',
+    const authResult = await avecAuditAuthAtomique(req, async conn => {
+      await conn.query(
+        "UPDATE users SET plan = 'gratuit', trial_status = 'expired' " +
+        "WHERE id = ? AND trial_status = 'trialing' " +
+        "AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())",
+        [user.id]
+      );
+      const [currentRows] = await conn.query('SELECT * FROM users WHERE id = ?', [user.id]);
+      const currentUser = currentRows[0];
+      if (!currentUser) throw new Error('Compte introuvable après authentification.');
+      return { user: currentUser, token: signToken(currentUser) };
+    }, result => ({
+      tenantId: Number(result.user.id),
+      actorUserId: Number(result.user.id),
+      eventType: 'auth.login.succeeded',
+      category: 'security',
+      entityType: 'account',
+      entityId: result.user.id,
+      outcome: 'success',
       metadata: { auth_method: 'password' }
-    });
-    const token = signToken(currentUser);
-    definirCookieSession(res, token);
-    res.json({ token, user: sanitizeUser(currentUser) });
+    }));
+    definirCookieSession(res, authResult.token);
+    res.json({ token: authResult.token, user: sanitizeUser(authResult.user) });
   } catch (err) { next(err); }
 });
 
@@ -413,38 +494,36 @@ router.post('/google', async (req, res, next) => {
 
     const { sub: googleId, email, name } = payload;
     if (!email) return res.status(400).json({ error: "Votre compte Google n'a pas d'adresse email associée." });
-    // Sans email vérifié par Google, l'email n'est pas une preuve d'identité : refuser la
-    // connexion/liaison évite la prise de contrôle d'un compte existant par simple usurpation d'email.
     if (payload.email_verified !== true && payload.email_verified !== 'true') {
       return res.status(403).json({ error: "L'adresse email de votre compte Google n'est pas vérifiée." });
     }
     const emailLower = email.toLowerCase();
 
-    // Cherche d'abord l'identité Google, puis un compte existant par email.
-    // La liaison compare et met à jour google_id de façon conditionnelle afin qu'une
-    // requête concurrente ne puisse pas écraser l'identité liée par une autre requête.
     let [rows] = await pool.query('SELECT * FROM users WHERE google_id = ?', [googleId]);
     let user = rows[0];
+    let authResult = null;
 
-    if (!user) {
+    if (user) {
+      authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user });
+    } else {
       [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [emailLower]);
       user = rows[0];
       if (user) {
-        user = await linkGoogleIdentity(pool, user, googleId, () =>
-          bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
-        );
-        if (!user) {
-          return res.status(409).json({ error: 'Ce compte est déjà associé à une autre identité Google.' });
+        try {
+          authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user, linkExisting: true });
+        } catch (err) {
+          if (err && err.code === 'GOOGLE_IDENTITY_CONFLICT') {
+            return res.status(409).json({ error: 'Ce compte est déjà associé à une autre identité Google.' });
+          }
+          throw err;
         }
       }
     }
 
-    if (!user) {
+    if (!authResult) {
       if (acceptTerms !== true) {
         return res.status(400).json({ error: 'Pour créer un compte avec Google, acceptez d’abord les conditions d’utilisation et confirmez avoir pris connaissance de la politique de confidentialité.' });
       }
-      // Nouveau compte : mot de passe aléatoire inutilisable (la connexion se fera via Google).
-      // Le compte existant ou les invitations en cours ne réinitialisent jamais un essai.
       const requestedTrialPlan = plan === undefined ? null : normalizeTrialPlan(plan);
       if (plan !== undefined && !requestedTrialPlan) {
         return res.status(400).json({ error: 'Formule d’essai invalide. Choisissez Standard, Pro ou Entreprise.' });
@@ -453,66 +532,52 @@ router.post('/google', async (req, res, next) => {
         ? requestedTrialPlan
         : null;
       const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
-      let result;
       const insertSql = trialPlan
-        ? `INSERT INTO users
-            (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version,
-             plan, trial_plan, trial_started_at, trial_ends_at, trial_status)
-           VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')`
-        : `INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version)
-           VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)`;
+        ? "INSERT INTO users " +
+          "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, " +
+          "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
+          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')"
+        : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version) " +
+          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)";
       const insertParams = trialPlan
         ? [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
         : [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION];
 
       try {
-        [result] = await pool.query(insertSql, insertParams);
+        authResult = await authentifierGoogleAvecAuditAtomique(req, {
+          googleId,
+          newAccount: { sql: insertSql, params: insertParams }
+        });
       } catch (insertErr) {
         if (!insertErr || insertErr.code !== 'ER_DUP_ENTRY') throw insertErr;
-        // Une autre requête a pu créer la même identité ou le même email après nos SELECT.
-        // Relecture par google_id en premier permet de rejouer proprement une connexion identique.
+        // Un compte concurrent a pu créer la même identité ou le même email.
+        // La création ratée est entièrement rollbackée avant la résolution du gagnant.
         const conflict = await findGoogleUserAfterInsertConflict(pool, googleId, emailLower);
         if (conflict.source === 'google') {
-          user = conflict.user;
+          authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user: conflict.user });
         } else if (conflict.source === 'email') {
-          user = await linkGoogleIdentity(pool, conflict.user, googleId, () =>
-            bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
-          );
-          if (!user) {
-            return res.status(409).json({ error: 'Cette adresse email est déjà associée à une autre identité Google.' });
+          try {
+            authResult = await authentifierGoogleAvecAuditAtomique(req, {
+              googleId,
+              user: conflict.user,
+              linkExisting: true
+            });
+          } catch (linkErr) {
+            if (linkErr && linkErr.code === 'GOOGLE_IDENTITY_CONFLICT') {
+              return res.status(409).json({ error: 'Cette adresse email est déjà associée à une autre identité Google.' });
+            }
+            throw linkErr;
           }
         } else {
           throw insertErr;
         }
       }
-
-      if (!user && result && result.insertId) {
-        [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
-        user = rows[0];
-      }
     }
 
-    await pool.query(
-      `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-       WHERE id = ? AND trial_status = 'trialing'
-         AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-      [user.id]
-    );
-    [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [user.id]);
-    user = rows[0];
-
-    await journaliserEvenementAuth(req, {
-      tenantId: Number(user.id), actorUserId: Number(user.id),
-      eventType: 'auth.login.succeeded', category: 'security',
-      entityType: 'account', entityId: user.id, outcome: 'success',
-      metadata: { auth_method: 'google' }
-    });
-    const token = signToken(user);
-    definirCookieSession(res, token);
-    res.json({ token, user: sanitizeUser(user) });
+    definirCookieSession(res, authResult.token);
+    res.json({ token: authResult.token, user: sanitizeUser(authResult.user) });
   } catch (err) { next(err); }
 });
-
 /**
  * @openapi
  * /auth/logout:
@@ -532,14 +597,19 @@ router.post('/logout', (req, res, next) => {
   next();
 }, requireAuth, async (req, res, next) => {
   try {
-    // Invalide aussi les anciens jetons Bearer conservés sur les autres appareils.
-    await incrementerTokenVersion(null, req.user.id);
-    await journaliserEvenementAuth(req, {
+    // La révocation du jeton et l'événement d'audit sont indivisibles.
+    await avecAuditAuthAtomique(req, async conn => {
+      await incrementerTokenVersion(conn, req.user.id);
+      return true;
+    }, () => ({
       tenantId: Number(req.tenantId || req.user.id),
       actorUserId: Number(req.actorId || req.user.id),
-      eventType: 'auth.logout', category: 'security',
-      entityType: 'account', entityId: req.user.id, outcome: 'success'
-    });
+      eventType: 'auth.logout',
+      category: 'security',
+      entityType: 'account',
+      entityId: req.user.id,
+      outcome: 'success'
+    }));
     res.status(204).end();
   } catch (err) {
     next(err);
