@@ -115,3 +115,15 @@ La revue a aussi identifié trois flux professionnels encore journalisés unique
 - création de bon de livraison.
 
 Le helper legacy insère dans `pro_audit_logs` hors de la transaction métier et intercepte l'erreur d'écriture. Ces trois flux ne sont pas couverts par la chaîne HMAC ni par une garantie atomique d'audit. Ne pas annoncer une couverture HMAC exhaustive du domaine professionnel tant que ces flux ne sont pas intégrés/testés ou exclus explicitement du périmètre.
+
+
+## 8. Résultats finaux du candidat consolidé v2
+
+Le run CI `48752640780` sur `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2` est terminé avec succès :
+- Node/MySQL : 892 tests, 83 suites, 890 passés, 0 échec, 2 ignorés ;
+- npm audit : aucune vulnérabilité détectée dans le snapshot ;
+- restoration AES-256-GCM via clients MySQL réels : 1/1 réussi dans le runner éphémère ;
+- smoke cluster MySQL/Redis, diffusion Socket.IO multi-instance et recette Chromium responsive 182 captures / 7 largeurs : réussis ;
+- Gitleaks, ESLint, Knip et ZIP : réussis.
+
+Les scripts d'installation de `@scarf/scarf@1.4.0` et `puppeteer@25.17.0` sont signalés comme non encore couverts par `allowScripts`. Ce n'est pas une vulnérabilité npm rapportée par l'audit, mais un point de politique de chaîne d'approvisionnement à approuver explicitement.
