@@ -100,7 +100,13 @@ La PR documentaire #347 intègre les mises à jour de la réconciliation. Son HE
 
 #345 et #346 ciblent tous deux `main` au SHA `59a4a383...` et partagent `server/tests/payment-timeouts.test.js`. #346 contient les trois cas de tests nommés de #345, étend les réponses aux corps illisibles et modifie le code réel de lecture/classification dans `server/config/payments.js`. Recommandation : privilégier #346 pour la revue intégrée, garder #345 ouverte sans l’intégrer séparément tant que le recouvrement n’est pas arbitrée.
 
-La PR documentaire #347 est toujours ouverte en brouillon et mergeable. Sur son HEAD actuel lors de ce contrôle `2b97478e9da1d79b1f79021afee83ba611031f59`, Gitleaks/secrets et ZIP sont terminés avec succès ; les tests Node/MySQL restent en cours, bien que la restauration chiffrée, les smoke tests MySQL/Redis/Socket.IO et le lancement de la recette responsive aient déjà été accomplis avec succès. La recette responsive et la publication des captures n’étaient pas terminées ; aucun succès final des tests globaux n’est revendiqué.
+La PR documentaire #347 est ouverte en brouillon et GitHub la déclare mergeable. **État vérifié sur le HEAD exact `94047e48af5915ff355c80648db9dc958ac35102` (11 décembre 2026, 07:45 UTC)** :
+- Tests Node.js/MySQL : run [48738884881](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48738884881), completed/success ; 875 tests, 873 réussis, 0 échec, 2 ignorés.
+- Détection de secrets/Gitleaks : run [48738884697](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48738884697), completed/success.
+- ZIP source : run [48738884846](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48738884846), completed/success.
+- Recette responsive : 182 captures, 7 largeurs, dataset `worst`, réussite.
+- Artefact `samafacture-recette-visuelle-2659`, ID `16498308107`, taille 103 278 361 octets, SHA-256 `2e6e617fb02664a823b2fab9b6f00d8beb96b09e280530d16c71862d71b11b3a`, rétention jusqu’au 25 décembre 2026 à 07:50:46 UTC.
+Ces résultats sont associés exclusivement au HEAD indiqué. Toute nouvelle modification de la branche nécessite une nouvelle vérification CI sur son propre SHA.
 
 
 ## Contrôles ciblés supplémentaires — #343 et #344
