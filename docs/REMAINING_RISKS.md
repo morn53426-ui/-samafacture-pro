@@ -88,3 +88,8 @@ Le correctif déjà disponible est la chaîne #331 → #339 → #341 :
 - Les CI des HEAD exacts #339 (4/4) et #341 (5/5) sont toutes terminées avec succès.
 
 Risque restant : la chaîne #341 doit encore être évaluée avec la pile de registre mise à jour et ses bases exactes. Il ne faut ni intégrer #332 séparément, ni considérer les validations de #339/#341 comme preuve d’une intégration déjà faite. Garder les essais historiques inchangés et confirmer l’absence de réinitialisation des dates lors de la synchronisation.
+
+
+## Mise à jour — consolidation #345/#346
+
+Le risque de double intégration a été clarifié par comparaison Git : #346 est un descendant direct du HEAD #345, avec 3 commits supplémentaires. Elle contient les tests de classification de #345 et les étend aux corps non JSON, ainsi qu’un changement applicatif dans `server/config/payments.js). Le bon chemin de revue est donc #345 → #346. Garder #345 ouverte comme référence et ne pas l’intégrer séparément en parallèle de #346.
