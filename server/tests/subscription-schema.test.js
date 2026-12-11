@@ -45,7 +45,7 @@ test('la base de test annonce la version de schéma 25 après migration', async 
     'SELECT version FROM _samafacture_schema_meta WHERE id = 1'
   );
   assert.ok(meta);
-  assert.equal(Number(meta.version), 25);
+  assert.equal(Number(meta.version), 26);
 });
 
 
