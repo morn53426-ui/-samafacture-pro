@@ -130,3 +130,24 @@ Le nouveau HEAD #348 `02b43e5b7cc02581028aaaaae9aa168206afd007` supprime explici
 
 ### R18 — CI documentaire relancée après mise à jour des rapports
 PR #347, ancien HEAD `a91a9281f5231b80b3c640c3cccce073fe82b3b2` : ZIP et Gitleaks réussis ; suite tests encore en cours au smoke cluster. Le présent addendum changera le HEAD et déclenchera une nouvelle validation. Aucun résultat de cette nouvelle CI n'est présumé.
+
+
+## Mise à jour — risques fonctionnels du portage #348, 11 décembre 2026
+
+### R17 — Nettoyage des fixtures de test
+Le timeout initial #348 (`dac90a51...`) est suivi d'un correctif de nettoyage : les avoirs et acomptes sont supprimés avant le compte, et le teardown est garanti par `finally`. Cette version a ensuite permis d'atteindre les assertions de migrations. Cause probable de l'ancien timeout : erreur FK pendant le nettoyage empêchant le teardown ; le log initial ne contenait pas le message SQL, donc la cause exacte n'a pas été reproduite.
+
+### R18 — Assertions de migration obsolètes v25
+Le runner porte désormais `CURRENT_SCHEMA_VERSION = 26) à cause de la migration du registre. Plusieurs tests attendaient encore 25. Six fichiers de tests ont été alignés sur 26 sans supprimer les assertions de conservation des dates d'essai, dépenses et événements comptables. Le test v20 avait vu un essai actif résiduel uniquement parce que le scénario v19 avait échoué avant son nettoyage. La suite du HEAD courant doit encore confirmer que toute la chaîne passe.
+
+### R19 — Générateur PDF absent
+L'export `/api/pro/audit-events/export.pdf` appelait une fonction absente. Le renderer `genererPdfDepuisHtml` est maintenant implémenté, avec blocage des requêtes réseau et file de concurrence partagée, et un test d'intégration vérifie la réponse binaire. Risque non résolu avant le succès de la CI complète sur HEAD #348 `38fba311...`.
+
+### R20 — PR enfant #350 devenue redondante
+La PR #350 conserve un HEAD basé sur l'ancien #348. Les corrections de ses six fichiers ont été intégrées directement dans la branche #348. GitHub signale la PR enfant non mergeable/divergente. Ne pas l'intégrer séparément ; elle reste ouverte, faute d'autorisation de fermeture.
+  
+### R21 — Convergence du registre
+#240 et #348 partagent neuf chemins et deux implantations concurrentes du registre. #240 est divergée de `main` (79 ahead/13 behind). #301 a une version de schéma v28 tandis que la branche #348 est v26. Une seule ligne de migrations et une seule implémentation canonique doivent être retenues avant toute intégration.
+  
+### R22 — Validation CI du HEAD #348 courant
+Sur `38fba311...), ZIP et Gitleaks sont réussis ; tests Node/MySQL, ESLint et Knip étaient encore en cours au dernier relevé. Aucune conclusion de réussite globale, recette locale, recette OHADA ou validation Safari n'est revendiquée.
