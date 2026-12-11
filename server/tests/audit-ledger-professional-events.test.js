@@ -184,6 +184,17 @@ test('un rollback métier annule aussi l’événement d’audit append-only', a
 });
 
 after(async () => {
-  if (accountId) await nettoyerUtilisateur(accountId);
-  await teardownTestEnvironment();
+  try {
+    if (accountId) {
+      // Les avoirs référencent les factures avec ON DELETE RESTRICT :
+      // les supprimer explicitement avant le nettoyage en cascade de l’utilisateur.
+      await pool.query('DELETE FROM pro_avoirs WHERE user_id = ?', [accountId]);
+      await pool.query('DELETE FROM pro_acomptes WHERE user_id = ?', [accountId]);
+      await nettoyerUtilisateur(accountId);
+    }
+  } finally {
+    // Même si une contrainte FK bloque le nettoyage métier, fermer les ressources
+    // du worker node --test pour ne pas transformer une erreur SQL en timeout global.
+    await teardownTestEnvironment();
+  }
 });
