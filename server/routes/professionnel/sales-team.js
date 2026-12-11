@@ -6,6 +6,7 @@ const { encryptEmailPayload } = require('../../utils/email-outbox-crypto');
 const { formatAmountWithCurrency, normalizeCurrency } = require('../../utils/money-format');
 const { localDateString } = require('../../utils/local-date');
 const { pool } = require('../../config/db');
+const { appendAuditEvent } = require('../../utils/audit-ledger');
 const { queueWebhookEvent } = require('../../utils/pro-webhooks');
 const { sendMail } = require('../../config/mailer');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../../services/invoice-checkout-lifecycle');
@@ -179,6 +180,25 @@ router.post('/credit-notes', async (req, res, next) => {
     }
     const numero = randomRef('AVR');
     const [result] = await conn.query('INSERT INTO pro_avoirs (user_id, facture_id, numero, date_emission, montant, motif) VALUES (?, ?, ?, ?, ?, ?)', [uid, invoiceId, numero, await safeDateForUser(req.body.date_emission, uid), amount, motif]);
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'credit_note.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'credit_note',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_id: Number(invoice.id),
+        invoice_number: String(invoice.numero || '').slice(0, 100),
+        amount,
+        currency: String(invoice.devise || 'FCFA').toUpperCase()
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'avoir.cree', 'avoir', result.insertId, { facture_id: invoiceId, montant: amount, numero });
     res.status(201).json({ id: result.insertId, numero, statut: 'brouillon', montant: amount });
@@ -197,7 +217,7 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
     if (!['valide', 'rejete'].includes(statut)) return res.status(400).json({ error: 'Statut invalide.' });
     const uid = owner(req);
     const [referenceRows] = await pool.query(
-      'SELECT facture_id FROM pro_avoirs WHERE id = ? AND user_id = ? LIMIT 1',
+      'SELECT id, facture_id, montant FROM pro_avoirs WHERE id = ? AND user_id = ? LIMIT 1',
       [req.params.id, uid]
     );
     const reference = referenceRows[0];
@@ -258,6 +278,24 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
       await conn.rollback();
       return res.status(404).json({ error: 'Avoir introuvable ou déjà traité.' });
     }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'credit_note.status_changed',
+      category: 'billing',
+      severity: statut === 'rejete' ? 'medium' : 'info',
+      entityType: 'credit_note',
+      entityId: String(reference.id),
+      outcome: statut === 'rejete' ? 'denied' : 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        status: statut,
+        invoice_id: Number(reference.facture_id),
+        amount: Number(reference.montant)
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'avoir.statut_modifie', 'avoir', req.params.id, { statut });
     res.json({ success: true, statut });
@@ -638,6 +676,26 @@ router.post('/payment-links', async (req, res, next) => {
       return res.status(409).json({ error: 'La devise du lien doit correspondre à celle de la facture.' });
     }
     const [result] = await conn.query('INSERT INTO pro_payment_links (user_id, facture_id, token_hash, montant, devise, expire_at) VALUES (?, ?, ?, ?, ?, ?)', [uid, invoiceId, tokenHash, amount, devise, expires]);
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'payment_link.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'payment_link',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_id: Number(invoice.id),
+        invoice_number: String(invoice.numero || '').slice(0, 100),
+        amount,
+        currency: devise,
+        expires: Boolean(expires)
+      }
+    }, conn);
     await conn.commit();
     const base = (process.env.APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\/$/, '');
     const url = base + '/paiement.html?token=' + token;
@@ -729,6 +787,25 @@ router.post('/cash/registers', async (req, res, next) => {
       'INSERT INTO pro_caisses (user_id, etablissement_id, nom, devise, solde_initial) VALUES (?, ?, ?, ?, ?)',
       [uid, establishmentId, nom, currency, initial]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'cash_register.created',
+      category: 'finance',
+      severity: 'info',
+      entityType: 'cash_register',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        name: nom,
+        establishment_id: establishmentId,
+        currency,
+        opening_balance: initial
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'caisse.creee', 'caisse', result.insertId, { nom, devise: currency });
     res.status(201).json({ id: result.insertId, nom, devise: currency });
@@ -748,7 +825,7 @@ router.post('/cash/registers/:id/operations', async (req, res, next) => {
     if (!['entree', 'sortie'].includes(type) || !montant || !motif) return res.status(400).json({ error: 'Type, montant positif et motif obligatoires.' });
     conn = await pool.getConnection();
     await conn.beginTransaction();
-    const [rows] = await conn.query('SELECT id, solde_initial FROM pro_caisses WHERE id = ? AND user_id = ? AND active = 1 FOR UPDATE', [req.params.id, owner(req)]);
+    const [rows] = await conn.query('SELECT id, solde_initial, devise FROM pro_caisses WHERE id = ? AND user_id = ? AND active = 1 FOR UPDATE', [req.params.id, owner(req)]);
     if (!rows.length) { await conn.rollback(); return res.status(404).json({ error: 'Caisse introuvable ou inactive.' }); }
     if (type === 'sortie') {
       const [[balance]] = await conn.query('SELECT ? + COALESCE(SUM(CASE WHEN type = ? THEN montant WHEN type = ? THEN -montant ELSE 0 END),0) AS solde FROM pro_caisse_operations WHERE caisse_id = ? AND user_id = ?', [rows[0].solde_initial, 'entree', 'sortie', req.params.id, owner(req)]);
@@ -758,6 +835,25 @@ router.post('/cash/registers/:id/operations', async (req, res, next) => {
       }
     }
     const [result] = await conn.query('INSERT INTO pro_caisse_operations (user_id, caisse_id, type, montant, motif, reference) VALUES (?, ?, ?, ?, ?, ?)', [owner(req), req.params.id, type, montant, motif, String(req.body.reference || '').slice(0, 100) || null]);
+    await appendAuditEvent({
+      tenantId: owner(req),
+      actorUserId: actor(req),
+      eventType: 'cash_operation.created',
+      category: 'finance',
+      severity: type === 'sortie' ? 'medium' : 'info',
+      entityType: 'cash_operation',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        cash_register_id: Number(req.params.id),
+        operation_type: type,
+        amount: montant,
+        currency: String(rows[0].devise || 'FCFA').toUpperCase()
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'caisse.operation', 'caisse', req.params.id, { operation_id: result.insertId, type, montant });
     res.status(201).json({ id: result.insertId });
