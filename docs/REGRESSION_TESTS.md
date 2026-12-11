@@ -121,3 +121,23 @@ Les anciennes exécutions #343 (`5f9b091d...`) et #349 (`db9bbcdb...`) ont été
 
 
 La dernière relecture a confirmé le succès des jobs de tests #343 et #349 sur les HEAD listés ci-dessus. Le workflow de tests de #351 est toujours en cours sur son HEAD documentaire `781b38e5cfd38209504e9a3add56be915dd79d3c`; seuls Gitleaks et le ZIP étaient terminés avec succès au dernier relevé.
+
+
+## 7. CI du candidat consolidé v2
+
+**Branche :** `feat/audit-ledger-consolidated-main-20261211-v2`  
+**HEAD :** `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2`  
+**Run :** [48752640780](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752640780)  
+**Job :** Tests Node.js et MySQL, ID `149871983036`.
+
+Au dernier relevé des steps :
+- tests Node/MySQL : step terminé avec succès ;
+- restauration chiffrée : step terminée avec succès ;
+- smoke cluster MySQL/Redis : terminé avec succès ;
+- diffusion Socket.IO entre deux instances Redis : terminée avec succès ;
+- recette responsive visuelle : toujours en cours ;
+- publication des captures : en attente.
+
+Gitleaks, ESLint, audit statique/Knip et ZIP ont des checks réussis sur ce HEAD. Le workflow ne doit pas être présenté comme globalement terminé tant que la recette visuelle ne l'est pas. Le contenu des logs de sortie n'a pas pu être récupéré (réponse 404 du blob des logs) ; aucun nombre total de tests ni résultat détaillé de `npm audit` n'est repris ici.
+
+La suite de test `audit-ledger-professional-events.test.js` couvre les événements de crédit note, dépôt/acompte, refund, payment link, cash register et cash operation. Ajouter explicitement les scénarios de commande, de transition de commande et de livraison si ces activités doivent faire partie du périmètre du registre signé.
