@@ -92,12 +92,12 @@ Risque restant : la chaîne #341 doit encore être évaluée avec la pile de reg
 
 ## Mise à jour — consolidation #345/#346
 
-Le risque de double intégration a été clarifié par comparaison Git : #346 est un descendant direct du HEAD #345, avec 3 commits supplémentaires. Elle contient les tests de classification de #345 et les étend aux corps non JSON, ainsi qu’un changement applicatif dans `server/config/payments.js). Le bon chemin de revue est donc #345 → #346. Garder #345 ouverte comme référence et ne pas l’intégrer séparément en parallèle de #346.
+Le risque de double intégration a été clarifié par comparaison Git : #346 est un descendant direct du HEAD #345, avec 3 commits supplémentaires. Elle contient les tests de classification de #345 et les étend aux corps non JSON, ainsi qu’un changement applicatif dans `server/config/payments.js`. Le bon chemin de revue est donc #345 → #346. Garder #345 ouverte comme référence et ne pas l’intégrer séparément en parallèle de #346.
 
 
 ## Mise à jour — sécurité/sauvegardes #302 à #325
 
-Le socle de durcissement actuel #301 contient déjà les intégrations suivantes, toutes confirmées par `merged=true) et par l’ascendance des merge commits dans son HEAD `0641b72a...` : #302, #311, #312, #313, #319, #323, #324 et #325. Ces lots couvrent le cycle d’alertes, la dérive des protections append-only, l’ordre des verrous stock, la conservation des sauvegardes, le refus de restauration non vide en production, les wrappers Windows mysqldump et les verrous des routes API/récurrentes.
+Le socle de durcissement actuel #301 contient déjà les intégrations suivantes, toutes confirmées par `merged=true` et par l’ascendance des merge commits dans son HEAD `0641b72a...` : #302, #311, #312, #313, #319, #323, #324 et #325. Ces lots couvrent le cycle d’alertes, la dérive des protections append-only, l’ordre des verrous stock, la conservation des sauvegardes, le refus de restauration non vide en production, les wrappers Windows mysqldump et les verrous des routes API/récurrentes.
 
 Les PR #303–#310 demeurent ouvertes et en brouillon comme variantes historiques. Leurs bases sont fortement divergentes : les branches sources #303/#306/#308/#310 sont 128 commits en retard sur leurs bases, #305 en a 167, #304 est divergente 13/8. #307 et #309 ne sont pas en retard sur leurs parents directs, mais héritent des parents eux-mêmes obsolètes. Les anciennes CI réussies ne sont pas une preuve d’intégrabilité actuelle.
 
