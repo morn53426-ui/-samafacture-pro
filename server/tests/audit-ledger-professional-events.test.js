@@ -532,6 +532,12 @@ test('prestataires marchands et cycle achats : événements HMAC atomiques, mini
 
 
 test('catalogue produits et stocks : preuves HMAC atomiques, minimisées et idempotentes', async () => {
+  const [[auditHeadBefore]] = await pool.query(
+    'SELECT COALESCE(MAX(chain_sequence), 0) AS last_sequence FROM pro_audit_events WHERE tenant_scope_id = ?',
+    [accountId]
+  );
+  const sequenceBefore = Number(auditHeadBefore.last_sequence);
+
   const warehousesResponse = await request(app)
     .get('/api/pro/warehouses')
     .set('Authorization', 'Bearer ' + token);
@@ -628,9 +634,9 @@ test('catalogue produits et stocks : preuves HMAC atomiques, minimisées et idem
   const [events] = await pool.query(
     `SELECT event_type, entity_id, metadata_json
        FROM pro_audit_events
-      WHERE tenant_scope_id = ? AND event_type IN (${expectedTypes.map(() => '?').join(', ')})
+      WHERE tenant_scope_id = ? AND chain_sequence > ? AND event_type IN (${expectedTypes.map(() => '?').join(', ')})
       ORDER BY chain_sequence`,
-    [accountId, ...expectedTypes]
+    [accountId, sequenceBefore, ...expectedTypes]
   );
   assert.deepEqual(events.map(row => row.event_type), expectedTypes);
   assert.equal(Number(events[0].entity_id), productId);
