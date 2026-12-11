@@ -77,6 +77,7 @@ test('Wave distingue les refus définitifs des statuts transitoires et des timeo
   const cases = [
     { status: 401, expectedRejected: true },
     { status: 401, invalidJson: true, expectedRejected: true },
+    { status: 403, invalidJson: true, expectedRejected: true },
     { status: 408, expectedRejected: false },
     { status: 409, expectedRejected: false },
     { status: 425, expectedRejected: false },
@@ -151,6 +152,7 @@ test('PayDunya distingue le refus métier définitif des réponses HTTP ambiguë
     { ok: true, status: 200, payload: { response_code: '14', response_text: 'Refus métier' }, expectedRejected: true },
     { ok: false, status: 401, payload: { response_text: 'Identifiants refusés' }, expectedRejected: true },
     { ok: false, status: 401, payload: null, invalidJson: true, expectedRejected: true },
+    { ok: false, status: 403, payload: null, invalidJson: true, expectedRejected: true },
     { ok: false, status: 408, payload: { response_text: 'Timeout HTTP' }, expectedRejected: false },
     { ok: false, status: 409, payload: { response_text: 'Conflit temporaire' }, expectedRejected: false },
     { ok: false, status: 425, payload: { response_text: 'Trop tôt' }, expectedRejected: false },
