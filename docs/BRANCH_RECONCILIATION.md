@@ -284,3 +284,40 @@ Ces résultats sont attachés à ces SHA historiques et ne remplacent pas une no
 ## Décision d'intégration
 
 Le socle de sécurité et de sauvegarde est déjà agrégé dans la branche #301 : #302 + #311 + #312 + #313 + #319 + #323 + #324 + #325. Le contrôle combiné #320 n’est qu’un artefact de validation. Les anciennes variantes ouvertes #303–#310 et #321/#322 sont à conserver mais à examiner comme branches historiques, pas à intégrer directement. Les mises à jour de cette pile nécessitent une nouvelle branche dédiée depuis un HEAD exact et une nouvelle CI.
+
+
+## Mise à jour — comparaison des lignées du registre, 11 décembre 2026, 08:18 UTC
+
+### Comparaisons actuelles
+| PR | HEAD | Base déclarée | En avance / en retard sur cette base | État |
+|---|---|---|---:|---|
+| #240 | `5bf202a141e088845b1737c7350b2c5b75bd7b10` | `main` (`59a4a383...`) | 79 / 13 | divergée, `mergeable=false` |
+| #301 | `0641b72a8699791857fedb6eab88d7fd486cf85c` | #240 (`5bf202a...`) | 185 / 0 | empilée |
+| #326 | `b2f69d8e141dc06439a410f10cbba37d84055cb5` | #301 (`0641b72...`) | 4 / 0 | empilée |
+| #327 | `1e517f610d2b14cfcfecf07e09ba2ffa2cf767f2` | #326 (`b2f69d8...`) | 3 / 0 | empilée |
+| #328 | `cf6fdb685c7ecef5a8ca8a232ec96711345bb079` | #327 (`1e517f6...`) | 9 / 0 | empilée |
+| #329 | `a8ec60c5abfebb543721b35b41d5017a5392b52e` | #328 (`cf6fdb6...`) | 4 / 0 | empilée |
+| #330 | `cceab113eaf7eead98afb537b2cbbd1ef9d9d2bf` | #329 (`a8ec60c...`) | 3 / 0 | empilée |
+| #331 | `0d596765db5e2ea86b1b9b085d254fc27fb43589` | #330 (`cceab11...`) | 3 / 0 | empilée |
+| #332 | `2d2008c1e997ddc7f54ffa3433d88d54b252d740` | #331 (`0d59676...`) | 8 / 0 | empilée |
+| #348 | `dac90a51cea0c89afa65dc2aacb997b81c31d29d` | `main` (`59a4a383...`) | 12 / 0 | lignée alternative |
+
+### Chevauchement #240 / #348
+Neuf chemins communs ont été confirmés : `.env.example`, `docs/security/AUDIT_LEDGER_OPERATIONS.md`, `server/.env.example`, `server/app.js`, `server/config/db.js`, `server/database/migrations/015_audit_ledger.sql`, `server/middleware/tenant.js`, `server/routes/audit-events.js`, `server/utils/audit-ledger.js`. Les deux PR créent les mêmes tables `pro_audit_events` / `pro_audit_chain_heads`, le même moteur HMAC et les mêmes endpoints du registre. #240 intègre les triggers dans le SQL et les rend reprenables via le runner ; #348 sépare la création idempotente des deux triggers dans `server/config/db.js`. Elles ne doivent pas être intégrées comme deux fonctionnalités indépendantes.
+
+### Incompatibilité de schéma et de configuration DB
+- #240 : `CURRENT_SCHEMA_VERSION = 26`.
+- #348 : `CURRENT_SCHEMA_VERSION = 26` depuis `main` version 25.
+- #301 : `CURRENT_SCHEMA_VERSION = 28`.
+- `main` importe `buildMysqlSecurityOptions` depuis `./mysql-security-options` ; l’extrait du HEAD #301 ne contient pas cet import et initialise le pool sans appliquer ces options. Ce delta doit être conservé lors de tout portage.
+
+### Séquence de convergence recommandée
+1. Cartographier le runner et toutes les migrations du HEAD actuel de `main`, #240, #301 et #348.
+2. Choisir une seule implémentation canonique du registre ; éviter deux migrations v26 concurrentes.
+3. Porter endpoints et permissions sur le routeur professionnel actuel sans restaurer l’ancien monolithe.
+4. Garder le numéro de schéma monotone et attribuer un numéro unique après les migrations réellement présentes sur le parent retenu.
+5. Préserver `mysql-security-options`, TLS vérifié et épinglage de la clé RSA.
+6. Tester migration répétée, interruption/reprise des triggers, append atomique, vérification HMAC et accès cross-tenant.
+7. Faire la convergence sur une branche dédiée ; garder toutes les PR historiques intactes.
+
+Aucune branche n’a été rebasée, retargetée, supprimée ou fusionnée dans cette mise à jour.
