@@ -76,3 +76,15 @@ La liste des reviews et threads GitHub de #301 était vide lors du contrôle. Le
 ## Opérations interdites maintenues
 
 Aucune suppression de branche, PR, base, volume ou sauvegarde ; aucune fermeture ou fusion de PR ; aucune modification directe de `main` ; aucun paiement réel et aucun déploiement production.
+
+
+## Mise à jour — essai gratuit 7 jours et pile Google (11 décembre 2026)
+
+Le code courant de `main` a `TRIAL_DAYS = 7`. #332 conserve encore 15 jours dans son code et ses attentes de test. Sa CI est verte sur ce comportement, mais ne valide donc pas l’alignement avec la politique actuelle.
+
+Le correctif déjà disponible est la chaîne #331 → #339 → #341 :
+- #339 porte le changement à 7 jours dans `server/utils/free-trial.js`, `server/routes/auth.js), les tests et la documentation.
+- #341 conserve les deux tests Google/concurrence en remplaçant les attentes 15 jours par 7 jours.
+- Les CI des HEAD exacts #339 (4/4) et #341 (5/5) sont toutes terminées avec succès.
+
+Risque restant : la chaîne #341 doit encore être évaluée avec la pile de registre mise à jour et ses bases exactes. Il ne faut ni intégrer #332 séparément, ni considérer les validations de #339/#341 comme preuve d’une intégration déjà faite. Garder les essais historiques inchangés et confirmer l’absence de réinitialisation des dates lors de la synchronisation.
