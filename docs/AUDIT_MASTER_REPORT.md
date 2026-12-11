@@ -101,3 +101,11 @@ La PR documentaire #347 intègre les mises à jour de la réconciliation. Son HE
 #345 et #346 ciblent tous deux `main` au SHA `59a4a383...` et partagent `server/tests/payment-timeouts.test.js`. #346 contient les trois cas de tests nommés de #345, étend les réponses aux corps illisibles et modifie le code réel de lecture/classification dans `server/config/payments.js`. Recommandation : privilégier #346 pour la revue intégrée, garder #345 ouverte sans l’intégrer séparément tant que le recouvrement n’est pas arbitrée.
 
 La PR documentaire #347 est toujours ouverte en brouillon et mergeable. Sur son HEAD actuel lors de ce contrôle `2b97478e9da1d79b1f79021afee83ba611031f59`, Gitleaks/secrets et ZIP sont terminés avec succès ; les tests Node/MySQL restent en cours, bien que la restauration chiffrée, les smoke tests MySQL/Redis/Socket.IO et le lancement de la recette responsive aient déjà été accomplis avec succès. La recette responsive et la publication des captures n’étaient pas terminées ; aucun succès final des tests globaux n’est revendiqué.
+
+
+## Contrôles ciblés supplémentaires — #343 et #344
+
+- #343 : revue ciblée de la normalisation du chemin mysqldump Windows et du smoke test d’exécution d’un wrapper `.cmd` avec espaces sur runner Windows. Le HEAD exact #343 a une CI complète réussie, incluant restauration chiffrée. Le recours à `shell=true` est limité aux wrappers Windows et exige de garder les arguments strictement issus de la configuration opérateur.
+- #344 : revue ciblée du helper de verrouillage produit et des routes API publique/générateur récurrent. Les verrous sont tenant-scoped et triés ; deux scénarios MySQL réels couvrent les courses création/suppression dans les deux sens. Les lignes historiques gardent désignation, quantité et prix si le produit est supprimé avant génération. CI complète réussie sur le HEAD exact #344.
+
+Ces revues sont limitées au diff de ces PR et ne constituent pas une certification générale de toutes les routes de sauvegarde ou de stock.
