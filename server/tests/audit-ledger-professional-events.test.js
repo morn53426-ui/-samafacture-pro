@@ -147,6 +147,14 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
   assert.equal(integrity.valid, true, JSON.stringify(integrity));
   assert.ok(integrity.checked >= eventTypes.length);
 
+  const pdfExport = await request(app)
+    .get('/api/pro/audit-events/export.pdf?limit=10')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(pdfExport.status, 200, pdfExport.text);
+  assert.match(pdfExport.headers['content-type'] || '', /application\/pdf/i);
+  assert.ok(Buffer.isBuffer(pdfExport.body), 'l’export doit renvoyer un vrai flux binaire PDF');
+  assert.equal(pdfExport.body.subarray(0, 5).toString('ascii'), '%PDF-');
+
   await assert.rejects(
     () => pool.query('UPDATE pro_audit_events SET outcome = ? WHERE id = ?', ['failure', events[0].id]),
     err => /append-only/i.test(String(err.sqlMessage || err.message))
