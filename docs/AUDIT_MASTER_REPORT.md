@@ -223,3 +223,19 @@ La revue de `server/routes/professionnel/sales-team.js` montre que les événeme
 En revanche, les routes `POST /orders`, `PUT /orders/:id/status` et `POST /orders/:id/delivery-note` continuent d'appeler `audit()` du module `server/routes/professionnel/shared.js`, qui écrit seulement dans l'ancien `pro_audit_logs` après l'opération et intercepte les erreurs d'écriture. Ces actions ne sont donc pas couvertes par la chaîne HMAC signée et ne disposent pas de la même garantie atomique. Il s'agit d'une limite de périmètre à résoudre si la cible est une couverture complète des opérations professionnelles.
 
 **Décision du relevé :** conserver la v2 comme meilleure base candidate à examiner ; ne pas créer une quatrième proposition de portage, ne pas fusionner #348/#349, et ne pas déclarer la v2 prête tant que la recette visuelle n'est pas terminée et que la portée des événements professionnels n'est pas validée.
+
+
+### Résultat final CI — consolidation v2
+
+La relecture ultérieure du run `48752640780` a confirmé que tous ses jobs sont maintenant terminés avec succès sur le HEAD `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2` :
+
+- suite Node/MySQL : 892 tests, 83 suites, 890 réussis, 0 échec, 2 ignorés ;
+- `npm audit` : 0 vulnérabilité détectée dans le snapshot CI ;
+- scripts d'installation non encore autorisés par `allowScripts` : `@scarf/scarf@1.4.0` et `puppeteer@25.17.0`, à examiner ;
+- restauration chiffrée AES-256-GCM avec vrais clients MySQL : 1 test réussi ;
+- smoke de démarrage du cluster MySQL/Redis : réussi ;
+- diffusion Redis/Socket.IO entre deux serveurs : 1 test réussi ;
+- recette Chromium worst-case : 182 captures sur 7 largeurs, réussie ;
+- Gitleaks, ESLint, audit statique/Knip et ZIP : succès.
+
+Ce run complet fait de la v2 une candidate techniquement mieux validée que les portages indépendants #348/#349. La lacune de couverture signée des commandes et bons de livraison reste à résoudre ou à exclure formellement avant PR.
