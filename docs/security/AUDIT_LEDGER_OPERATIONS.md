@@ -37,7 +37,7 @@ La migration v26 ajoute seulement les tables et les triggers du registre. Elle n
 
 La migration v26 crée les tables du registre et les triggers d'immutabilité. Les routes HMAC et leurs tests couvrent actuellement les domaines suivants :
 
-- **Authentification** : `auth.account.registered`, `auth.login.succeeded`, `auth.login.failed`, `auth.logout`.
+- **Authentification et essais** : `auth.account.registered`, `auth.login.succeeded`, `auth.login.failed`, `auth.logout`, `subscription.trial_started` et `subscription.trial_expired` (essais Standard/Pro/Entreprise de 7 jours).
 - **Clients** : `client.created`, `client.updated`, `client.deleted`.
 - **Factures et encaissements** : `invoice.created` pour les factures émises (pas les devis) et `payment.received` pour les règlements reçus.
 - **Ventes et finances professionnelles** : `credit_note.created`, `credit_note.status_changed`, `deposit.created`, `deposit.received`, `refund.requested`, `refund.status_changed`, `payment_link.created`, `cash_register.created`, `cash_operation.created`.
@@ -49,7 +49,7 @@ L'interface du registre est intégrée à l'espace professionnel, indépendammen
 
 ### Atomicité des événements
 
-Quand la route fournit la connexion MySQL existante à `appendAuditEvent`, l'écriture de l'événement HMAC partage la transaction avec la mutation métier. C'est le cas notamment des inscriptions/connexions réussies/déconnexions, du CRUD client, de la création de facture, de l'encaissement et des opérations financières professionnelles instrumentées. Une erreur de signature ou d'insertion annule alors la mutation associée.
+Quand la route fournit la connexion MySQL existante à `appendAuditEvent`, l'écriture de l'événement HMAC partage la transaction avec la mutation métier. C'est le cas notamment des inscriptions, du démarrage des essais, des expirations (y compris via middleware/login/Google), des connexions réussies/déconnexions, du CRUD client, de la création de facture, de l'encaissement et des opérations financières professionnelles instrumentées. Une erreur de signature ou d'insertion annule alors la mutation associée.
 
 Les tentatives de connexion échouées et les opérations de lecture/vérification/export du registre sont journalisées dans leur propre transaction : elles ne valident pas une mutation métier qui leur serait associée.
 
@@ -57,7 +57,7 @@ Les tentatives de connexion échouées et les opérations de lecture/vérificati
 
 **Commandes et bons de livraison :** sur le HEAD de #352, ces routes écrivent encore dans l'ancien journal `pro_audit_logs` via le helper historique. La PR empilée #353 porte `order.created`, `order.status_changed` et `delivery_note.created` vers le registre HMAC ; elle ajoute aussi l'atomicité de la transition vers `preparee` lors de la création d'un bon de livraison. Cette couverture ne doit être considérée active qu'après fusion et validation de #353 sur son HEAD exact.
 
-Cette version ne prétend pas couvrir exhaustivement le cycle des abonnements/essais, la configuration des passerelles de paiement, les webhooks prestataires, les dépenses, les achats ou les paiements fournisseurs, ni les alertes et dossiers d'investigation. Les anciens journaux `pro_audit_logs` restent conservés ; aucune suppression de leur historique n'est effectuée.
+Cette version ne prétend pas couvrir exhaustivement le renouvellement, les changements de formule après l'essai et les paiements d'abonnement, la configuration des passerelles de paiement, les webhooks prestataires, les dépenses, les achats ou les paiements fournisseurs, ni les alertes et dossiers d'investigation. Les anciens journaux `pro_audit_logs` restent conservés ; aucune suppression de leur historique n'est effectuée.
 
 Les métadonnées sont normalisées, limitées en taille/profondeur et filtrées par clés sensibles. Elles peuvent toutefois contenir certains libellés métier (par exemple le nom transmis à `client.created`). Les événements conservent aussi tenant/acteur, IP, user-agent et identifiant de requête. Restreindre l'accès au registre et définir une durée de conservation opérationnelle appropriée ; ne jamais y ajouter de secret, jeton, URL de paiement ou motif libre.
 
