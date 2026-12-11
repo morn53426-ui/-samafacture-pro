@@ -156,3 +156,16 @@ Le run `48752640780` est maintenant terminé avec succès sur `8ed12e482e0b16e3a
 - Gitleaks, ESLint, Knip/audit statique et ZIP : réussis.
 
 La recette responsive n'est plus en cours. Cette preuve reste attachée exclusivement au SHA v2 indiqué.
+
+
+## 9. Correctif empilé — PR #353
+
+- Branche : `fix/audit-ledger-sales-orders-delivery-atomic-20261211`
+- HEAD : `e54abe9476f05ea255d5166d38a8ce3774dd6bac`
+- Base : `feat/audit-ledger-consolidated-main-20261211-v2`, SHA `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2`
+- Comparaison : 3 commits en avance, 0 retard.
+- Diff : uniquement `sales-team.js` et `audit-ledger-professional-events.test.js`.
+- PR #353 ouverte en brouillon, mergeable=true / mergeable_state=clean au snapshot, non fusionnée.
+- Aucun check-run disponible au premier relevé ; la validation reste en attente.
+
+#353 est une PR empilée sur v2 et ne cible pas main.
