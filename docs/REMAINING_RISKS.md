@@ -1,0 +1,78 @@
+# Risques résiduels — SamaFacture-Pro
+
+Date : 11 décembre 2026  
+HEAD vérifié de `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`
+
+## Blocages prioritaires
+
+### R1 — Divergence de la branche racine du registre (#240)
+- HEAD : `5bf202a141e088845b1737c7350b2c5b75bd7b10`.
+- Comparaison Git avec `main) : 79 commits en avance, 13 en retard, état `diverged`.
+- GitHub indique `mergeable=false`.
+- Risque : omissions ou conflits sur les changements entrés dans `main) depuis la base de la pile.
+- Mesure : examiner les 13 commits en retard et leurs fichiers touchés ; préparer une branche de réconciliation distincte ; revalider tous les lots enfants. Aucun rebase forcé ni mise à jour destructive.
+
+### R2 — Bases obsolètes des PR #243 et #244
+- Base historique déclarée : `c24e4328896f3147cb889fce9a2578ee6afc5391`.
+- HEAD actuel de la branche #240 : `5bf202a141e088845b1737c7350b2c5b75bd7b10`, 138 commits après l’ancien point.
+- #244 est non fusionnable ; #243 est marquée fusionnable mais n’est pas à jour avec la base de la pile.
+- Risque : doublon ou perte d’un correctif SQL/alertes si les anciennes branches sont intégrées sans comparaison.
+- Mesure : comparer les patches #243/#244 avec le contenu effectif de #301 et ses enfants ; établir une matrice des changements conservés avant toute décision.
+
+### R3 — Absence du script d’inventaire non destructif demandé
+- `audit-branches-non-destructif.sh) : HTTP 404 à la racine de `main`.
+- `supprimer-branches-fusionnees.sh) : HTTP 404 à la racine de `main`.
+- Risque : inventaire automatisé non reproductible ; impossible d’inspecter les protections du script destructif absent.
+- Mesure : récupérer la version correcte depuis une source vérifiée ou créer un nouveau script d’inventaire en lecture seule sur branche dédiée, avec tests de syntaxe et dry-run. Ne jamais exécuter le script de suppression.
+
+## Risques de sécurité
+
+### R4 — Privilèges DBA et intégrité du registre
+La HMAC et les triggers n’empêchent pas un administrateur disposant de privilèges DDL d’altérer les objets, de supprimer les triggers ou de tronquer les tables. Maintenir comptes runtime/migration/backup séparés, checkpoints externes et sauvegardes indépendantes.
+
+### R5 — Secrets de chiffrement et récupération
+La disponibilité des sauvegardes chiffrées dépend de la conservation des clés de chiffrement et des clés HMAC dans un coffre distinct. Valider la rotation, le stockage de clés historiques, la procédure de récupération et l’absence de secrets dans les logs/artefacts.
+
+### R6 — Isolation multi-tenant
+Les descriptions de PR indiquent des contrôles tenant-scoped, mais une revue exhaustive des routes et des exports n’a pas été effectuée dans ce contrôle. Les scénarios cross-tenant doivent être testés sur tous les endpoints et webhooks.
+
+### R7 — Webhooks et concurrence des paiements
+Les PR de la pile modifient webhooks, abonnements et opérations de paiement. Les workflows sont verts ; il faut encore examiner les tests détaillés de replay, timeout, événement ambigu, callbacks concurrents et transitions idempotentes sur le HEAD après synchronisation. Aucun paiement réel.
+
+## Risques fonctionnels
+
+### R8 — Comptabilité OHADA
+Aucune certification de conformité OHADA n’est établie ici. Vérifier journaux, plan de comptes, TVA, numérotation, avoirs, acomptes, paiements partiels, arrondis, période et clôture, ainsi que les documents réglementaires applicables.
+
+### R9 — PDF, impression A4 et Safari
+Les documents de PR rapportent des recettes historiques, mais aucun test Safari actuel n’a été exécuté pendant cette session. Refaire la recette facture/devis, bannières pleine largeur, titre entier, répétition des en-têtes, pagination, marges, polices et export A4.
+
+### R10 — Abonnements et essai gratuit
+La pile #331/#332 concerne le cycle de vie et la concurrence des essais. Confirmer sur HEAD intégré les plans Standard, Pro et Entreprise, la durée effective de 7 jours, les dates de début/fin, les transitions à expiration et l’absence de double événement.
+
+### R11 — Docker et sauvegardes
+Les workflows CI ne remplacent pas l’inspection d’un déploiement isolé. Vérifier MySQL, Redis, Nginx, l’application, PDF worker, backup worker, comptes SQL, volumes montés en lecture seule et restauration complète sans cible de production.
+
+### R12 — Revue humaine
+La liste des reviews et threads GitHub de #301 était vide lors du contrôle. Les validations automatisées ne remplacent pas l’approbation de code, notamment pour migrations, permissions SQL, webhooks, verrouillage transactionnel et données financières.
+
+## Limites d’exécution de ce suivi
+
+- Aucun clone local n’était disponible dans cet environnement.
+- Aucun test local Node, npm, Docker, MySQL, Redis, Safari ou PDF n’a été exécuté.
+- Seuls les états GitHub et les exécutions Actions des SHA explicitement listés ont été vérifiés.
+- Les résultats des anciens HEAD de #243 et #244 ne certifient pas la compatibilité de leurs bases actuelles.
+- Les PR et branches non listées dans les rapports spécifiques n’ont pas été totalement réauditées lors de ce lot.
+
+## Priorités proposées
+
+1. Résoudre l’analyse de divergence de #240 sans écrasement de commits.
+2. Vérifier la couverture réelle des correctifs #244/#243 dans #301.
+3. Auditer les chevauchements de fichiers partagés entre #301 et #326–#332.
+4. Rejouer la CI complète sur chaque HEAD après réconciliation.
+5. Effectuer revue humaine sécurité et recette isolée SQL/sauvegardes.
+6. Effectuer les recettes OHADA, PDF/Safari, responsive et abonnements avant de présenter une intégration comme complète.
+
+## Opérations interdites maintenues
+
+Aucune suppression de branche, PR, base, volume ou sauvegarde ; aucune fermeture ou fusion de PR ; aucune modification directe de `main` ; aucun paiement réel et aucun déploiement production.
