@@ -211,3 +211,28 @@ jobs:
           server/tests/mobile-config.test.js
           server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js
+windows-mysqldump-wrapper:
+    name: Windows mysqldump wrapper smoke test
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Installer les dépendances du serveur
+        run: npm ci
+        working-directory: server
+
+      - name: Exécuter un vrai wrapper .cmd dans un chemin contenant des espaces
+        run: node scripts/test-mysqldump-windows.js
+        working-directory: server
+
