@@ -143,3 +143,16 @@ Le test `server/tests/audit-ledger-professional-events.test.js` couvre les évé
 Le périmètre ne couvre pas encore les routes de commande, changement d'état de commande et création de bon de livraison : elles utilisent encore le helper historique `audit()` (`pro_audit_logs`) sans ajout à la chaîne signée. Le helper historique intercepte les erreurs de journalisation. Les revendiquer comme événements HMAC et atomiques serait inexact.
 
 Cette branche n'a pas de PR associée au snapshot. Ne pas la fusionner directement ni créer une nouvelle PR tant que la recette visuelle est incomplète et que la portée attendue n'est pas décidée.
+
+
+### Correction d'état CI — v2
+
+Le run `48752640780` est maintenant terminé avec succès sur `8ed12e482e0b16e3a0d62479e69d01a6b02c91d2` :
+- 892 tests, 83 suites, 890 passés, 0 échoué, 2 ignorés ;
+- npm audit : 0 vulnérabilité ; scripts d'installation @scarf/scarf et puppeteer non couverts par allowScripts à examiner ;
+- restauration AES-256-GCM par vrais clients MySQL : 1/1 réussi ;
+- smoke cluster MySQL/Redis et diffusion Socket.IO : réussis ;
+- recette Chromium : 182 captures, 7 largeurs, dataset worst ;
+- Gitleaks, ESLint, Knip/audit statique et ZIP : réussis.
+
+La recette responsive n'est plus en cours. Cette preuve reste attachée exclusivement au SHA v2 indiqué.
