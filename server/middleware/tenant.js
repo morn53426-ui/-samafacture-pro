@@ -122,7 +122,8 @@ function permissionForRequest(req) {
     if (path.startsWith('/accounting')) return method === 'GET' ? 'accounting.read' : 'accounting.write';
     if (path.startsWith('/suppliers') || path.startsWith('/purchase-orders')) return method === 'GET' ? 'purchasing.read' : 'purchasing.write';
     if (path.startsWith('/warehouses') || path.startsWith('/inventory')) return method === 'GET' ? 'inventory.read' : 'inventory.write';
-    if (path.startsWith('/audit-events/export')) return 'audit.export';
+    if (path.startsWith('/audit-events/export.')) return method === 'GET' ? 'audit.export' : 'admin.only';
+    if (path.startsWith('/audit-events')) return method === 'GET' ? 'audit.read' : 'admin.only';
     if (path.startsWith('/audit')) return 'audit.read';
     if (path.startsWith('/clients')) return method === 'GET' ? 'clients.read' : 'clients.write';
     if (path.startsWith('/credit-notes')) return method === 'GET' ? 'sales.read' : 'invoices.write';
