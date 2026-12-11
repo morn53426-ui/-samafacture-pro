@@ -119,3 +119,14 @@ Au dernier contrôle, quatre workflows #348 étaient réussis mais le workflow T
 
 ### R16 — Recette locale non exécutée
 Aucun clone local ni environnement Docker de test n’a été utilisé dans ce lot. Les tests Node locaux, npm audit local, restauration isolée locale, Safari/A4 et validation OHADA restent non démontrés. Les résultats GitHub Actions listés ne remplacent pas ces recettes ciblées.
+
+
+## Mise à jour — risque CI du hook de nettoyage #348, 11 décembre 2026, 08:26 UTC
+
+### R17 — Nettoyage incomplet des fixtures d'audit, correction en cours de validation
+Le run #348 sur `dac90a51cea0c89afa65dc2aacb997b81c31d29d` a échoué après 12 minutes avec code 124. Diagnostic Node : processus enfant PID 10346 et pipes actifs FD 23/25, sans stack JS. La nouvelle suite crée des avoirs et acomptes liés à une facture ; les deux tables ont `ON DELETE RESTRICT` vers les factures. L'ancien hook appelait le teardown après le nettoyage, sans `finally`, donc une erreur FK pouvait empêcher la fermeture des ressources et laisser le runner bloqué. Aucune erreur SQL n'étant présente dans le journal, la cause est probable mais pas formellement reproduite.
+
+Le nouveau HEAD #348 `02b43e5b7cc02581028aaaaae9aa168206afd007` supprime explicitement les avoirs et acomptes puis garantit le teardown dans `finally`. CI de validation [48744470126](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744470126) encore en cours au dernier contrôle. Ne pas déclarer R17 résolu avant le succès de la suite et la réalisation des étapes restauration/cluster/Socket.IO/responsive.
+
+### R18 — CI documentaire relancée après mise à jour des rapports
+PR #347, ancien HEAD `a91a9281f5231b80b3c640c3cccce073fe82b3b2` : ZIP et Gitleaks réussis ; suite tests encore en cours au smoke cluster. Le présent addendum changera le HEAD et déclenchera une nouvelle validation. Aucun résultat de cette nouvelle CI n'est présumé.
