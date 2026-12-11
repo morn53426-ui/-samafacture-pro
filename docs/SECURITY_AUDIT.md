@@ -153,3 +153,22 @@ Le HEAD `main` `59a4a383c2717dec488174dd0fb2f9bed2da8651` importe `buildMysqlSec
 8. Vérification de chaîne cohérente pendant des append concurrents ; détecter trous, altérations et tête divergente.
 
 Ces éléments restent des exigences de revue et de recette ; aucun test local ni migration MySQL n’a été exécuté ici.
+
+
+## Mise à jour — export PDF du registre et pool MySQL, 11 décembre 2026
+
+### Export PDF du registre
+La revue statique a détecté que `server/routes/audit-events.js` importait `genererPdfDepuisHtml`, absent du module `server/utils/pdf.js`. L'endpoint `GET /api/pro/audit-events/export.pdf` aurait donc transmis une erreur lors de l'appel du helper absent. Le correctif ajouté sur #348 :
+- implémente et exporte `genererPdfDepuisHtml` ;
+- réutilise le navigateur partagé, la limite de concurrence et le mécanisme de fermeture existant ;
+- bloque les requêtes sortantes hors `data:`, `blob:` et `about:blank) ;
+- produit un PDF A4 paysage en Buffer ;
+- ajoute un test d'intégration qui contrôle HTTP 200, MIME PDF et la signature binaire `%PDF-`.
+
+Validation de sécurité fonctionnelle en attente de la CI du HEAD #348 `38fba311d7f6f499b8ba2c14097f18c657d4993b`, run Tests 48746495512.
+
+### Sécurité de connexion MySQL
+Contrairement à l'extrait initial de l'ancienne lignée #301, le HEAD #348 courant importe bien `buildMysqlSecurityOptions` et applique `mysqlSecurityOptions` au pool et à la connexion initiale. Il conserve donc le durcissement TLS / RSA visible sur le HEAD `main` `59a4a383...`. La divergence propre à #301 reste à résoudre séparément.
+
+### Permissions du registre
+Les endpoints audit sont montés sur `/api/pro` avant le routeur professionnel générique. `resolveTenant` fixe le tenant ; `permissionForRequest` distingue `audit.read` des exports `audit.export`. Les rôles administrateur/propriétaire disposent de `*`, tandis que les rôles manager/comptable qui ont `audit.read` n'obtiennent pas implicitement `audit.export`. Cette séparation restreint bien les exports aux rôles explicitement autorisés. Une recette complète des permissions personnalisées multi-tenant reste exigée.
