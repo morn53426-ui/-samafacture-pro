@@ -167,3 +167,16 @@ Les six fichiers de tests de la branche #350 ont été comparés à ceux de #348
 ### Preuves récentes
 PR #347 HEAD `0a50138e...` : Tests/ZIP/Gitleaks réussis ; 875 tests, 873 pass, 0 fail, 2 skipped ; restauration chiffrée, cluster, Socket.IO et responsive réussis (182 captures / 7 largeurs).
 PR #348 HEAD `17d4c920...` : ZIP/Gitleaks/ESLint/Knip réussis ; tests Node/MySQL run 48747856850 encore en cours au dernier relevé.
+
+
+## Mise à jour — preuves CI finales #347/#348, 11 décembre 2026
+
+### Résultats obtenus
+- #348 HEAD `17d4c920...` : 877 tests, 875 réussis, 0 échec, 2 ignorés ; restauration chiffrée, cluster MySQL/Redis, Socket.IO et responsive réussis ; 182 captures / 7 largeurs ; ESLint, Knip, Gitleaks et ZIP réussis.
+- #347 HEAD `bbaecd6...` : 875 tests, 873 réussis, 0 échec, 2 ignorés ; restauration chiffrée, cluster, Socket.IO et responsive réussis ; 182 captures / 7 largeurs ; ZIP/Gitleaks réussis.
+
+### R26 — Revue humaine et convergence du registre toujours requises
+Les CI vertes ne résolvent pas la concurrence entre les implémentations #240 et #348, ni le décalage de schéma #301 v28 / #348 v26. Il faut encore choisir une migration canonique, attribuer une séquence monotone et revalider le durcissement MySQL/TLS sur la branche de convergence. Une revue humaine des permissions, des déclencheurs, de la rotation HMAC et des rôles DBA reste nécessaire.
+
+### R27 — Conformité métier et exploitation
+Les tests CI ne certifient pas la conformité OHADA, la validité de tous les traitements TVA/avoirs/acompte, la politique des dates d'essai en production ni l'impression Safari/A4 réelle sur tous les documents. Ces recettes spécialisées doivent rester explicitement distinctes des succès CI.
