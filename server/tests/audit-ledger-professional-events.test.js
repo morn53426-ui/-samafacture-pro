@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.DATA_ENCRYPTION_KEY = process.env.DATA_ENCRYPTION_KEY || 'test-only-merchant-encryption-key-not-for-production';
+
 // Clé réservée aux tests, injectée avant le chargement de l'application.
 process.env.AUDIT_LOG_HMAC_KEY = 'test-only-audit-ledger-key-at-least-32-bytes';
 process.env.AUDIT_LOG_HMAC_KEY_VERSION = '1';
@@ -381,6 +383,151 @@ test('une erreur de signature annule les commandes, transitions et livraisons', 
     if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
     else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
   }
+});
+
+
+test('prestataires marchands et cycle achats : événements HMAC atomiques, minimisés et idempotents', async () => {
+  const gatewaySecrets = {
+    api_key: 'wave-api-key-test-never-store-in-audit',
+    signing_secret: 'wave-signing-secret-test-never-store'
+  };
+  const configuredGateway = await request(app)
+    .put('/api/pro/payment-gateways/wave')
+    .set('Authorization', 'Bearer ' + token)
+    .send(gatewaySecrets);
+  assert.equal(configuredGateway.status, 200, configuredGateway.text);
+  assert.equal(configuredGateway.body.credentials_masked, true);
+
+  const [[gatewayRow]] = await pool.query(
+    'SELECT credentials_enc, mode, actif FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ?',
+    [accountId, 'wave']
+  );
+  assert.ok(gatewayRow);
+  assert.equal(gatewayRow.actif, 1);
+  assert.equal(gatewayRow.mode, 'live');
+  assert.doesNotMatch(gatewayRow.credentials_enc, /wave-api-key-test|wave-signing-secret-test/);
+
+  const supplier = await request(app)
+    .post('/api/pro/suppliers')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      nom: 'Fournisseur audit achats',
+      email: 'supplier-private@example.test',
+      telephone: '+221770000000',
+      adresse: 'Adresse privée test',
+      ninea: 'NINEA-PRIVE-TEST',
+      notes: 'Note fournisseur qui ne doit pas être auditée'
+    });
+  assert.equal(supplier.status, 201, supplier.text);
+
+  const supplierUpdate = await request(app)
+    .put('/api/pro/suppliers/' + supplier.body.id)
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      nom: 'Fournisseur audit achats modifié',
+      email: 'updated-private@example.test',
+      telephone: '+221771111111',
+      adresse: 'Nouvelle adresse privée',
+      ninea: 'NINEA-MODIFIE',
+      notes: 'Autre note privée',
+      actif: true
+    });
+  assert.equal(supplierUpdate.status, 200, supplierUpdate.text);
+
+  const product = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Produit réception audit', prix_ht: 1000, prix_achat: 600, tva: 18, stock: 0 });
+  assert.equal(product.status, 201, product.text);
+
+  const createOrder = async designation => request(app)
+    .post('/api/pro/purchase-orders')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      fournisseur_id: supplier.body.id,
+      date_commande: '2026-12-11',
+      notes: 'Note commande privée non auditée',
+      lignes: [{ designation, quantite: 2, prix_unitaire: 600, tva: 18 }]
+    });
+
+  const order = await createOrder('Produit réception audit');
+  assert.equal(order.status, 201, order.text);
+  const [[orderLine]] = await pool.query(
+    'SELECT id FROM pro_commandes_fournisseurs_lignes WHERE commande_id = ? AND user_id = ?',
+    [order.body.id, accountId]
+  );
+  assert.ok(orderLine);
+
+  const linkProduct = await request(app)
+    .put('/api/pro/purchase-orders/' + order.body.id + '/lines/' + orderLine.id + '/product')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ produit_id: product.body.produit.id });
+  assert.equal(linkProduct.status, 200, linkProduct.text);
+
+  const operationId = 'audit-receipt-operation-001';
+  const receive = await request(app)
+    .post('/api/pro/purchase-orders/' + order.body.id + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ operation_id: operationId, lignes: [{ ligne_id: orderLine.id, quantite: 2 }] });
+  assert.equal(receive.status, 201, receive.text);
+  assert.equal(receive.body.repeated, false);
+
+  const receiveReplay = await request(app)
+    .post('/api/pro/purchase-orders/' + order.body.id + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ operation_id: operationId, lignes: [{ ligne_id: orderLine.id, quantite: 2 }] });
+  assert.equal(receiveReplay.status, 200, receiveReplay.text);
+  assert.equal(receiveReplay.body.repeated, true);
+
+  const orderToCancel = await createOrder('Commande achat à annuler');
+  assert.equal(orderToCancel.status, 201, orderToCancel.text);
+  const cancelled = await request(app)
+    .post('/api/pro/purchase-orders/' + orderToCancel.body.id + '/cancel')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(cancelled.status, 200, cancelled.text);
+  assert.equal(cancelled.body.statut, 'annulee');
+
+  const expectedTypes = [
+    'payment_gateway.configured',
+    'supplier.created',
+    'supplier.updated',
+    'purchase_order.created',
+    'purchase_order.line_product_linked',
+    'purchase.receipt_recorded',
+    'purchase_order.created',
+    'purchase_order.cancelled'
+  ];
+  const [events] = await pool.query(
+    `SELECT event_type, entity_type, entity_id, metadata_json
+       FROM pro_audit_events
+      WHERE tenant_scope_id = ? AND event_type IN (${expectedTypes.map(() => '?').join(',')})
+      ORDER BY chain_sequence`,
+    [accountId, ...expectedTypes]
+  );
+  assert.deepEqual(events.map(row => row.event_type), expectedTypes);
+  const metadata = events.map(row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json);
+  assert.equal(metadata[0].provider, 'wave');
+  assert.deepEqual(metadata[0].credential_fields_updated.sort(), ['api_key', 'signing_secret']);
+  assert.deepEqual(metadata[1].fields_present.sort(), ['adresse', 'email', 'ninea', 'nom', 'notes', 'telephone']);
+  assert.deepEqual(metadata[2].fields_updated.sort(), ['actif', 'adresse', 'email', 'ninea', 'nom', 'notes', 'telephone']);
+  assert.equal(Number(metadata[3].supplier_id), Number(supplier.body.id));
+  assert.equal(Number(metadata[3].line_count), 1);
+  assert.equal(Number(metadata[4].product_id), Number(product.body.produit.id));
+  assert.equal(Number(metadata[5].total_quantity), 2);
+  assert.equal(metadata[5].resulting_order_status, 'recue');
+  assert.equal(metadata[7].previous_status, 'confirmee');
+
+  const serializedMetadata = JSON.stringify(metadata);
+  assert.doesNotMatch(serializedMetadata, /wave-api-key-test|wave-signing-secret-test|supplier-private@example|updated-private@example|NINEA-PRIVE-TEST|NINEA-MODIFIE|Note fournisseur|Note commande privée|Adresse privée test|Nouvelle adresse privée/i,
+    'les secrets marchands, coordonnées et notes libres ne doivent pas figurer dans le registre');
+  const [[receiptEventCount]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'purchase.receipt_recorded' AND entity_id = ?",
+    [accountId, String(receive.body.reception_id)]
+  );
+  assert.equal(Number(receiptEventCount.total), 1, 'une réception rejouée ne doit pas créer une seconde preuve');
+  assert.equal((await verifyAuditChain(accountId)).valid, true);
 });
 
 after(async () => {
