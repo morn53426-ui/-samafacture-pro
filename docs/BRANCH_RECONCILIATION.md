@@ -64,3 +64,62 @@ La PR #319 a été fusionnée le 9 décembre 2026 à 22:42:57 UTC dans `integrat
 ## 6. Limites
 
 Le présent relevé ne remplace pas un inventaire exhaustif des refs Git distantes. Les SHAs des branches empilées peuvent évoluer. Avant toute correction ou intégration, relire les métadonnées de PR et les HEAD exacts.
+
+
+## 7. Addendum — états complets des piles sécurité et actualisation des HEAD
+
+### Sous-pile alertes, dérive SQL et verrous
+
+| PR | Base | HEAD observé | État | Merge réel |
+|---|---|---|---|---|
+| #243 | lot audit #240 | `410fb8dec9a6cf1899ef41a3ca39fcfaeb736782` | ouverte, draft | non |
+| #303 | security alerts lot2 v27 | `0e7060976c06effe3952c9b21fea5cffd6295e47` | ouverte, draft, mergeable=false | non |
+| #304 | branche #303 | `a5403b9b67adbd7e40f3bac39f60bd843216ffec` | ouverte, draft, mergeable=true | non |
+| #305 | audit hardening | `3c3bc3f295a7ec9e8305d3ad43ef2aaa44c6f707` | ouverte, draft, mergeable=true | non |
+| #306 | security alerts v27 | `ea81628d6257c9be632b00e9edc9ba110e4e8ec8` | ouverte, draft, mergeable=false | non |
+| #307 | branche #306 | `2990a792a2c006437a46ed615bf2f871c2d771b2` | ouverte, draft, mergeable=true | non |
+| #308 | security alerts v27 | `4f5bee91ecd9e0b34b15beccc1364b4606f22707` | ouverte, draft, mergeable=false | non |
+| #309 | branche #308 | `fdd543814fcd34be9c31c1c7dcb3703e0ee45863` | ouverte, draft, mergeable=true | non |
+| #310 | security alerts v27 | `fd06842e1fd020341e64dea806cd1058ed5734e4` | ouverte, draft, mergeable=false | non |
+| #311 | audit hardening | `07203bb2b1ed812c657e30f9d908a8756b7f662c` | fermée, fusionnée | oui, dans audit hardening |
+| #312 | audit hardening | `c6fcc2fc86611f918f876faad0e4b94f8d3ff274` | fermée, fusionnée | oui, dans audit hardening |
+| #313 | security alerts lot2 v27 | `46c046eed91b93c1e14acc4ecb1505f684c52d1e` | fermée, fusionnée | oui, dans security alerts lot2 |
+| #319 | audit hardening | `f82f2eeb2f14b549378a3f6a6e8d59840252b285` | fermée, fusionnée | oui, dans audit hardening |
+| #320 | audit hardening | `da22dd334ea1d2cc689d75385c21b33533ee87d8` | ouverte, draft, mergeable=true | non |
+| #321 | branche #320 | `0c3e3555a30c357e29a3ad2091acaf40350d8ebd` | ouverte, draft, mergeable=false | non |
+| #322 | audit hardening | `6188e480748761bb466422a84f985f161e723347` | ouverte, draft, mergeable=false | non |
+| #323 | audit hardening | `6f8299b5ba99806b2626dfb57618d17ce0927ae3` | fermée, fusionnée | oui, dans audit hardening |
+| #324 | audit hardening | `df9c51facb58165600ec7a6245c917b174ee97a0` | fermée, fusionnée | oui, dans audit hardening |
+| #325 | audit hardening | `8951a5c3eab0a986f3198d911de1d878c2818c00` | fermée, fusionnée | oui, dans audit hardening |
+
+Les merges #311, #312, #313, #319, #323, #324 et #325 ne sont pas des merges dans main. Ils restent sur leurs branches de pile respectives.
+
+### HEADs directs sur main actualisés
+
+Les PR #343, #344, #348 et #349 ciblent le HEAD main `59a4a383c2717dec488174dd0fb2f9bed2da8651`. Actualisation au dernier relevé :
+
+| PR | HEAD actuel | Avance / retard | CI du HEAD actuel |
+|---|---|---|---|
+| #343 | `c2f7b2f9560c85eaa44378a1763b5340a8ed6677` | 9 / 0 | tests en cours ; autres checks retournés réussis |
+| #344 | `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` | 6 / 0 | tous les checks retournés réussis |
+| #348 | `17d4c920e842779025ee60ea4067a89b8b652977` | 25 / 0 | tous les checks retournés réussis |
+| #349 | `d1a090b4b51292bc288f512787332d8bb4641e8d` | 33 / 0 | tests en cours ; autres checks retournés réussis |
+
+#351 : documentation seulement, HEAD `333184719ef161639a2f9de978495efccb148a4e`, 12 commits en avance, 0 retard, PR draft ouverte.
+
+### Ruleset de main
+
+Ruleset `protect main`, ID `27410527`, enforcement `active`, inclus `refs/heads/main` :
+- suppression de branche interdite ;
+- non-fast-forward/force-push interdit ;
+- PR requise ;
+- résolution des fils de discussion requise ;
+- deux status checks stricts : `Tests Node.js et MySQL`, `Build complete source archive` ;
+- aucun bypass actor, bypass impossible pour l'intégration ;
+- **approbations obligatoires configurées à zéro**, aucun reviewer exigé.
+
+L'endpoint de protection classique a retourné 403, mais le ruleset effectif est consultable. La protection de main est donc vérifiée par ruleset, avec la réserve explicite de l'absence d'approbation obligatoire.
+
+### Inventaire exhaustif
+
+Le snapshot paginé a retourné 186 branches et 348 PR. L'inventaire individuel est conservé dans `docs/BRANCH_INVENTORY_20261211.md`.
