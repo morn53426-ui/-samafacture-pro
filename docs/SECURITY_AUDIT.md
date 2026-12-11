@@ -103,3 +103,15 @@ Le ruleset `protect main`, ID `27410527`, est actif et cible exactement `refs/he
 Aucun bypass actor n'est configuré et `current_user_can_bypass=never`. **Cependant, required_approving_review_count=0 et required_reviewers=[]** : une approbation d'un reviewer n'est pas obligatoire par ce ruleset. Il faut traiter cela comme un risque de gouvernance à revoir avec l'administrateur du dépôt.
 
 L'endpoint classique de protection de branche a renvoyé 403 à l'intégration ; le ruleset actif a été lu directement et fournit la preuve actuelle de cette protection.
+
+
+## 7. Couverture professionnelle — candidat v2
+
+Dans `feat/audit-ledger-consolidated-main-20261211-v2`, plusieurs handlers passent `conn` à `appendAuditEvent`, ce qui place l'enregistrement signé dans la transaction de l'opération pour les scénarios couverts par les tests (avoirs, acomptes, remboursements, liens de paiement, caisses).
+
+La revue a aussi identifié trois flux professionnels encore journalisés uniquement via le helper legacy `audit()` de `server/routes/professionnel/shared.js` :
+- création de commande ;
+- changement de statut de commande ;
+- création de bon de livraison.
+
+Le helper legacy insère dans `pro_audit_logs` hors de la transaction métier et intercepte l'erreur d'écriture. Ces trois flux ne sont pas couverts par la chaîne HMAC ni par une garantie atomique d'audit. Ne pas annoncer une couverture HMAC exhaustive du domaine professionnel tant que ces flux ne sont pas intégrés/testés ou exclus explicitement du périmètre.
