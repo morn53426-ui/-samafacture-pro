@@ -5,6 +5,7 @@ const { decryptSecret, encryptSecret } = require('../../utils/pro-webhooks');
 const { localDateString } = require('../../utils/local-date');
 const net = require('net');
 const { pool } = require('../../config/db');
+const { appendAuditEvent } = require('../../utils/audit-ledger');
 const { reserveInvoiceCheckout } = require('../../services/invoice-checkout-lifecycle');
 const { reconcileInvoiceCheckoutsForInvoice, reconcileCheckoutByReference } = require('../payment-webhooks');
 const {
@@ -288,51 +289,87 @@ router.get('/payment-gateways', async (req, res, next) => {
 });
 
 router.put('/payment-gateways/:provider', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req), provider = String(req.params.provider || '').toLowerCase();
     if (!['wave', 'paydunya'].includes(provider)) return res.status(400).json({ error: 'Prestataire non pris en charge.' });
     if (!process.env.DATA_ENCRYPTION_KEY) return res.status(503).json({ error: 'DATA_ENCRYPTION_KEY doit être configurée avant d’enregistrer des clés marchandes.' });
 
-    const [existingRows] = await pool.query(
-      'SELECT credentials_enc, mode FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ? LIMIT 1',
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [existingRows] = await conn.query(
+      'SELECT credentials_enc, mode FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ? LIMIT 1 FOR UPDATE',
       [uid, provider]
     );
     let credentials = existingRows.length ? JSON.parse(decryptSecret(existingRows[0].credentials_enc)) : {};
+    const credentialFieldsUpdated = [];
     if (provider === 'wave') {
       const apiKey = String(req.body.api_key || '').trim();
       const signingSecret = String(req.body.signing_secret || '').trim();
-      if (apiKey) credentials.WAVE_API_KEY = apiKey;
-      if (signingSecret) credentials.WAVE_SIGNING_SECRET = signingSecret;
+      if (apiKey) { credentials.WAVE_API_KEY = apiKey; credentialFieldsUpdated.push('api_key'); }
+      if (signingSecret) { credentials.WAVE_SIGNING_SECRET = signingSecret; credentialFieldsUpdated.push('signing_secret'); }
       if (!credentials.WAVE_API_KEY || !credentials.WAVE_SIGNING_SECRET) {
+        await conn.rollback();
         return res.status(400).json({ error: 'La clé API Wave et le secret de signature de webhook sont obligatoires.' });
       }
       if (credentials.WAVE_API_KEY.length < 12 || credentials.WAVE_SIGNING_SECRET.length < 12) {
+        await conn.rollback();
         return res.status(400).json({ error: 'Les identifiants Wave semblent incomplets.' });
       }
     } else {
       const master = String(req.body.master_key || '').trim();
       const privateKey = String(req.body.private_key || '').trim();
       const token = String(req.body.token || '').trim();
-      if (master) credentials.PAYDUNYA_MASTER_KEY = master;
-      if (privateKey) credentials.PAYDUNYA_PRIVATE_KEY = privateKey;
-      if (token) credentials.PAYDUNYA_TOKEN = token;
+      if (master) { credentials.PAYDUNYA_MASTER_KEY = master; credentialFieldsUpdated.push('master_key'); }
+      if (privateKey) { credentials.PAYDUNYA_PRIVATE_KEY = privateKey; credentialFieldsUpdated.push('private_key'); }
+      if (token) { credentials.PAYDUNYA_TOKEN = token; credentialFieldsUpdated.push('token'); }
       if (!credentials.PAYDUNYA_MASTER_KEY || !credentials.PAYDUNYA_PRIVATE_KEY || !credentials.PAYDUNYA_TOKEN) {
+        await conn.rollback();
         return res.status(400).json({ error: 'Les trois clés PayDunya sont obligatoires.' });
       }
       if ([credentials.PAYDUNYA_MASTER_KEY, credentials.PAYDUNYA_PRIVATE_KEY, credentials.PAYDUNYA_TOKEN].some(value => String(value).length < 8)) {
+        await conn.rollback();
         return res.status(400).json({ error: 'Les identifiants PayDunya semblent incomplets.' });
       }
     }
 
     const mode = provider === 'paydunya' ? String(req.body.mode || existingRows[0]?.mode || 'test') : 'live';
-    if (provider === 'paydunya' && !['test', 'live'].includes(mode)) return res.status(400).json({ error: 'Mode PayDunya invalide.' });
-    await pool.query(
+    if (provider === 'paydunya' && !['test', 'live'].includes(mode)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Mode PayDunya invalide.' });
+    }
+    await conn.query(
       'INSERT INTO pro_payment_gateways (user_id, fournisseur, credentials_enc, mode, actif) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE credentials_enc = VALUES(credentials_enc), mode = VALUES(mode), actif = 1',
       [uid, provider, encryptSecret(JSON.stringify(credentials)), mode]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'payment_gateway.configured',
+      category: 'configuration',
+      severity: 'medium',
+      entityType: 'payment_gateway',
+      entityId: provider,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        provider,
+        mode,
+        configured: true,
+        credential_fields_updated: credentialFieldsUpdated
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'paiement.prestataire_configure', 'prestataire', provider, { mode });
     res.json({ success: true, fournisseur: provider, mode, credentials_masked: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
@@ -458,29 +495,85 @@ router.get('/suppliers', async (req, res, next) => {
 });
 
 router.post('/suppliers', async (req, res, next) => {
+  let conn;
   try {
     const nom = String(req.body.nom || '').trim().slice(0, 190);
     if (!nom) return res.status(400).json({ error: 'Le nom du fournisseur est obligatoire.' });
-    const [result] = await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query(
       'INSERT INTO pro_fournisseurs (user_id, nom, email, telephone, adresse, ninea, notes) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [owner(req), nom, optionalText(req.body.email, 190), optionalText(req.body.telephone, 40), optionalText(req.body.adresse, 255), optionalText(req.body.ninea, 60), optionalText(req.body.notes, 5000)]
     );
+    await appendAuditEvent({
+      tenantId: owner(req),
+      actorUserId: actor(req),
+      eventType: 'supplier.created',
+      category: 'procurement',
+      severity: 'info',
+      entityType: 'supplier',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { fields_present: ['nom', 'email', 'telephone', 'adresse', 'ninea', 'notes'].filter(field => req.body[field] !== undefined && req.body[field] !== null && req.body[field] !== '') }
+    }, conn);
+    await conn.commit();
     await audit(req, 'achat.fournisseur_cree', 'fournisseur', result.insertId, { nom });
     res.status(201).json({ id: result.insertId, nom });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.put('/suppliers/:id', async (req, res, next) => {
+  let conn;
   try {
     const nom = String(req.body.nom || '').trim().slice(0, 190);
     if (!nom) return res.status(400).json({ error: 'Le nom du fournisseur est obligatoire.' });
-    const [result] = await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [existingRows] = await conn.query(
+      'SELECT id FROM pro_fournisseurs WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, owner(req)]
+    );
+    if (!existingRows.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Fournisseur introuvable.' });
+    }
+    await conn.query(
       'UPDATE pro_fournisseurs SET nom = ?, email = ?, telephone = ?, adresse = ?, ninea = ?, notes = ?, actif = ? WHERE id = ? AND user_id = ?',
       [nom, optionalText(req.body.email, 190), optionalText(req.body.telephone, 40), optionalText(req.body.adresse, 255), optionalText(req.body.ninea, 60), optionalText(req.body.notes, 5000), req.body.actif === false ? 0 : 1, req.params.id, owner(req)]
     );
-    if (!result.affectedRows) return res.status(404).json({ error: 'Fournisseur introuvable.' });
+    const fieldsUpdated = ['nom', 'email', 'telephone', 'adresse', 'ninea', 'notes', 'actif']
+      .filter(field => Object.prototype.hasOwnProperty.call(req.body || {}, field));
+    await appendAuditEvent({
+      tenantId: owner(req),
+      actorUserId: actor(req),
+      eventType: 'supplier.updated',
+      category: 'procurement',
+      severity: 'info',
+      entityType: 'supplier',
+      entityId: String(req.params.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { fields_updated: fieldsUpdated }
+    }, conn);
+    await conn.commit();
+    await audit(req, 'achat.fournisseur_modifie', 'fournisseur', req.params.id, { fields_updated: fieldsUpdated });
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.get('/warehouses', async (req, res, next) => {
@@ -610,6 +703,26 @@ router.post('/purchase-orders', async (req, res, next) => {
         [uid, created.insertId, line.produit_id, line.designation, line.qty, line.price, line.tax, line.total]
       );
     }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'purchase_order.created',
+      category: 'procurement',
+      severity: 'info',
+      entityType: 'purchase_order',
+      entityId: String(created.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_number: numero,
+        supplier_id: supplierId,
+        amount: totalHt + totalTax,
+        currency: orderCurrency,
+        line_count: normalized.length
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'achat.commande_creee', 'commande_fournisseur', created.insertId, { numero, montant: totalHt + totalTax });
     res.status(201).json({ id: created.insertId, numero, total_ht: totalHt, total_tva: totalTax, total_ttc: totalHt + totalTax, statut: 'confirmee' });
@@ -658,6 +771,25 @@ router.post('/purchase-orders/:id/cancel', async (req, res, next) => {
       "UPDATE pro_commandes_fournisseurs SET statut = 'annulee' WHERE id = ? AND user_id = ?",
       [order.id, uid]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'purchase_order.cancelled',
+      category: 'procurement',
+      severity: 'medium',
+      entityType: 'purchase_order',
+      entityId: String(order.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_number: order.numero,
+        previous_status: order.statut,
+        received_quantity_preserved: Math.round(receivedQuantity * 1000) / 1000,
+        remaining_quantity_cancelled: remainingQuantity
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'achat.commande_annulee', 'commande_fournisseur', order.id, {
       reference: order.numero,
@@ -728,6 +860,20 @@ router.put('/purchase-orders/:id/lines/:lineId/product', async (req, res, next) 
       'UPDATE pro_commandes_fournisseurs_lignes SET produit_id = ? WHERE id = ? AND commande_id = ? AND user_id = ?',
       [productId, lineId, orderId, uid]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'purchase_order.line_product_linked',
+      category: 'procurement',
+      severity: 'info',
+      entityType: 'purchase_order',
+      entityId: String(orderId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { line_id: lineId, product_id: productId }
+    }, conn);
     await conn.commit();
     await audit(req, 'achat.ligne_produit_associe', 'commande_fournisseur', orderId, { ligne_id: lineId, produit_id: productId });
     res.json({ success: true, commande_id: orderId, ligne_id: lineId, produit_id: productId });
@@ -832,6 +978,27 @@ router.post('/purchase-orders/:id/receive', async (req, res, next) => {
       'UPDATE produits p SET p.stock = (SELECT COALESCE(SUM(s.quantite),0) FROM pro_stocks_entrepots s WHERE s.user_id = p.user_id AND s.produit_id = p.id) WHERE p.user_id = ? AND EXISTS (SELECT 1 FROM pro_stocks_entrepots s WHERE s.user_id = p.user_id AND s.produit_id = p.id)',
       [uid]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'purchase.receipt_recorded',
+      category: 'procurement',
+      severity: 'info',
+      entityType: 'purchase_receipt',
+      entityId: String(receipt.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_id: Number(order.id),
+        order_number: order.numero,
+        warehouse_id: warehouseId,
+        line_count: normalizedLines.length,
+        total_quantity: Math.round(normalizedLines.reduce((sum, line) => sum + line.quantite, 0) * 1000) / 1000,
+        resulting_order_status: status
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'achat.reception', 'commande_fournisseur', order.id, { reference, statut: status });
     res.status(201).json({ reception_id: receipt.insertId, reference, statut: status, repeated: false });
@@ -880,7 +1047,7 @@ router.post('/inventory/adjustments', async (req, res, next) => {
     const next = Math.round((Number(stock.quantite) + delta) * 1000) / 1000;
     if (next < 0) { await conn.rollback(); return res.status(409).json({ error: 'Le stock de cet entrepôt ne peut pas devenir négatif.' }); }
     await conn.query('UPDATE pro_stocks_entrepots SET quantite = ? WHERE user_id = ? AND entrepot_id = ? AND produit_id = ?', [next, uid, warehouseId, productId]);
-    await conn.query(
+    const [movement] = await conn.query(
       "INSERT INTO pro_mouvements_stock (user_id, produit_id, produit_nom, entrepot_id, entrepot_nom, type, quantite, cout_unitaire, motif, acteur_user_id) VALUES (?, ?, ?, ?, ?, 'ajustement', ?, ?, ?, ?)",
       [uid, productId, products[0].nom, warehouseId, warehouses[0].nom, delta, products[0].prix_achat, reason, actor(req)]
     );
@@ -888,6 +1055,26 @@ router.post('/inventory/adjustments', async (req, res, next) => {
       'UPDATE produits p SET p.stock = (SELECT COALESCE(SUM(s.quantite),0) FROM pro_stocks_entrepots s WHERE s.user_id = p.user_id AND s.produit_id = p.id) WHERE p.id = ? AND p.user_id = ?',
       [productId, uid]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'stock.adjustment_recorded',
+      category: 'inventory',
+      severity: 'medium',
+      entityType: 'stock_movement',
+      entityId: String(movement.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        product_id: productId,
+        warehouse_id: warehouseId,
+        quantity_before: Number(stock.quantite),
+        quantity_delta: delta,
+        quantity_after: next
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'stock.ajustement', 'produit', productId, { entrepot_id: warehouseId, variation: delta, motif: reason });
     res.json({ success: true, stock_entrepot: next });
@@ -912,7 +1099,10 @@ router.post('/inventory/transfers', async (req, res, next) => {
     await conn.query('INSERT INTO pro_stocks_entrepots (user_id, entrepot_id, produit_id, quantite) VALUES (?, ?, ?, 0), (?, ?, ?, 0) ON DUPLICATE KEY UPDATE id = id', [uid, fromId, productId, uid, toId, productId]);
     const [stocks] = await conn.query('SELECT entrepot_id, quantite FROM pro_stocks_entrepots WHERE user_id = ? AND produit_id = ? AND entrepot_id IN (?, ?) FOR UPDATE', [uid, productId, fromId, toId]);
     const source = stocks.find(row => Number(row.entrepot_id) === fromId);
-    if (!source || Number(source.quantite) < qty) { await conn.rollback(); return res.status(409).json({ error: 'Stock insuffisant dans l’entrepôt source.' }); }
+    const destination = stocks.find(row => Number(row.entrepot_id) === toId);
+    if (!source || !destination || Number(source.quantite) < qty) { await conn.rollback(); return res.status(409).json({ error: 'Stock insuffisant dans l’entrepôt source.' }); }
+    const sourceQuantityBefore = Number(source.quantite);
+    const destinationQuantityBefore = Number(destination.quantite);
     const reference = randomRef('TRF');
     await conn.query('UPDATE pro_stocks_entrepots SET quantite = quantite - ? WHERE user_id = ? AND entrepot_id = ? AND produit_id = ?', [qty, uid, fromId, productId]);
     await conn.query('UPDATE pro_stocks_entrepots SET quantite = quantite + ? WHERE user_id = ? AND entrepot_id = ? AND produit_id = ?', [qty, uid, toId, productId]);
@@ -921,6 +1111,30 @@ router.post('/inventory/transfers', async (req, res, next) => {
       [uid, productId, productRows[0].nom, fromId, warehouseRows.find(w => Number(w.id) === fromId).nom, -qty, productRows[0].prix_achat, reference, 'Transfert vers entrepôt #' + toId, actor(req),
        uid, productId, productRows[0].nom, toId, warehouseRows.find(w => Number(w.id) === toId).nom, qty, productRows[0].prix_achat, reference, 'Transfert depuis entrepôt #' + fromId, actor(req)]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'stock.transferred',
+      category: 'inventory',
+      severity: 'medium',
+      entityType: 'stock_transfer',
+      entityId: reference,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        product_id: productId,
+        source_warehouse_id: fromId,
+        target_warehouse_id: toId,
+        quantity: qty,
+        source_quantity_before: sourceQuantityBefore,
+        source_quantity_after: Math.round((sourceQuantityBefore - qty) * 1000) / 1000,
+        target_quantity_before: destinationQuantityBefore,
+        target_quantity_after: Math.round((destinationQuantityBefore + qty) * 1000) / 1000,
+        movement_count: 2
+      }
+    }, conn);
     await conn.commit();
     res.json({ success: true, reference });
   } catch (err) {

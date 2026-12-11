@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.DATA_ENCRYPTION_KEY = process.env.DATA_ENCRYPTION_KEY || 'test-only-merchant-encryption-key-not-for-production';
+
 // Clé réservée aux tests, injectée avant le chargement de l'application.
 process.env.AUDIT_LOG_HMAC_KEY = 'test-only-audit-ledger-key-at-least-32-bytes';
 process.env.AUDIT_LOG_HMAC_KEY_VERSION = '1';
@@ -377,6 +379,369 @@ test('une erreur de signature annule les commandes, transitions et livraisons', 
       [accountId, String(order.body.id), 'order.status_changed', 'delivery_note.created']
     );
     assert.equal(Number(rollbackAuditCount.total), 0, 'la transition et le bon doivent être absents du registre après rollback');
+  } finally {
+    if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
+  }
+});
+
+
+test('prestataires marchands et cycle achats : événements HMAC atomiques, minimisés et idempotents', async () => {
+  const gatewaySecrets = {
+    api_key: 'wave-api-key-test-never-store-in-audit',
+    signing_secret: 'wave-signing-secret-test-never-store'
+  };
+  const configuredGateway = await request(app)
+    .put('/api/pro/payment-gateways/wave')
+    .set('Authorization', 'Bearer ' + token)
+    .send(gatewaySecrets);
+  assert.equal(configuredGateway.status, 200, configuredGateway.text);
+  assert.equal(configuredGateway.body.credentials_masked, true);
+
+  const [[gatewayRow]] = await pool.query(
+    'SELECT credentials_enc, mode, actif FROM pro_payment_gateways WHERE user_id = ? AND fournisseur = ?',
+    [accountId, 'wave']
+  );
+  assert.ok(gatewayRow);
+  assert.equal(gatewayRow.actif, 1);
+  assert.equal(gatewayRow.mode, 'live');
+  assert.doesNotMatch(gatewayRow.credentials_enc, /wave-api-key-test|wave-signing-secret-test/);
+
+  const supplier = await request(app)
+    .post('/api/pro/suppliers')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      nom: 'Fournisseur audit achats',
+      email: 'supplier-private@example.test',
+      telephone: '+221770000000',
+      adresse: 'Adresse privée test',
+      ninea: 'NINEA-PRIVE-TEST',
+      notes: 'Note fournisseur qui ne doit pas être auditée'
+    });
+  assert.equal(supplier.status, 201, supplier.text);
+
+  const supplierUpdate = await request(app)
+    .put('/api/pro/suppliers/' + supplier.body.id)
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      nom: 'Fournisseur audit achats modifié',
+      email: 'updated-private@example.test',
+      telephone: '+221771111111',
+      adresse: 'Nouvelle adresse privée',
+      ninea: 'NINEA-MODIFIE',
+      notes: 'Autre note privée',
+      actif: true
+    });
+  assert.equal(supplierUpdate.status, 200, supplierUpdate.text);
+
+  const product = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Produit réception audit', prix_ht: 1000, prix_achat: 600, tva: 18, stock: 0 });
+  assert.equal(product.status, 201, product.text);
+
+  const createOrder = async designation => request(app)
+    .post('/api/pro/purchase-orders')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      fournisseur_id: supplier.body.id,
+      date_commande: '2026-12-11',
+      notes: 'Note commande privée non auditée',
+      lignes: [{ designation, quantite: 2, prix_unitaire: 600, tva: 18 }]
+    });
+
+  const order = await createOrder('Produit réception audit');
+  assert.equal(order.status, 201, order.text);
+  const [[orderLine]] = await pool.query(
+    'SELECT id FROM pro_commandes_fournisseurs_lignes WHERE commande_id = ? AND user_id = ?',
+    [order.body.id, accountId]
+  );
+  assert.ok(orderLine);
+
+  const linkProduct = await request(app)
+    .put('/api/pro/purchase-orders/' + order.body.id + '/lines/' + orderLine.id + '/product')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ produit_id: product.body.produit.id });
+  assert.equal(linkProduct.status, 200, linkProduct.text);
+
+  const operationId = 'audit-receipt-operation-001';
+  const receive = await request(app)
+    .post('/api/pro/purchase-orders/' + order.body.id + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ operation_id: operationId, lignes: [{ ligne_id: orderLine.id, quantite: 2 }] });
+  assert.equal(receive.status, 201, receive.text);
+  assert.equal(receive.body.repeated, false);
+
+  const receiveReplay = await request(app)
+    .post('/api/pro/purchase-orders/' + order.body.id + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ operation_id: operationId, lignes: [{ ligne_id: orderLine.id, quantite: 2 }] });
+  assert.equal(receiveReplay.status, 200, receiveReplay.text);
+  assert.equal(receiveReplay.body.repeated, true);
+
+  const orderToCancel = await createOrder('Commande achat à annuler');
+  assert.equal(orderToCancel.status, 201, orderToCancel.text);
+  const cancelled = await request(app)
+    .post('/api/pro/purchase-orders/' + orderToCancel.body.id + '/cancel')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(cancelled.status, 200, cancelled.text);
+  assert.equal(cancelled.body.statut, 'annulee');
+
+  const expectedTypes = [
+    'payment_gateway.configured',
+    'supplier.created',
+    'supplier.updated',
+    'purchase_order.created',
+    'purchase_order.line_product_linked',
+    'purchase.receipt_recorded',
+    'purchase_order.created',
+    'purchase_order.cancelled'
+  ];
+  const [events] = await pool.query(
+    `SELECT event_type, entity_type, entity_id, metadata_json
+       FROM pro_audit_events
+      WHERE tenant_scope_id = ? AND event_type IN (${expectedTypes.map(() => '?').join(',')})
+      ORDER BY chain_sequence`,
+    [accountId, ...expectedTypes]
+  );
+  assert.deepEqual(events.map(row => row.event_type), expectedTypes);
+  const metadata = events.map(row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json);
+  assert.equal(metadata[0].provider, 'wave');
+  assert.deepEqual(metadata[0].credential_fields_updated.sort(), ['api_key', 'signing_secret']);
+  assert.deepEqual(metadata[1].fields_present.sort(), ['adresse', 'email', 'ninea', 'nom', 'notes', 'telephone']);
+  assert.deepEqual(metadata[2].fields_updated.sort(), ['actif', 'adresse', 'email', 'ninea', 'nom', 'notes', 'telephone']);
+  assert.equal(Number(metadata[3].supplier_id), Number(supplier.body.id));
+  assert.equal(Number(metadata[3].line_count), 1);
+  assert.equal(Number(metadata[4].product_id), Number(product.body.produit.id));
+  assert.equal(Number(metadata[5].total_quantity), 2);
+  assert.equal(metadata[5].resulting_order_status, 'recue');
+  assert.equal(metadata[7].previous_status, 'confirmee');
+
+  const serializedMetadata = JSON.stringify(metadata);
+  assert.doesNotMatch(serializedMetadata, /wave-api-key-test|wave-signing-secret-test|supplier-private@example|updated-private@example|NINEA-PRIVE-TEST|NINEA-MODIFIE|Note fournisseur|Note commande privée|Adresse privée test|Nouvelle adresse privée/i,
+    'les secrets marchands, coordonnées et notes libres ne doivent pas figurer dans le registre');
+  const [[receiptEventCount]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'purchase.receipt_recorded' AND entity_id = ?",
+    [accountId, String(receive.body.reception_id)]
+  );
+  assert.equal(Number(receiptEventCount.total), 1, 'une réception rejouée ne doit pas créer une seconde preuve');
+  assert.equal((await verifyAuditChain(accountId)).valid, true);
+});
+
+
+test('catalogue produits et stocks : preuves HMAC atomiques, minimisées et idempotentes', async () => {
+  const [[auditHeadBefore]] = await pool.query(
+    'SELECT COALESCE(MAX(chain_sequence), 0) AS last_sequence FROM pro_audit_events WHERE tenant_scope_id = ?',
+    [accountId]
+  );
+  const sequenceBefore = Number(auditHeadBefore.last_sequence);
+
+  const warehousesResponse = await request(app)
+    .get('/api/pro/warehouses')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(warehousesResponse.status, 200, warehousesResponse.text);
+  const mainWarehouse = warehousesResponse.body.entrepots.find(row => row.code === 'PRINCIPAL');
+  assert.ok(mainWarehouse, 'l’entrepôt principal doit être initialisé');
+  const secondaryWarehouseResponse = await request(app)
+    .post('/api/pro/warehouses')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ code: 'AUDIT-SEC', nom: 'Entrepôt privé secondaire', adresse: 'Adresse entrepôt privée' });
+  assert.equal(secondaryWarehouseResponse.status, 201, secondaryWarehouseResponse.text);
+
+  const productBody = {
+    nom: 'Produit privé audit catalogue',
+    type_catalogue: 'produit',
+    reference: 'REF-PRIVEE-CATALOGUE',
+    prix_ht: 1200,
+    prix_achat: 500,
+    tva: 18,
+    stock: 5,
+    stock_minimum: 1,
+    categorie: 'Catégorie privée',
+    description: 'Description privée à ne pas recopier dans le registre'
+  };
+  const idempotencyKey = 'catalogue-audit-20261211-01';
+  const created = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(productBody);
+  assert.equal(created.status, 201, created.text);
+  const productId = Number(created.body.produit.id);
+  assert.ok(productId > 0);
+
+  const replay = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(productBody);
+  assert.equal(replay.status, 201, replay.text);
+  assert.equal(replay.headers['idempotent-replay'], 'true');
+  assert.equal(Number(replay.body.produit.id), productId);
+
+  const adjustment = await request(app)
+    .post('/api/pro/inventory/adjustments')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      produit_id: productId,
+      entrepot_id: mainWarehouse.id,
+      quantite: 2,
+      motif: 'Motif privé de régularisation'
+    });
+  assert.equal(adjustment.status, 200, adjustment.text);
+  assert.equal(Number(adjustment.body.stock_entrepot), 7);
+
+  const transfer = await request(app)
+    .post('/api/pro/inventory/transfers')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      produit_id: productId,
+      entrepot_source_id: mainWarehouse.id,
+      entrepot_destination_id: secondaryWarehouseResponse.body.id,
+      quantite: 3
+    });
+  assert.equal(transfer.status, 200, transfer.text);
+  assert.ok(transfer.body.reference);
+
+  const updated = await request(app)
+    .put('/api/produits/' + productId)
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Produit privé audit modifié', prix_ht: 1500, stock: 9 });
+  assert.equal(updated.status, 200, updated.text);
+  assert.equal(Number(updated.body.produit.stock), 9);
+
+  const disposable = await request(app)
+    .post('/api/produits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Produit privé supprimable', type_catalogue: 'produit', stock: 0 });
+  assert.equal(disposable.status, 201, disposable.text);
+  const deleted = await request(app)
+    .delete('/api/produits/' + disposable.body.produit.id)
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(deleted.status, 200, deleted.text);
+
+  const expectedTypes = [
+    'product.created',
+    'stock.adjustment_recorded',
+    'stock.transferred',
+    'product.updated',
+    'stock.catalogue_adjusted',
+    'product.created',
+    'product.deleted'
+  ];
+  const [events] = await pool.query(
+    `SELECT event_type, entity_id, metadata_json
+       FROM pro_audit_events
+      WHERE tenant_scope_id = ? AND chain_sequence > ? AND event_type IN (${expectedTypes.map(() => '?').join(', ')})
+      ORDER BY chain_sequence`,
+    [accountId, sequenceBefore, ...expectedTypes]
+  );
+  assert.deepEqual(events.map(row => row.event_type), expectedTypes);
+  assert.equal(Number(events[0].entity_id), productId);
+  assert.equal(Number(events[1].entity_id) > 0, true);
+  assert.equal(events[2].entity_id, transfer.body.reference);
+  assert.equal(Number(events[3].entity_id), productId);
+  assert.equal(Number(events[4].entity_id), productId);
+  assert.equal(Number(events[5].entity_id), Number(disposable.body.produit.id));
+  assert.equal(Number(events[6].entity_id), Number(disposable.body.produit.id));
+
+  const metadata = events.map(row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json);
+  assert.ok(metadata[0].fields_present.includes('description'));
+  assert.equal(metadata[0].catalogue_type, 'produit');
+  assert.equal(Number(metadata[0].initial_stock_quantity), 5);
+  assert.equal(Number(metadata[1].quantity_before), 5);
+  assert.equal(Number(metadata[1].quantity_delta), 2);
+  assert.equal(Number(metadata[1].quantity_after), 7);
+  assert.equal(Number(metadata[2].quantity), 3);
+  assert.equal(Number(metadata[2].source_quantity_before), 7);
+  assert.equal(Number(metadata[2].source_quantity_after), 4);
+  assert.equal(Number(metadata[2].target_quantity_before), 0);
+  assert.equal(Number(metadata[2].target_quantity_after), 3);
+  assert.equal(Number(metadata[3].resulting_stock_quantity), 9);
+  assert.ok(metadata[3].fields_updated.includes('prix_ht'));
+  assert.equal(Number(metadata[4].quantity_delta), 2);
+  assert.equal(Number(metadata[4].resulting_stock_quantity), 9);
+  assert.equal(metadata[6].stock_managed, true);
+
+  const [createdCount] = await pool.query(
+    "SELECT COUNT(*) AS total FROM produits WHERE user_id = ? AND reference = ?",
+    [accountId, productBody.reference]
+  );
+  assert.equal(Number(createdCount[0].total), 1, 'le rejeu idempotent ne doit pas créer un deuxième produit');
+  const serializedMetadata = JSON.stringify(metadata);
+  assert.doesNotMatch(serializedMetadata, /Produit privé|REF-PRIVEE-CATALOGUE|Catégorie privée|Description privée|Motif privé|Entrepôt privé|Adresse entrepôt privée/i,
+    'les noms, références, descriptions, motifs et adresses ne doivent pas être copiés dans les métadonnées HMAC');
+  assert.equal((await verifyAuditChain(accountId)).valid, true);
+
+  // Une erreur de signature doit annuler les mouvements de stock et les modifications catalogue.
+  const previousKeyring = process.env.AUDIT_LOG_HMAC_KEYRING;
+  const invalidKeyring = '{';
+  try {
+    process.env.AUDIT_LOG_HMAC_KEYRING = invalidKeyring;
+
+    const failedAdjustment = await request(app)
+      .post('/api/pro/inventory/adjustments')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ produit_id: productId, entrepot_id: mainWarehouse.id, quantite: 1, motif: 'Rollback ajustement privé' });
+    assert.equal(failedAdjustment.status, 500, failedAdjustment.text);
+
+    const failedTransfer = await request(app)
+      .post('/api/pro/inventory/transfers')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        produit_id: productId,
+        entrepot_source_id: mainWarehouse.id,
+        entrepot_destination_id: secondaryWarehouseResponse.body.id,
+        quantite: 1
+      });
+    assert.equal(failedTransfer.status, 500, failedTransfer.text);
+
+    const failedUpdate = await request(app)
+      .put('/api/produits/' + productId)
+      .set('Authorization', 'Bearer ' + token)
+      .send({ nom: 'Modification qui doit être annulée' });
+    assert.equal(failedUpdate.status, 500, failedUpdate.text);
+
+    const failedCreateKey = 'catalogue-audit-rollback-20261211';
+    const failedCreate = await request(app)
+      .post('/api/produits')
+      .set('Authorization', 'Bearer ' + token)
+      .set('Idempotency-Key', failedCreateKey)
+      .send({ nom: 'Produit création rollback', type_catalogue: 'produit', stock: 0 });
+    assert.equal(failedCreate.status, 500, failedCreate.text);
+
+    const [[stockState]] = await pool.query(
+      'SELECT p.stock, p.nom, SUM(CASE WHEN s.entrepot_id = ? THEN s.quantite ELSE 0 END) AS source_stock, SUM(CASE WHEN s.entrepot_id = ? THEN s.quantite ELSE 0 END) AS target_stock FROM produits p LEFT JOIN pro_stocks_entrepots s ON s.user_id = p.user_id AND s.produit_id = p.id WHERE p.id = ? AND p.user_id = ? GROUP BY p.id',
+      [mainWarehouse.id, secondaryWarehouseResponse.body.id, productId, accountId]
+    );
+    assert.equal(Number(stockState.stock), 9);
+    assert.equal(Number(stockState.source_stock), 6);
+    assert.equal(Number(stockState.target_stock), 3);
+    assert.equal(stockState.nom, 'Produit privé audit modifié');
+
+    const [[failedProductCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM produits WHERE user_id = ? AND nom = ?',
+      [accountId, 'Produit création rollback']
+    );
+    assert.equal(Number(failedProductCount.total), 0);
+
+    const [[failedReceiptCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM idempotency_receipts WHERE user_id = ? AND scope = ? AND idempotency_key = ?',
+      [accountId, 'produits', failedCreateKey]
+    );
+    assert.equal(Number(failedReceiptCount.total), 0, 'le reçu idempotence et le produit doivent être annulés ensemble');
+
+    // Les échecs ci-dessus sont provoqués en injectant un keyring JSON invalide.
+    // Restaurer la configuration avant de vérifier la chaîne : le vérificateur
+    // doit contrôler les signatures, pas échouer sur la clé volontairement cassée.
+    if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
+    const integrityAfterRollback = await verifyAuditChain(accountId);
+    assert.equal(integrityAfterRollback.valid, true, JSON.stringify(integrityAfterRollback));
   } finally {
     if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
     else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
