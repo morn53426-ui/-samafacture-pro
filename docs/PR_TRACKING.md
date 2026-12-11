@@ -209,17 +209,23 @@ Les deux PR ciblent `main`, ont des bases identiques et touchent toutes deux `se
 
 Aucun paiement réel n’a été lancé par ces tests simulés.
 
-## PR #347 — état CI actualisé sur HEAD exact
+## PR #347 — validation finale sur HEAD observé
 
-HEAD actuel interrogé : `2b97478e9da1d79b1f79021afee83ba611031f59`. PR ouverte, brouillon, mergeable, base `main` SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`. Son diff est limité aux six rapports documentaires.
+Snapshot GitHub interrogé le 11 décembre 2026 à 07:45 UTC :
+- HEAD de la PR : `94047e48af5915ff355c80648db9dc958ac35102`.
+- Base `main` : `59a4a383c2717dec488174dd0fb2f9bed2da8651`.
+- PR ouverte, brouillon, mergeable ; six fichiers modifiés, tous sous `docs/`.
+- Comparaison Git : 27 commits en avance, 0 en retard sur sa base déclarée.
 
-- Détection de secrets — [run 48737158009](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48737158009) : completed/success.
-- ZIP source — [run 48737158005](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48737158005) : completed/success.
-- Tests Node.js/MySQL — [run 48737157973](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48737157973) : encore in progress pendant le contrôle.
+CI terminée avec succès sur ce HEAD :
+- Tests Node.js/MySQL — [run 48738884881](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48738884881) : completed/success ; **875 tests, 873 réussis, 0 échec, 2 ignorés**.
+- Détection de secrets/Gitleaks — [run 48738884697](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48738884697) : completed/success.
+- ZIP source — [run 48738884846](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48738884846) : completed/success.
+- La recette responsive a produit 182 captures sur 7 largeurs avec le dataset `worst` et s’est terminée avec succès.
 
-Sur le run des tests, les étapes suivantes étaient terminées avec succès : validation Docker Compose et variables, build image, dépendances, smoke Redis Streams du PDF worker, détection Chromium, clé RSA publique MySQL CI, audit dépendances, vérification du script staging, tests, restauration réelle d’une sauvegarde chiffrée, smoke cluster MySQL/Redis et diffusion Socket.IO entre instances. La recette responsive extrême était encore en cours ; elle n’est pas déclarée réussie ici. Les captures restent à publier.
+Artefact de recette : `samafacture-recette-visuelle-2659`, ID `16498308107`, taille 103 278 361 octets, SHA-256 `2e6e617fb02664a823b2fab9b6f00d8beb96b09e280530d16c71862d71b11b3a`, rétention jusqu’au 25 décembre 2026 à 07:50:46 UTC.
 
-Ne pas reporter ces statuts sur un SHA ultérieur sans nouvelle interrogation.
+Ces résultats certifient uniquement le HEAD `94047e48...`. Toute modification documentaire poussée après ce snapshot crée un nouveau HEAD qui doit disposer de ses propres contrôles CI ; ne pas transférer ces conclusions à un commit ultérieur.
 
 
 ## Dépendance exacte des PR paiement #345 et #346
