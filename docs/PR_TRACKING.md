@@ -382,3 +382,22 @@ La cause la plus probable de l'ancien blocage est le nettoyage de fixtures : `pr
 
 ### Risques actifs
 #240 diverge toujours 79/13 de `main). Les lignées #240/#348 se chevauchent sur neuf fichiers ; #301 est en version v28 et doit être reconcilié avec une seule migration v26+ continue.
+
+
+## CI finales — #347 et #348, 11 décembre 2026, 08:56 UTC
+
+### PR #348
+- HEAD `17d4c920e842779025ee60ea4067a89b8b652977`, base `main), ouverte en brouillon, mergeable, 25 commits en avance et 0 en retard.
+- Tests [48747856850](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48747856850) : `completed/success), 877 tests, 875 pass, 0 fail, 2 skipped, 83 suites.
+- Restauration chiffrée, cluster MySQL/Redis, Socket.IO inter-serveurs et responsive : succès. 182 captures / 7 largeurs.
+- ESLint 48747856940, Knip 48747856725, Gitleaks 48747856819, ZIP 48747856726 : succès.
+- Artefact visuel 16502222770, SHA-256 `18c6e8442ca48b37de195f11438b615d72599e8e1e516602879343ed082b1720`, expiration 25/12/2026 08:53:47 UTC.
+
+### PR #347
+- HEAD `bbaecd6be05410c38c6ccbc0b89e6fd08c388f0f), base `main), ouverte en brouillon, mergeable.
+- Tests [48748232087](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48748232087) : `completed/success), 875 tests, 873 pass, 0 fail, 2 skipped, 83 suites.
+- Restauration chiffrée, cluster, Socket.IO et responsive : succès. 182 captures / 7 largeurs.
+- ZIP 48748232032 et Gitleaks 48748232018 : succès.
+- Artefact 16502905991, SHA-256 `686b67ff8e7196d4d3f51de3fbed7b673634c33fa3b73063ced92cec5d19cf5e`, expiration 25/12/2026 08:55:23 UTC.
+
+La prochaine mise à jour documentaire sur #347 déclenche une nouvelle CI ; les preuves ci-dessus sont attachées exclusivement aux HEAD indiqués.
