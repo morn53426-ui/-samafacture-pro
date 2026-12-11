@@ -115,3 +115,42 @@ L’API de reviews et de threads de revue pour #301 a retourné des listes vides
 - Aucun changement de statut ou de base de PR n’a été effectué par ce suivi.
 - Aucune PR n’a été fusionnée ou fermée par ce suivi.
 - Une nouvelle exécution CI est nécessaire après chaque modification de branche.
+
+
+## Mise à jour de la pile des essais — contrôle du 11 décembre 2026
+
+| PR | Base | HEAD exact | Commits | Fichiers | État GitHub |
+|---|---|---|---:|---:|---|
+| #331 | #330 / `cceab113eaf7eead98afb537b2cbbd1ef9d9d2bf` | `0d596765db5e2ea86b1b9b085d254fc27fb43589` | 3 | 5 | ouverte, brouillon, mergeable |
+| #332 | #331 / `0d596765db5e2ea86b1b9b085d254fc27fb43589` | `2d2008c1e997ddc7f54ffa3433d88d54b252d740` | 8 | 2 | ouverte, brouillon, mergeable |
+| #339 | #331 / `0d596765db5e2ea86b1b9b085d254fc27fb43589` | `4f02bf6653faf1f3b5545bba2527b1f63c535783` | 9 | 9 | ouverte, brouillon, mergeable |
+| #341 | #339 / `4f02bf6653faf1f3b5545bba2527b1f63c535783` | `c0a97b9108b4fba6e873108c8fbf3d0d1c0b49d4` | 2 | 2 | ouverte, brouillon, mergeable |
+
+### CI exactes de #339
+
+HEAD `4f02bf6653faf1f3b5545bba2527b1f63c535783` :
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723384592) — success.
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723384692) — success.
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723384711) — success.
+- [ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723384606) — success.
+
+### CI exactes de #341
+
+HEAD `c0a97b9108b4fba6e873108c8fbf3d0d1c0b49d4` :
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723519771) — success.
+- [Détection de secrets](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723519626) — success.
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723519611) — success.
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723519632) — success.
+- [ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48723519630) — success.
+
+### CI historique de #332 — à ne pas confondre avec la politique courante
+
+HEAD `2d2008c1e997ddc7f54ffa3433d88d54b252d740` :
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651601716) — success.
+- [ESLint](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651601820) — success.
+- [Audit statique](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651601731) — success.
+- [ZIP source](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48651602348) — success.
+
+La CI verte de #332 valide les tests qu’elle contient, mais ces tests attendent 15 jours. La politique de `main` est 7 jours. La branche #341 reprend les deux fichiers de test et corrige ces attentes à 7 jours tout en incluant #339.
+
+Décision de suivi : privilégier #331 → #339 → #341. Ne pas intégrer #332 indépendamment. Aucune PR n’a été fermée, retargetée ou fusionnée.
