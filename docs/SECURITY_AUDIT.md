@@ -189,3 +189,16 @@ Les tests d'intégration simulent uniquement les enregistrements de la base de t
 Sur `17d4c920e842779025ee60ea4067a89b8b652977), ZIP/Gitleaks/ESLint/Knip ont réussi. Tests Node/MySQL run 48747856850 était encore en construction Docker au dernier relevé. Le nouveau parcours de remboursement ne doit pas être considéré validé avant la fin de cette CI.
 
 La revue précédente de l'export PDF reste valable comme changement de code : le générateur est exporté, limite les requêtes externes et est testé en mode binaire ; son exécution nécessite encore une preuve CI du HEAD courant.
+
+
+## Résultat de validation finale — registre HMAC #348, 11 décembre 2026
+
+Le HEAD #348 `17d4c920e842779025ee60ea4067a89b8b652977` a une CI complète réussie :
+- 877 tests, 875 passés, 0 échec, 2 ignorés ;
+- restauration chiffrée, cluster MySQL/Redis et diffusion Socket.IO réussis ;
+- recette responsive : 182 captures sur 7 largeurs ;
+- ESLint, Knip, Gitleaks et ZIP réussis.
+
+La couverture HMAC comprend désormais les transitions d'avoirs, liens de paiement, caisse, acomptes et remboursements. Les nouveaux événements acompte/remboursement sont ajoutés via la connexion transactionnelle partagée avant le commit métier. Les tests vérifient la redaction des motifs sensibles et le rollback.
+
+Limites de preuve : cette CI n'est pas une revue exhaustive de toutes les routes authentifiées/multi-tenant ; les routes hors périmètre mentionné dans la PR conservent l'ancien journal `pro_audit_logs`. Le risque d'altération par un compte DBA disposant de privilèges DDL, la rotation des secrets HMAC et les checkpoints externes restent à traiter dans le modèle opérationnel.
