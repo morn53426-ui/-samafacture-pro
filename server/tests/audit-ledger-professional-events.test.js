@@ -1,0 +1,252 @@
+'use strict';
+
+// Clé réservée aux tests, injectée avant le chargement de l'application.
+process.env.AUDIT_LOG_HMAC_KEY = 'test-only-audit-ledger-key-at-least-32-bytes';
+process.env.AUDIT_LOG_HMAC_KEY_VERSION = '1';
+
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const request = require('supertest');
+const bcrypt = require('bcryptjs');
+const {
+  app,
+  pool,
+  setupTestDatabase,
+  emailDeTest,
+  nettoyerUtilisateur,
+  teardownTestEnvironment
+} = require('./setup');
+const { appendAuditEvent, verifyAuditChain } = require('../utils/audit-ledger');
+
+let accountId;
+let token;
+
+before(async () => {
+  await setupTestDatabase();
+  const email = emailDeTest('audit-professional-events');
+  const passwordHash = await bcrypt.hash('motdepasse123', 10);
+  const [insert] = await pool.query(
+    `INSERT INTO users (nom, email, password_hash, entreprise_nom, plan, trial_status)
+     VALUES (?, ?, ?, ?, 'gratuit', 'not_started')`,
+    ['Audit professionnel', email, passwordHash, 'Entreprise audit professionnel']
+  );
+  accountId = Number(insert.insertId);
+  await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [accountId]);
+  const login = await request(app).post('/api/auth/login').send({
+    email,
+    password: 'motdepasse123'
+  });
+  assert.equal(login.status, 200, login.text);
+  token = login.body.token;
+});
+
+test('les cinq opérations professionnelles sont journalisées atomiquement et sans données sensibles', async () => {
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Client audit des opérations professionnelles' });
+  assert.equal(client.status, 201, client.text);
+
+  const invoice = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      client_id: client.body.client.id,
+      type: 'facture',
+      lignes: [{ designation: 'Prestation audit', quantite: 1, prix_unitaire: 10000, tva: 0 }]
+    });
+  assert.equal(invoice.status, 201, invoice.text);
+  const invoiceId = Number(invoice.body.facture.id);
+
+  const createCreditNote = amount => request(app)
+    .post('/api/pro/credit-notes')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: amount, motif: 'Motif privé qui ne doit pas être journalisé' });
+
+  const firstNote = await createCreditNote(1200);
+  assert.equal(firstNote.status, 201, firstNote.text);
+  const validated = await request(app)
+    .put('/api/pro/credit-notes/' + firstNote.body.id + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'valide' });
+  assert.equal(validated.status, 200, validated.text);
+
+  const secondNote = await createCreditNote(800);
+  assert.equal(secondNote.status, 201, secondNote.text);
+  const rejected = await request(app)
+    .put('/api/pro/credit-notes/' + secondNote.body.id + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'rejete' });
+  assert.equal(rejected.status, 200, rejected.text);
+
+  const paymentLink = await request(app)
+    .post('/api/pro/payment-links')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 2000 });
+  assert.equal(paymentLink.status, 201, paymentLink.text);
+  assert.ok(paymentLink.body.url);
+
+  const deposit = await request(app)
+    .post('/api/pro/deposits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 1500 });
+  assert.equal(deposit.status, 201, deposit.text);
+  const receivedDeposit = await request(app)
+    .post('/api/pro/deposits/' + deposit.body.id + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ methode: 'especes' });
+  assert.equal(receivedDeposit.status, 200, receivedDeposit.text);
+
+  const [paymentsForRefund] = await pool.query(
+    'SELECT id FROM paiements WHERE user_id = ? AND facture_id = ? ORDER BY id DESC LIMIT 1',
+    [accountId, invoiceId]
+  );
+  assert.equal(paymentsForRefund.length, 1);
+  const refundRequest = await request(app)
+    .post('/api/pro/payments/' + paymentsForRefund[0].id + '/refunds')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ montant: 300, motif: 'Motif remboursement privé à ne pas journaliser' });
+  assert.equal(refundRequest.status, 201, refundRequest.text);
+  const approvedRefund = await request(app)
+    .put('/api/pro/refunds/' + refundRequest.body.id + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'approuve' });
+  assert.equal(approvedRefund.status, 200, approvedRefund.text);
+
+  const cashRegister = await request(app)
+    .post('/api/pro/cash/registers')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Caisse audit', solde_initial: 1000 });
+  assert.equal(cashRegister.status, 201, cashRegister.text);
+
+  const cashOperation = await request(app)
+    .post('/api/pro/cash/registers/' + cashRegister.body.id + '/operations')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      type: 'sortie',
+      montant: 250,
+      motif: 'Motif caisse privé',
+      reference: 'REFERENCE-CAISSE-PRIVEE'
+    });
+  assert.equal(cashOperation.status, 201, cashOperation.text);
+
+  const eventTypes = [
+    'credit_note.created',
+    'credit_note.status_changed',
+    'credit_note.created',
+    'credit_note.status_changed',
+    'payment_link.created',
+    'deposit.created',
+    'deposit.received',
+    'refund.requested',
+    'refund.status_changed',
+    'cash_register.created',
+    'cash_operation.created'
+  ];
+  const [events] = await pool.query(
+    `SELECT id, event_type, entity_id, outcome, metadata_json
+       FROM pro_audit_events
+      WHERE tenant_scope_id = ? AND event_type IN (${eventTypes.map(() => '?').join(', ')})
+      ORDER BY chain_sequence`,
+    [accountId, ...eventTypes]
+  );
+  assert.deepEqual(events.map(row => row.event_type), eventTypes);
+  assert.deepEqual(events.map(row => row.outcome), [
+    'success', 'success', 'success', 'denied', 'success',
+    'success', 'success', 'pending', 'success', 'success', 'success'
+  ]);
+
+  const metadata = events.map(row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json);
+  assert.equal(Number(metadata[0].invoice_id), invoiceId);
+  assert.equal(Number(metadata[0].amount), 1200);
+  assert.equal(metadata[1].status, 'valide');
+  assert.equal(metadata[3].status, 'rejete');
+  assert.equal(Number(metadata[4].amount), 2000);
+  assert.equal(Number(metadata[5].amount), 1500);
+  assert.equal(Number(metadata[6].amount), 1500);
+  assert.equal(Number(metadata[7].amount), 300);
+  assert.equal(metadata[8].status, 'approuve');
+  assert.equal(metadata[9].name, 'Caisse audit');
+  assert.equal(Number(metadata[10].amount), 250);
+
+  const serializedMetadata = JSON.stringify(metadata);
+  assert.doesNotMatch(serializedMetadata, /Motif privé|Motif remboursement privé|REFERENCE-CAISSE-PRIVEE|paiement\.html\?token=/i);
+  assert.doesNotMatch(serializedMetadata, /[a-f0-9]{64}/i,
+    'les tokens et hashes de lien ne doivent pas être copiés dans les métadonnées métier');
+
+  const list = await request(app)
+    .get('/api/pro/audit-events?event_type=credit_note.created&limit=10')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(list.status, 200, list.text);
+  assert.equal(list.body.pagination.total, 2);
+
+  const integrity = await verifyAuditChain(accountId);
+  assert.equal(integrity.valid, true, JSON.stringify(integrity));
+  assert.ok(integrity.checked >= eventTypes.length);
+
+  const pdfExport = await request(app)
+    .get('/api/pro/audit-events/export.pdf?limit=10')
+    .set('Authorization', 'Bearer ' + token)
+    .buffer(true)
+    .parse((res, callback) => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => callback(null, Buffer.concat(chunks)));
+    });
+  assert.equal(pdfExport.status, 200, pdfExport.text);
+  assert.match(pdfExport.headers['content-type'] || '', /application\/pdf/i);
+  assert.equal(pdfExport.body.slice(0, 5).toString('latin1'), '%PDF-');
+
+  await assert.rejects(
+    () => pool.query('UPDATE pro_audit_events SET outcome = ? WHERE id = ?', ['failure', events[0].id]),
+    err => /append-only/i.test(String(err.sqlMessage || err.message))
+  );
+  await assert.rejects(
+    () => pool.query('DELETE FROM pro_audit_events WHERE id = ?', [events[0].id]),
+    err => /append-only/i.test(String(err.sqlMessage || err.message))
+  );
+});
+
+test('un rollback métier annule aussi l’événement d’audit append-only', async () => {
+  const conn = await pool.getConnection();
+  let eventId;
+  try {
+    await conn.beginTransaction();
+    const inserted = await appendAuditEvent({
+      tenantId: accountId,
+      actorUserId: accountId,
+      eventType: 'audit.test.rollback',
+      category: 'security',
+      metadata: { should_rollback: true }
+    }, conn);
+    eventId = inserted.id;
+    await conn.rollback();
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+  const [rows] = await pool.query('SELECT id FROM pro_audit_events WHERE id = ?', [eventId]);
+  assert.equal(rows.length, 0);
+  const integrity = await verifyAuditChain(accountId);
+  assert.equal(integrity.valid, true, JSON.stringify(integrity));
+});
+
+after(async () => {
+  try {
+    if (accountId) {
+      // Les avoirs référencent les factures avec ON DELETE RESTRICT :
+      // les supprimer explicitement avant le nettoyage en cascade de l’utilisateur.
+      await pool.query('DELETE FROM pro_avoirs WHERE user_id = ?', [accountId]);
+      await pool.query('DELETE FROM pro_acomptes WHERE user_id = ?', [accountId]);
+      await nettoyerUtilisateur(accountId);
+    }
+  } finally {
+    // Même si une contrainte FK bloque le nettoyage métier, fermer les ressources
+    // du worker node --test pour ne pas transformer une erreur SQL en timeout global.
+    await teardownTestEnvironment();
+  }
+});
