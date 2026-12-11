@@ -154,3 +154,69 @@ HEAD `2d2008c1e997ddc7f54ffa3433d88d54b252d740` :
 La CI verte de #332 valide les tests qu’elle contient, mais ces tests attendent 15 jours. La politique de `main` est 7 jours. La branche #341 reprend les deux fichiers de test et corrige ces attentes à 7 jours tout en incluant #339.
 
 Décision de suivi : privilégier #331 → #339 → #341. Ne pas intégrer #332 indépendamment. Aucune PR n’a été fermée, retargetée ou fusionnée.
+
+
+## Suivi complémentaire — sauvegardes, verrouillage et paiements (11 décembre 2026)
+
+### PR #343 — restauration Windows mysqldump
+
+HEAD `5f9b091d1e9ed122ca41e0bfbe9e80bdfe94cfef`, ouverte, brouillon, non fusionnée, base `main` au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 5 commits, 5 fichiers, mergeable.
+- [Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48728619915) — success.
+- [Smoke test wrapper Windows](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48728619958) — success.
+- ESLint : run `48728619943) — success.
+- Audit statique : run `48728619901) — success.
+- Détection de secrets : run `48728619911) — success.
+- ZIP source : run `48728619985) — success.
+Fichiers : workflows de lint/tests, `server/config/backup.js`, script smoke Windows et tests de backup.
+
+### PR #344 — verrouillage des produits API publique et facturation récurrente
+
+HEAD `eea303e4694c2cbc254c9801fbfc7eb4e14347ed`, ouverte, brouillon, non fusionnée, base `main) au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 6 commits, 6 fichiers, mergeable.
+- Tests automatisés : [run 48728756109](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48728756109) — success.
+- ESLint : run `48728756210) — success.
+- Audit statique : run `48728756103) — success.
+- Détection de secrets : run `48728756205) — success.
+- ZIP source : run `48728756151) — success.
+Fichiers : `server/utils/product-locking.js`, routes API publique et factures récurrentes, tests de verrouillage et workflows.
+
+### PR #345 — classification des rejets prestataires
+
+HEAD `072d214edf06939b4b8cbe9f1eb56b77c2e2a073`, ouverte, brouillon, non fusionnée, base `main) au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 1 commit, 1 fichier, mergeable.
+- Tests automatisés : [run 48730538137](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48730538137) — success.
+- Audit statique : run `48730538150) — success.
+- Détection de secrets : run `48730538188) — success.
+- ZIP source : run `48730538220) — success.
+Fichier : `server/tests/payment-timeouts.test.js`. Scénarios Wave/PayDunya pour séparer refus définitifs, réponses transitoires et timeouts.
+
+### PR #346 — réponses prestataires invalides/non JSON
+
+HEAD `b2403105160c85fc119c425a1e9c544485757134`, ouverte, brouillon, non fusionnée, base `main) au SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`, 4 commits, 2 fichiers, mergeable.
+- Tests automatisés : [run 48732309017](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48732309017) — success.
+- ESLint : run `48732308821) — success.
+- Audit statique : run `48732308952) — success.
+- Détection de secrets : run `48732308811) — success.
+- ZIP source : run `48732309122) — success.
+Fichiers : `server/config/payments.js` et `server/tests/payment-timeouts.test.js`.
+
+### Dépendance/recouvrement #345 et #346
+
+Les deux PR ciblent `main`, ont des bases identiques et touchent toutes deux `server/tests/payment-timeouts.test.js`. La comparaison des contenus confirme que #346 conserve les trois mêmes cas de test nommés présents dans #345 :
+- délai maximal des requêtes Wave/PayDunya ;
+- classification Wave des refus/statuts transitoires/timeouts ;
+- classification PayDunya des refus métier/statuts ambigus.
+
+#346 étend les scénarios avec des corps de réponse non JSON et des cas HTTP supplémentaires (notamment 401/403 et 503 non JSON), et ajoute le traitement défensif de `res.json()` dans `server/config/payments.js`. Il n’est pas nécessaire de superposer les deux branches en l’état : #346 constitue le candidat technique plus complet pour revue, tandis que #345 reste ouverte, non fermée et conservée comme historique/test isolé. Avant approbation, vérifier le diff complet de la fonction, la classification des 4xx transitoires (408/409/425/429), des 5xx, des refus métier 2xx et des réponses illisibles.
+
+Aucun paiement réel n’a été lancé par ces tests simulés.
+
+## PR #347 — état CI actualisé sur HEAD exact
+
+HEAD actuel interrogé : `2b97478e9da1d79b1f79021afee83ba611031f59`. PR ouverte, brouillon, mergeable, base `main` SHA `59a4a383c2717dec488174dd0fb2f9bed2da8651`. Son diff est limité aux six rapports documentaires.
+
+- Détection de secrets — [run 48737158009](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48737158009) : completed/success.
+- ZIP source — [run 48737158005](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48737158005) : completed/success.
+- Tests Node.js/MySQL — [run 48737157973](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48737157973) : encore in progress pendant le contrôle.
+
+Sur le run des tests, les étapes suivantes étaient terminées avec succès : validation Docker Compose et variables, build image, dépendances, smoke Redis Streams du PDF worker, détection Chromium, clé RSA publique MySQL CI, audit dépendances, vérification du script staging, tests, restauration réelle d’une sauvegarde chiffrée, smoke cluster MySQL/Redis et diffusion Socket.IO entre instances. La recette responsive extrême était encore en cours ; elle n’est pas déclarée réussie ici. Les captures restent à publier.
+
+Ne pas reporter ces statuts sur un SHA ultérieur sans nouvelle interrogation.
