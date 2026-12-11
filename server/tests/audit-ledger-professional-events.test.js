@@ -235,11 +235,161 @@ test('un rollback métier annule aussi l’événement d’audit append-only', a
   assert.equal(integrity.valid, true, JSON.stringify(integrity));
 });
 
+
+test('les commandes et bons de livraison alimentent le registre signé', async () => {
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Client audit commande et livraison' });
+  assert.equal(client.status, 201, client.text);
+
+  const order = await request(app)
+    .post('/api/pro/orders')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      client_id: client.body.client.id,
+      date_commande: '2026-12-11',
+      lignes: [{ designation: 'Prestation livraison', quantite: 2, prix_unitaire: 5000 }]
+    });
+  assert.equal(order.status, 201, order.text);
+
+  const [orderRows] = await pool.query(
+    'SELECT numero, statut, total, devise FROM pro_commandes WHERE id = ? AND user_id = ?',
+    [order.body.id, accountId]
+  );
+  assert.equal(orderRows.length, 1);
+  assert.equal(orderRows[0].statut, 'confirmee');
+
+  const status = await request(app)
+    .put('/api/pro/orders/' + order.body.id + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'livree' });
+  assert.equal(status.status, 200, status.text);
+
+  const delivery = await request(app)
+    .post('/api/pro/orders/' + order.body.id + '/delivery-note')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ date_livraison: '2026-12-11', notes: 'Note privée hors métadonnées' });
+  assert.equal(delivery.status, 201, delivery.text);
+
+  const [events] = await pool.query(
+    'SELECT event_type, entity_id, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type IN (?, ?, ?) ORDER BY chain_sequence',
+    [accountId, 'order.created', 'order.status_changed', 'delivery_note.created']
+  );
+  assert.deepEqual(events.map(row => row.event_type), [
+    'order.created', 'order.status_changed', 'order.status_changed', 'delivery_note.created'
+  ]);
+  assert.equal(Number(events[0].entity_id), Number(order.body.id));
+  assert.equal(Number(events[1].entity_id), Number(order.body.id));
+  assert.equal(Number(events[2].entity_id), Number(order.body.id));
+  assert.equal(Number(events[3].entity_id), Number(delivery.body.id));
+
+  const metadata = events.map(row => typeof row.metadata_json === 'string'
+    ? JSON.parse(row.metadata_json)
+    : row.metadata_json);
+  assert.equal(metadata[0].order_number, orderRows[0].numero);
+  assert.equal(Number(metadata[0].total), Number(orderRows[0].total));
+  assert.equal(metadata[1].previous_status, 'confirmee');
+  assert.equal(metadata[1].new_status, 'livree');
+  assert.equal(metadata[2].order_number, orderRows[0].numero);
+  assert.equal(metadata[2].previous_status, 'livree');
+  assert.equal(metadata[2].new_status, 'preparee');
+  assert.equal(metadata[3].order_number, orderRows[0].numero);
+  assert.ok(metadata[3].delivery_note_number);
+
+  const [[orderAfterDelivery]] = await pool.query(
+    'SELECT statut FROM pro_commandes WHERE id = ? AND user_id = ?',
+    [order.body.id, accountId]
+  );
+  assert.equal(orderAfterDelivery.statut, 'preparee');
+  assert.doesNotMatch(JSON.stringify(metadata), /Note privée hors métadonnées/i);
+
+  const integrity = await verifyAuditChain(accountId);
+  assert.equal(integrity.valid, true, JSON.stringify(integrity));
+});
+
+test('une erreur de signature annule les commandes, transitions et livraisons', async () => {
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Client rollback audit ledger' });
+  assert.equal(client.status, 201, client.text);
+
+  const previousKeyring = process.env.AUDIT_LOG_HMAC_KEYRING;
+  const invalidKeyring = '{';
+  const marker = 'audit-ledger-rollback-' + Date.now();
+  try {
+    process.env.AUDIT_LOG_HMAC_KEYRING = invalidKeyring;
+    const failedOrder = await request(app)
+      .post('/api/pro/orders')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        client_id: client.body.client.id,
+        notes: marker,
+        lignes: [{ designation: 'Commande qui doit être annulée', quantite: 1, prix_unitaire: 2500 }]
+      });
+    assert.equal(failedOrder.status, 500, failedOrder.text);
+    const [rolledBackOrders] = await pool.query(
+      'SELECT id FROM pro_commandes WHERE user_id = ? AND notes = ?',
+      [accountId, marker]
+    );
+    assert.equal(rolledBackOrders.length, 0);
+
+    process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring || '{}';
+    const order = await request(app)
+      .post('/api/pro/orders')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        client_id: client.body.client.id,
+        lignes: [{ designation: 'Commande de contrôle', quantite: 1, prix_unitaire: 2500 }]
+      });
+    assert.equal(order.status, 201, order.text);
+
+    process.env.AUDIT_LOG_HMAC_KEYRING = invalidKeyring;
+    const failedStatus = await request(app)
+      .put('/api/pro/orders/' + order.body.id + '/status')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ statut: 'livree' });
+    assert.equal(failedStatus.status, 500, failedStatus.text);
+    const [[statusAfterFailure]] = await pool.query(
+      'SELECT statut FROM pro_commandes WHERE id = ? AND user_id = ?',
+      [order.body.id, accountId]
+    );
+    assert.equal(statusAfterFailure.statut, 'confirmee');
+
+    const failedDelivery = await request(app)
+      .post('/api/pro/orders/' + order.body.id + '/delivery-note')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ date_livraison: '2026-12-11' });
+    assert.equal(failedDelivery.status, 500, failedDelivery.text);
+    const [[deliveryCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM pro_bons_livraison WHERE commande_id = ? AND user_id = ?',
+      [order.body.id, accountId]
+    );
+    const [[finalOrderStatus]] = await pool.query(
+      'SELECT statut FROM pro_commandes WHERE id = ? AND user_id = ?',
+      [order.body.id, accountId]
+    );
+    assert.equal(Number(deliveryCount.total), 0);
+    assert.equal(finalOrderStatus.statut, 'confirmee');
+    const [[rollbackAuditCount]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND entity_id = ? AND event_type IN (?, ?)',
+      [accountId, String(order.body.id), 'order.status_changed', 'delivery_note.created']
+    );
+    assert.equal(Number(rollbackAuditCount.total), 0, 'la transition et le bon doivent être absents du registre après rollback');
+  } finally {
+    if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
+  }
+});
+
 after(async () => {
   try {
     if (accountId) {
       // Les avoirs référencent les factures avec ON DELETE RESTRICT :
       // les supprimer explicitement avant le nettoyage en cascade de l’utilisateur.
+      await pool.query('DELETE FROM pro_bons_livraison WHERE user_id = ?', [accountId]);
+      await pool.query('DELETE FROM pro_commandes WHERE user_id = ?', [accountId]);
       await pool.query('DELETE FROM pro_avoirs WHERE user_id = ?', [accountId]);
       await pool.query('DELETE FROM pro_acomptes WHERE user_id = ?', [accountId]);
       await nettoyerUtilisateur(accountId);

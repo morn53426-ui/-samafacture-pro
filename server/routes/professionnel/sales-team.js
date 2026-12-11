@@ -92,6 +92,24 @@ router.post('/orders', async (req, res, next) => {
       'INSERT INTO pro_commandes (user_id, client_id, numero, statut, date_commande, date_livraison_prevue, devise, total, lignes_json, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, clientId, orderNumber, 'confirmee', await safeDateForUser(req.body.date_commande, uid), req.body.date_livraison_prevue || null, currency, total, JSON.stringify(normalized), String(req.body.notes || '').slice(0, 2000) || null]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'order.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'order',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_number: orderNumber,
+        total,
+        currency
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'commande.creee', 'commande', result.insertId, { numero: orderNumber });
     res.status(201).json({ id: result.insertId, total, devise: currency, lignes: normalized });
@@ -104,32 +122,136 @@ router.post('/orders', async (req, res, next) => {
 });
 
 router.put('/orders/:id/status', async (req, res, next) => {
+  let conn;
   try {
     const statuses = ['brouillon', 'confirmee', 'preparee', 'livree', 'annulee'];
     if (!statuses.includes(req.body.statut)) return res.status(400).json({ error: 'Statut de commande invalide.' });
-    const [result] = await pool.query('UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?', [req.body.statut, req.params.id, owner(req)]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Commande introuvable.' });
+    const uid = owner(req);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [orders] = await conn.query(
+      'SELECT id, numero, statut FROM pro_commandes WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
+    const order = orders[0];
+    if (!order) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Commande introuvable.' });
+    }
+    const previousStatus = order.statut;
+    const [result] = await conn.query(
+      'UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?',
+      [req.body.statut, req.params.id, uid]
+    );
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Commande introuvable.' });
+    }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'order.status_changed',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'order',
+      entityId: String(order.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_number: String(order.numero || '').slice(0, 100),
+        previous_status: previousStatus,
+        new_status: req.body.statut
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'commande.statut_modifie', 'commande', req.params.id, { statut: req.body.statut });
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.post('/orders/:id/delivery-note', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
-    const [rows] = await pool.query('SELECT * FROM pro_commandes WHERE id = ? AND user_id = ?', [req.params.id, uid]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [rows] = await conn.query(
+      'SELECT * FROM pro_commandes WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
     const order = rows[0];
-    if (!order) return res.status(404).json({ error: 'Commande introuvable.' });
-    const [clientRows] = await pool.query('SELECT nom, adresse FROM clients WHERE id = ? AND user_id = ?', [order.client_id, uid]);
+    if (!order) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Commande introuvable.' });
+    }
+    const [clientRows] = await conn.query(
+      'SELECT nom, adresse FROM clients WHERE id = ? AND user_id = ?',
+      [order.client_id, uid]
+    );
     const numero = randomRef('BL');
-    const [result] = await pool.query(
+    const [result] = await conn.query(
       'INSERT INTO pro_bons_livraison (user_id, commande_id, numero, date_livraison, destinataire, adresse_livraison, lignes_json, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, order.id, numero, await safeDateForUser(req.body.date_livraison, uid), clientRows[0]?.nom || null, req.body.adresse_livraison || clientRows[0]?.adresse || null, order.lignes_json, String(req.body.notes || '').slice(0, 2000) || null]
     );
-    await pool.query('UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?', ['preparee', order.id, uid]);
+    const previousStatus = order.statut;
+    await conn.query(
+      'UPDATE pro_commandes SET statut = ? WHERE id = ? AND user_id = ?',
+      ['preparee', order.id, uid]
+    );
+    if (previousStatus !== 'preparee') {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'order.status_changed',
+        category: 'billing',
+        severity: 'info',
+        entityType: 'order',
+        entityId: String(order.id),
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          order_number: String(order.numero || '').slice(0, 100),
+          previous_status: previousStatus,
+          new_status: 'preparee'
+        }
+      }, conn);
+    }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'delivery_note.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'delivery_note',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        order_id: Number(order.id),
+        order_number: String(order.numero || '').slice(0, 100),
+        delivery_note_number: numero
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'bon_livraison.cree', 'bon_livraison', result.insertId, { commande_id: order.id, numero });
     res.status(201).json({ id: result.insertId, numero });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.get('/delivery-notes', async (req, res, next) => {
