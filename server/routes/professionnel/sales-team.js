@@ -363,6 +363,25 @@ router.post('/deposits', async (req, res, next) => {
       'INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant) VALUES (?, ?, ?, ?, ?)',
       [uid, invoiceId, numero, await safeDateForUser(req.body.date_emission, uid), amount]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'deposit.created',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'deposit',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_id: Number(invoice.id),
+        invoice_number: String(invoice.numero || '').slice(0, 100),
+        amount,
+        currency: String(invoice.devise || 'FCFA').toUpperCase()
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'acompte.cree', 'acompte', result.insertId, { facture_id: invoiceId, montant: amount });
     res.status(201).json({ id: result.insertId, numero, montant: amount, statut: 'a_encaisser' });
@@ -418,7 +437,7 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     }
     const remaining = Math.max(0, Number(invoice.total) - Number(invoice.montant_paye));
     if (Number(deposit.montant) > remaining + 0.001) { await conn.rollback(); return res.status(409).json({ error: 'Le solde de la facture est devenu inférieur au montant de cet acompte.' }); }
-    await conn.query(
+    const [paymentResult] = await conn.query(
       'INSERT INTO paiements (user_id, facture_id, montant, methode, reference) VALUES (?, ?, ?, ?, ?)',
       [uid, invoice.id, deposit.montant, methode, reference || ('ACOMPTE-' + deposit.numero)]
     );
@@ -426,6 +445,25 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     const status = paid >= Number(invoice.total) ? 'payee' : invoice.statut;
     await conn.query('UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?', [paid, status, invoice.id, uid]);
     await conn.query("UPDATE pro_acomptes SET statut = 'encaisse', methode = ?, reference_paiement = ?, encaisse_le = NOW() WHERE id = ? AND user_id = ?", [methode, reference, deposit.id, uid]);
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'deposit.received',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'deposit',
+      entityId: String(deposit.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_id: Number(invoice.id),
+        payment_id: Number(paymentResult.insertId),
+        amount: Number(deposit.montant),
+        currency: String(invoice.devise || 'FCFA').toUpperCase()
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'acompte.encaisse', 'acompte', deposit.id, { facture_id: invoice.id, montant: deposit.montant, methode });
     queueWebhookEvent(uid, 'payment.received', { invoice_id: invoice.id, montant: Number(deposit.montant), methode, type: 'acompte' }).catch(err => console.warn('Webhook acompte ignoré :', err.message));
@@ -522,6 +560,24 @@ router.post('/payments/:id/refunds', async (req, res, next) => {
       return res.status(400).json({ error: 'Le montant dépasse le paiement non remboursé.' });
     }
     const [result] = await conn.query('INSERT INTO pro_refund_requests (user_id, paiement_id, montant, motif) VALUES (?, ?, ?, ?)', [uid, payment.id, amount, reason]);
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'refund.requested',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'refund_request',
+      entityId: String(result.insertId),
+      outcome: 'pending',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        payment_id: Number(payment.id),
+        invoice_id: Number(payment.facture_id),
+        amount
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'remboursement.demande', 'paiement', payment.id, { montant: amount });
     res.status(201).json({ id: result.insertId, statut: 'a_traiter', message: 'Demande enregistrée. Le remboursement effectif doit être effectué auprès du prestataire de paiement.' });
@@ -555,11 +611,51 @@ router.put('/refunds/:id/status', async (req, res, next) => {
     }
 
     if (statut !== 'rembourse') {
-      const [result] = await pool.query(
+      conn = await pool.getConnection();
+      await conn.beginTransaction();
+      const [refundRows] = await conn.query(
+        `SELECT r.id, r.paiement_id, r.montant, r.statut, p.facture_id, f.devise
+           FROM pro_refund_requests r
+           JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id
+           JOIN factures f ON f.id = p.facture_id AND f.user_id = p.user_id
+          WHERE r.id = ? AND r.user_id = ?
+          LIMIT 1 FOR UPDATE`,
+        [req.params.id, owner(req)]
+      );
+      const refund = refundRows[0];
+      if (!refund || refund.statut !== 'a_traiter') {
+        await conn.rollback();
+        return res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
+      }
+      const [result] = await conn.query(
         'UPDATE pro_refund_requests SET statut = ?, traite_par = ?, traite_le = NOW() WHERE id = ? AND user_id = ? AND statut = ?',
         [statut, actor(req), req.params.id, owner(req), 'a_traiter']
       );
-      if (!result.affectedRows) return res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
+      if (!result.affectedRows) {
+        await conn.rollback();
+        return res.status(404).json({ error: 'Demande introuvable ou déjà traitée.' });
+      }
+      await appendAuditEvent({
+        tenantId: owner(req),
+        actorUserId: actor(req),
+        eventType: 'refund.status_changed',
+        category: 'billing',
+        severity: statut === 'rejete' ? 'medium' : 'info',
+        entityType: 'refund_request',
+        entityId: String(refund.id),
+        outcome: statut === 'rejete' ? 'denied' : 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          status: statut,
+          payment_id: Number(refund.paiement_id),
+          invoice_id: Number(refund.facture_id),
+          amount: Number(refund.montant),
+          currency: String(refund.devise || 'FCFA').toUpperCase()
+        }
+      }, conn);
+      await conn.commit();
     } else {
       conn = await pool.getConnection();
       await conn.beginTransaction();
@@ -620,6 +716,26 @@ router.put('/refunds/:id/status', async (req, res, next) => {
         "UPDATE pro_refund_requests SET statut = 'rembourse', reference_prestataire = ?, traite_par = ?, traite_le = NOW() WHERE id = ? AND user_id = ?",
         [reference, actor(req), refund.id, owner(req)]
       );
+      await appendAuditEvent({
+        tenantId: owner(req),
+        actorUserId: actor(req),
+        eventType: 'refund.status_changed',
+        category: 'billing',
+        severity: 'high',
+        entityType: 'refund_request',
+        entityId: String(refund.id),
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          status: 'rembourse',
+          payment_id: Number(payment.id),
+          invoice_id: Number(invoice.id),
+          amount: Number(refund.montant),
+          currency: String(invoice.devise || 'FCFA').toUpperCase()
+        }
+      }, conn);
       await conn.commit();
     }
 
