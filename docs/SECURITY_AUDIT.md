@@ -98,3 +98,30 @@ Le HEAD #240 a un workflow « Détection de secrets » terminé avec succès. Ce
 ## Recommandation
 
 Maintenir le moindre privilège et les sauvegardes indépendantes comme exigences de sécurité bloquantes. Examiner les diffs et tests du nouveau HEAD de chaque PR après synchronisation, puis faire réaliser une revue humaine orientée menaces : privilèges DDL, séparation des secrets, tenant isolation, replay webhooks, concurrence, restauration et conservation des preuves.
+
+
+## Contrôle ciblé complémentaire — PR #343 sauvegardes Windows
+
+La PR #343 (HEAD `5f9b091d1e9ed122ca41e0bfbe9e80bdfe94cfef`) apporte :
+- une normalisation des guillemets entourant `MYSQLDUMP_PATH) ;
+- `shell=true` uniquement sous Windows pour les wrappers `.cmd/.bat`, chemin de commande explicitement cité ;
+- `shell=false` pour les exécutables `.exe` et sur Linux/macOS ;
+- un smoke test Windows réel qui crée un wrapper `.cmd` temporaire dans un chemin contenant des espaces, l’exécute puis vérifie le code retour et stdout.
+
+Les workflows du HEAD #343 ont été interrogés et sont terminés avec succès : tests Node/MySQL, restauration chiffrée, cluster MySQL/Redis, Socket.IO, recette responsive, publication captures, smoke test Windows, ESLint, audit statique, Gitleaks et ZIP.
+
+Réserve sécurité à conserver : `shell=true` signifie que tous les arguments de commande remis à `spawn` doivent être des valeurs contrôlées. Le code actuel compose les arguments à partir de la configuration d’exploitation (variables DB), et `MYSQLDUMP_PATH` n’est pas une entrée HTTP. Maintenir cette séparation et valider les variables d’environnement dans le déploiement ; ne jamais réutiliser ces arguments avec des valeurs fournies par un utilisateur ou une requête.
+
+## Contrôle ciblé complémentaire — PR #344 verrouillage produit
+
+Le helper `server/utils/product-locking.js` :
+- convertit et filtre les identifiants positifs, déduplique et trie en ordre croissant ;
+- verrouille uniquement les produits du tenant avec `SELECT ... ORDER BY id FOR UPDATE) ;
+- retourne les identifiants effectivement verrouillés ;
+- détache les références absentes/non détenues du tenant sans effacer la désignation, la quantité ou le prix de la ligne.
+
+Les parcours `POST /api/v1/invoices` et `genererFactureDepuisModele` appellent le helper dans leur transaction avant d’écrire les lignes de facture. La suppression de produit verrouille la fiche avant de vérifier stock, mouvements, lignes de facture et achats. Les tests MySQL couvrent création prioritaire (facture conserve le produit, suppression renvoie 409) et suppression prioritaire (génération récurrente conserve les données de ligne mais détache la référence produit).
+
+CI du HEAD #344 `eea303e4694c2cbc254c9801fbfc7eb4e14347ed` : tests, restauration chiffrée, cluster MySQL/Redis, Socket.IO, recette responsive, captures, ESLint, audit statique, Gitleaks et ZIP terminés avec succès.
+
+Réserve : cette revue de code ciblée n’est pas une preuve exhaustive d’absence de deadlock pour toutes les routes stock/catalogue. Conserver l’ordre global des verrous lors de futurs changements et exécuter des tests de concurrence spécifiques à toute nouvelle route qui lie des produits à une facture.
