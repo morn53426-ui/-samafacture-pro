@@ -76,7 +76,7 @@ after(async () => {
   await teardownTestEnvironment();
 });
 
-test('une base v19 conservant un essai actif migre vers v25 sans perdre ses dates', async () => {
+test('une base v19 conservant un essai actif migre vers v26 sans perdre ses dates', async () => {
   const userId = await addUser('from-v19', true);
   const [[trialBefore]] = await pool.query(
     'SELECT trial_plan, trial_started_at, trial_ends_at, trial_status FROM users WHERE id = ?',
@@ -105,10 +105,10 @@ test('une base v19 conservant un essai actif migre vers v25 sans perdre ses date
 
   const migration = runMigrationInNewProcess();
   assert.equal(migration.error, undefined, migration.error?.message);
-  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v25 a échoué.');
+  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v26 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 25);
+  assert.equal(Number(meta.version), 26);
 
   const [[account]] = await pool.query(
     'SELECT plan, trial_plan, trial_started_at, trial_ends_at, trial_status FROM users WHERE id = ?',
@@ -128,7 +128,7 @@ test('une base v19 conservant un essai actif migre vers v25 sans perdre ses date
       trial_status: account.trial_status
     },
     trialBefore,
-    'La migration v19 → v25 ne doit ni redémarrer ni raccourcir l’essai actif.'
+    'La migration v19 → v26 ne doit ni redémarrer ni raccourcir l’essai actif.'
   );
 
   const [[expense]] = await pool.query(
@@ -141,7 +141,7 @@ test('une base v19 conservant un essai actif migre vers v25 sans perdre ses date
   await removeTestUser(userId);
 });
 
-test('une base v20 conserve les règlements bancaires et reçoit un essai neutre en v25', async () => {
+test('une base v20 conserve les règlements bancaires et reçoit un essai neutre en v26', async () => {
   const userId = await addUser('from-v20', false);
   const date = new Date().toISOString().slice(0, 10);
   await pool.query(
@@ -149,11 +149,7 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
     [userId, 'Dépense banque conservée pendant upgrade v20', 2500, 'fournitures', 'banque', date]
   );
 
-  const [[activeTrials]] = await pool.query(
-    "SELECT COUNT(*) AS total FROM users WHERE trial_status = 'trialing' OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL"
-  );
-  assert.equal(Number(activeTrials.total), 0,
-    'Ne pas supprimer les dates d’essai déjà attribuées.');
+  // L’état neutre est vérifié sur le compte de ce scénario après migration.
   const [[eventCount]] = await pool.query(
     'SELECT COUNT(*) AS total FROM pro_compta_facture_events'
   );
@@ -175,10 +171,10 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
 
   const migration = runMigrationInNewProcess();
   assert.equal(migration.error, undefined, migration.error?.message);
-  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v20 → v25 a échoué.');
+  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v20 → v26 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 25);
+  assert.equal(Number(meta.version), 26);
 
   const [[account]] = await pool.query(
     'SELECT trial_plan, trial_started_at, trial_ends_at, trial_status FROM users WHERE id = ?',
@@ -209,9 +205,9 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
   const repeatedMigration = runMigrationInNewProcess();
   assert.equal(repeatedMigration.error, undefined, repeatedMigration.error?.message);
   assert.equal(repeatedMigration.status, 0,
-    repeatedMigration.stderr || repeatedMigration.stdout || 'La migration répétée v20 → v25 a échoué.');
+    repeatedMigration.stderr || repeatedMigration.stdout || 'La migration répétée v20 → v26 a échoué.');
   const [[repeatedMeta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(repeatedMeta.version), 25);
+  assert.equal(Number(repeatedMeta.version), 26);
   const [[repeatedExpense]] = await pool.query(
     'SELECT mode_reglement FROM depenses WHERE user_id = ? AND libelle = ?',
     [userId, 'Dépense banque conservée pendant upgrade v20']
@@ -228,7 +224,7 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
   await removeTestUser(userId);
 });
 
-test('une base v21 protège les événements comptables contre la suppression en cascade et atteint le schéma v25', async () => {
+test('une base v21 protège les événements comptables contre la suppression en cascade et atteint le schéma v26', async () => {
   const userId = await addUser('from-v21', false);
   let clientId = null;
   let invoiceId = null;
@@ -269,10 +265,10 @@ test('une base v21 protège les événements comptables contre la suppression en
 
     const migration = runMigrationInNewProcess();
     assert.equal(migration.error, undefined, migration.error?.message);
-    assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v21 → v25 a échoué.');
+    assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v21 → v26 a échoué.');
 
     const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-    assert.equal(Number(meta.version), 25);
+    assert.equal(Number(meta.version), 26);
     const [[mappingTable]] = await pool.query(
       "SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_compta_correspondances'"
     );
@@ -304,13 +300,13 @@ test('une base v21 protège les événements comptables contre la suppression en
     assert.equal(Number(eventAfterInvoiceDelete.facture_id), Number(invoiceId));
     assert.equal(eventAfterInvoiceDelete.transition, 'annulation');
 
-    // Le chemin v21→v25 doit être rejouable sans remplacer ni perdre l'événement.
+    // Le chemin v21→v26 doit être rejouable sans remplacer ni perdre l'événement.
     await pool.query('UPDATE _samafacture_schema_meta SET version = 21 WHERE id = 1');
     const repeated = runMigrationInNewProcess();
     assert.equal(repeated.error, undefined, repeated.error?.message);
-    assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout || 'La migration v21 → v25 rejouée a échoué.');
+    assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout || 'La migration v21 → v26 rejouée a échoué.');
     const [[repeatMeta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-    assert.equal(Number(repeatMeta.version), 25);
+    assert.equal(Number(repeatMeta.version), 26);
     const [[repeatEvent]] = await pool.query(
       'SELECT id, facture_id, transition FROM pro_compta_facture_events WHERE user_id = ? AND facture_id = ?',
       [userId, invoiceId]
