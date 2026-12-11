@@ -86,6 +86,33 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
   assert.equal(paymentLink.status, 201, paymentLink.text);
   assert.ok(paymentLink.body.url);
 
+  const deposit = await request(app)
+    .post('/api/pro/deposits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 1500 });
+  assert.equal(deposit.status, 201, deposit.text);
+  const receivedDeposit = await request(app)
+    .post('/api/pro/deposits/' + deposit.body.id + '/receive')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ methode: 'especes' });
+  assert.equal(receivedDeposit.status, 200, receivedDeposit.text);
+
+  const [paymentsForRefund] = await pool.query(
+    'SELECT id FROM paiements WHERE user_id = ? AND facture_id = ? ORDER BY id DESC LIMIT 1',
+    [accountId, invoiceId]
+  );
+  assert.equal(paymentsForRefund.length, 1);
+  const refundRequest = await request(app)
+    .post('/api/pro/payments/' + paymentsForRefund[0].id + '/refunds')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ montant: 300, motif: 'Motif remboursement privé à ne pas journaliser' });
+  assert.equal(refundRequest.status, 201, refundRequest.text);
+  const approvedRefund = await request(app)
+    .put('/api/pro/refunds/' + refundRequest.body.id + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'approuve' });
+  assert.equal(approvedRefund.status, 200, approvedRefund.text);
+
   const cashRegister = await request(app)
     .post('/api/pro/cash/registers')
     .set('Authorization', 'Bearer ' + token)
@@ -109,16 +136,24 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
     'credit_note.created',
     'credit_note.status_changed',
     'payment_link.created',
+    'deposit.created',
+    'deposit.received',
+    'refund.requested',
+    'refund.status_changed',
     'cash_register.created',
     'cash_operation.created'
   ];
   const [events] = await pool.query(
-    'SELECT id, event_type, entity_id, outcome, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type IN (?, ?, ?, ?, ?, ?, ?) ORDER BY chain_sequence',
+    `SELECT id, event_type, entity_id, outcome, metadata_json
+       FROM pro_audit_events
+      WHERE tenant_scope_id = ? AND event_type IN (${eventTypes.map(() => '?').join(', ')})
+      ORDER BY chain_sequence`,
     [accountId, ...eventTypes]
   );
   assert.deepEqual(events.map(row => row.event_type), eventTypes);
   assert.deepEqual(events.map(row => row.outcome), [
-    'success', 'success', 'success', 'denied', 'success', 'success', 'success'
+    'success', 'success', 'success', 'denied', 'success',
+    'success', 'success', 'pending', 'success', 'success', 'success'
   ]);
 
   const metadata = events.map(row => typeof row.metadata_json === 'string'
@@ -129,11 +164,15 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
   assert.equal(metadata[1].status, 'valide');
   assert.equal(metadata[3].status, 'rejete');
   assert.equal(Number(metadata[4].amount), 2000);
-  assert.equal(metadata[5].name, 'Caisse audit');
-  assert.equal(Number(metadata[6].amount), 250);
+  assert.equal(Number(metadata[5].amount), 1500);
+  assert.equal(Number(metadata[6].amount), 1500);
+  assert.equal(Number(metadata[7].amount), 300);
+  assert.equal(metadata[8].status, 'approuve');
+  assert.equal(metadata[9].name, 'Caisse audit');
+  assert.equal(Number(metadata[10].amount), 250);
 
   const serializedMetadata = JSON.stringify(metadata);
-  assert.doesNotMatch(serializedMetadata, /Motif privé|REFERENCE-CAISSE-PRIVEE|paiement\.html\?token=/i);
+  assert.doesNotMatch(serializedMetadata, /Motif privé|Motif remboursement privé|REFERENCE-CAISSE-PRIVEE|paiement\.html\?token=/i);
   assert.doesNotMatch(serializedMetadata, /[a-f0-9]{64}/i,
     'les tokens et hashes de lien ne doivent pas être copiés dans les métadonnées métier');
 
