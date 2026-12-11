@@ -2,7 +2,7 @@ name: Audit statique — code inutilisé
 
 on:
   pull_request:
-    branches: ['integration/security-alerts-lot2-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'fix/preserve-backups-no-auto-prune-20261209', 'integration/security-alert-guards-v27-20261209', 'fix/product-lock-public-recurring-20261210', 'fix/audit-ledger-public-api-recurring-20261210', 'feat/audit-ledger-expenses-provider-payments-20261210', 'feat/audit-ledger-refunds-deposits-20261210', 'feat/audit-ledger-credit-notes-cash-20261210', 'feat/audit-ledger-payment-gateway-config-20261210', 'feat/audit-ledger-trial-lifecycle-20261210']
+    branches: ['integration/security-alerts-lot2-v27-20261209', main, 'feat/compliance-audit-ledger-lot1-20261126', 'integration/audit-ledger-hardening-20261209', 'fix/preserve-backups-no-auto-prune-20261209', 'integration/security-alert-guards-v27-20261209', 'fix/product-lock-public-recurring-20261210', 'fix/audit-ledger-public-api-recurring-20261210', 'feat/audit-ledger-expenses-provider-payments-20261210', 'feat/audit-ledger-refunds-deposits-20261210', 'feat/audit-ledger-credit-notes-cash-20261210', 'feat/audit-ledger-payment-gateway-config-20261210', 'feat/audit-ledger-trial-lifecycle-20261210', 'fix/trial-seven-days-parent-331']
     paths:
       - 'server/**'
       - 'mobile/**'
