@@ -339,3 +339,22 @@ La PR #350 avait été créée comme enfant de l'ancien HEAD #348 `02b43e5...`. 
 La PR documentaire `docs/technical-audit-20261211` a terminé le run [48744940316](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48744940316) avec `completed/success) : 875 tests, 873 passés, 0 échec, 2 ignorés ; restauration réelle, cluster MySQL/Redis, Socket.IO inter-serveurs et recette responsive réussis. 182 captures sur 7 largeurs. Artefact 16500084786, SHA-256 `4e496e993111bffaf74bf0886eef2945737c624729f77224ec224e5d26b909b6`, expiration 25 décembre 2026 08:34:23 UTC.
   
 La mise à jour documentaire présente déclenchera une nouvelle CI ; le succès ci-dessus est strictement associé au HEAD `798717ed...`.
+
+
+## Mise à jour — preuve CI #347 et évolution #348, 11 décembre 2026
+
+### Validation documentaire #347
+HEAD `0a50138e246ae45272943104f88af6f37d32d5ca), run [48746708053](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48746708053) : succès complet. 875 tests, 873 passés, 0 échec, 2 ignorés. Restauration chiffrée réelle, démarrage cluster MySQL/Redis, Socket.IO multi-instance et recette responsive worst réussis. 182 captures, 7 largeurs. Artefact 16501813109, SHA-256 `64ea0de73115e8f89707c79c5598342b05029089c967607113fdbb3bf90421a8`, expire le 25 décembre 2026 à 08:45:06 UTC.
+
+### PR #348 — HEAD exact courant
+`17d4c920e842779025ee60ea4067a89b8b652977), base `main` (`59a4a383...`), compare GitHub `ahead`, 25 commits en avance et 0 en retard. PR ouverte en brouillon, mergeable.
+- ZIP 48747856726, Gitleaks 48747856819, audit statique 48747856725, ESLint 48747856940 : réussis.
+- Tests Node/MySQL 48747856850 : en cours au dernier relevé, avant l'exécution des tests (étape construction Docker).
+
+### Couverture HMAC étendue
+#348 ajoute dans la même transaction les événements de création et d'encaissement d'acompte, demande de remboursement et transition de remboursement. Le test porte désormais sur 11 événements et contrôle les résultats, les métadonnées sans motif privé et l'export PDF binaire. La protection des dates d'essai actives dans le scénario v20 est aussi conservée.
+
+### PR #350
+Les six fichiers de tests de #350 ont été comparés à ceux du HEAD #348 : cinq identiques au premier contrôle ; le dernier écart était l'assertion des essais actifs et a maintenant été repris dans #348. Après normalisation du commentaire supplémentaire et des lignes vides, les six fichiers sont équivalents. La PR #350 reste ouverte en brouillon sur l'ancienne base ; aucun changement unique à intégrer. Ne pas fermer ou supprimer la PR/branche sans autorisation.
+
+Les blocages #240 (79 ahead / 13 behind) et le conflit de lignées v26/#301 v28 restent inchangés.
