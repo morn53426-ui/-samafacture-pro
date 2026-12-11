@@ -156,3 +156,14 @@ La relecture des logs après la fin du run confirme, sur le HEAD `8ed12e482e0b16
 Lien du run : [Tests automatisés — consolidation v2](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/48752640780).
 
 Le nombre exact de tests est maintenant établi pour cette branche. Les deux tests ignorés sont ceux du runner Node général ; le test de restauration est exécuté séparément et passe.
+
+
+## 8. Tests ajoutés, en attente de CI — PR #353
+
+Sur le HEAD `e54abe9476f05ea255d5166d38a8ce3774dd6bac`, la PR #353 ajoute des scénarios pour :
+- vérifier les événements signés `order.created`, `order.status_changed` et `delivery_note.created` ;
+- vérifier les métadonnées sans notes ou texte privé ;
+- vérifier l'intégrité de la chaîne après la séquence complète ;
+- provoquer une clé/keyring HMAC invalide et vérifier que création de commande, changement de statut et création du bon sont annulés.
+
+Ces tests sont ajoutés au code, mais **ne sont pas encore exécutés avec preuve CI sur ce SHA**. Aucun résultat positif n'est annoncé à ce stade.
