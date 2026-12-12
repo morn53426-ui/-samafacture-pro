@@ -414,6 +414,26 @@ describe('Mode hors ligne — création en ligne et coupure pendant l’envoi', 
   let h;
   beforeEach(async () => { h = createHarness(); await tick(); });
 
+  test('requestRaw centralise les en-têtes d’authentification pour les téléchargements binaires', async () => {
+    h.localStorage.setItem('sf_company_owner', '99');
+    h.fetchImpl = async () => jsonResponse(200, { file: true });
+
+    const response = await h.Api.requestRaw('/pro/documents/42/download', { cache: 'no-store' });
+
+    assert.equal(response.status, 200);
+    assert.equal(h.fetchCalls.length, 1);
+    const call = h.fetchCalls[0];
+    assert.ok(call.url.endsWith('/api/pro/documents/42/download'));
+    assert.equal(call.options.credentials, 'same-origin',
+      'les cookies web sont autorisés en same-origin, jamais ajoutés aux API distantes par défaut');
+    assert.equal(call.options.cache, 'no-store');
+    assert.equal(call.options.headers.Authorization, 'Bearer jeton-test',
+      'la phase A doit préserver le Bearer historique');
+    assert.equal(call.options.headers['X-Requested-With'], 'SamaFacturePro');
+    assert.equal(call.options.headers['X-SF-Company-Owner'], '99',
+      'le téléchargement doit conserver le cloisonnement de société sélectionnée');
+  });
+
   test('en ligne, la création part normalement avec une Idempotency-Key et n’est pas mise en file', async () => {
     h.fetchImpl = async () => jsonResponse(201, { client: { id: 12, nom: 'Awa' } });
     const result = await h.Api.post('/clients', { nom: 'Awa' });
