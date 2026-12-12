@@ -124,6 +124,37 @@ test('API publique et portail client signent leur activité avec le bon type d�
   assert.equal(Number(apiEventCount.total), 1,
     'un rejeu idempotent ne doit produire ni seconde facture ni second événement HMAC');
 
+  const concurrentIdempotencyKey = 'api-portal-audit-concurrent-0001';
+  const concurrentPayload = {
+    client_id: clientId,
+    lignes: [{ designation: 'Prestation API concurrente', quantite: 1, prix_unitaire: 18000, tva: 18 }]
+  };
+  const concurrentRequests = await Promise.all([1, 2].map(() => request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKey)
+    .set('Idempotency-Key', concurrentIdempotencyKey)
+    .send(concurrentPayload)));
+  assert.deepEqual(
+    concurrentRequests.map(response => response.status).sort((a, b) => a - b),
+    [200, 201],
+    'deux requêtes simultanées doivent créer une facture et rejouer la même facture'
+  );
+  const concurrentInvoiceIds = concurrentRequests.map(response => Number(response.body.facture.id));
+  assert.equal(concurrentInvoiceIds[0], concurrentInvoiceIds[1],
+    'les requêtes concurrentes doivent retourner le même identifiant de facture');
+  const [[concurrentInvoiceCount]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM factures WHERE user_id = ? AND idempotency_key = ?',
+    [userId, concurrentIdempotencyKey]
+  );
+  assert.equal(Number(concurrentInvoiceCount.total), 1,
+    'une clé d’idempotence concurrente ne doit créer qu’une facture');
+  const [[concurrentAuditCount]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [userId, concurrentInvoiceIds[0]]
+  );
+  assert.equal(Number(concurrentAuditCount.total), 1,
+    'une création concurrente idempotente ne doit créer qu’un événement HMAC');
+
   const [[apiEvent]] = await pool.query(
     "SELECT actor_user_id, actor_kind, entity_id, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ? ORDER BY chain_sequence DESC LIMIT 1",
     [userId, apiInvoice.body.facture.id]
