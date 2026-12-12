@@ -964,6 +964,10 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       'SELECT produit_id, quantite FROM facture_lignes WHERE facture_id = ? AND produit_id IS NOT NULL',
       [devis.id]
     );
+    const [[lineStats]] = await conn.query(
+      'SELECT COUNT(*) AS line_count FROM facture_lignes WHERE facture_id = ?',
+      [devis.id]
+    );
     await appliquerAjustementsStock(
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
@@ -984,7 +988,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
         source_document_type: 'devis',
         currency: devis.devise,
         total: Number(devis.total),
-        line_count: lignesDevis.length
+        line_count: Number(lineStats.line_count)
       }
     }, conn);
 
