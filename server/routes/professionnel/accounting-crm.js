@@ -2,6 +2,7 @@ const { SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } = requi
 const crypto = require('crypto');
 const { isSmtpConfigured, sendMail } = require('../../config/mailer');
 const { pool } = require('../../config/db');
+const { appendAuditEvent } = require('../../utils/audit-ledger');
 const {
   ACCOUNTING_SALE_MAPPING_KEYS,
   actor,
@@ -67,6 +68,7 @@ router.get('/accounting/mappings', async (req, res, next) => {
 });
 
 router.put('/accounting/mappings', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
     const sourceType = String(req.body.type_source || '').trim().toLowerCase();
@@ -93,30 +95,60 @@ router.put('/accounting/mappings', async (req, res, next) => {
     const accountIdValue = Number(req.body.compte_id);
     if (!idOk(accountIdValue)) return res.status(400).json({ error: 'Compte comptable invalide.' });
     const expectedClass = sourceType === 'vente' ? 7 : 6;
-    const [accountRows] = await pool.query(
-      'SELECT id, code, libelle, classe FROM pro_compta_comptes WHERE id = ? AND user_id = ? AND actif = 1 LIMIT 1',
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [accountRows] = await conn.query(
+      'SELECT id, code, libelle, classe FROM pro_compta_comptes WHERE id = ? AND user_id = ? AND actif = 1 LIMIT 1 FOR UPDATE',
       [accountIdValue, uid]
     );
     const account = accountRows[0];
-    if (!account) return res.status(404).json({ error: 'Compte actif introuvable dans cette entreprise.' });
+    if (!account) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Compte actif introuvable dans cette entreprise.' });
+    }
     if (Number(account.classe) !== expectedClass) {
+      await conn.rollback();
       return res.status(400).json({
         error: 'Une vente doit être affectée à un compte de classe 7 et une dépense à un compte de classe 6.',
         code: 'CLASSE_COMPTE_CORRESPONDANCE_INVALIDE'
       });
     }
 
-    await pool.query(
+    await conn.query(
       'INSERT INTO pro_compta_correspondances (user_id, type_source, cle_source, compte_id) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE compte_id = VALUES(compte_id)',
       [uid, sourceType, sourceKey, accountIdValue]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'accounting.mapping.updated',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'accounting_mapping',
+      entityId: sourceType + ':' + crypto.createHash('sha256').update(sourceKey).digest('hex').slice(0, 24),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_type: sourceType,
+        account_code: account.code,
+        account_class: expectedClass
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'comptabilite.correspondance_modifiee', 'compte', accountIdValue, {
       type_source: sourceType,
       cle_source: sourceKey,
       code_compte: account.code
     });
     res.json({ success: true, correspondance: { type_source: sourceType, cle_source: sourceKey, compte_id: account.id, code: account.code, libelle: account.libelle } });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.post('/accounting/accounts', async (req, res, next) => {
