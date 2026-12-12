@@ -9,7 +9,7 @@
 | # | Risque | Impact | Propriétaire | Échéance | Statut | Preuve attendue |
 |---|---|---|---|---|---|---|
 | P0-1 | CGU, confidentialité, sous-traitants et durées non validés | Sanction CDP/RGPD, litige, refus de paiement | _à nommer_ | _à fixer_ | Ouvert | Documents datés, revus juridiquement, publiés |
-| P0-2 | Export et suppression de compte absents | Droits des personnes non démontrables | _à nommer_ | _à fixer_ | Ouvert | Routes + UI + test de suppression avec conservation légale |
+| P0-2 | Export complet des données et suppression du compte absents (réinitialisation métier seule disponible) | Droits des personnes non démontrables | _à nommer_ | _à fixer_ | Ouvert — reset métier protégé présent | Export portable + workflow de clôture avec règles de conservation et tests |
 | P0-3 | Sauvegarde hors site manuelle, restauration non prouvée | Perte définitive de données | _à nommer_ | _à fixer_ | Ouvert | Copie distante chiffrée, alerte, rapport de restauration daté |
 | P0-4 | JWT dans `localStorage`, CSP `unsafe-inline` | Vol de session par XSS | _à nommer_ | _à fixer_ | Ouvert | Web cookie-only, scripts inline extraits, CSP sans `unsafe-inline` |
 | P0-5 | Email non vérifié, admin sans 2FA | Usurpation d'adresse, prise de contrôle admin | _à nommer_ | _à fixer_ | Ouvert | `email_verified_at`, flux de vérification, TOTP admin testé |
@@ -41,3 +41,16 @@ Les éléments P2/P3 sont suivis dans le backlog produit et ne bloquent pas une 
 - Tout P0 doit avoir un propriétaire nommé et une date, même provisoire.
 - Un risque accepté doit être écrit avec la signature de l'exploitant.
 - Ne jamais marquer « clos » sans preuve archivée.
+
+
+## Précision de vérification — P0-2 (12 décembre 2026)
+
+L'état du code sur `main` distingue trois opérations différentes :
+
+- **Réinitialisation métier existante :** `DELETE /api/auth/donnees` dans `server/routes/auth.js`. Elle ne supprime pas le compte utilisateur ni les informations de l'entreprise. Elle supprime seulement certains brouillons/données métier lorsqu'aucun historique protégé n'est présent.
+- **Protection de l'historique :** la route verrouille le compte et les tables principales dans une transaction, vérifie les factures émises, paiements, écritures/lignes comptables, contrepassations, avoirs, acomptes, remboursements, liens et sessions de paiement, mouvements/stock, commandes/réceptions, factures récurrentes, accès et décisions portail, activités CRM, documents liés, journaux d'audit et opérations de caisse. Si un historique protégé existe, la transaction est annulée et la route retourne HTTP 409 avec `RESET_HISTORIQUE_PROTEGE`.
+- **Tests existants :** `server/tests/auth-reset-history-guard.test.js` vérifie les refus et la conservation effective des données, le chemin de réinitialisation d'un compte sans historique et une course concurrente avec création de facture.
+- **Export portable complet :** aucune route ou interface d'export de l'ensemble des données du compte n'a été trouvée dans le relevé des routes `server/routes/auth.js` et des recherches de code effectuées.
+- **Suppression du compte :** aucune route de suppression du compte authentifié n'a été trouvée dans `server/routes/auth.js`. `DELETE /api/auth/donnees` ne doit pas être présenté comme une suppression de compte.
+
+Le risque P0-2 reste donc **ouvert**. Le reset métier existant est une protection utile, mais ne prouve ni la portabilité complète des données ni un processus de clôture/suppression de compte. Toute implémentation future devra définir la conservation des pièces comptables, journaux append-only, sauvegardes, obligations de rétention et éventuelles anonymisations avant d'autoriser une suppression définitive. Cette précision est un constat technique, pas une conclusion juridique.
