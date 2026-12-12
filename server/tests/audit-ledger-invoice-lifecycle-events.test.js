@@ -153,7 +153,7 @@ test('le cycle devis/facture signe création, conversion, duplication, statut et
     document_type: 'facture',
     previous_status: 'en_attente',
     new_status: 'annulee',
-    accounting_transition: null
+    accounting_transition: 'annulation'
   });
   assert.deepEqual(metadata[5], {
     deleted: true,
