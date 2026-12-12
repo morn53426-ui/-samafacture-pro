@@ -127,6 +127,10 @@ test('le CRUD des dépenses signe ses mutations, respecte idempotence et rollbac
     'SELECT COUNT(*) AS total FROM depenses WHERE user_id = ?',
     [userId]
   );
+  const [[createdEventCountBefore]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'expense.created'",
+    [userId]
+  );
   const previousKeyring = process.env.AUDIT_LOG_HMAC_KEYRING;
   const failedKey = 'expense-audit-rollback-0001';
   try {
@@ -155,15 +159,16 @@ test('le CRUD des dépenses signe ses mutations, respecte idempotence et rollbac
     'SELECT COUNT(*) AS total FROM idempotency_receipts WHERE user_id = ? AND scope = ? AND idempotency_key = ?',
     [userId, 'depenses', failedKey]
   );
-  const [[failedEventCount]] = await pool.query(
-    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'expense.created' AND metadata_json LIKE '%7000%'",
+  const [[createdEventCountAfter]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'expense.created'",
     [userId]
   );
   assert.equal(Number(expenseCountAfter.total), Number(expenseCountBefore.total),
     'le rollback HMAC doit annuler la création métier');
   assert.equal(Number(receiptCount.total), 0,
     'la réservation idempotence doit être annulée avec la transaction métier');
-  assert.equal(Number(failedEventCount.total), 0);
+  assert.equal(Number(createdEventCountAfter.total), Number(createdEventCountBefore.total),
+    'le rollback ne doit laisser aucun événement expense.created');
 });
 
 after(async () => {

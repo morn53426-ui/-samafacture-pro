@@ -197,10 +197,10 @@ router.put('/:id', async (req, res, next) => {
     const changedFields = [];
     if (libelle !== undefined && String(libelle).trim() !== existing.libelle) changedFields.push('libelle');
     if (montant !== undefined && Number(positiveNumber(montant, existing.montant)) !== Number(existing.montant)) changedFields.push('montant');
-    if (categorie !== undefined && categorie !== existing.categorie) changedFields.push('categorie');
-    if (modeReglement !== (existing.mode_reglement || 'caisse')) changedFields.push('mode_reglement');
+    if (categorie !== undefined && (categorie ?? existing.categorie) !== existing.categorie) changedFields.push('categorie');
+    if (modeReglement !== existing.mode_reglement) changedFields.push('mode_reglement');
     if (date_depense !== undefined && String(date_depense).slice(0, 10) !== String(existing.date_depense).slice(0, 10)) changedFields.push('date_depense');
-    if (notes !== undefined && notes !== existing.notes) changedFields.push('notes');
+    if (notes !== undefined && (notes ?? existing.notes) !== existing.notes) changedFields.push('notes');
 
     await conn.query(
       'UPDATE depenses SET libelle=?, montant=?, categorie=?, mode_reglement=?, date_depense=?, notes=? WHERE id = ? AND user_id = ?',
