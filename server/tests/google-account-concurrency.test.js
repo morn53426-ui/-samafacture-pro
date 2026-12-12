@@ -183,6 +183,12 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
       : started[0].metadata_json;
     assert.equal(startMetadata.duration_days, TRIAL_DAYS);
     assert.equal(startMetadata.trial_plan, 'pro');
+    const [[trialDuration]] = await pool.query(
+      'SELECT TIMESTAMPDIFF(SECOND, trial_started_at, trial_ends_at) AS seconds FROM users WHERE id = ?',
+      [userId]
+    );
+    assert.equal(Number(trialDuration.seconds), TRIAL_DAYS * 24 * 60 * 60,
+      'une création de compte Google doit recevoir exactement quinze jours');
 
     await pool.query(
       'UPDATE users SET trial_ends_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND) WHERE id = ?',
