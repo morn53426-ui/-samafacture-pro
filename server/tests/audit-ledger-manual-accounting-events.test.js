@@ -232,7 +232,7 @@ test('un échec HMAC annule la correspondance et l’écriture manuelle', async 
     "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'accounting.manual_entry.created'",
     [userId]
   );
-  const previousKeyring = process.env.AUDIT_LOG_HMAC_KEYRING;
+  const previousKeyringForEntry = process.env.AUDIT_LOG_HMAC_KEYRING;
   try {
     process.env.AUDIT_LOG_HMAC_KEYRING = '{invalid-json';
     const failedEntry = await request(app)
@@ -249,8 +249,8 @@ test('un échec HMAC annule la correspondance et l’écriture manuelle', async 
       });
     assert.equal(failedEntry.status, 500, failedEntry.text);
   } finally {
-    if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
-    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
+    if (previousKeyringForEntry === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyringForEntry;
   }
 
   const [[entryCountAfter]] = await pool.query(
