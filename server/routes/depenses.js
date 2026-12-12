@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { positiveNumber } = require('../utils/validation');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 
 const router = express.Router();
@@ -113,6 +114,21 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
       [req.tenantId, libelle, positiveNumber(montant, 0), categorie || null, modeReglement, date_depense || new Date().toISOString().slice(0, 10), notes || null]
     );
     const [rows] = await conn.query('SELECT * FROM depenses WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'expense.created',
+      category: 'finance',
+      entityType: 'expense',
+      entityId: result.insertId,
+      outcome: 'success',
+      metadata: {
+        amount: Number(positiveNumber(montant, 0)),
+        payment_method: modeReglement,
+        has_category: Boolean(String(categorie || '').trim()),
+        has_notes: Boolean(String(notes || '').trim())
+      }
+    }, conn);
     if (ownsConnection) await conn.commit();
     res.status(201).json({ depense: rows[0] });
   } catch (err) {
@@ -178,6 +194,14 @@ router.put('/:id', async (req, res, next) => {
       await conn.rollback();
       return res.status(400).json({ error: 'Le mode de règlement doit être caisse ou banque.', code: 'MODE_REGLEMENT_INVALIDE' });
     }
+    const changedFields = [];
+    if (libelle !== undefined && String(libelle).trim() !== existing.libelle) changedFields.push('libelle');
+    if (montant !== undefined && Number(positiveNumber(montant, existing.montant)) !== Number(existing.montant)) changedFields.push('montant');
+    if (categorie !== undefined && categorie !== existing.categorie) changedFields.push('categorie');
+    if (modeReglement !== (existing.mode_reglement || 'caisse')) changedFields.push('mode_reglement');
+    if (date_depense !== undefined && String(date_depense).slice(0, 10) !== String(existing.date_depense).slice(0, 10)) changedFields.push('date_depense');
+    if (notes !== undefined && notes !== existing.notes) changedFields.push('notes');
+
     await conn.query(
       'UPDATE depenses SET libelle=?, montant=?, categorie=?, mode_reglement=?, date_depense=?, notes=? WHERE id = ? AND user_id = ?',
       [
@@ -192,6 +216,18 @@ router.put('/:id', async (req, res, next) => {
       ]
     );
     const [rows] = await conn.query('SELECT * FROM depenses WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    if (changedFields.length) {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'expense.updated',
+        category: 'finance',
+        entityType: 'expense',
+        entityId: existing.id,
+        outcome: 'success',
+        metadata: { changed_fields: changedFields }
+      }, conn);
+    }
     await conn.commit();
     res.json({ depense: rows[0] });
   } catch (err) {
@@ -243,6 +279,16 @@ router.delete('/:id', async (req, res, next) => {
       });
     }
     await conn.query('DELETE FROM depenses WHERE id = ? AND user_id = ?', [existingRows[0].id, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'expense.deleted',
+      category: 'finance',
+      entityType: 'expense',
+      entityId: existingRows[0].id,
+      outcome: 'success',
+      metadata: { deleted: true }
+    }, conn);
     await conn.commit();
     res.json({ success: true });
   } catch (err) {
