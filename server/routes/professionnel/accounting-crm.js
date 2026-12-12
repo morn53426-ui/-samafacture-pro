@@ -2,6 +2,7 @@ const { SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } = requi
 const crypto = require('crypto');
 const { isSmtpConfigured, sendMail } = require('../../config/mailer');
 const { pool } = require('../../config/db');
+const { appendAuditEvent } = require('../../utils/audit-ledger');
 const {
   ACCOUNTING_SALE_MAPPING_KEYS,
   actor,
@@ -497,15 +498,40 @@ router.post('/clients/:id/portal', async (req, res, next) => {
 });
 
 router.delete('/clients/:id/portal', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
-    const [result] = await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query(
       'UPDATE pro_customer_portal_access SET revoked_at = NOW() WHERE user_id = ? AND client_id = ? AND revoked_at IS NULL',
       [uid, req.params.id]
     );
+    if (result.affectedRows > 0) {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'customer_portal.access.revoked',
+        category: 'crm',
+        severity: 'medium',
+        entityType: 'customer_portal_access',
+        entityId: req.params.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: { revoked_count: Number(result.affectedRows) }
+      }, conn);
+    }
+    await conn.commit();
     await audit(req, 'portail.client_revoque', 'client', req.params.id, { acces_revoques: result.affectedRows });
     res.json({ success: true, acces_revoques: result.affectedRows });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.get('/crm/overview', async (req, res, next) => {
@@ -548,6 +574,7 @@ router.get('/crm/activities', async (req, res, next) => {
 });
 
 router.post('/crm/activities', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req), clientId = Number(req.body.client_id);
     const types = ['note','appel','reunion','email','tache','relance'];
@@ -558,30 +585,93 @@ router.post('/crm/activities', async (req, res, next) => {
     if (!idOk(clientId) || !types.includes(type) || !titre || (dueAt && Number.isNaN(dueAt.getTime()))) {
       return res.status(400).json({ error: 'Client, type, titre et date de rappel valide sont requis.' });
     }
-    const [clients] = await pool.query('SELECT id FROM clients WHERE id = ? AND user_id = ?', [clientId, uid]);
-    if (!clients.length) return res.status(404).json({ error: 'Client introuvable dans cette entreprise.' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [clients] = await conn.query(
+      'SELECT id FROM clients WHERE id = ? AND user_id = ? FOR UPDATE',
+      [clientId, uid]
+    );
+    if (!clients.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Client introuvable dans cette entreprise.' });
+    }
     const statut = type === 'tache' || dueAt ? 'a_faire' : 'terminee';
-    const [result] = await pool.query(
+    const [result] = await conn.query(
       'INSERT INTO pro_crm_activities (user_id, client_id, acteur_user_id, type, titre, description, statut, due_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, clientId, actor(req), type, titre, description, statut, dueAt, statut === 'terminee' ? new Date() : null]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'crm.activity.created',
+      category: 'crm',
+      entityType: 'crm_activity',
+      entityId: result.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        client_id: clientId,
+        activity_type: type,
+        initial_status: statut,
+        due_date_set: Boolean(dueAt),
+        description_present: Boolean(description)
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'crm.activite_creee', 'client', clientId, { activite_id: result.insertId, type });
     res.status(201).json({ id: result.insertId, client_id: clientId, type, titre, statut });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.put('/crm/activities/:id', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
-    const [rows] = await pool.query('SELECT id, statut FROM pro_crm_activities WHERE id = ? AND user_id = ?', [req.params.id, uid]);
-    if (!rows.length) return res.status(404).json({ error: 'Activité CRM introuvable.' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [rows] = await conn.query(
+      'SELECT id, statut, titre, description, due_at FROM pro_crm_activities WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
+    if (!rows.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Activité CRM introuvable.' });
+    }
     const current = rows[0], status = req.body.statut;
-    if (status !== undefined && !['a_faire','terminee','annulee'].includes(status)) return res.status(400).json({ error: 'Statut CRM invalide.' });
+    if (status !== undefined && !['a_faire','terminee','annulee'].includes(status)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Statut CRM invalide.' });
+    }
     const title = req.body.titre === undefined ? null : String(req.body.titre).trim().slice(0, 190);
-    if (title !== null && !title) return res.status(400).json({ error: 'Le titre ne peut pas être vide.' });
+    if (title !== null && !title) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Le titre ne peut pas être vide.' });
+    }
     const dueAt = req.body.due_at === undefined ? null : (req.body.due_at ? new Date(req.body.due_at) : null);
-    if (dueAt && Number.isNaN(dueAt.getTime())) return res.status(400).json({ error: 'Date de rappel invalide.' });
-    await pool.query(
+    if (dueAt && Number.isNaN(dueAt.getTime())) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Date de rappel invalide.' });
+    }
+
+    const changedFields = [];
+    if (title !== null && title !== current.titre) changedFields.push('titre');
+    if (req.body.description !== undefined &&
+        optionalText(req.body.description, 10000) !== current.description) changedFields.push('description');
+    if (status !== undefined && status !== current.statut) changedFields.push('statut');
+    if (req.body.due_at !== undefined) {
+      const oldDueAt = current.due_at ? new Date(current.due_at).getTime() : null;
+      const newDueAt = dueAt ? dueAt.getTime() : null;
+      if (oldDueAt !== newDueAt) changedFields.push('due_at');
+    }
+
+    await conn.query(
       `UPDATE pro_crm_activities SET
        titre = COALESCE(?, titre),
        description = CASE WHEN ? = 1 THEN ? ELSE description END,
@@ -594,9 +684,33 @@ router.put('/crm/activities/:id', async (req, res, next) => {
        req.body.due_at !== undefined ? 1 : 0, dueAt,
        req.params.id, uid]
     );
+    if (changedFields.length) {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'crm.activity.updated',
+        category: 'crm',
+        entityType: 'crm_activity',
+        entityId: current.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          changed_fields: changedFields,
+          resulting_status: status || current.statut
+        }
+      }, conn);
+    }
+    await conn.commit();
     await audit(req, 'crm.activite_modifiee', 'activite', req.params.id, { statut: status || current.statut });
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 /* ---------------------- CONTEXTE ENTREPRISE ---------------------------- */
@@ -638,7 +752,7 @@ router.put('/localization', async (req, res, next) => {
     // Le changement de devise partage le verrou de compte utilisé par les
     // créations de commandes, d'achats et de factures.
     const [[company]] = await conn.query(
-      'SELECT devise FROM users WHERE id = ? FOR UPDATE',
+      'SELECT pays_code, langue, devise, fuseau_horaire, format_date, regime_fiscal FROM users WHERE id = ? FOR UPDATE',
       [uid]
     );
     if (!company) {
@@ -682,6 +796,37 @@ router.put('/localization', async (req, res, next) => {
       'UPDATE users SET pays_code = ?, langue = ?, locale = ?, devise = ?, fuseau_horaire = ?, format_date = ?, regime_fiscal = ? WHERE id = ?',
       [country, language, locale, currency, timezone, dateFormat, taxRegime, uid]
     );
+    const changedFields = [
+      ['pays_code', String(company.pays_code || 'SN').toUpperCase(), country],
+      ['langue', String(company.langue || 'fr').toLowerCase(), language],
+      ['devise', currentCurrency, currency],
+      ['fuseau_horaire', String(company.fuseau_horaire || 'Africa/Dakar'), timezone],
+      ['format_date', String(company.format_date || 'dd/MM/yyyy'), dateFormat],
+      ['regime_fiscal', String(company.regime_fiscal || 'standard'), taxRegime]
+    ].filter(([, before, after]) => before !== after).map(([field]) => field);
+    if (changedFields.length) {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'company.localization.updated',
+        category: 'settings',
+        entityType: 'company',
+        entityId: uid,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          changed_fields: changedFields,
+          country,
+          language,
+          currency,
+          timezone,
+          date_format: dateFormat,
+          tax_regime: taxRegime
+        }
+      }, conn);
+    }
     await conn.commit();
     await audit(req, 'entreprise.localisation_modifiee', 'entreprise', uid, { country, language, currency, timezone, dateFormat, taxRegime });
     res.json({ success: true, parametres: { pays_code: country, langue: language, locale, devise: currency, fuseau_horaire: timezone, format_date: dateFormat, regime_fiscal: taxRegime } });
