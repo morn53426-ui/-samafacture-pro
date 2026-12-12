@@ -577,12 +577,39 @@ const Api = {
   token() {
     return localStorage.getItem('sf_token');
   },
+  // Point unique de construction des en-têtes d'authentification du frontend web/PWA.
+  // La phase actuelle conserve le Bearer historique ; la future migration cookie pourra
+  // adapter cette méthode sans réécrire les téléchargements et chaque page séparément.
+  authHeaders(extra = {}) {
+    const headers = { 'X-Requested-With': 'SamaFacturePro', ...extra };
+    const token = this.token();
+    if (token) headers.Authorization = 'Bearer ' + token;
+    const companyOwner = localStorage.getItem('sf_company_owner');
+    if (companyOwner && !headers['X-SF-Company-Owner']) {
+      headers['X-SF-Company-Owner'] = companyOwner;
+    }
+    return headers;
+  },
+  // Réponse fetch brute pour exports et fichiers binaires. L'API reste relative à la base
+  // configurée ; same-origin envoie les cookies web, mais ne transmet pas de cookie à l'API
+  // distante configurée pour Capacitor (qui conserve le Bearer explicite).
+  requestRaw(path, options = {}) {
+    const { headers = {}, credentials = 'same-origin', ...fetchOptions } = options;
+    return fetch(API_BASE + path, {
+      ...fetchOptions,
+      credentials,
+      headers: this.authHeaders(headers)
+    });
+  },
   setSession(token, user) {
     localStorage.setItem('sf_token', token);
     localStorage.setItem('sf_user', JSON.stringify(user));
   },
   clearSession() {
-    const sessionToken = this.token();
+    // Capturer les en-têtes avant d'effacer l'état local : le serveur doit encore pouvoir
+    // révoquer la session courante. credentials=same-origin prépare le futur transport cookie
+    // du web sans envoyer de cookie d'authentification aux API distantes utilisées par Capacitor.
+    const headers = this.authHeaders();
     localStorage.removeItem('sf_token');
     localStorage.removeItem('sf_user');
     localStorage.removeItem('sf_company_owner');
@@ -591,9 +618,11 @@ const Api = {
     Offline.clearReadCache();
     // Best-effort : la déconnexion locale reste immédiate. Le jeton est capturé avant
     // effacement du stockage pour que le serveur puisse aussi révoquer les sessions Bearer.
-    const headers = { 'X-Requested-With': 'SamaFacturePro' };
-    if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
-    fetch(API_BASE + '/auth/logout', { method: 'POST', headers }).catch(() => {});
+    fetch(API_BASE + '/auth/logout', {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin'
+    }).catch(() => {});
   },
   currentUser() {
     const raw = localStorage.getItem('sf_user');
@@ -607,19 +636,8 @@ const Api = {
     }
   },
   async request(path, { method = 'GET', body } = {}) {
-    const headers = {
-      'Content-Type': 'application/json',
-      // Signale au serveur que cette requête vient bien du JavaScript de l'application (un
-      // <form>/<img> forgé depuis un autre site ne peut pas ajouter d'en-tête personnalisé) —
-      // seconde protection CSRF pour la migration progressive vers un cookie de session, voir
-      // server/middleware/auth.js. Sans effet sur le comportement actuel (l'en-tête Authorization
-      // ci-dessous reste la source d'authentification utilisée dans tous les cas aujourd'hui).
-      'X-Requested-With': 'SamaFacturePro'
-    };
-    const token = this.token();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    const companyOwner = localStorage.getItem('sf_company_owner');
-    if (companyOwner) headers['X-SF-Company-Owner'] = companyOwner;
+    // X-Requested-With est conservé comme protection CSRF de la voie cookie.
+    const headers = this.authHeaders({ 'Content-Type': 'application/json' });
 
     // Création pouvant être mise en file d'attente hors ligne : la clé d'idempotence est fixée ici et
     // reste la même pour l'envoi direct comme pour tout renvoi ultérieur depuis la file.
