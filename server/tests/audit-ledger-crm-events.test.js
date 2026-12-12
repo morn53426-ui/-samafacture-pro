@@ -91,17 +91,23 @@ test('les activités CRM, la révocation du portail et la localisation sont sign
   assert.equal(revoked.status, 200, revoked.text);
   assert.equal(revoked.body.acces_revoques, 1);
 
+  const currentLocalization = await request(app)
+    .get('/api/pro/localization')
+    .set(headers);
+  assert.equal(currentLocalization.status, 200, currentLocalization.text);
+  const current = currentLocalization.body.parametres;
+  const nextLocalization = {
+    pays_code: current.pays_code,
+    langue: current.langue === 'en' ? 'fr' : 'en',
+    devise: current.devise,
+    fuseau_horaire: current.fuseau_horaire === 'Europe/Paris' ? 'Africa/Dakar' : 'Europe/Paris',
+    format_date: current.format_date === 'yyyy-MM-dd' ? 'dd/MM/yyyy' : 'yyyy-MM-dd',
+    regime_fiscal: current.regime_fiscal === 'simplifie' ? 'standard' : 'simplifie'
+  };
   const localization = await request(app)
     .put('/api/pro/localization')
     .set(headers)
-    .send({
-      pays_code: 'SN',
-      langue: 'en',
-      devise: 'FCFA',
-      fuseau_horaire: 'Europe/Paris',
-      format_date: 'yyyy-MM-dd',
-      regime_fiscal: 'simplifie'
-    });
+    .send(nextLocalization);
   assert.equal(localization.status, 200, localization.text);
 
   const [events] = await pool.query(
@@ -133,12 +139,12 @@ test('les activités CRM, la révocation du portail et la localisation sont sign
   assert.deepEqual(metadata[2], { revoked_count: 1 });
   assert.deepEqual(metadata[3], {
     changed_fields: ['langue', 'fuseau_horaire', 'format_date', 'regime_fiscal'],
-    country: 'SN',
-    language: 'en',
-    currency: 'FCFA',
-    timezone: 'Europe/Paris',
-    date_format: 'yyyy-MM-dd',
-    tax_regime: 'simplifie'
+    country: nextLocalization.pays_code,
+    language: nextLocalization.langue,
+    currency: nextLocalization.devise,
+    timezone: nextLocalization.fuseau_horaire,
+    date_format: nextLocalization.format_date,
+    tax_regime: nextLocalization.regime_fiscal
   });
 
   const serialized = JSON.stringify(metadata);
