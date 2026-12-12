@@ -12,7 +12,7 @@
 | P0-2 | Export complet des données et suppression du compte absents (réinitialisation métier seule disponible) | Droits des personnes non démontrables | _à nommer_ | _à fixer_ | Ouvert — reset métier protégé présent | Export portable + workflow de clôture avec règles de conservation et tests |
 | P0-3 | Sauvegarde hors site manuelle, restauration non prouvée | Perte définitive de données | _à nommer_ | _à fixer_ | Ouvert | Copie distante chiffrée, alerte, rapport de restauration daté |
 | P0-4 | Bearer JWT encore actif dans `localStorage` et CSP permissive (`unsafe-inline`) | Vol de session par XSS | _à nommer_ | _à fixer_ | Ouvert — cookie HttpOnly seulement en repli | Web cookie-only, séparation mobile, scripts inline extraits, CSP sans `unsafe-inline` et tests CSRF |
-| P0-5 | Email non vérifié, admin sans 2FA | Usurpation d'adresse, prise de contrôle admin | _à nommer_ | _à fixer_ | Ouvert | `email_verified_at`, flux de vérification, TOTP admin testé |
+| P0-5 | Inscription mot de passe sans vérification email générale ; MFA plateforme non trouvé | Comptes avec adresse non prouvée, compromission d'un compte admin | _à nommer_ | _à fixer_ | Ouvert — Google vérifié ; allowlist admin présente | Vérification email des comptes mot de passe + MFA/TOTP admin et tests de récupération |
 
 ## P1 — à traiter sous 30 à 60 jours
 
@@ -66,3 +66,20 @@ La migration de session est **partielle**, pas cookie-only :
 - `server/app.js` émet encore une CSP avec `'unsafe-inline'` dans `script-src` et `style-src`, car les pages contiennent des scripts inline, des gestionnaires `onclick` et des styles inline. Les commentaires de code documentent cette dépendance.
 
 La présence d'un cookie HttpOnly ne clôt donc pas P0-4 tant que le navigateur continue d'utiliser le Bearer stocké dans `localStorage` et que la CSP autorise les scripts inline. La suite du travail nécessite une migration contrôlée du frontend web vers le cookie, une stratégie distincte pour Capacitor/mobile, l'extraction ou le nonce/hash des scripts inline, puis des tests de régression sur les routes authentifiées et la protection CSRF. Aucun de ces changements applicatifs n'est effectué dans cette PR documentaire.
+
+
+## Précision de vérification — P0-5 (12 décembre 2026)
+
+### Vérification de l'adresse email
+- Le schéma `users` de `server/database/schema.sql` ne comporte pas de colonne `email_verified_at` ni de statut de vérification général.
+- `POST /api/auth/register` accepte un email et un mot de passe, crée l'utilisateur et renvoie immédiatement une session (JWT + cookie HttpOnly). Le parcours ne déclenche pas de vérification email avant l'accès au compte.
+- `POST /api/auth/login` authentifie l'adresse et le mot de passe puis renvoie également une session, sans contrôle d'un état email vérifié.
+- Le parcours Google est différent : `POST /api/auth/google` vérifie explicitement `payload.email_verified` auprès de Google et refuse l'authentification lorsque la valeur n'est pas vraie.
+- Les vérifications observées dans les invitations d'équipe et de groupe prouvent l'adresse de l'invité pour le rattachement à cet espace ; elles ne constituent pas un flux général de validation des comptes créés par email/mot de passe.
+
+### Accès à l'administration plateforme
+- `server/routes/admin.js` protège les routes par `requireAuth` puis `requirePlatformAdmin`.
+- `requirePlatformAdmin` limite l'accès aux IDs présents dans `SUNUPILOT_ADMIN_USER_IDS`. Le champ `users.role` n'est pas utilisé comme rôle admin plateforme.
+- Dans les routes d'administration et leur garde d'accès consultées, aucune vérification TOTP, application d'authentification, code de secours ou second facteur n'a été identifiée.
+
+Le risque reste **ouvert**, avec deux périmètres distincts : vérifier les adresses des comptes créés par mot de passe sans bloquer les comptes Google déjà vérifiés ; renforcer l'accès plateforme par MFA/TOTP avec procédure de récupération et tests dédiés. La liste d'autorisation des IDs admin est une mesure de restriction d'accès, pas un second facteur. Cette précision constitue un constat technique et non une évaluation juridique.
