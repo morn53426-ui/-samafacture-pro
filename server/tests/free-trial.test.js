@@ -55,7 +55,7 @@ test('les formules Standard, Pro et Entreprise conservent leurs identifiants can
 });
 
 
-test('les inscriptions email et Google attribuent exactement sept jours aux nouveaux comptes', () => {
+test('les inscriptions email et Google attribuent exactement quinze jours aux nouveaux comptes', () => {
   const authSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
   const registrationStart = authSource.indexOf("router.post('/register'");
   const googleMarker = authSource.indexOf('// --- Connexion avec Google ---');
@@ -74,9 +74,9 @@ test('les inscriptions email et Google attribuent exactement sept jours aux nouv
   assert.equal(googleRegistration.split(trialInterval).length - 1, 1,
     'Une création de compte Google avec formule doit attribuer quinze jours.');
   assert.doesNotMatch(emailRegistration, /INTERVAL 7 DAY/,
-    'L’inscription email ne doit plus réintroduire quinze jours.');
+    'L’inscription email ne doit plus réintroduire sept jours.');
   assert.doesNotMatch(googleRegistration, /INTERVAL 7 DAY/,
-    'La création de compte Google ne doit plus réintroduire quinze jours.');
+    'La création de compte Google ne doit plus réintroduire sept jours.');
 });
 
 test('la fin d’essai est exclusive et l’évaluation utilise une date UTC explicite', () => {
