@@ -119,3 +119,50 @@ La migration doit être progressive, testable et réversible. Elle ne doit ni in
 ## 7. Décision de départ
 
 Le code actuel ne permet pas de passer directement en cookie-only sans traiter les dépendances frontend, Capacitor, Socket.IO, la file hors ligne, les téléchargements et la limitation de débit. La première livraison doit donc être la **Phase A (centralisation et couverture de tests)**, sans changement du comportement d'authentification.
+
+## 8. Inventaire des points d'entrée vérifiés sur main
+
+Inventaire statique effectué sur le SHA `0fb59c7b625e7705c0fcd19783e6071f1336f321`. Les numéros indiqués sont ceux de ce SHA ; ils devront être recalculés si les fichiers bougent.
+
+### Stockage et transport du jeton
+
+| Fichier / lignes | Usage observé | Traitement requis |
+|---|---|---|
+| `public/js/api.js:578-586` | `Api.token()` lit `sf_token`, `Api.setSession()` écrit le JWT et `Api.clearSession()` l'efface. | Séparer l'état d'authentification web de l'état local ; ne pas confondre cache du profil et preuve de session. |
+| `public/js/api.js:614-620` | `Api.request()` ajoute systématiquement `Authorization: Bearer` et l'en-tête anti-CSRF. | Introduire une stratégie par type de client ; conserver le header pour Capacitor. |
+| `public/js/api.js:330-359` | La synchronisation hors ligne exige `Api.token()` et rejoue les opérations avec Bearer + clé d'idempotence. | Préserver l'ordre, les clés, le scope de société et le traitement 401/409 pendant la migration. |
+| `public/js/api.js:718-720` | `requireAuthPage()` traite la présence du JWT local comme preuve synchrone de session. | Remplacer le garde local par un état d'initialisation/hydratation serveur pour le web. |
+| `public/js/api.js:593-596` | La déconnexion envoie un Bearer à `/auth/logout` après capture du token puis efface le stockage local. | Assurer cookie + révocation serveur, sans dépendre d'un JWT lisible dans le navigateur web. |
+| `public/js/sidebar.js:503-517` | Socket.IO reçoit `Api.token()` dans `auth.token` et le propriétaire sélectionné. | Ajouter une authentification Socket.IO web indépendante du JWT local ; maintenir la voie native. |
+| `server/middleware/auth.js:20-43` | Le Bearer est prioritaire ; le cookie est un repli. Les mutations cookie exigent `X-Requested-With: SamaFacturePro`. | Préserver la priorité legacy pendant le rollout ; couvrir explicitement la voie cookie. |
+| `server/app.js:273-283` | Le rate limiter calcule `user:id` à partir du Bearer uniquement, puis retombe sur l'IP. | Faire reconnaître une session cookie validée sans accepter un identifiant non vérifié. |
+| `server/realtime.js:90-101` | Le middleware Socket.IO exige `handshake.auth.token`, vérifie JWT, révocation et tenant. | Ne pas basculer avant d'avoir validé un mécanisme cookie/websocket équivalent et l'isolation tenant. |
+
+### Appels directs qui contournent Api.request()
+
+| Fichier / lignes | Usage observé | Traitement requis |
+|---|---|---|
+| `public/rapports.html:212-213` | Export Excel par `fetch()` manuel avec Bearer. | Centraliser le transport et gérer le téléchargement binaire avec cookie côté web. |
+| `public/facture-detail.html:128-129` | Téléchargement PDF par `fetch()` manuel avec Bearer. | Centraliser le transport binaire ; vérifier les flux de PDF côté web et Capacitor. |
+| `public/professionnel.html:504-510` | Export CSV/PDF du registre d'audit avec Bearer et scope de société. | Garder le contrôle permission + scope société et passer par le transport commun. |
+| `public/professionnel.html:752-755` | Téléchargement de document professionnel avec Bearer et scope de société. | Migrer sans perdre `X-SF-Company-Owner` ni le téléchargement Blob. |
+
+### Redirections et pages qui dépendent de Api.token()
+
+| Fichier / lignes | Usage observé | Risque si le JWT web disparaît de localStorage |
+|---|---|---|
+| `public/login.html:67`, `public/register.html:87`, `public/index.html:164` | Redirection immédiate si `Api.token()` est vrai. | Le navigateur cookie-auth pourrait afficher un formulaire de connexion à tort sans hydratation asynchrone. |
+| `public/invitation.html:115` | Décide si l'espace invitation affiche le contenu d'un compte connecté. | Basculer cette décision sur la session serveur tout en conservant séparément les jetons d'invitation en sessionStorage. |
+| `public/parametres.html:1267` | Efface la session locale lorsqu'aucun profil utilisateur local n'est présent mais qu'un token existe. | Revoir le cas du profil non hydraté pour éviter une déconnexion prématurée. |
+| `public/abonnement-retour.html:77` | Réutilise le token courant avec `Api.setSession()` après relecture du profil. | Séparer la mise à jour du profil de la création d'une session Bearer. |
+
+### Jetons techniques à ne pas confondre avec une session de navigateur
+
+- `server/utils/pdf.js:124` injecte un jeton temporaire signé (durée courte) dans le contexte Chromium isolé de Puppeteer via `localStorage`, afin que la page de facture appelle son API pendant le rendu PDF. Ce contexte n'est pas le stockage persistant du navigateur utilisateur ; il doit être conservé ou remplacé par une authentification interne dédiée au rendu PDF.
+- `public/invitation.html` utilise des jetons d'invitation et de vérification dans `sessionStorage`. Ils ont une finalité et une durée différentes ; ne pas les supprimer lors du retrait du JWT de session.
+- `public/portail-client.html` envoie un jeton dédié au portail dans `X-SF-Portal-Token`. Ce mécanisme est public/limité et hors migration de la session utilisateur.
+- Les scripts `load/k6-*.js`, le smoke test de staging, les tests backend et les connecteurs d'API publics utilisent Bearer pour des clients non navigateur. Ils ne doivent pas être convertis automatiquement vers des cookies web.
+
+### Portée connue de l'inventaire
+
+Les usages du frontend applicatif principal trouvés par recherche de code sont centralisés dans les fichiers ci-dessus. Les autres occurrences de `Authorization: Bearer` observées concernent des scénarios de charge, des scripts de recette, des tests, l'API publique ou l'appel sortant de la passerelle Wave — pas l'authentification de navigation du client web. Cet inventaire statique est une base de travail ; il doit être complété par des tests d'intégration qui prouvent qu'aucun appel utilisateur ne dépend encore du Bearer local avant le retrait du mécanisme.
