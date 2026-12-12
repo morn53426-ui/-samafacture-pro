@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { OAuth2Client } = require('google-auth-library');
 const { verifyAuditChain } = require('../utils/audit-ledger');
+const { TRIAL_DAYS } = require('../utils/free-trial');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
@@ -180,7 +181,7 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     const startMetadata = typeof started[0].metadata_json === 'string'
       ? JSON.parse(started[0].metadata_json)
       : started[0].metadata_json;
-    assert.equal(startMetadata.duration_days, 7);
+    assert.equal(startMetadata.duration_days, TRIAL_DAYS);
     assert.equal(startMetadata.trial_plan, 'pro');
 
     await pool.query(
