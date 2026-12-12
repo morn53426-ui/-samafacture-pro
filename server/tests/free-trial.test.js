@@ -87,6 +87,17 @@ test('la fin d’essai est exclusive et l’évaluation utilise une date UTC exp
   assert.equal(isTrialActive({ ...trial, trial_ends_at: null }, '2026-11-22T11:00:00Z'), false);
 });
 
+test('la bannière abonnement affiche la date de fin réelle des essais existants', () => {
+  const subscriptionSource = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'public', 'abonnement.html'),
+    'utf8'
+  );
+  assert.match(subscriptionSource, /reste offerte jusqu’au/);
+  assert.match(subscriptionSource, /escapeHtml\(endLabel\)/);
+  assert.doesNotMatch(subscriptionSource, /offerte pendant \d+ jours/,
+    'la bannière ne doit pas supposer que les essais déjà attribués durent 15 jours');
+});
+
 test('une inscription avec chaque formule démarre un seul essai de exactement 15 jours', async () => {
   for (const [selected, canonical] of [
     ['standard', 'starter'],
