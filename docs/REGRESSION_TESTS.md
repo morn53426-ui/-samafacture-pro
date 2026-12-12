@@ -161,12 +161,18 @@ Lien du run : [Tests automatisés — consolidation v2](https://github.com/morn5
 Le nombre exact de tests est maintenant établi pour cette branche. Les deux tests ignorés sont ceux du runner Node général ; le test de restauration est exécuté séparément et passe.
 
 
-## 8. Tests ajoutés, en attente de CI — PR #353
+## 8. Couverture HMAC des commandes et livraisons — présente sur main
 
-Sur le HEAD `e54abe9476f05ea255d5166d38a8ce3774dd6bac`, la PR #353 ajoute des scénarios pour :
-- vérifier les événements signés `order.created`, `order.status_changed` et `delivery_note.created` ;
-- vérifier les métadonnées sans notes ou texte privé ;
-- vérifier l'intégrité de la chaîne après la séquence complète ;
-- provoquer une clé/keyring HMAC invalide et vérifier que création de commande, changement de statut et création du bon sont annulés.
+Le main courant contient les événements signés suivants dans `server/routes/professionnel/sales-team.js` :
+- `order.created` à la création d'une commande ;
+- `order.status_changed` lors d'un changement de statut ;
+- `delivery_note.created` lors de la création d'un bon de livraison ;
+- la transition automatique vers `preparee` est journalisée dans la même transaction que le bon de livraison.
 
-Ces tests sont ajoutés au code, mais **ne sont pas encore exécutés avec preuve CI sur ce SHA**. Aucun résultat positif n'est annoncé à ce stade.
+Le test `server/tests/audit-ledger-professional-events.test.js` vérifie :
+- la séquence d'événements après création, changement de statut et génération d'un bon ;
+- les identifiants d'entité, les métadonnées minimisées et l'absence de notes privées ;
+- la vérification d'intégrité de la chaîne HMAC ;
+- le rollback de la création de commande, d'une transition de statut et de la création d'un bon lorsque la clé/keyring HMAC est invalide.
+
+Ces scénarios sont présents dans le code de main au SHA `0fb59c7b625e7705c0fcd19783e6071f1336f321`. La validation d'une version déployée et la recette opérationnelle restent des contrôles séparés.
