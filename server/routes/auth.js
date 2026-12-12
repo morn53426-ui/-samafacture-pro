@@ -743,9 +743,12 @@ router.post('/reinitialiser-mot-de-passe', async (req, res, next) => {
 
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const resetResult = await avecAuditAuthAtomique(req, async conn => {
-      // Le verrou rend la consommation du jeton unique même sous requêtes concurrentes.
+      // Lecture non verrouillante, puis UPDATE conditionnel : MySQL sérialise les
+      // consommateurs concurrents sur la ligne et la condition reset_token_hash ne
+      // laisse gagner qu'une requête. Éviter de prendre un verrou SELECT avant le
+      // verrou de chaîne HMAC réduit les risques d'inversion d'ordre/deadlock.
       const [rows] = await conn.query(
-        'SELECT id FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW() FOR UPDATE',
+        'SELECT id FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW() LIMIT 1',
         [tokenHash]
       );
       const user = rows[0];
