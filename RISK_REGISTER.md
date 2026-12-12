@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|
 | P0-1 | CGU, confidentialité, sous-traitants et durées non validés | Sanction CDP/RGPD, litige, refus de paiement | _à nommer_ | _à fixer_ | Ouvert | Documents datés, revus juridiquement, publiés |
 | P0-2 | Export complet des données et suppression du compte absents (réinitialisation métier seule disponible) | Droits des personnes non démontrables | _à nommer_ | _à fixer_ | Ouvert — reset métier protégé présent | Export portable + workflow de clôture avec règles de conservation et tests |
-| P0-3 | Sauvegarde hors site manuelle, restauration non prouvée | Perte définitive de données | _à nommer_ | _à fixer_ | Ouvert | Copie distante chiffrée, alerte, rapport de restauration daté |
+| P0-3 | Sauvegarde locale quotidienne chiffrée présente ; copie hors site et restauration depuis le bucket non opérationnelles | Perte définitive si l'hébergement local est perdu | _à nommer_ | _à fixer_ | Ouvert — restauration AES-256-GCM vérifiée en CI, hors site non configuré | Bucket indépendant, transfert planifié et supervisé, test réel de restauration distante et rapport RPO/RTO |
 | P0-4 | Bearer JWT encore actif dans `localStorage` et CSP permissive (`unsafe-inline`) | Vol de session par XSS | _à nommer_ | _à fixer_ | Ouvert — cookie HttpOnly seulement en repli | Web cookie-only, séparation mobile, scripts inline extraits, CSP sans `unsafe-inline` et tests CSRF |
 | P0-5 | Inscription mot de passe sans vérification email générale ; MFA plateforme non trouvé | Comptes avec adresse non prouvée, compromission d'un compte admin | _à nommer_ | _à fixer_ | Ouvert — Google vérifié ; allowlist admin présente | Vérification email des comptes mot de passe + MFA/TOTP admin et tests de récupération |
 
@@ -83,3 +83,24 @@ La présence d'un cookie HttpOnly ne clôt donc pas P0-4 tant que le navigateur 
 - Dans les routes d'administration et leur garde d'accès consultées, aucune vérification TOTP, application d'authentification, code de secours ou second facteur n'a été identifiée.
 
 Le risque reste **ouvert**, avec deux périmètres distincts : vérifier les adresses des comptes créés par mot de passe sans bloquer les comptes Google déjà vérifiés ; renforcer l'accès plateforme par MFA/TOTP avec procédure de récupération et tests dédiés. La liste d'autorisation des IDs admin est une mesure de restriction d'accès, pas un second facteur. Cette précision constitue un constat technique et non une évaluation juridique.
+
+
+## Précision de vérification — P0-3 (12 décembre 2026)
+
+### Sauvegarde locale dans l'application
+- `server/config/backup.js` écrit dans `BACKUP_DIR`, avec repli vers le répertoire local `server/backups`.
+- Le scheduler exécute une sauvegarde quotidienne ; l'heure par défaut est 02:00 (`BACKUP_HOUR=2`).
+- En production, `BACKUP_ENCRYPTION_KEY` est obligatoire et la sauvegarde utilise AES-256-GCM. Une sauvegarde en clair est refusée en production.
+- La rétention locale par défaut est de 14 jours (`BACKUP_RETENTION_DAYS=14`). La rétention et la capacité du volume restent à surveiller.
+
+### Preuve de restauration
+- Le workflow CI de la PR #372 a terminé avec succès l'étape de restauration réelle d'une archive chiffrée dans une base de test distincte.
+- Cette preuve porte sur l'environnement éphémère de CI ; elle ne prouve pas la restauration d'une archive provenant du bucket distant de l'hébergeur ni d'une sauvegarde opérationnelle de l'entreprise.
+
+### Copie hors site
+- `BACKUP_OFFSITE_RUNBOOK.md` indique explicitement que le backend ne crée que des sauvegardes dans le volume Docker local.
+- Le transfert vers un stockage S3-compatible doit être configuré et planifié par l'administrateur de l'hébergement à l'aide d'un outil externe (le runbook décrit rclone).
+- Les identifiants du bucket, la planification du transfert, le contrôle d'intégrité distant, les alertes de transfert et la politique de rétention distante ne sont pas activés par le code de sauvegarde.
+- Le runbook considère la sauvegarde hors site active uniquement après une copie vérifiée, un contrôle de contenu, des alertes et une restauration réelle depuis le bucket vers une base séparée.
+
+Le P0-3 reste **ouvert** : la génération locale chiffrée et une restauration CI sont prouvées, mais aucune copie indépendante supervisée ni restauration depuis cette copie n'est établie par ce dépôt. Ne pas supprimer ou raccourcir manuellement les archives existantes pendant cette phase de contrôle.
