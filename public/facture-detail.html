@@ -125,9 +125,7 @@
   async function telechargerPdf(btn) {
     const restore = setButtonLoading(btn, 'Génération du PDF…');
     try {
-      const res = await fetch(`${API_BASE}/factures/${id}/pdf`, {
-        headers: { Authorization: `Bearer ${Api.token()}` }
-      });
+      const res = await Api.requestRaw(`/factures/${id}/pdf`);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `Erreur ${res.status} lors de la génération du PDF.`);
