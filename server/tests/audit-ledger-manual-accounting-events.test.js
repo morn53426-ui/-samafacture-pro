@@ -169,8 +169,47 @@ test('les correspondances, les comptes personnalisés et les écritures manuelle
   assert.equal((await verifyAuditChain(userId)).valid, true);
 });
 
-test('un échec HMAC annule la correspondance et l’écriture manuelle', async () => {
+test('un échec HMAC annule la création de compte, la correspondance et l’écriture manuelle', async () => {
   const headers = { Authorization: 'Bearer ' + token };
+
+  const [[accountCountBefore]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_compta_comptes WHERE user_id = ? AND code = '9985'",
+    [userId]
+  );
+  const [[accountEventCountBefore]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'accounting.account.created'",
+    [userId]
+  );
+  const previousKeyringForAccount = process.env.AUDIT_LOG_HMAC_KEYRING;
+  try {
+    process.env.AUDIT_LOG_HMAC_KEYRING = '{invalid-json';
+    const failedAccount = await request(app)
+      .post('/api/pro/accounting/accounts')
+      .set(headers)
+      .send({
+        code: '9985',
+        libelle: 'COMPTE QUI DOIT ETRE ANNULE',
+        classe: 7,
+        nature: 'credit',
+        lettrable: false
+      });
+    assert.equal(failedAccount.status, 500, failedAccount.text);
+  } finally {
+    if (previousKeyringForAccount === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyringForAccount;
+  }
+  const [[accountCountAfter]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_compta_comptes WHERE user_id = ? AND code = '9985'",
+    [userId]
+  );
+  const [[accountEventCountAfter]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'accounting.account.created'",
+    [userId]
+  );
+  assert.equal(Number(accountCountAfter.total), Number(accountCountBefore.total),
+    'le nouveau compte doit être annulé si la preuve HMAC ne peut pas être signée');
+  assert.equal(Number(accountEventCountAfter.total), Number(accountEventCountBefore.total));
+
   const replacementAccount = await request(app)
     .post('/api/pro/accounting/accounts')
     .set(headers)
