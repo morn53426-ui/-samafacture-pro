@@ -31,7 +31,7 @@ before(async () => {
 
   await setupTestDatabase();
   email = emailDeTest('auth-password-reset-audit');
-  initialCredential = 'motdepasse-initial-123';
+  initialCredential = crypto.randomBytes(32).toString('hex');
 
   const registration = await request(app)
     .post('/api/auth/register')
@@ -157,7 +157,7 @@ test('la demande et la consommation du jeton de réinitialisation sont signées 
   assert.equal(oldSessionAfterFailure.status, 200,
     'la session en cours reste valide puisque la révocation a été rollbackée');
 
-  const replacementCredential = 'mot-de-passe-renouvele-456';
+  const replacementCredential = crypto.randomBytes(32).toString('hex');
   const completed = await request(app)
     .post('/api/auth/reinitialiser-mot-de-passe')
     .send({ token: rawToken, password: replacementCredential });
