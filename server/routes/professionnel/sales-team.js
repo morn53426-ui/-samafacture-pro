@@ -1253,7 +1253,7 @@ router.post('/team/invitations', async (req, res, next) => {
       ipAddress: req.ip || null,
       userAgent: req.get('user-agent') || null,
       requestId: req.requestId || null,
-      metadata: { role, permission_count: permissions.length, email_queued: true, invitation_ttl_days: 7 }
+      metadata: { role, permission_count: permissions.length, notification_queued: true, invitation_ttl_days: 7 }
     }, conn);
     await conn.commit();
     res.status(201).json({
@@ -1373,7 +1373,7 @@ router.post('/team/invitations/accept', async (req, res, next) => {
       ipAddress: req.ip || null,
       userAgent: req.get('user-agent') || null,
       requestId: req.requestId || null,
-      metadata: { verification_window_minutes: 20, email_queued: true }
+      metadata: { verification_window_minutes: 20, notification_queued: true }
     }, conn);
     await conn.commit();
     res.set('Cache-Control', 'no-store, private');

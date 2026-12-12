@@ -139,7 +139,8 @@ test('les opérations d’équipe et le cycle d’invitation sont journalisés H
   assert.equal(metadata[0].fields_present.includes('email'), true);
   assert.equal(metadata[1].permission_count, 2);
   assert.equal(metadata[2].active, false);
-  assert.equal(metadata[3].email_queued, true);
+  assert.equal(metadata[3].notification_queued, true);
+  assert.equal(metadata[4].notification_queued, true);
   assert.equal(metadata[4].verification_window_minutes, 20);
   assert.equal(metadata[5].email_verified, true);
 
