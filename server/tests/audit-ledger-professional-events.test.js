@@ -113,6 +113,118 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
     .send({ statut: 'approuve' });
   assert.equal(approvedRefund.status, 200, approvedRefund.text);
 
+  // Le passage à « rembourse » doit être atomique avec la contre-écriture
+  // OHADA, la mise à jour du montant encaissé et l'événement HMAC.
+  const refundId = Number(refundRequest.body.id);
+  const [[invoiceBeforeRefundExecution]] = await pool.query(
+    'SELECT montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, accountId]
+  );
+  const [[refundAuditBefore]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'refund.status_changed' AND entity_id = ?",
+    [accountId, String(refundId)]
+  );
+  const [[refundAccountingBefore]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_compta_ecritures WHERE user_id = ? AND source_type = 'remboursement' AND source_id = ?",
+    [accountId, String(refundId)]
+  );
+  assert.equal(Number(refundAuditBefore.total), 1,
+    'la demande approuvée doit avoir exactement un événement de statut');
+  assert.equal(Number(refundAccountingBefore.total), 0,
+    'aucune contre-écriture ne doit exister avant l’exécution effective');
+
+  const previousKeyring = process.env.AUDIT_LOG_HMAC_KEYRING;
+  try {
+    process.env.AUDIT_LOG_HMAC_KEYRING = '{invalid-json';
+    const failedRefundExecution = await request(app)
+      .put('/api/pro/refunds/' + refundId + '/status')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        statut: 'rembourse',
+        reference_prestataire: 'REFUND-ROLLBACK-TEST-001'
+      });
+    assert.equal(failedRefundExecution.status, 500, failedRefundExecution.text);
+  } finally {
+    if (previousKeyring === undefined) delete process.env.AUDIT_LOG_HMAC_KEYRING;
+    else process.env.AUDIT_LOG_HMAC_KEYRING = previousKeyring;
+  }
+
+  const [[refundAfterHmacFailure]] = await pool.query(
+    'SELECT statut, reference_prestataire FROM pro_refund_requests WHERE id = ? AND user_id = ?',
+    [refundId, accountId]
+  );
+  const [[invoiceAfterHmacFailure]] = await pool.query(
+    'SELECT montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, accountId]
+  );
+  const [[refundAuditAfterFailure]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'refund.status_changed' AND entity_id = ?",
+    [accountId, String(refundId)]
+  );
+  const [[refundAccountingAfterFailure]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_compta_ecritures WHERE user_id = ? AND source_type = 'remboursement' AND source_id = ?",
+    [accountId, String(refundId)]
+  );
+  assert.equal(refundAfterHmacFailure.statut, 'approuve');
+  assert.equal(refundAfterHmacFailure.reference_prestataire, null);
+  assert.equal(Number(invoiceAfterHmacFailure.montant_paye), Number(invoiceBeforeRefundExecution.montant_paye));
+  assert.equal(Number(refundAuditAfterFailure.total), 1,
+    'aucun événement de remboursement effectif ne doit survivre au rollback');
+  assert.equal(Number(refundAccountingAfterFailure.total), 0,
+    'la contre-écriture comptable doit être annulée si la signature HMAC échoue');
+
+  const executedRefund = await request(app)
+    .put('/api/pro/refunds/' + refundId + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      statut: 'rembourse',
+      reference_prestataire: 'REFUND-EXECUTED-TEST-001'
+    });
+  assert.equal(executedRefund.status, 200, executedRefund.text);
+  assert.equal(executedRefund.body.statut, 'rembourse');
+  assert.equal(executedRefund.body.solde_facture_ajuste, true);
+
+  const [[refundAfterExecution]] = await pool.query(
+    'SELECT statut, reference_prestataire FROM pro_refund_requests WHERE id = ? AND user_id = ?',
+    [refundId, accountId]
+  );
+  const [[invoiceAfterExecution]] = await pool.query(
+    'SELECT montant_paye FROM factures WHERE id = ? AND user_id = ?',
+    [invoiceId, accountId]
+  );
+  assert.equal(refundAfterExecution.statut, 'rembourse');
+  assert.equal(refundAfterExecution.reference_prestataire, 'REFUND-EXECUTED-TEST-001');
+  assert.equal(
+    Number(invoiceAfterExecution.montant_paye),
+    Math.round((Number(invoiceBeforeRefundExecution.montant_paye) - 300) * 100) / 100
+  );
+
+  const [[refundAccountingEntry]] = await pool.query(
+    `SELECT e.id, e.total_debit, e.total_credit, j.code AS journal_code
+       FROM pro_compta_ecritures e
+       JOIN pro_compta_journaux j ON j.id = e.journal_id AND j.user_id = e.user_id
+      WHERE e.user_id = ? AND e.source_type = 'remboursement' AND e.source_id = ?
+      LIMIT 1`,
+    [accountId, String(refundId)]
+  );
+  assert.ok(refundAccountingEntry, 'une contre-écriture OHADA doit être créée pour le remboursement exécuté');
+  assert.equal(Number(refundAccountingEntry.total_debit), 300);
+  assert.equal(Number(refundAccountingEntry.total_credit), 300);
+  assert.equal(refundAccountingEntry.journal_code, 'CA');
+  const [refundAccountingLines] = await pool.query(
+    `SELECT c.code, l.debit, l.credit
+       FROM pro_compta_lignes l
+       JOIN pro_compta_comptes c ON c.id = l.compte_id AND c.user_id = l.user_id
+      WHERE l.user_id = ? AND l.ecriture_id = ?
+      ORDER BY l.id`,
+    [accountId, refundAccountingEntry.id]
+  );
+  assert.deepEqual(refundAccountingLines.map(line => line.code), ['411', '571']);
+  assert.equal(Number(refundAccountingLines[0].debit), 300);
+  assert.equal(Number(refundAccountingLines[0].credit), 0);
+  assert.equal(Number(refundAccountingLines[1].debit), 0);
+  assert.equal(Number(refundAccountingLines[1].credit), 300);
+
   const cashRegister = await request(app)
     .post('/api/pro/cash/registers')
     .set('Authorization', 'Bearer ' + token)
@@ -140,6 +252,7 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
     'deposit.received',
     'refund.requested',
     'refund.status_changed',
+    'refund.status_changed',
     'cash_register.created',
     'cash_operation.created'
   ];
@@ -153,7 +266,7 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
   assert.deepEqual(events.map(row => row.event_type), eventTypes);
   assert.deepEqual(events.map(row => row.outcome), [
     'success', 'success', 'success', 'denied', 'success',
-    'success', 'success', 'pending', 'success', 'success', 'success'
+    'success', 'success', 'pending', 'success', 'success', 'success', 'success'
   ]);
 
   const metadata = events.map(row => typeof row.metadata_json === 'string'
@@ -168,8 +281,10 @@ test('les cinq opérations professionnelles sont journalisées atomiquement et s
   assert.equal(Number(metadata[6].amount), 1500);
   assert.equal(Number(metadata[7].amount), 300);
   assert.equal(metadata[8].status, 'approuve');
-  assert.equal(metadata[9].name, 'Caisse audit');
-  assert.equal(Number(metadata[10].amount), 250);
+  assert.equal(metadata[9].status, 'rembourse');
+  assert.equal(Number(metadata[9].amount), 300);
+  assert.equal(metadata[10].name, 'Caisse audit');
+  assert.equal(Number(metadata[11].amount), 250);
 
   const serializedMetadata = JSON.stringify(metadata);
   assert.doesNotMatch(serializedMetadata, /Motif privé|Motif remboursement privé|REFERENCE-CAISSE-PRIVEE|paiement\.html\?token=/i);
