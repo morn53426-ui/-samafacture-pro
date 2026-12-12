@@ -142,7 +142,7 @@ test('les opérations d’équipe et le cycle d’invitation sont journalisés H
   assert.equal(metadata[3].notification_queued, true);
   assert.equal(metadata[4].notification_queued, true);
   assert.equal(metadata[4].verification_window_minutes, 20);
-  assert.equal(metadata[5].email_verified, true);
+  assert.equal(metadata[5].invitation_verified, true);
 
   const serializedMetadata = JSON.stringify(metadata);
   assert.doesNotMatch(serializedMetadata, new RegExp(memberEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
