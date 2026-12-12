@@ -20,6 +20,7 @@ let userId;
 let userToken;
 let clientId;
 let apiKey;
+let apiKeyId;
 let portalToken;
 let firstQuoteId;
 let secondQuoteId;
@@ -63,6 +64,7 @@ before(async () => {
     .send({ nom: 'Clé intégration audit', scopes: ['invoices:write'] });
   assert.equal(apiKeyResponse.status, 201, apiKeyResponse.text);
   apiKey = apiKeyResponse.body.token;
+  apiKeyId = Number(apiKeyResponse.body.id);
   assert.match(apiKey, /^sf_live_[a-f0-9]{64}$/);
 
   const invitation = await request(app)
@@ -116,13 +118,13 @@ test('API publique et portail client signent leur activité avec le bon type d�
     : apiEvent.metadata_json;
   assert.deepEqual(apiMetadata, {
     origin: 'public_api',
-    api_key_id: apiMetadata.api_key_id,
+    integration_id: apiKeyId,
     invoice_number: apiInvoice.body.facture.numero,
     currency: apiInvoice.body.facture.devise,
     total: Number(apiInvoice.body.facture.total),
     line_count: 1
   });
-  assert.ok(Number(apiMetadata.api_key_id) > 0);
+  assert.ok(Number(apiMetadata.integration_id) === apiKeyId);
 
   const portalDecision = await request(app)
     .post('/api/portal/quotes/' + firstQuoteId + '/decision')

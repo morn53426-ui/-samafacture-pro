@@ -175,7 +175,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       requestId: req.requestId || null,
       metadata: {
         origin: 'public_api',
-        api_key_id: Number(req.apiKeyId),
+        integration_id: Number(req.apiKeyId),
         invoice_number: numero,
         currency: companyCurrency,
         total: Number(totals.total),
