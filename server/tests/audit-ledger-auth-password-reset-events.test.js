@@ -199,11 +199,17 @@ test('la demande et la consommation du jeton de réinitialisation sont signées 
     sessions_revoked: true
   });
 
+  const metadataKeys = [
+    ...Object.keys(requestMetadata),
+    ...Object.keys(completedMetadata)
+  ].join(',');
   const serializedMetadata = JSON.stringify([requestMetadata, completedMetadata]);
-  assert.doesNotMatch(serializedMetadata, /email|token|password|secret|authorization/i,
-    'aucune adresse, valeur/hash de jeton ou donnée de mot de passe ne doit être enregistrée');
+  assert.doesNotMatch(metadataKeys, /email|token|password|secret|authorization/i,
+    'aucune clé de métadonnée sensible ne doit être utilisée');
+  assert.equal(serializedMetadata.includes(email), false);
   assert.equal(serializedMetadata.includes(rawToken), false);
   assert.equal(serializedMetadata.includes(resetHash), false);
+  assert.equal(serializedMetadata.includes(newPassword), false);
 
   const integrity = await verifyAuditChain(userId);
   assert.equal(integrity.valid, true, JSON.stringify(integrity));
