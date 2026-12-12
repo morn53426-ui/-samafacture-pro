@@ -12,7 +12,7 @@ const { isValidImageDataUrl } = require('../utils/validation');
 const { isProPlan, isEnterprisePlan, PRO_TEMPLATES, ENTERPRISE_TEMPLATES } = require('../utils/plans');
 const { sendMail } = require('../config/mailer');
 const { incrementerTokenVersion, invaliderCacheVersion } = require('../utils/session');
-const { normalizeTrialPlan } = require('../utils/free-trial');
+const { normalizeTrialPlan, TRIAL_DAYS } = require('../utils/free-trial');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
@@ -140,7 +140,7 @@ async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null,
         entityType: 'subscription_trial',
         entityId: result.user.id,
         outcome: 'success',
-        metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+        metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
       });
     }
     return events;
@@ -347,7 +347,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             "INSERT INTO users " +
             "(nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version, " +
             "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-            "VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')",
+            "VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL " + TRIAL_DAYS + " DAY), 'trialing')",
             [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
           );
         } else {
@@ -386,7 +386,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             entityType: 'subscription_trial',
             entityId: result.user.id,
             outcome: 'success',
-            metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+            metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
           });
         }
         return events;
@@ -568,7 +568,7 @@ router.post('/google', async (req, res, next) => {
         ? "INSERT INTO users " +
           "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, " +
           "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')"
+          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL " + TRIAL_DAYS + " DAY), 'trialing')"
         : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version) " +
           "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)";
       const insertParams = trialPlan
