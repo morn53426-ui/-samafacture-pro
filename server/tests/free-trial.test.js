@@ -93,8 +93,8 @@ test('la bannière abonnement affiche la date de fin réelle des essais existant
     'utf8'
   );
   assert.match(subscriptionSource, /reste offerte jusqu’au/);
-  assert.match(subscriptionSource, /escapeHtml\\(endLabel\\)/);
-  assert.doesNotMatch(subscriptionSource, /offerte pendant \\d+ jours/,
+  assert.match(subscriptionSource, /escapeHtml\(endLabel\)/);
+  assert.doesNotMatch(subscriptionSource, /offerte pendant \d+ jours/,
     'la bannière ne doit pas supposer que les essais déjà attribués durent 15 jours');
 });
 
