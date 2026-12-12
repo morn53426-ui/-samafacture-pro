@@ -67,7 +67,7 @@ test('les inscriptions email et Google attribuent exactement quinze jours aux no
 
   const emailRegistration = authSource.slice(registrationStart, googleMarker);
   const googleRegistration = authSource.slice(googleStart);
-  const trialInterval = `DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY)`;
+  const trialInterval = 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY)';
 
   assert.equal(emailRegistration.split(trialInterval).length - 1, 1,
     'Une inscription email avec formule doit attribuer quinze jours.');
