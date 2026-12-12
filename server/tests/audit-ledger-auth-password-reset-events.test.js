@@ -19,7 +19,7 @@ const { verifyAuditChain } = require('../utils/audit-ledger');
 
 let userId;
 let email;
-let originalPassword;
+let initialCredential;
 let oldSessionToken;
 const originalEnv = {};
 
@@ -31,14 +31,14 @@ before(async () => {
 
   await setupTestDatabase();
   email = emailDeTest('auth-password-reset-audit');
-  originalPassword = 'motdepasse-initial-123';
+  initialCredential = 'motdepasse-initial-123';
 
   const registration = await request(app)
     .post('/api/auth/register')
     .send({
       nom: 'Compte audit réinitialisation',
       email,
-      password: originalPassword,
+      password: initialCredential,
       acceptTerms: true
     });
   assert.equal(registration.status, 201, registration.text);
@@ -157,10 +157,10 @@ test('la demande et la consommation du jeton de réinitialisation sont signées 
   assert.equal(oldSessionAfterFailure.status, 200,
     'la session en cours reste valide puisque la révocation a été rollbackée');
 
-  const newPassword = 'mot-de-passe-renouvele-456';
+  const replacementCredential = 'mot-de-passe-renouvele-456';
   const completed = await request(app)
     .post('/api/auth/reinitialiser-mot-de-passe')
-    .send({ token: rawToken, password: newPassword });
+    .send({ token: rawToken, password: replacementCredential });
   assert.equal(completed.status, 200, completed.text);
 
   const [[afterReset]] = await pool.query(
@@ -180,7 +180,7 @@ test('la demande et la consommation du jeton de réinitialisation sont signées 
 
   const loginWithNewPassword = await request(app)
     .post('/api/auth/login')
-    .send({ email, password: newPassword });
+    .send({ email, password: replacementCredential });
   assert.equal(loginWithNewPassword.status, 200, loginWithNewPassword.text);
 
   const [[completedEvent]] = await pool.query(
@@ -209,7 +209,7 @@ test('la demande et la consommation du jeton de réinitialisation sont signées 
   assert.equal(serializedMetadata.includes(email), false);
   assert.equal(serializedMetadata.includes(rawToken), false);
   assert.equal(serializedMetadata.includes(resetHash), false);
-  assert.equal(serializedMetadata.includes(newPassword), false);
+  assert.equal(serializedMetadata.includes(replacementCredential), false);
 
   const integrity = await verifyAuditChain(userId);
   assert.equal(integrity.valid, true, JSON.stringify(integrity));
