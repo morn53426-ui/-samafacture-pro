@@ -96,14 +96,33 @@ before(async () => {
 });
 
 test('API publique et portail client signent leur activité avec le bon type d’acteur', async () => {
+  const apiIdempotencyKey = 'api-portal-audit-idempotency-0001';
+  const apiInvoicePayload = {
+    client_id: clientId,
+    lignes: [{ designation: 'Prestation API externe', quantite: 1, prix_unitaire: 25000, tva: 18 }]
+  };
   const apiInvoice = await request(app)
     .post('/api/v1/invoices')
     .set('X-SamaFacture-Key', apiKey)
-    .send({
-      client_id: clientId,
-      lignes: [{ designation: 'Prestation API externe', quantite: 1, prix_unitaire: 25000, tva: 18 }]
-    });
+    .set('Idempotency-Key', apiIdempotencyKey)
+    .send(apiInvoicePayload);
   assert.equal(apiInvoice.status, 201, apiInvoice.text);
+
+  const apiInvoiceReplay = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKey)
+    .set('Idempotency-Key', apiIdempotencyKey)
+    .send(apiInvoicePayload);
+  assert.equal(apiInvoiceReplay.status, 200, apiInvoiceReplay.text);
+  assert.equal(apiInvoiceReplay.body.idempotent_replay, true);
+  assert.equal(Number(apiInvoiceReplay.body.facture.id), Number(apiInvoice.body.facture.id));
+
+  const [[apiEventCount]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ?",
+    [userId, apiInvoice.body.facture.id]
+  );
+  assert.equal(Number(apiEventCount.total), 1,
+    'un rejeu idempotent ne doit produire ni seconde facture ni second événement HMAC');
 
   const [[apiEvent]] = await pool.query(
     "SELECT actor_user_id, actor_kind, entity_id, metadata_json FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type = 'invoice.created' AND entity_id = ? ORDER BY chain_sequence DESC LIMIT 1",
