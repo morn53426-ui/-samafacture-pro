@@ -99,7 +99,7 @@ Aucun environnement local du dépôt n'était disponible dans cette session. Par
 | Sauvegardes | Capacité, archivage hors site, chiffrement, rotation de clés et restauration indépendante |
 | Produit/stock | Factures publiques et récurrentes, verrous de stock, deadlocks contrôlés |
 | PDF | A4, marges, pagination, bandeau, police, Safari, export et impression |
-| Abonnements | Standard/Pro/Entreprise, essai gratuit de 7 jours, expiration et renouvellement simulés |
+| Abonnements | Standard/Pro/Entreprise, essai gratuit de 15 jours, expiration et renouvellement simulés |
 | OHADA | Journaux, comptes, écritures, équilibrage, périodes et états |
 | Infrastructure | MySQL healthcheck, Redis, Nginx, PDF Worker, redémarrage et reprise sur l'environnement cible |
 
