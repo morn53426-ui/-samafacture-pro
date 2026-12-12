@@ -745,10 +745,7 @@ async function testWebhook(id) {
 }
 async function downloadDocument(id) {
   try {
-    const headers = { 'Authorization': 'Bearer ' + Api.token(), 'X-Requested-With': 'SamaFacturePro' };
-    const companyOwner = localStorage.getItem('sf_company_owner');
-    if (companyOwner) headers['X-SF-Company-Owner'] = companyOwner;
-    const response = await fetch(API_BASE + '/pro/documents/' + id + '/download', { headers });
+    const response = await Api.requestRaw('/pro/documents/' + id + '/download');
     if (!response.ok) throw new Error('Téléchargement impossible.');
     const blob = await response.blob();
     const url = URL.createObjectURL(blob);
