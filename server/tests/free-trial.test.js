@@ -67,16 +67,16 @@ test('les inscriptions email et Google attribuent exactement quinze jours aux no
 
   const emailRegistration = authSource.slice(registrationStart, googleMarker);
   const googleRegistration = authSource.slice(googleStart);
-  const fifteenDayInterval = 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 DAY)';
+  const trialInterval = 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL " + TRIAL_DAYS + " DAY)';
 
-  assert.equal(emailRegistration.split(fifteenDayInterval).length - 1, 1,
+  assert.equal(emailRegistration.split(trialInterval).length - 1, 1,
     'Une inscription email avec formule doit attribuer quinze jours.');
-  assert.equal(googleRegistration.split(fifteenDayInterval).length - 1, 1,
+  assert.equal(googleRegistration.split(trialInterval).length - 1, 1,
     'Une création de compte Google avec formule doit attribuer quinze jours.');
   assert.doesNotMatch(emailRegistration, /INTERVAL 7 DAY/,
-    'L’inscription email ne doit plus réintroduire quinze jours.');
+    'L’inscription email ne doit pas revenir à sept jours.');
   assert.doesNotMatch(googleRegistration, /INTERVAL 7 DAY/,
-    'La création de compte Google ne doit plus réintroduire quinze jours.');
+    'La création de compte Google ne doit pas revenir à sept jours.');
 });
 
 test('la fin d’essai est exclusive et l’évaluation utilise une date UTC explicite', () => {
