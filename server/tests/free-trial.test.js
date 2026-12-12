@@ -44,8 +44,8 @@ async function registerTrial(plan, prefix) {
 }
 
 test('les formules Standard, Pro et Entreprise sont normalisées sans renommer les plans stockés', () => {
-  assert.equal(TRIAL_DAYS, 7);
-  assert.equal(TRIAL_DURATION_MS, 7 * 24 * 60 * 60 * 1000);
+  assert.equal(TRIAL_DAYS, 15);
+  assert.equal(TRIAL_DURATION_MS, 15 * 24 * 60 * 60 * 1000);
   assert.equal(normalizeTrialPlan('Standard'), 'starter');
   assert.equal(normalizeTrialPlan('starter'), 'starter');
   assert.equal(normalizeTrialPlan('PRO'), 'pro');
@@ -55,7 +55,7 @@ test('les formules Standard, Pro et Entreprise sont normalisées sans renommer l
 });
 
 
-test('les inscriptions email et Google attribuent exactement sept jours aux nouveaux comptes', () => {
+test('les inscriptions email et Google attribuent exactement quinze jours aux nouveaux comptes', () => {
   const authSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
   const registrationStart = authSource.indexOf("router.post('/register'");
   const googleMarker = authSource.indexOf('// --- Connexion avec Google ---');
@@ -67,15 +67,15 @@ test('les inscriptions email et Google attribuent exactement sept jours aux nouv
 
   const emailRegistration = authSource.slice(registrationStart, googleMarker);
   const googleRegistration = authSource.slice(googleStart);
-  const sevenDayInterval = 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY)';
+  const fifteenDayInterval = 'DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 DAY)';
 
-  assert.equal(emailRegistration.split(sevenDayInterval).length - 1, 1,
-    'Une inscription email avec formule doit attribuer sept jours.');
-  assert.equal(googleRegistration.split(sevenDayInterval).length - 1, 1,
-    'Une création de compte Google avec formule doit attribuer sept jours.');
-  assert.doesNotMatch(emailRegistration, /INTERVAL 15 DAY/,
+  assert.equal(emailRegistration.split(fifteenDayInterval).length - 1, 1,
+    'Une inscription email avec formule doit attribuer quinze jours.');
+  assert.equal(googleRegistration.split(fifteenDayInterval).length - 1, 1,
+    'Une création de compte Google avec formule doit attribuer quinze jours.');
+  assert.doesNotMatch(emailRegistration, /INTERVAL 7 DAY/,
     'L’inscription email ne doit plus réintroduire quinze jours.');
-  assert.doesNotMatch(googleRegistration, /INTERVAL 15 DAY/,
+  assert.doesNotMatch(googleRegistration, /INTERVAL 7 DAY/,
     'La création de compte Google ne doit plus réintroduire quinze jours.');
 });
 
@@ -87,7 +87,7 @@ test('la fin d’essai est exclusive et l’évaluation utilise une date UTC exp
   assert.equal(isTrialActive({ ...trial, trial_ends_at: null }, '2026-11-22T11:00:00Z'), false);
 });
 
-test('une inscription avec chaque formule démarre un seul essai de exactement 7 jours', async () => {
+test('une inscription avec chaque formule démarre un seul essai de exactement 15 jours', async () => {
   for (const [selected, canonical] of [
     ['standard', 'starter'],
     ['pro', 'pro'],
@@ -105,7 +105,7 @@ test('une inscription avec chaque formule démarre un seul essai de exactement 7
       'SELECT TIMESTAMPDIFF(SECOND, trial_started_at, trial_ends_at) AS seconds FROM users WHERE id = ?',
       [response.body.user.id]
     );
-    assert.equal(Number(timing.seconds), 7 * 24 * 60 * 60);
+    assert.equal(Number(timing.seconds), 15 * 24 * 60 * 60);
 
     const [trialEvents] = await pool.query(
       "SELECT event_type, actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
@@ -119,7 +119,7 @@ test('une inscription avec chaque formule démarre un seul essai de exactement 7
       ? JSON.parse(trialEvents[0].metadata_json)
       : trialEvents[0].metadata_json;
     assert.equal(metadata.trial_plan, canonical);
-    assert.equal(metadata.duration_days, 7);
+    assert.equal(metadata.duration_days, 15);
     assert.equal((await verifyAuditChain(response.body.user.id)).valid, true);
   }
 });
