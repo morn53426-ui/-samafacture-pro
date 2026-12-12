@@ -501,14 +501,10 @@ async function downloadAuditExport(format) {
   if (!can('audit.export')) return;
   const button = el(format === 'pdf' ? 'audit-export-pdf' : 'audit-export-csv');
   const params = auditFilterParams();
-  const headers = { Authorization: 'Bearer ' + Api.token() };
-  const selectedOwner = localStorage.getItem('sf_company_owner');
-  if (selectedOwner) headers['X-SF-Company-Owner'] = selectedOwner;
   button.disabled = true;
   try {
-    const response = await fetch('/api/pro/audit-events/export.' + format + '?' + params.toString(), {
+    const response = await Api.requestRaw('/pro/audit-events/export.' + format + '?' + params.toString(), {
       method: 'GET',
-      headers,
       cache: 'no-store'
     });
     if (!response.ok) {
