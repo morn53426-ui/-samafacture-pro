@@ -2,6 +2,7 @@ const { SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } = requi
 const crypto = require('crypto');
 const { isSmtpConfigured, sendMail } = require('../../config/mailer');
 const { pool } = require('../../config/db');
+const { appendAuditEvent } = require('../../utils/audit-ledger');
 const {
   ACCOUNTING_SALE_MAPPING_KEYS,
   actor,
@@ -67,6 +68,7 @@ router.get('/accounting/mappings', async (req, res, next) => {
 });
 
 router.put('/accounting/mappings', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
     const sourceType = String(req.body.type_source || '').trim().toLowerCase();
@@ -93,42 +95,103 @@ router.put('/accounting/mappings', async (req, res, next) => {
     const accountIdValue = Number(req.body.compte_id);
     if (!idOk(accountIdValue)) return res.status(400).json({ error: 'Compte comptable invalide.' });
     const expectedClass = sourceType === 'vente' ? 7 : 6;
-    const [accountRows] = await pool.query(
-      'SELECT id, code, libelle, classe FROM pro_compta_comptes WHERE id = ? AND user_id = ? AND actif = 1 LIMIT 1',
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [accountRows] = await conn.query(
+      'SELECT id, code, libelle, classe FROM pro_compta_comptes WHERE id = ? AND user_id = ? AND actif = 1 LIMIT 1 FOR UPDATE',
       [accountIdValue, uid]
     );
     const account = accountRows[0];
-    if (!account) return res.status(404).json({ error: 'Compte actif introuvable dans cette entreprise.' });
+    if (!account) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Compte actif introuvable dans cette entreprise.' });
+    }
     if (Number(account.classe) !== expectedClass) {
+      await conn.rollback();
       return res.status(400).json({
         error: 'Une vente doit être affectée à un compte de classe 7 et une dépense à un compte de classe 6.',
         code: 'CLASSE_COMPTE_CORRESPONDANCE_INVALIDE'
       });
     }
 
-    await pool.query(
+    await conn.query(
       'INSERT INTO pro_compta_correspondances (user_id, type_source, cle_source, compte_id) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE compte_id = VALUES(compte_id)',
       [uid, sourceType, sourceKey, accountIdValue]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'accounting.mapping.updated',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'accounting_mapping',
+      entityId: sourceType + ':' + crypto.createHash('sha256').update(sourceKey).digest('hex').slice(0, 24),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_type: sourceType,
+        account_code: account.code,
+        account_class: expectedClass
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'comptabilite.correspondance_modifiee', 'compte', accountIdValue, {
       type_source: sourceType,
       cle_source: sourceKey,
       code_compte: account.code
     });
     res.json({ success: true, correspondance: { type_source: sourceType, cle_source: sourceKey, compte_id: account.id, code: account.code, libelle: account.libelle } });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.post('/accounting/accounts', async (req, res, next) => {
+  let conn;
   try {
+    const uid = owner(req);
     const code = String(req.body.code || '').trim().slice(0,20), libelle = String(req.body.libelle || '').trim().slice(0,190);
     const classe = Number(req.body.classe), nature = String(req.body.nature || 'debit');
     if (!/^\d{1,8}$/.test(code) || !libelle || !Number.isInteger(classe) || classe < 1 || classe > 8 || !['debit','credit'].includes(nature)) return res.status(400).json({ error: 'Code, libellé, classe 1 à 8 et nature débit/crédit requis.' });
-    const [result] = await pool.query('INSERT INTO pro_compta_comptes (user_id, code, libelle, classe, nature, lettrable) VALUES (?, ?, ?, ?, ?, ?)', [owner(req), code, libelle, classe, nature, req.body.lettrable ? 1 : 0]);
+    const lettrable = Boolean(req.body.lettrable);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query(
+      'INSERT INTO pro_compta_comptes (user_id, code, libelle, classe, nature, lettrable) VALUES (?, ?, ?, ?, ?, ?)',
+      [uid, code, libelle, classe, nature, lettrable ? 1 : 0]
+    );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'accounting.account.created',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'accounting_account',
+      entityId: result.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        account_code: code,
+        account_class: classe,
+        account_nature: nature,
+        lettrable
+      }
+    }, conn);
+    await conn.commit();
     res.status(201).json({ id: result.insertId, code, libelle });
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ce numéro de compte existe déjà.' });
     next(err);
+  } finally {
+    if (conn) conn.release();
   }
 });
 
@@ -156,7 +219,7 @@ router.post('/accounting/entries', async (req, res, next) => {
     // Les écritures manuelles sont elles aussi un historique qui fige la devise.
     const [[account]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [uid]);
     if (!account) { await conn.rollback(); return res.status(404).json({ error: 'Entreprise introuvable.' }); }
-    const [journalRows] = await conn.query('SELECT id FROM pro_compta_journaux WHERE id = ? AND user_id = ? AND actif = 1', [req.body.journal_id, uid]);
+    const [journalRows] = await conn.query('SELECT id, code FROM pro_compta_journaux WHERE id = ? AND user_id = ? AND actif = 1', [req.body.journal_id, uid]);
     if (!journalRows.length) { await conn.rollback(); return res.status(400).json({ error: 'Journal invalide.' }); }
     const ids = [...new Set(clean.map(line => line.account))];
     const [accounts] = await conn.query(`SELECT id FROM pro_compta_comptes WHERE user_id = ? AND actif = 1 AND id IN (${ids.map(() => '?').join(',')})`, [uid, ...ids]);
@@ -169,6 +232,26 @@ router.post('/accounting/entries', async (req, res, next) => {
     for (const line of clean) {
       await conn.query('INSERT INTO pro_compta_lignes (user_id, ecriture_id, compte_id, libelle, debit, credit, tiers) VALUES (?, ?, ?, ?, ?, ?, ?)', [uid, entry.insertId, line.account, line.label, line.d, line.c, line.tiers]);
     }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'accounting.manual_entry.created',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'accounting_entry',
+      entityId: entry.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        journal_code: journalRows[0].code,
+        entry_number: numero,
+        line_count: clean.length,
+        total_debit: debit,
+        total_credit: credit
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'comptabilite.ecriture_validee', 'ecriture', entry.insertId, { numero, debit, credit });
     res.status(201).json({ id: entry.insertId, numero, statut: 'validee', total_debit: debit, total_credit: credit });
