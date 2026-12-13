@@ -41,6 +41,11 @@ describe('Centre administrateur et mesure de fréquentation Sunupilot', () => {
       .set('Authorization', 'Bearer ' + token);
     assert.equal(response.status, 403);
     assert.equal(response.body.code, 'ADMIN_ACCESS_NOT_CONFIGURED');
+
+    const queue = await request(app).get('/api/admin/payment-reconciliation')
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(queue.status, 403);
+    assert.equal(queue.body.code, 'ADMIN_ACCESS_NOT_CONFIGURED');
   });
 
   test('un compte hors liste blanche reçoit un refus explicite', async () => {
@@ -86,6 +91,92 @@ describe('Centre administrateur et mesure de fréquentation Sunupilot', () => {
     assert.equal(JSON.stringify(response.body).includes(registeredEmail), false);
     assert.ok(response.body.summary.registered_accounts >= 1);
     assert.ok(response.body.summary.accounts_with_confirmed_subscription_payment >= 0);
+  });
+
+  test('la file de rapprochement est paginée, réservée aux admins et strictement en lecture seule', async () => {
+    process.env.SUNUPILOT_ADMIN_USER_IDS = String(userId);
+    const suffix = String(Date.now());
+    const refs = [
+      'admin-queue-wave-' + suffix,
+      'admin-queue-paydunya-' + suffix,
+      'admin-queue-pending-' + suffix
+    ];
+    const ids = [];
+    const [[userBefore]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+
+    try {
+      const [wave] = await pool.query(
+        `INSERT INTO abonnement_paiements
+           (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, paid_at)
+         VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'a_rapprocher', UTC_TIMESTAMP())`,
+        [userId, refs[0], 'internal-' + refs[0]]
+      );
+      ids.push(wave.insertId);
+
+      const [paydunya] = await pool.query(
+        `INSERT INTO abonnement_paiements
+           (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, paid_at)
+         VALUES (?, 'standard', 9000, 'XOF', 'paydunya', ?, ?, 'a_rapprocher', UTC_TIMESTAMP())`,
+        [userId, refs[1], 'internal-' + refs[1]]
+      );
+      ids.push(paydunya.insertId);
+
+      const [pending] = await pool.query(
+        `INSERT INTO abonnement_paiements
+           (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+         VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente')`,
+        [userId, refs[2], 'internal-' + refs[2]]
+      );
+      ids.push(pending.insertId);
+
+      const response = await request(app).get('/api/admin/payment-reconciliation?limit=100')
+        .set('Authorization', 'Bearer ' + token);
+      assert.equal(response.status, 200, response.text);
+      assert.match(response.headers['cache-control'] || '', /no-store/);
+      assert.equal(response.body.items.some(row => row.reference === 'internal-' + refs[0]), true);
+      assert.equal(response.body.items.some(row => row.reference === 'internal-' + refs[1]), true);
+      assert.equal(response.body.items.some(row => row.reference === 'internal-' + refs[2]), false);
+      assert.equal(JSON.stringify(response.body).includes(registeredEmail), false);
+
+      const firstPage = await request(app).get('/api/admin/payment-reconciliation?limit=1')
+        .set('Authorization', 'Bearer ' + token);
+      assert.equal(firstPage.status, 200, firstPage.text);
+      assert.equal(firstPage.body.items.length, 1);
+      assert.equal(firstPage.body.has_more, true);
+      assert.ok(firstPage.body.next_before_id);
+
+      const secondPage = await request(app)
+        .get('/api/admin/payment-reconciliation?limit=1&before_id=' + firstPage.body.next_before_id)
+        .set('Authorization', 'Bearer ' + token);
+      assert.equal(secondPage.status, 200, secondPage.text);
+      assert.equal(secondPage.body.items.length, 1);
+      assert.ok(Number(secondPage.body.items[0].payment_id) < Number(firstPage.body.items[0].payment_id));
+
+      const invalidLimit = await request(app).get('/api/admin/payment-reconciliation?limit=101')
+        .set('Authorization', 'Bearer ' + token);
+      assert.equal(invalidLimit.status, 400);
+      const invalidCursor = await request(app).get('/api/admin/payment-reconciliation?before_id=not-a-number')
+        .set('Authorization', 'Bearer ' + token);
+      assert.equal(invalidCursor.status, 400);
+
+      const [afterPayments] = await pool.query(
+        'SELECT id, statut FROM abonnement_paiements WHERE id IN (?, ?, ?)',
+        ids
+      );
+      assert.equal(afterPayments.length, 3);
+      assert.equal(afterPayments.find(row => Number(row.id) === Number(ids[0])).statut, 'a_rapprocher');
+      assert.equal(afterPayments.find(row => Number(row.id) === Number(ids[1])).statut, 'a_rapprocher');
+      assert.equal(afterPayments.find(row => Number(row.id) === Number(ids[2])).statut, 'en_attente');
+      const [[userAfter]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(userAfter.plan, userBefore.plan, 'la consultation ne doit jamais changer le forfait');
+    } finally {
+      if (ids.length) {
+        await pool.query(
+          'DELETE FROM abonnement_paiements WHERE id IN (' + ids.map(() => '?').join(',') + ')',
+          ids
+        );
+      }
+    }
   });
 
   test('les périodes inversées et au mauvais format sont refusées', async () => {
