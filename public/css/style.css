@@ -8314,78 +8314,6 @@ a.btn .icon {
 
 
 
-/* Correctifs ciblés pour Safari iOS et valeurs monétaires XOF.
-   * La règle est volontairement ajoutée en dernier pour prévaloir sur les anciens modèles.
-   * Elle ne modifie pas l'aperçu écran ni les tableaux de l'application. */
-@media print {
-  .invoice-doc .sf-document-table {
-    width: 100% !important;
-    min-width: 0 !important;
-    table-layout: fixed !important;
-  }
-  .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child { width: 36% !important; }
-  .invoice-doc .sf-document-table th:nth-child(2),
-  .invoice-doc .sf-document-table td:nth-child(2) { width: 8% !important; }
-  .invoice-doc .sf-document-table th:nth-child(3),
-  .invoice-doc .sf-document-table td:nth-child(3) { width: 22% !important; }
-  .invoice-doc .sf-document-table th:nth-child(4),
-  .invoice-doc .sf-document-table td:nth-child(4) { width: 8% !important; }
-  .invoice-doc .sf-document-table th:nth-child(5),
-  .invoice-doc .sf-document-table td:nth-child(5) { width: 26% !important; }
-
-  /* Valeur + devise insécables : ne plus séparer "145 678" et "FCFA". */
-  .invoice-doc .sf-document-table th:nth-child(n+2),
-  .invoice-doc .sf-document-table td:nth-child(n+2) {
-    white-space: nowrap !important;
-    overflow-wrap: normal !important;
-    word-break: normal !important;
-  }
-  .invoice-doc .sf-document-table thead th {
-    font-size: 8.5pt !important;
-    line-height: 1.25 !important;
-    padding-left: 4px !important;
-    padding-right: 4px !important;
-  }
-  .invoice-doc .sf-document-table tbody td {
-    font-size: 8.5pt !important;
-    padding-left: 4px !important;
-    padding-right: 4px !important;
-  }
-  .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child {
-    white-space: normal !important;
-    overflow-wrap: anywhere !important;
-  }
-
-  /* Réduire les blancs périphériques : garder le NINEA et les contacts sur la même feuille
-     pour les documents courts, sans solidariser toutes les extensions d'une facture longue. */
-  .invoice-doc .sf-doc-footer {
-    margin-top: 14px !important;
-    gap: 10px !important;
-  }
-  .invoice-doc .sf-doc-extras {
-    margin-top: 5px !important;
-    gap: 4px !important;
-  }
-  .invoice-doc .sf-doc-extras > * + * {
-    margin-top: 4px !important;
-  }
-  .invoice-doc .sf-doc-extras .sf-extra-panel {
-    padding: 5px 8px !important;
-  }
-  .invoice-doc .sf-doc-extras .sf-payment-summary {
-    gap: 8px !important;
-    padding: 6px 8px !important;
-  }
-  .invoice-doc .sf-doc-legal {
-    margin-top: 0 !important;
-    padding-top: 2px !important;
-    line-height: 1.2 !important;
-    font-size: 8pt !important;
-  }
-}
-
 /* Accessibilité clavier : lien d'évitement visible uniquement à la navigation au focus. */
 .workspace-skip-link {
   position: fixed;
@@ -8900,5 +8828,77 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   body:not(.enterprise-console-shell) .app-topbar-logout:active,
   body:not(.enterprise-console-shell) .app-topbar-search button:active {
     transform: none;
+  }
+}
+
+/* Correctifs ciblés pour Safari iOS et valeurs monétaires XOF.
+   * La règle est volontairement ajoutée en dernier pour prévaloir sur les anciens modèles.
+   * Elle ne modifie pas l'aperçu écran ni les tableaux de l'application. */
+@media print {
+  .invoice-doc .sf-document-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+  }
+  .invoice-doc .sf-document-table th:first-child,
+  .invoice-doc .sf-document-table td:first-child { width: 36% !important; }
+  .invoice-doc .sf-document-table th:nth-child(2),
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 8% !important; }
+  .invoice-doc .sf-document-table th:nth-child(3),
+  .invoice-doc .sf-document-table td:nth-child(3) { width: 22% !important; }
+  .invoice-doc .sf-document-table th:nth-child(4),
+  .invoice-doc .sf-document-table td:nth-child(4) { width: 8% !important; }
+  .invoice-doc .sf-document-table th:nth-child(5),
+  .invoice-doc .sf-document-table td:nth-child(5) { width: 26% !important; }
+
+  /* Valeur + devise insécables : ne plus séparer "145 678" et "FCFA". */
+  .invoice-doc .sf-document-table th:nth-child(n+2),
+  .invoice-doc .sf-document-table td:nth-child(n+2) {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+  }
+  .invoice-doc .sf-document-table thead th {
+    font-size: 8.5pt !important;
+    line-height: 1.25 !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+  .invoice-doc .sf-document-table tbody td {
+    font-size: 8.5pt !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+  }
+  .invoice-doc .sf-document-table th:first-child,
+  .invoice-doc .sf-document-table td:first-child {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  /* Réduire les blancs périphériques : garder le NINEA et les contacts sur la même feuille
+     pour les documents courts, sans solidariser toutes les extensions d'une facture longue. */
+  .invoice-doc .sf-doc-footer {
+    margin-top: 14px !important;
+    gap: 10px !important;
+  }
+  .invoice-doc .sf-doc-extras {
+    margin-top: 5px !important;
+    gap: 4px !important;
+  }
+  .invoice-doc .sf-doc-extras > * + * {
+    margin-top: 4px !important;
+  }
+  .invoice-doc .sf-doc-extras .sf-extra-panel {
+    padding: 5px 8px !important;
+  }
+  .invoice-doc .sf-doc-extras .sf-payment-summary {
+    gap: 8px !important;
+    padding: 6px 8px !important;
+  }
+  .invoice-doc .sf-doc-legal {
+    margin-top: 0 !important;
+    padding-top: 2px !important;
+    line-height: 1.2 !important;
+    font-size: 8pt !important;
   }
 }
