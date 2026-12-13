@@ -113,7 +113,7 @@ describe('Impression de facture depuis un écran étroit', () => {
           lignesEnteteQte: lignes(entete),
           lignesMontant: lignes(montant),
           lignesCellulesNumeriques: numericCells.map(lignes),
-          formatterFcfa: formatterFcfa.replace(/\\s/g, ' '),
+          formatterFcfa: formatterFcfa.replace(/\s/g, ' '),
           formatterEur
         };
       }, pageCount);
