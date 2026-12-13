@@ -178,6 +178,12 @@ docker inspect --format '{{json .State.Health}}' "$(docker compose ps -q mysql)"
 docker compose logs --tail=150 mysql
 ```
 
+**Deux sondes ont des rôles différents dans ce dépôt :**
+- Le healthcheck du service `mysql` utilise `mysqladmin ping` : il mesure la disponibilité du serveur MySQL. Le manuel MySQL précise que cette commande peut renvoyer le code 0 même si la réponse est `Access denied`. Un statut `healthy` ne prouve donc pas que le compte applicatif est correctement authentifié.
+- Le healthcheck de l'image applicative (voir `Dockerfile`) appelle `/api/ready`. Cette route exécute réellement `SELECT 1` via le pool de l'application et vérifie Redis lorsqu'il est configuré. Elle mesure la capacité de l'application à servir les requêtes dépendantes de ses services.
+
+Si le service `mysql` est `unhealthy`, inspectez en priorité son journal et son état de démarrage : un mauvais mot de passe seul ne suffit pas à conclure que le serveur est arrêté. Si `mysql` est sain mais que `app` est `unhealthy`, vérifiez le compte applicatif et la connexion Redis à partir des logs de `app`.
+
 Pour vérifier l'accès SQL du compte applicatif avec le mot de passe saisi de façon interactive (sans l'écrire dans l'historique du terminal) :
 
 ```bash
