@@ -54,6 +54,11 @@ describe('Centre administrateur et mesure de fréquentation Sunupilot', () => {
       .set('Authorization', 'Bearer ' + token);
     assert.equal(response.status, 403);
     assert.equal(response.body.code, 'ADMIN_ACCESS_DENIED');
+
+    const queue = await request(app).get('/api/admin/payment-reconciliation')
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(queue.status, 403);
+    assert.equal(queue.body.code, 'ADMIN_ACCESS_DENIED');
   });
 
   test('la pageview stocke une empreinte et non le session_id brut', async () => {
@@ -137,6 +142,8 @@ describe('Centre administrateur et mesure de fréquentation Sunupilot', () => {
       assert.equal(response.body.items.some(row => row.reference === 'internal-' + refs[1]), true);
       assert.equal(response.body.items.some(row => row.reference === 'internal-' + refs[2]), false);
       assert.equal(JSON.stringify(response.body).includes(registeredEmail), false);
+      assert.equal(response.body.items.some(row => Object.hasOwn(row, 'email')), false);
+      assert.equal(response.body.items.some(row => Object.hasOwn(row, 'provider_reference')), false);
 
       const firstPage = await request(app).get('/api/admin/payment-reconciliation?limit=1')
         .set('Authorization', 'Bearer ' + token);
@@ -155,9 +162,11 @@ describe('Centre administrateur et mesure de fréquentation Sunupilot', () => {
       const invalidLimit = await request(app).get('/api/admin/payment-reconciliation?limit=101')
         .set('Authorization', 'Bearer ' + token);
       assert.equal(invalidLimit.status, 400);
+      assert.equal(invalidLimit.body.code, 'INVALID_LIMIT');
       const invalidCursor = await request(app).get('/api/admin/payment-reconciliation?before_id=not-a-number')
         .set('Authorization', 'Bearer ' + token);
       assert.equal(invalidCursor.status, 400);
+      assert.equal(invalidCursor.body.code, 'INVALID_CURSOR');
 
       const [afterPayments] = await pool.query(
         'SELECT id, statut FROM abonnement_paiements WHERE id IN (?, ?, ?)',
