@@ -261,6 +261,7 @@ CREATE TABLE IF NOT EXISTS abonnement_paiements (
   KEY idx_abonnement_paiements_user (user_id),
   KEY idx_abonnement_paiements_reference (reference),
   KEY idx_abonnement_paiements_internal_reference (internal_reference),
+  KEY idx_abonnement_paiements_status_id (statut, id),
   UNIQUE KEY uk_abonnement_paiements_saas_attempt (saas_payment_attempt_id),
   CONSTRAINT fk_abonnement_paiements_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
