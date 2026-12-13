@@ -26,6 +26,43 @@ function renderPlans(data){
  byId('plans-table').innerHTML=['gratuit','starter','pro','entreprise'].map(plan=>{const ac=a.filter(x=>plan==='starter'?(x.plan==='starter'||x.plan==='standard'):x.plan===plan).reduce((total,x)=>total+safe(x.accounts),0),sub=s.find(x=>x.plan===plan);return '<tr><td>'+labels[plan]+'</td><td>'+fmtCount(ac)+'</td><td>'+fmtCount(sub?sub.subscriptions:0)+'</td></tr>';}).join('');
 }
 function renderPages(rows){const list=rows||[];byId('pages-table').innerHTML=list.length?list.map(row=>'<tr><td>'+esc(row.page_path)+'</td><td>'+fmtCount(row.page_views)+'</td><td>'+fmtCount(row.estimated_sessions)+'</td></tr>').join(''):'<tr><td colspan="3" class="admin-empty-cell">Aucune visite mesurée.</td></tr>';}
+let reconciliationCursor=null;
+let reconciliationLoading=false;
+function formatDateTime(value){
+ if(!value)return'—';
+ const text=String(value).replace('T',' ');
+ return text.length>16?text.slice(0,16):text;
+}
+function reconciliationRow(row){
+ const plans={starter:'Standard',standard:'Standard',pro:'Pro',entreprise:'Entreprise',gratuit:'Gratuit'};
+ const providers={wave:'Wave',paydunya:'PayDunya'};
+ return '<tr><td><code>'+esc(row.reference)+'</code></td><td>'+fmtCount(row.user_id)+'</td><td>'+esc(providers[row.provider]||row.provider)+'</td><td>'+esc(plans[row.plan]||row.plan)+'</td><td>'+esc(fmtAmount(row.amount,row.currency))+'</td><td>'+esc(formatDateTime(row.created_at))+'</td><td>'+esc(formatDateTime(row.paid_at))+'</td></tr>';
+}
+async function loadReconciliation(reset){
+ if(reconciliationLoading)return;
+ reconciliationLoading=true;
+ const status=byId('reconciliation-status'),body=byId('reconciliation-table');
+ const refresh=byId('reconciliation-refresh'),more=byId('reconciliation-more');
+ refresh.disabled=true;more.disabled=true;
+ if(reset){reconciliationCursor=null;body.innerHTML='<tr><td class="admin-empty-cell" colspan="7">Chargement…</td></tr>';}
+ status.textContent='Chargement des paiements à rapprocher…';
+ try{
+  const params=new URLSearchParams({limit:'50'});
+  if(!reset&&reconciliationCursor)params.set('before_id',String(reconciliationCursor));
+  const data=await Api.get('/admin/payment-reconciliation?'+params.toString());
+  const items=Array.isArray(data.items)?data.items:[];
+  if(reset)body.innerHTML=items.length?items.map(reconciliationRow).join(''):'<tr><td class="admin-empty-cell" colspan="7">Aucun paiement à rapprocher.</td></tr>';
+  else if(items.length)body.insertAdjacentHTML('beforeend',items.map(reconciliationRow).join(''));
+  status.textContent=fmtCount(data.total)+' paiement(s) à rapprocher. Consultation en lecture seule ; aucune activation de forfait.';
+  reconciliationCursor=data.next_before_id||null;
+  more.hidden=!data.has_more;
+ }catch(error){
+  status.textContent=error.message||'Impossible de charger la file de rapprochement.';
+  if(reset)body.innerHTML='<tr><td class="admin-empty-cell" colspan="7">La file de rapprochement est indisponible.</td></tr>';
+ }finally{
+  reconciliationLoading=false;refresh.disabled=false;more.disabled=false;
+ }
+}
 async function renderCharts(data){
  resetCharts();try{await window.chartReady;}catch(_){notice('Les chiffres restent disponibles, mais le service de graphiques ne répond pas.');return;}
  if(typeof window.Chart!=='function'){notice('Les tableaux restent accessibles ; les graphiques sont indisponibles.');return;}
@@ -48,7 +85,7 @@ function render(data){
  const s=data.summary||{};
  byId('kpi-pageviews').textContent=fmtCount(s.page_views);byId('kpi-sessions').textContent=fmtCount(s.estimated_sessions);byId('kpi-accounts').textContent=fmtCount(s.registered_accounts);byId('kpi-new-accounts').textContent='Nouvelles inscriptions : '+fmtCount(s.new_accounts);byId('kpi-trials').textContent=fmtCount(s.active_trials);byId('kpi-paid-subscribers').textContent=fmtCount(s.accounts_with_confirmed_subscription_payment);byId('kpi-active-subscriptions').textContent=fmtCount(s.active_saas_subscriptions);
  byId('period-caption').textContent='Période analysée : du '+data.period.from+' au '+data.period.to+' (UTC).';
- renderRevenue(data.revenue||{});renderPlans(data.plans||{});renderPages(data.traffic&&data.traffic.top_pages);
+ renderRevenue(data.revenue||{});renderPlans(data.plans||{});renderPages(data.traffic&&data.traffic.top_pages);loadReconciliation(true);
  byId('admin-state').hidden=true;byId('admin-dashboard').hidden=false;renderCharts(data).catch(()=>notice('Impossible de construire les graphiques.'));
 }
 async function load(){
@@ -57,5 +94,7 @@ async function load(){
  try{render(await Api.get('/admin/overview?'+params.toString()));}catch(error){state(error.message||'Impossible de charger le centre administrateur.',true);}
 }
 byId('period-form').addEventListener('submit',event=>{event.preventDefault();if(byId('period-from').value>byId('period-to').value){state('La date de début doit être antérieure ou égale à la date de fin.',true);return;}load();});
+byId('reconciliation-refresh').addEventListener('click',()=>loadReconciliation(true));
+byId('reconciliation-more').addEventListener('click',()=>loadReconciliation(false));
 if(!Api.token()){window.location.href='login.html';return;}initializeDates();load();
 })();
