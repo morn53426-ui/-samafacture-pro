@@ -693,6 +693,8 @@ describe("Paiements d'abonnement", () => {
   });
 
   test('un paiement encore en_attente mais âgé de 48 h est expiré avant toute activation', async () => {
+    const previousExpirationHours = process.env.PAIEMENT_EXPIRATION_HEURES;
+    process.env.PAIEMENT_EXPIRATION_HEURES = '24';
     await pool.query("UPDATE users SET plan = 'gratuit' WHERE id = ?", [userId]);
     const reference = `test-stale-pending-callback-${Date.now()}`;
     const [insert] = await pool.query(
@@ -708,6 +710,8 @@ describe("Paiements d'abonnement", () => {
     const [[utilisateur]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
     assert.equal(apres.statut, 'expiree');
     assert.equal(utilisateur.plan, 'gratuit');
+    if (previousExpirationHours === undefined) delete process.env.PAIEMENT_EXPIRATION_HEURES;
+    else process.env.PAIEMENT_EXPIRATION_HEURES = previousExpirationHours;
   });
 
   test('un paiement en_attente ancien est marqué "expiree" par la tâche planifiée', async () => {
