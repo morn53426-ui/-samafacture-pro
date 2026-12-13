@@ -20,6 +20,7 @@ function paymentTreasuryAccount(method) {
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase()
+    .replace(/_/g, ' ')
     .replace(/\s+/g, ' ');
   const bankMethods = new Set([
     'wave', 'orange money', 'paydunya', 'virement bancaire', 'virement',
