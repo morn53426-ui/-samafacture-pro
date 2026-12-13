@@ -51,6 +51,24 @@
         </div>
         <p class="admin-caution" id="recurring-note"></p>
       </section>
+      <section class="admin-panel admin-reconciliation-panel" aria-labelledby="reconciliation-title">
+        <div class="admin-panel-heading">
+          <div><p class="admin-eyebrow">Contrôle des règlements</p><h2 id="reconciliation-title">Paiements à rapprocher</h2><p class="admin-muted">Paiements confirmés par le fournisseur, en attente d'une vérification administrative. Cette liste est consultative : elle ne permet pas d'activer un forfait.</p></div>
+          <div class="admin-reconciliation-actions">
+            <button class="admin-button admin-button-secondary" type="button" id="reconciliation-refresh">Actualiser</button>
+          </div>
+        </div>
+        <p class="admin-footnote" id="reconciliation-status" role="status" aria-live="polite">Chargement de la file de rapprochement…</p>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Réf. à communiquer</th><th>Compte</th><th>Fournisseur</th><th>Formule demandée</th><th>Montant</th><th>Reçu le</th><th>Rapproché à</th></tr></thead>
+            <tbody id="reconciliation-table"><tr><td class="admin-empty-cell" colspan="7">Chargement…</td></tr></tbody>
+          </table>
+        </div>
+        <div class="admin-reconciliation-footer">
+          <button class="admin-button admin-button-secondary" type="button" id="reconciliation-more" hidden>Charger les suivants</button>
+        </div>
+      </section>
       <section class="admin-panel-grid admin-bottom-grid">
         <article class="admin-panel"><div class="admin-panel-heading"><div><p class="admin-eyebrow">Formules</p><h2>Comptes par formule</h2></div></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Formule</th><th>Comptes</th><th>Abonnements actifs</th></tr></thead><tbody id="plans-table"></tbody></table></div><p class="admin-footnote">Un compte en essai peut aussi avoir une formule sélectionnée ; ce tableau ne prouve pas un encaissement.</p></article>
         <article class="admin-panel"><div class="admin-panel-heading"><div><p class="admin-eyebrow">Contenu</p><h2>Pages les plus consultées</h2></div></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Page</th><th>Vues</th><th>Sessions estimées</th></tr></thead><tbody id="pages-table"></tbody></table></div></article>
