@@ -183,7 +183,9 @@ router.get('/statut/:reference', requireAuth, async (req, res, next) => {
  * Le verrou FOR UPDATE sérialise les webhooks concurrents ; le statut et le plan sont
  * validés ensemble ou aucun des deux n'est enregistré. Le montant doit être fourni par
  * le fournisseur et correspondre au prix attendu : une absence de montant n'est jamais
- * considérée comme une confirmation valide. */
+ * considérée comme une confirmation valide. Une tentative locale expiree, ou au-delà de
+ * PAIEMENT_EXPIRATION_HEURES, ne peut plus activer un plan ; une réconciliation manuelle
+ * est nécessaire lorsqu'un fournisseur confirme un paiement après cette fenêtre. */
 async function confirmerPaiement(paiement, montantConfirme) {
   const montantAttendu = Number(paiement?.montant);
   const montantRecu = montantConfirme === undefined || montantConfirme === null
@@ -209,11 +211,25 @@ async function confirmerPaiement(paiement, montantConfirme) {
     );
     const courant = rows[0];
 
-    // Un webhook rejoué ou une tentative échouée ne doit pas réactiver un plan.
-    // Une tentative locale expirée peut toutefois avoir été payée juste avant l'expiration :
-    // le statut fournisseur signé et le montant viennent d'être vérifiés, on accepte donc
-    // aussi 'expiree' pour éviter de perdre un règlement dont le callback arrive en retard.
-    if (!courant || !['en_attente', 'expiree'].includes(courant.statut)) {
+    // Une tentative expirée est définitivement sortie du parcours d'activation.
+    // Un callback tardif ne suffit pas à réactiver un plan historique sans période SaaS.
+    if (!courant || courant.statut !== 'en_attente') {
+      await conn.commit();
+      return false;
+    }
+
+    // Appliquer exactement la même fenêtre que le scheduler, même si celui-ci n'a
+    // pas encore marqué la ligne expiree. Cela ferme la course entre webhook et scheduler.
+    const configuredExpirationHours = Number(process.env.PAIEMENT_EXPIRATION_HEURES);
+    const expirationHours = Number.isSafeInteger(configuredExpirationHours) && configuredExpirationHours > 0
+      ? configuredExpirationHours
+      : 24;
+    const [expiredUpdate] = await conn.query(
+      "UPDATE abonnement_paiements SET statut = 'expiree' " +
+      "WHERE id = ? AND statut = 'en_attente' AND created_at < DATE_SUB(NOW(), INTERVAL ? HOUR)",
+      [courant.id, expirationHours]
+    );
+    if (expiredUpdate.affectedRows === 1) {
       await conn.commit();
       return false;
     }
@@ -232,8 +248,10 @@ async function confirmerPaiement(paiement, montantConfirme) {
     }
 
     const [paymentUpdate] = await conn.query(
-      "UPDATE abonnement_paiements SET statut = 'payee', paid_at = NOW() WHERE id = ? AND statut IN ('en_attente', 'expiree')",
-      [courant.id]
+      "UPDATE abonnement_paiements SET statut = 'payee', paid_at = NOW() " +
+      "WHERE id = ? AND statut = 'en_attente' " +
+      "AND created_at >= DATE_SUB(NOW(), INTERVAL ? HOUR)",
+      [courant.id, expirationHours]
     );
     if (paymentUpdate.affectedRows !== 1) {
       await conn.rollback();
