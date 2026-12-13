@@ -179,13 +179,6 @@ router.get('/statut/:reference', requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-/** Confirme un paiement et active son plan dans une transaction SQL unique.
- * Le verrou FOR UPDATE sérialise les webhooks concurrents ; le statut et le plan sont
- * validés ensemble ou aucun des deux n'est enregistré. Le montant doit être fourni par
- * le fournisseur et correspondre au prix attendu : une absence de montant n'est jamais
- * considérée comme une confirmation valide. Une tentative locale expiree, ou au-delà de
- * PAIEMENT_EXPIRATION_HEURES, ne peut plus activer un plan ; une réconciliation manuelle
- * est nécessaire lorsqu'un fournisseur confirme un paiement après cette fenêtre. */
 /**
  * Enregistre une confirmation fournisseur authentifiée sans activer le plan historique.
  *
