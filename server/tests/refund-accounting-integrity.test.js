@@ -226,3 +226,79 @@ test('un remboursement exécuté ajuste la facture et poste une contre-écriture
     await pool.query('DELETE FROM factures WHERE user_id = ? AND id = ?', [userId, invoiceId]);
   }
 });
+
+test('une méthode canonique orange_money est comptabilisée en banque et remboursée dans le même journal', async () => {
+  const suffix = Date.now();
+  const [invoiceResult] = await pool.query(
+    `INSERT INTO factures
+      (user_id, client_id, numero, type, date_emission, statut, remise, frais_livraison,
+       sous_total, total_tva, total, montant_paye)
+     VALUES (?, ?, ?, 'facture', CURDATE(), 'payee', 0, 0, 1000, 0, 1000, 1000)`,
+    [userId, clientId, 'REFUND-ORANGE-MONEY-' + suffix]
+  );
+  const invoiceId = Number(invoiceResult.insertId);
+  const [paymentResult] = await pool.query(
+    'INSERT INTO paiements (user_id, facture_id, montant, methode) VALUES (?, ?, ?, ?)',
+    [userId, invoiceId, 1000, 'orange_money']
+  );
+  const paymentId = Number(paymentResult.insertId);
+  const [refundResult] = await pool.query(
+    'INSERT INTO pro_refund_requests (user_id, paiement_id, montant, motif) VALUES (?, ?, ?, ?)',
+    [userId, paymentId, 250, 'Test de compatibilité Orange Money']
+  );
+  const refundId = Number(refundResult.insertId);
+
+  const executed = await request(app)
+    .put('/api/pro/refunds/' + refundId + '/status')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      statut: 'rembourse',
+      reference_prestataire: 'ORANGE-REFUND-' + suffix
+    });
+  assert.equal(executed.status, 200, executed.text);
+
+  const [entries] = await pool.query(
+    `SELECT e.source_type, e.total_debit, e.total_credit, j.code AS journal_code
+       FROM pro_compta_ecritures e
+       JOIN pro_compta_journaux j ON j.id = e.journal_id AND j.user_id = e.user_id
+      WHERE e.user_id = ?
+        AND ((e.source_type = 'paiement' AND e.source_id = ?)
+          OR (e.source_type = 'remboursement' AND e.source_id = ?))
+      ORDER BY e.source_type`,
+    [userId, paymentId, refundId]
+  );
+  assert.equal(entries.length, 2);
+  const paymentEntry = entries.find(entry => entry.source_type === 'paiement');
+  const refundEntry = entries.find(entry => entry.source_type === 'remboursement');
+  assert.ok(paymentEntry);
+  assert.ok(refundEntry);
+  assert.equal(Number(paymentEntry.total_debit), 1000);
+  assert.equal(Number(paymentEntry.total_credit), 1000);
+  assert.equal(Number(refundEntry.total_debit), 250);
+  assert.equal(Number(refundEntry.total_credit), 250);
+  assert.equal(paymentEntry.journal_code, 'BQ');
+  assert.equal(refundEntry.journal_code, 'BQ');
+
+  const [lines] = await pool.query(
+    `SELECT e.source_type, c.code AS account_code, l.debit, l.credit
+       FROM pro_compta_ecritures e
+       JOIN pro_compta_lignes l ON l.ecriture_id = e.id AND l.user_id = e.user_id
+       JOIN pro_compta_comptes c ON c.id = l.compte_id AND c.user_id = l.user_id
+      WHERE e.user_id = ?
+        AND ((e.source_type = 'paiement' AND e.source_id = ?)
+          OR (e.source_type = 'remboursement' AND e.source_id = ?))
+      ORDER BY e.source_type, c.code`,
+    [userId, paymentId, refundId]
+  );
+  assert.deepEqual(lines.map(line => ({
+    source_type: line.source_type,
+    account_code: String(line.account_code),
+    debit: Number(line.debit),
+    credit: Number(line.credit)
+  })), [
+    { source_type: 'paiement', account_code: '411', debit: 0, credit: 1000 },
+    { source_type: 'paiement', account_code: '521', debit: 1000, credit: 0 },
+    { source_type: 'remboursement', account_code: '411', debit: 250, credit: 0 },
+    { source_type: 'remboursement', account_code: '521', debit: 0, credit: 250 }
+  ]);
+});
