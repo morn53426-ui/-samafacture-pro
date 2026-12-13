@@ -202,6 +202,9 @@ describe('Centre administrateur et mesure de fréquentation Sunupilot', () => {
     const anonymous = await request(app).get('/api/admin/overview');
     assert.equal(anonymous.status, 401);
     assert.match(anonymous.headers['cache-control'] || '', /no-store/);
+    const anonymousQueue = await request(app).get('/api/admin/payment-reconciliation');
+    assert.equal(anonymousQueue.status, 401);
+    assert.match(anonymousQueue.headers['cache-control'] || '', /no-store/);
     process.env.SUNUPILOT_ADMIN_USER_IDS = String(userId);
     const authorized = await request(app).get('/api/admin/access')
       .set('Authorization', 'Bearer ' + token);
