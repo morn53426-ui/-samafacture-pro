@@ -346,3 +346,117 @@ test('une base v21 protège les événements comptables contre la suppression en
     await removeTestUser(userId);
   }
 });
+
+
+test('une base v26 conserve ses paiements legacy lors de la migration v28, y compris au rejeu', async () => {
+  const userId = await addUser('from-v26-payments', false);
+  const reference = 'legacy-v26-' + crypto.randomUUID();
+  const internalReference = 'legacy-ref-' + crypto.randomUUID().slice(0, 12);
+
+  // Reconstituer la structure v26 : les colonnes/l'index/FK introduits en v27-v28
+  // n'existent pas encore. Ce scénario s'exécute exclusivement sur samafacture_test.
+  const [[legacyLinkForeignKey]] = await pool.query(
+    `SELECT CONSTRAINT_NAME
+     FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'abonnement_paiements'
+       AND CONSTRAINT_NAME = 'fk_abonnement_paiements_saas_attempt'`
+  );
+  if (legacyLinkForeignKey) {
+    await pool.query(
+      'ALTER TABLE abonnement_paiements DROP FOREIGN KEY fk_abonnement_paiements_saas_attempt'
+    );
+  }
+
+  for (const indexName of [
+    'uk_abonnement_paiements_saas_attempt',
+    'idx_abonnement_paiements_status_id'
+  ]) {
+    const [[index]] = await pool.query(
+      `SELECT INDEX_NAME
+       FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'abonnement_paiements'
+         AND INDEX_NAME = ?
+       LIMIT 1`,
+      [indexName]
+    );
+    if (index) {
+      await pool.query('ALTER TABLE abonnement_paiements DROP INDEX `' + indexName + '`');
+    }
+  }
+
+  if (await columnExists('abonnement_paiements', 'saas_payment_attempt_id')) {
+    await pool.query('ALTER TABLE abonnement_paiements DROP COLUMN saas_payment_attempt_id');
+  }
+
+  const [insert] = await pool.query(
+    `INSERT INTO abonnement_paiements
+      (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, created_at, paid_at)
+     VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'payee', '2025-04-05 06:07:08', '2025-04-05 06:08:09')`,
+    [userId, reference, internalReference]
+  );
+  const paymentId = insert.insertId;
+  const preservedColumns = [
+    'id', 'user_id', 'plan', 'montant', 'devise', 'fournisseur',
+    'reference', 'internal_reference', 'statut', 'created_at', 'paid_at'
+  ];
+  const [[paymentBefore]] = await pool.query(
+    'SELECT ' + preservedColumns.join(', ') + ' FROM abonnement_paiements WHERE id = ?',
+    [paymentId]
+  );
+
+  await pool.query('UPDATE _samafacture_schema_meta SET version = 26 WHERE id = 1');
+  const migration = runMigrationInNewProcess();
+  assert.equal(migration.error, undefined, migration.error?.message);
+  assert.equal(
+    migration.status,
+    0,
+    migration.stderr || migration.stdout || 'La migration v26 → v28 a échoué.'
+  );
+
+  const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
+  assert.equal(Number(meta.version), 28);
+
+  const [[paymentAfter]] = await pool.query(
+    'SELECT ' + preservedColumns.join(', ') + ', saas_payment_attempt_id ' +
+    'FROM abonnement_paiements WHERE id = ?',
+    [paymentId]
+  );
+  const { saas_payment_attempt_id: linkedAttemptId, ...preservedAfter } = paymentAfter;
+  assert.deepEqual(
+    preservedAfter,
+    paymentBefore,
+    'La migration v26 → v28 doit préserver toutes les valeurs du paiement legacy.'
+  );
+  assert.equal(
+    linkedAttemptId,
+    null,
+    'Un paiement historique ne doit pas être rattaché artificiellement à une tentative SaaS.'
+  );
+
+  // Le rejeu simule une reprise après interruption : aucun champ ni preuve historique
+  // ne doit être altéré et le lien nullable doit rester NULL.
+  await pool.query('UPDATE _samafacture_schema_meta SET version = 26 WHERE id = 1');
+  const repeatedMigration = runMigrationInNewProcess();
+  assert.equal(repeatedMigration.error, undefined, repeatedMigration.error?.message);
+  assert.equal(
+    repeatedMigration.status,
+    0,
+    repeatedMigration.stderr || repeatedMigration.stdout || 'Le rejeu de migration v26 → v28 a échoué.'
+  );
+
+  const [[paymentAfterReplay]] = await pool.query(
+    'SELECT ' + preservedColumns.join(', ') + ', saas_payment_attempt_id ' +
+    'FROM abonnement_paiements WHERE id = ?',
+    [paymentId]
+  );
+  const { saas_payment_attempt_id: replayedAttemptId, ...preservedAfterReplay } = paymentAfterReplay;
+  assert.deepEqual(
+    preservedAfterReplay,
+    paymentBefore,
+    'Le rejeu v26 → v28 ne doit ni supprimer ni modifier le paiement legacy.'
+  );
+  assert.equal(replayedAttemptId, null);
+  await removeTestUser(userId);
+});
