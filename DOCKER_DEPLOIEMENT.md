@@ -165,3 +165,33 @@ docker compose --env-file .env -f docker-compose.yml -f docker-compose.productio
 ```
 
 Pour augmenter le nombre d'instances API, utiliser la commande de montée en charge ci-dessus : Caddy transmet le trafic à Nginx, qui répartit les requêtes entre les réplicas app. Ne supprimez jamais le volume `mysql_data` si vous souhaitez conserver les données.
+
+## Diagnostic MySQL 8 et volume persistant
+
+Les variables `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER` et `MYSQL_PASSWORD` de `docker-compose.yml` servent à **initialiser une base neuve**. L'image officielle MySQL les ignore lorsque le répertoire de données contient déjà une base. Modifier `.env` ne change donc pas automatiquement les mots de passe des comptes MySQL stockés dans le volume `mysql_data`. Voir la documentation de l'image officielle : https://hub.docker.com/_/mysql.
+
+En cas de `ERROR 1045 (28000): Access denied`, ne supprimez pas le volume et ne lancez pas `docker compose down -v`. Commencez par collecter les états et les messages réels :
+
+```bash
+docker compose ps
+docker inspect --format '{{json .State.Health}}' "$(docker compose ps -q mysql)"
+docker compose logs --tail=150 mysql
+```
+
+**Deux sondes ont des rôles différents dans ce dépôt :**
+- Le healthcheck du service `mysql` utilise `mysqladmin ping` : il mesure la disponibilité du serveur MySQL. Le manuel MySQL précise que cette commande peut renvoyer le code 0 même si la réponse est `Access denied`. Un statut `healthy` ne prouve donc pas que le compte applicatif est correctement authentifié.
+- Le healthcheck de l'image applicative (voir `Dockerfile`) appelle `/api/ready`. Cette route exécute réellement `SELECT 1` via le pool de l'application et vérifie Redis lorsqu'il est configuré. Elle mesure la capacité de l'application à servir les requêtes dépendantes de ses services.
+
+Si le service `mysql` est `unhealthy`, inspectez en priorité son journal et son état de démarrage : un mauvais mot de passe seul ne suffit pas à conclure que le serveur est arrêté. Si `mysql` est sain mais que `app` est `unhealthy`, vérifiez le compte applicatif et la connexion Redis à partir des logs de `app`.
+
+Pour vérifier l'accès SQL du compte applicatif avec le mot de passe saisi de façon interactive (sans l'écrire dans l'historique du terminal) :
+
+```bash
+docker compose exec mysql sh -lc 'mysql --protocol=TCP --host=127.0.0.1 --user="$MYSQL_USER" --password --database="$MYSQL_DATABASE" --execute="SELECT 1"'
+```
+
+Pour vérifier séparément le compte `root`, utiliser le même test SQL avec `--user=root` et sans `--database`. Ne publiez jamais le résultat complet de `docker compose config` ou les variables d'environnement du conteneur : ces sorties peuvent contenir des secrets.
+
+**Interprétation du healthcheck :** `mysqladmin ping` mesure si le serveur répond, pas si le compte applicatif peut exécuter une requête. La documentation MySQL précise que son code de retour peut rester `0` même lorsque la réponse indique `Access denied`. Inspectez donc `State.Health.Log[].ExitCode` et lancez le test SQL ci-dessus au lieu de conclure à partir du seul texte d'erreur : https://dev.mysql.com/doc/refman/8.0/en/mysqladmin.html.
+
+Si le mot de passe initial est perdu, interrompez les services applicatifs qui écrivent dans la base et préparez une sauvegarde vérifiée avant toute procédure de récupération des privilèges. La récupération doit être adaptée au volume et à la version exacte de MySQL ; ne réinitialisez jamais le volume pour corriger une erreur d'authentification.
