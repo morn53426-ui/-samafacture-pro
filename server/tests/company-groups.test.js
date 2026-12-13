@@ -151,6 +151,46 @@ test('une base v8 reçoit les migrations v9 à v28 sans perdre les données exis
   await pool.query('DROP TABLE IF EXISTS pro_company_group_invitations');
   await pool.query('DROP TABLE IF EXISTS pro_company_group_companies');
   await pool.query('DROP TABLE IF EXISTS pro_company_groups');
+
+  // Simule réellement un schéma v8 : les versions v27/v28 avaient ajouté
+  // une FK, une colonne de rattachement et deux index sur la table legacy.
+  // Retirer ces objets AVANT les tables SaaS évite qu'une FK entrante
+  // empêche MySQL de supprimer saas_subscription_payment_attempts.
+  const [legacyPaymentForeignKeys] = await pool.query(
+    `SELECT CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+       AND CONSTRAINT_NAME = 'fk_abonnement_paiements_saas_attempt'`
+  );
+  if (legacyPaymentForeignKeys.length) {
+    await pool.query(
+      'ALTER TABLE abonnement_paiements DROP FOREIGN KEY fk_abonnement_paiements_saas_attempt'
+    );
+  }
+
+  for (const indexName of [
+    'uk_abonnement_paiements_saas_attempt',
+    'idx_abonnement_paiements_status_id'
+  ]) {
+    const [legacyPaymentIndexes] = await pool.query(
+      `SELECT INDEX_NAME FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+         AND INDEX_NAME = ? LIMIT 1`,
+      [indexName]
+    );
+    if (legacyPaymentIndexes.length) {
+      await pool.query('ALTER TABLE abonnement_paiements DROP INDEX `' + indexName + '`');
+    }
+  }
+
+  const [legacyPaymentAttemptColumn] = await pool.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+       AND COLUMN_NAME = 'saas_payment_attempt_id'`
+  );
+  if (legacyPaymentAttemptColumn.length) {
+    await pool.query('ALTER TABLE abonnement_paiements DROP COLUMN saas_payment_attempt_id');
+  }
+
   await pool.query('DROP TABLE IF EXISTS saas_subscription_audit_events');
   await pool.query('DROP TABLE IF EXISTS saas_subscription_webhook_events');
   await pool.query('DROP TABLE IF EXISTS saas_subscription_payment_attempts');
