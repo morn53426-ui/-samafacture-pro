@@ -128,7 +128,7 @@ before(async () => {
   subsidiaryClientId = client.body.client.id;
 });
 
-test('une base v8 reçoit les migrations v9 à v26 sans perdre les données existantes', async () => {
+test('une base v8 reçoit les migrations v9 à v28 sans perdre les données existantes', async () => {
   // Simule strictement une base v8 : schéma v8 sans les migrations v9-v22
   // (échéances récurrentes, multi-sociétés, outbox, preuves email, abonnements, catalogue, entrepôts, comptabilité et essai).
   const [[trialRows]] = await pool.query("SELECT COUNT(*) AS total FROM users WHERE trial_status = 'trialing' OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL");
