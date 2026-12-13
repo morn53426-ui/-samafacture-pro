@@ -695,23 +695,26 @@ describe("Paiements d'abonnement", () => {
   test('un paiement encore en_attente mais âgé de 48 h est expiré avant toute activation', async () => {
     const previousExpirationHours = process.env.PAIEMENT_EXPIRATION_HEURES;
     process.env.PAIEMENT_EXPIRATION_HEURES = '24';
-    await pool.query("UPDATE users SET plan = 'gratuit' WHERE id = ?", [userId]);
-    const reference = `test-stale-pending-callback-${Date.now()}`;
-    const [insert] = await pool.query(
-      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, created_at)
-       VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente', DATE_SUB(NOW(), INTERVAL 48 HOUR))`,
-      [userId, reference, reference]
-    );
-    const { confirmerPaiementPourTests } = require('../routes/abonnement');
-    const [[paiement]] = await pool.query('SELECT * FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+    try {
+      await pool.query("UPDATE users SET plan = 'gratuit' WHERE id = ?", [userId]);
+      const reference = `test-stale-pending-callback-${Date.now()}`;
+      const [insert] = await pool.query(
+        `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, created_at)
+         VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente', DATE_SUB(NOW(), INTERVAL 48 HOUR))`,
+        [userId, reference, reference]
+      );
+      const { confirmerPaiementPourTests } = require('../routes/abonnement');
+      const [[paiement]] = await pool.query('SELECT * FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
 
-    assert.equal(await confirmerPaiementPourTests(paiement, 15000), false);
-    const [[apres]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
-    const [[utilisateur]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
-    assert.equal(apres.statut, 'expiree');
-    assert.equal(utilisateur.plan, 'gratuit');
-    if (previousExpirationHours === undefined) delete process.env.PAIEMENT_EXPIRATION_HEURES;
-    else process.env.PAIEMENT_EXPIRATION_HEURES = previousExpirationHours;
+      assert.equal(await confirmerPaiementPourTests(paiement, 15000), false);
+      const [[apres]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+      const [[utilisateur]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(apres.statut, 'expiree');
+      assert.equal(utilisateur.plan, 'gratuit');
+    } finally {
+      if (previousExpirationHours === undefined) delete process.env.PAIEMENT_EXPIRATION_HEURES;
+      else process.env.PAIEMENT_EXPIRATION_HEURES = previousExpirationHours;
+    }
   });
 
   test('un paiement en_attente ancien est marqué "expiree" par la tâche planifiée', async () => {
