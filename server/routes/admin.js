@@ -133,7 +133,7 @@ router.get('/payment-reconciliation', async (req, res, next) => {
   try {
     const rawLimit = req.query.limit === undefined ? '50' : req.query.limit;
     const rawBeforeId = req.query.before_id;
-    if (typeof rawLimit !== 'string' || !/^\\d+$/.test(rawLimit)) {
+    if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) {
       return res.status(400).json({ error: 'Limite invalide.', code: 'INVALID_LIMIT' });
     }
     const limit = Number(rawLimit);
@@ -143,7 +143,7 @@ router.get('/payment-reconciliation', async (req, res, next) => {
 
     let beforeId = null;
     if (rawBeforeId !== undefined) {
-      if (typeof rawBeforeId !== 'string' || !/^\\d+$/.test(rawBeforeId)) {
+      if (typeof rawBeforeId !== 'string' || !/^\d+$/.test(rawBeforeId)) {
         return res.status(400).json({ error: 'Curseur invalide.', code: 'INVALID_CURSOR' });
       }
       beforeId = Number(rawBeforeId);
@@ -156,13 +156,15 @@ router.get('/payment-reconciliation', async (req, res, next) => {
       const [[countRow]] = await conn.query(
         "SELECT COUNT(*) AS total FROM abonnement_paiements WHERE statut = 'a_rapprocher'"
       );
-      const [rows] = await conn.query(
-        "SELECT id AS payment_id, user_id, internal_reference AS reference, fournisseur AS provider, " +
-        "plan, montant AS amount, devise AS currency, saas_payment_attempt_id, created_at, paid_at " +
-        "FROM abonnement_paiements WHERE statut = 'a_rapprocher' AND (? IS NULL OR id < ?) " +
-        "ORDER BY id DESC LIMIT ?",
-        [beforeId, beforeId, limit + 1]
-      );
+      const pageSql = beforeId === null
+        ? "SELECT id AS payment_id, user_id, internal_reference AS reference, fournisseur AS provider, " +
+          "plan, montant AS amount, devise AS currency, saas_payment_attempt_id, created_at, paid_at " +
+          "FROM abonnement_paiements WHERE statut = 'a_rapprocher' ORDER BY id DESC LIMIT ?"
+        : "SELECT id AS payment_id, user_id, internal_reference AS reference, fournisseur AS provider, " +
+          "plan, montant AS amount, devise AS currency, saas_payment_attempt_id, created_at, paid_at " +
+          "FROM abonnement_paiements WHERE statut = 'a_rapprocher' AND id < ? ORDER BY id DESC LIMIT ?";
+      const pageValues = beforeId === null ? [limit + 1] : [beforeId, limit + 1];
+      const [rows] = await conn.query(pageSql, pageValues);
       const hasMore = rows.length > limit;
       const items = rows.slice(0, limit);
       return {
