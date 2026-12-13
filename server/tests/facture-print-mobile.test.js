@@ -28,7 +28,7 @@ describe('Impression de facture depuis un écran étroit', () => {
     // Des coordonnées réelles activent le bloc légal qui était auparavant rejeté
     // seul sur une seconde page par certains moteurs d'impression mobiles.
     await pool.query(
-      "UPDATE users SET facture_template = 'institution', entreprise_ninea = ?, entreprise_rccm = ?, entreprise_telephone = ?, entreprise_email = ? WHERE id = ?",
+      "UPDATE users SET facture_template = 'institution', entreprise_ninea = ?, entreprise_rccm = ?, entreprise_telephone = ?, entreprise_email = ?, locale = 'en-US', langue = 'en' WHERE id = ?",
       ['123456789', 'SN-DKR-2026-B-00001', '+221 77 000 00 00', 'facturation@example.test', userId]
     );
 
@@ -47,7 +47,10 @@ describe('Impression de facture depuis un écran étroit', () => {
         mode_paiement: 'PayDunya',
         remise: 382,
         frais_livraison: 4000,
-        lignes: [{ designation: 'Article', quantite: 8761, prix_unitaire: 80, tva: 0 }]
+        lignes: [
+          { designation: 'Article', quantite: 8761, prix_unitaire: 80, tva: 0 },
+          { designation: 'Prestation de conseil', quantite: 1, prix_unitaire: 123456, tva: 18 }
+        ]
       });
     assert.equal(facture.status, 201, facture.text);
     factureId = facture.body.facture.id;
@@ -87,6 +90,11 @@ describe('Impression de facture depuis un écran étroit', () => {
         const qte = document.querySelector('.sf-document-table .sf-doc-qty');
         const entete = document.querySelector('.sf-document-table thead th:nth-child(2)');
         const montant = document.querySelector('.sf-document-table .sf-doc-line-total');
+        const numericCells = Array.from(document.querySelectorAll(
+          '.sf-document-table .sf-doc-unit-price, .sf-document-table .sf-doc-line-total'
+        ));
+        const formatterFcfa = window.formatMontant(291356.16, 'FCFA', { locale: 'en-US', langue: 'en' });
+        const formatterEur = window.formatMontant(1234.5, 'EUR', { locale: 'en-US', langue: 'en' });
         const hauteurLigne = (noeud) => {
           const style = getComputedStyle(noeud);
           return parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4;
@@ -103,7 +111,10 @@ describe('Impression de facture depuis un écran étroit', () => {
           pages,
           lignesQuantite: lignes(qte),
           lignesEnteteQte: lignes(entete),
-          lignesMontant: lignes(montant)
+          lignesMontant: lignes(montant),
+          lignesCellulesNumeriques: numericCells.map(lignes),
+          formatterFcfa: formatterFcfa.replace(/\\s/g, ' '),
+          formatterEur
         };
       }, pageCount);
     } finally {
@@ -123,6 +134,12 @@ describe('Impression de facture depuis un écran étroit', () => {
         'La quantité 8761 ne doit jamais être coupée sur plusieurs lignes (« 87 / 61 »).');
       assert.equal(telephone.lignesEnteteQte, 1, 'L’en-tête « Qté » ne doit pas être coupé (« Qt / é »).');
       assert.equal(telephone.lignesMontant, 1, 'Un montant de ligne ne doit pas passer sur deux lignes.');
+      assert.ok(telephone.lignesCellulesNumeriques.every(count => count === 1),
+        'Les prix unitaires et totaux avec montants élevés et FCFA doivent rester chacun sur une ligne.');
+      assert.equal(telephone.formatterFcfa, '291 356 FCFA',
+        'Le XOF/FCFA doit être arrondi à l’unité même si la langue du compte est anglaise.');
+      assert.equal(telephone.formatterEur, '1,234.50 EUR',
+        'Les devises avec centimes doivent conserver deux décimales et la locale du compte.');
       assert.equal(telephone.pages, 1,
         'Une facture courte avec NINEA, téléphone et e-mail ne doit pas créer une deuxième page presque vide.');
       assert.equal(a4.pages, 1,
