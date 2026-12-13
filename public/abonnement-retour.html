@@ -45,6 +45,13 @@
         <p style="color:var(--ink-soft);">Votre abonnement <strong>${escapeHtml(plan)}</strong> est actif. Votre profil et vos options ont été actualisés.</p>
         <a href="parametres.html" class="btn btn-primary" style="margin-top:10px; display:inline-flex;">Voir mes paramètres</a>
       `;
+    } else if (statut === 'a_rapprocher') {
+      card.innerHTML = `
+        <div class="stat-icon icon-gold" style="width:52px;height:52px;font-size:1.6rem;margin:0 auto 14px;">${Icon('clipboard-check')}</div>
+        <h3>Paiement reçu — vérification requise</h3>
+        <p style="color:var(--ink-soft);">Le fournisseur a confirmé le règlement, mais votre forfait n'est pas activé automatiquement. Cette ancienne transaction doit être rapprochée d'une période d'abonnement valide. Votre plan actuel reste inchangé. Contactez le support en indiquant votre référence de paiement.</p>
+        <a href="parametres.html" class="btn btn-outline" style="margin-top:10px; display:inline-flex;">Retour aux paramètres</a>
+      `;
     } else if (statut === 'echouee' || statut === 'expiree') {
       card.innerHTML = `
         <div class="stat-icon icon-clay" style="width:52px;height:52px;font-size:1.6rem;margin:0 auto 14px;">${Icon('x')}</div>
