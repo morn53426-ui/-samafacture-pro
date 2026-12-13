@@ -40,12 +40,12 @@ test('la migration v15 crée les huit tables du moteur SaaS', async () => {
   assert.deepEqual(actual, [...EXPECTED_TABLES].sort());
 });
 
-test('la base de test annonce la version de schéma 26 après migration', async () => {
+test('la base de test annonce la version de schéma 27 après migration', async () => {
   const [[meta]] = await pool.query(
     'SELECT version FROM _samafacture_schema_meta WHERE id = 1'
   );
   assert.ok(meta);
-  assert.equal(Number(meta.version), 26);
+  assert.equal(Number(meta.version), 27);
 });
 
 
@@ -104,4 +104,44 @@ test('la migration SQL reste additive et utilise CREATE TABLE IF NOT EXISTS', as
   assert.equal((sql.match(/CREATE TABLE IF NOT EXISTS/g) || []).length, 8);
   assert.doesNotMatch(sql, /INSERT INTO|UPDATE users|ALTER TABLE users/i);
   assert.doesNotMatch(sql, /CALL |CREATE TRIGGER|CREATE EVENT/i);
+});
+
+
+test("le lien des paiements historiques vers le moteur SaaS est nullable, unique et protégé par une FK", async () => {
+  const [[column]] = await pool.query(
+    `SELECT IS_NULLABLE, COLUMN_TYPE
+     FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'abonnement_paiements'
+       AND COLUMN_NAME = 'saas_payment_attempt_id'`
+  );
+  assert.ok(column);
+  assert.equal(column.IS_NULLABLE, 'YES');
+  assert.equal(column.COLUMN_TYPE, 'bigint unsigned');
+
+  const [[foreignKey]] = await pool.query(
+    `SELECT k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, r.DELETE_RULE
+     FROM information_schema.KEY_COLUMN_USAGE k
+     JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+       ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA
+      AND r.TABLE_NAME = k.TABLE_NAME
+      AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+     WHERE k.CONSTRAINT_SCHEMA = DATABASE()
+       AND k.TABLE_NAME = 'abonnement_paiements'
+       AND k.CONSTRAINT_NAME = 'fk_abonnement_paiements_saas_attempt'`
+  );
+  assert.deepEqual(foreignKey, {
+    REFERENCED_TABLE_NAME: 'saas_subscription_payment_attempts',
+    REFERENCED_COLUMN_NAME: 'id',
+    DELETE_RULE: 'SET NULL'
+  });
+
+  const [indexes] = await pool.query(
+    `SELECT NON_UNIQUE FROM information_schema.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'abonnement_paiements'
+       AND INDEX_NAME = 'uk_abonnement_paiements_saas_attempt'`
+  );
+  assert.ok(indexes.length > 0);
+  assert.ok(indexes.every(row => Number(row.NON_UNIQUE) === 0));
 });
