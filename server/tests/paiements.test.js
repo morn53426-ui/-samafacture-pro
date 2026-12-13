@@ -548,6 +548,73 @@ describe("Paiements d'abonnement", () => {
     }
   });
 
+  test('un IPN PayDunya payé est conservé en rapprochement sans activer le forfait', async () => {
+    const reference = 'paydunya-success-quarantine-' + Date.now();
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'paydunya', ?, ?, 'en_attente')`,
+      [userId, reference, 'internal-' + reference]
+    );
+    const originals = {
+      master: process.env.PAYDUNYA_MASTER_KEY,
+      private: process.env.PAYDUNYA_PRIVATE_KEY,
+      token: process.env.PAYDUNYA_TOKEN,
+      mode: process.env.PAYDUNYA_MODE,
+      fetch: global.fetch
+    };
+    const masterKey = 'master-key-success-quarantine-test';
+    process.env.PAYDUNYA_MASTER_KEY = masterKey;
+    process.env.PAYDUNYA_PRIVATE_KEY = 'private-key-success-quarantine-test';
+    process.env.PAYDUNYA_TOKEN = 'token-success-quarantine-test';
+    process.env.PAYDUNYA_MODE = 'sandbox';
+    const [[userBefore]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+    let providerCalls = 0;
+    global.fetch = async url => {
+      providerCalls += 1;
+      assert.equal(
+        url,
+        'https://app.paydunya.com/sandbox-api/v1/checkout-invoice/confirm/' + encodeURIComponent(reference)
+      );
+      return {
+        ok: true,
+        json: async () => ({
+          response_code: '00',
+          status: 'completed',
+          invoice: { total_amount: 15000 }
+        })
+      };
+    };
+    const hash = crypto.createHash('sha512').update(masterKey).digest('hex');
+
+    try {
+      const response = await request(app)
+        .post('/api/abonnement/webhook/paydunya')
+        .send({ data: { status: 'completed', hash, invoice: { token: reference } } });
+
+      assert.equal(response.status, 200, response.text);
+      assert.equal(providerCalls, 1, 'la confirmation doit être vérifiée auprès de PayDunya');
+      const [[payment]] = await pool.query(
+        'SELECT statut, paid_at FROM abonnement_paiements WHERE id = ?',
+        [insert.insertId]
+      );
+      const [[userAfter]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(payment.statut, 'a_rapprocher');
+      assert.ok(payment.paid_at, 'la réception confirmée doit être horodatée');
+      assert.equal(userAfter.plan, userBefore.plan, 'un IPN PayDunya ne doit pas activer users.plan');
+    } finally {
+      global.fetch = originals.fetch;
+      for (const [key, value] of [
+        ['PAYDUNYA_MASTER_KEY', originals.master],
+        ['PAYDUNYA_PRIVATE_KEY', originals.private],
+        ['PAYDUNYA_TOKEN', originals.token],
+        ['PAYDUNYA_MODE', originals.mode]
+      ]) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test('un IPN PayDunya ne confirme jamais une référence appartenant à Wave', async () => {
     const reference = 'collision-paydunya-wave-' + Date.now();
     const [insert] = await pool.query(
