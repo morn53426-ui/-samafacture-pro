@@ -88,7 +88,7 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    // Les migrations v8 → v26 créent de nombreuses tables. Sur Windows, MySQL/WAMP
+    // Les migrations v8 → v28 créent de nombreuses tables. Sur Windows, MySQL/WAMP
     // synchronise chaque écriture sur disque et peut dépasser plusieurs minutes ; la CI
     // Linux reste bien en dessous. Garder une borne explicite évite un blocage silencieux.
     timeout: 300000
@@ -201,10 +201,10 @@ test('une base v8 reçoit les migrations v9 à v26 sans perdre les données exis
 
   const child = runMigrationInNewProcess();
   assert.equal(child.error, undefined, child.error?.message);
-  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v8 → v26 a échoué.');
+  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v8 → v28 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 26, 'la version doit inclure les migrations v19 à v26 après le socle v18.');
+  assert.equal(Number(meta.version), 28, 'la version doit inclure les migrations v19 à v28 après le socle v18.');
 
   const [[afterUser]] = await pool.query(
     'SELECT id, email FROM users WHERE id = ? LIMIT 1',
