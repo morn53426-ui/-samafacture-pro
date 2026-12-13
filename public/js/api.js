@@ -725,10 +725,20 @@ function formatMontant(n, devise, userOverride) {
   const user = userOverride && typeof userOverride === 'object'
     ? userOverride
     : Api.currentUser() || {};
-  const currency = devise || user.devise || 'FCFA';
-  const locale = user.locale || (user.langue === 'en' ? 'en' : 'fr-FR');
-  const val = Number(n || 0).toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  return currency === 'FCFA' || currency === 'XOF' ? `${val} ${currency}` : `${val} ${currency}`;
+  const currency = String(devise || user.devise || 'FCFA').trim().toUpperCase();
+  // Garder le même contrat que server/utils/money-format.js :
+  // FCFA/XOF et les autres devises sans unité mineure ne montrent jamais de centimes.
+  const zeroDecimalCurrencies = new Set([
+    'FCFA', 'XOF', 'XAF', 'BIF', 'CDF', 'DJF', 'KMF', 'GNF', 'RWF', 'UGX', 'JPY'
+  ]);
+  const zeroDecimals = zeroDecimalCurrencies.has(currency);
+  const locale = zeroDecimals ? 'fr-FR' : (user.locale || (user.langue === 'en' ? 'en' : 'fr-FR'));
+  const decimals = zeroDecimals ? 0 : 2;
+  const val = Number(n || 0).toLocaleString(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+  return `${val} ${currency}`;
 }
 
 function formatDate(iso, userOverride) {
