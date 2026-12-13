@@ -727,6 +727,17 @@ router.post('/', async (req, res, next) => {
         outcome: 'success',
         metadata: { numero, currency: documentCurrency, total, line_count: computedLignes.length }
       }, conn);
+    } else {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'quote.created',
+        category: 'billing',
+        entityType: 'quote',
+        entityId: factureId,
+        outcome: 'success',
+        metadata: { numero, currency: documentCurrency, total, line_count: computedLignes.length }
+      }, conn);
     }
 
     await conn.commit();
@@ -848,6 +859,28 @@ router.put('/:id/statut', async (req, res, next) => {
       });
     }
 
+    if (existing.statut !== statut) {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user?.id || req.tenantId),
+        eventType: 'invoice.status.updated',
+        category: 'billing',
+        severity: statut === 'annulee' ? 'medium' : 'info',
+        entityType: existing.type === 'devis' ? 'quote' : 'invoice',
+        entityId: existing.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          document_type: existing.type,
+          previous_status: existing.statut,
+          new_status: statut,
+          accounting_transition: accountingTransition
+        }
+      }, conn);
+    }
+
     await conn.commit();
     const [rows] = await pool.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ?',
@@ -931,10 +964,33 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       'SELECT produit_id, quantite FROM facture_lignes WHERE facture_id = ? AND produit_id IS NOT NULL',
       [devis.id]
     );
+    const [[lineStats]] = await conn.query(
+      'SELECT COUNT(*) AS line_count FROM facture_lignes WHERE facture_id = ?',
+      [devis.id]
+    );
     await appliquerAjustementsStock(
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
     );
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'invoice.converted_from_quote',
+      category: 'billing',
+      entityType: 'invoice',
+      entityId: devis.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_number: numero,
+        source_document_type: 'devis',
+        currency: devis.devise,
+        total: Number(devis.total),
+        line_count: Number(lineStats.line_count)
+      }
+    }, conn);
 
     await conn.commit();
     const [rows] = await pool.query(
@@ -1029,6 +1085,25 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       await appliquerAjustementsStock(conn, req.tenantId, duplicatedWarehouseId,
         lignesSource.map(ligne => ({ produit_id: ligne.produit_id, delta: -Number(ligne.quantite) })));
     }
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: source.type === 'facture' ? 'invoice.duplicated' : 'quote.duplicated',
+      category: 'billing',
+      entityType: source.type === 'facture' ? 'invoice' : 'quote',
+      entityId: nouvelId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_document_id: Number(source.id),
+        document_type: source.type,
+        currency: source.devise || 'FCFA',
+        total: Number(source.total),
+        line_count: lignesSource.length
+      }
+    }, conn);
     await conn.commit();
 
     const [rows] = await pool.query(
@@ -1390,6 +1465,24 @@ router.delete('/:id', async (req, res, next) => {
     }
 
     await conn.query('DELETE FROM factures WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'quote.deleted',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'quote',
+      entityId: existing.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        deleted: true,
+        previous_status: existing.statut,
+        no_linked_history: true
+      }
+    }, conn);
     await conn.commit();
     res.json({ success: true });
   } catch (err) {
