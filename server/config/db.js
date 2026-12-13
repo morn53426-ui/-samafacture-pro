@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 26;
+const CURRENT_SCHEMA_VERSION = 27;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -187,6 +187,7 @@ async function runMigrations(conn) {
   // v24 : statistiques de fréquentation pseudonymisées pour le centre administrateur Sunupilot.
   // v25 : reçus d'idempotence pour rejouer sans doublon les créations mises en file hors ligne.
   // v26 : registre d'audit HMAC append-only, avec une chaîne cryptographique par tenant.
+  // v27 : lien nullable entre une tentative legacy et une tentative SaaS ; aucune donnée historique supprimée.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -241,7 +242,8 @@ async function runMigrations(conn) {
     { table: 'paiements', column: 'idempotency_key', definition: 'VARCHAR(100)' },
     { table: 'factures_recurrentes', column: 'envoi_auto_email', definition: 'TINYINT(1) NOT NULL DEFAULT 0' },
     { table: 'factures_recurrentes', column: 'jour_ancre', definition: 'TINYINT UNSIGNED NULL AFTER prochaine_date' },
-    { table: 'abonnement_paiements', column: 'internal_reference', definition: "VARCHAR(64) NOT NULL DEFAULT ''" }
+    { table: 'abonnement_paiements', column: 'internal_reference', definition: "VARCHAR(64) NOT NULL DEFAULT ''" },
+    { table: 'abonnement_paiements', column: 'saas_payment_attempt_id', definition: 'BIGINT UNSIGNED NULL AFTER internal_reference' }
   ];
 
   for (const { table, column, definition } of columnsToEnsure) {
@@ -316,6 +318,7 @@ async function runMigrations(conn) {
     { table: 'users', name: 'idx_users_reset_token_hash', columns: '(reset_token_hash)' },
     { table: 'users', name: 'idx_users_trial_status_end', columns: '(trial_status, trial_ends_at)' },
     { table: 'abonnement_paiements', name: 'idx_abonnement_paiements_internal_reference', columns: '(internal_reference)' },
+    { table: 'abonnement_paiements', name: 'uk_abonnement_paiements_saas_attempt', columns: '(saas_payment_attempt_id)', unique: true },
     // Compteurs par statut (tableau de bord) + passage auto en "en_retard".
     { table: 'factures', name: 'idx_factures_user_type_statut', columns: '(user_id, type, statut)' },
     { table: 'factures', name: 'idx_factures_user_type_created_at', columns: '(user_id, type, created_at)' },
@@ -511,6 +514,20 @@ async function runMigrations(conn) {
     .filter(Boolean);
   for (const statement of saasSubscriptionsStatements) {
     await conn.query(statement);
+  }
+
+  // v27 : le lien reste nullable pour préserver toutes les tentatives historiques.
+  // La contrainte est créée après la table des tentatives SaaS (migration 010).
+  const [saasAttemptForeignKeys] = await conn.query(
+    `SELECT CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+       AND CONSTRAINT_NAME = 'fk_abonnement_paiements_saas_attempt'`
+  );
+  if (!saasAttemptForeignKeys.length) {
+    await conn.query(
+      'ALTER TABLE abonnement_paiements ADD CONSTRAINT fk_abonnement_paiements_saas_attempt ' +
+      'FOREIGN KEY (saas_payment_attempt_id) REFERENCES saas_subscription_payment_attempts(id) ON DELETE SET NULL'
+    );
   }
 
 
