@@ -318,6 +318,7 @@ async function runMigrations(conn) {
     { table: 'users', name: 'idx_users_reset_token_hash', columns: '(reset_token_hash)' },
     { table: 'users', name: 'idx_users_trial_status_end', columns: '(trial_status, trial_ends_at)' },
     { table: 'abonnement_paiements', name: 'idx_abonnement_paiements_internal_reference', columns: '(internal_reference)' },
+    { table: 'abonnement_paiements', name: 'idx_abonnement_paiements_status_id', columns: '(statut, id)' },
     { table: 'abonnement_paiements', name: 'uk_abonnement_paiements_saas_attempt', columns: '(saas_payment_attempt_id)', unique: true },
     // Compteurs par statut (tableau de bord) + passage auto en "en_retard".
     { table: 'factures', name: 'idx_factures_user_type_statut', columns: '(user_id, type, statut)' },
