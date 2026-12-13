@@ -37,11 +37,28 @@
        d'où colonne « Qté » coupée (8761 → « 87 / 61 »), montants sur deux lignes et document
        trop haut qui rejetait QR code et règlement en page 2. On impose la largeur utile d'une
        feuille A4 (210 mm − 2 × 12 mm de marge) : le navigateur réduit ensuite la page au papier. */
-    html, body { width: auto !important; min-width: 186mm !important; background: #fff !important; }
+    /* Safari iOS conservait parfois la largeur du viewport mobile malgré min-width,
+       ce qui comprimait le tableau et rejetait le pied légal sur une page presque vide.
+       La zone imprimable A4 fait exactement 186 mm avec les marges @page de 12 mm. */
+    html, body {
+      width: 186mm !important;
+      min-width: 186mm !important;
+      max-width: 186mm !important;
+      background: #fff !important;
+    }
     body { margin: 0 !important; padding: 0 !important; }
     .toolbar { display: none !important; }
-    .wrap { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+    .wrap {
+      width: 186mm !important;
+      min-width: 186mm !important;
+      max-width: 186mm !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
     .invoice-doc {
+      width: 100% !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
       min-height: 0 !important;
       /* Les marges A4 sont déjà définies par @page ; ne pas ajouter un second
          retrait de 40 px qui rétrécit inutilement la zone imprimable. */
