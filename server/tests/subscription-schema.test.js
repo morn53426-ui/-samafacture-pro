@@ -144,4 +144,14 @@ test("le lien des paiements historiques vers le moteur SaaS est nullable, unique
   );
   assert.ok(indexes.length > 0);
   assert.ok(indexes.every(row => Number(row.NON_UNIQUE) === 0));
+
+  const [reconciliationIndexes] = await pool.query(
+    `SELECT NON_UNIQUE
+     FROM information_schema.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'abonnement_paiements'
+       AND INDEX_NAME = 'idx_abonnement_paiements_status_id'`
+  );
+  assert.ok(reconciliationIndexes.length > 0, 'la file de rapprochement doit disposer de son index composé');
+  assert.ok(reconciliationIndexes.every(row => Number(row.NON_UNIQUE) === 1));
 });
