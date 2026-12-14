@@ -129,3 +129,14 @@
 - **Tests :** échec confirmé sur SHA `4c012d5`; nouveau workflow sur `158685e` en cours. Pas de validation avant résultat vert et inspection du PDF.
 - **Risque :** si la quatrième page persiste, réduire encore les marges globales pourrait nuire à la lisibilité ; préférer ajuster les blocs de fin avec des règles ciblées.
 - **Dépendances :** test PDF MySQL/Chromium, inspection des pages extraites, recette Safari iOS.
+
+
+## SEC-003 — branche de quarantaine #382 dangereuse si intégrée seule
+- **Composants :** PR #382, PR #383, `server/routes/factures.js`, `server/routes/portal.js`, `server/routes/public-api.js`.
+- **Constat confirmé par comparaison des blobs Git :** les trois fichiers de `main` sont identiques octet pour octet à ceux de la branche de restauration d'audit de #383, et différents de ceux de la branche #382.
+- **PR #382 :** reste ouverte, head `57ee378b024ab0c761aa4c9d6e5a8c0b21f195ef`, base `main` au SHA `8a66c7e...` ; son diff supprime des appels d'audit des factures, portail et API publique ainsi que leurs suites de tests.
+- **PR #383 :** fermée avec fusion le 13 décembre 2026 ; commit d'intégration `34a32a9f6e017aec116531166939d0d7d556a9e8`. La branche de restauration contient les trois fichiers restaurés et les blobs de ces fichiers sont identiques à `main`.
+- **Priorité : P1.** Une fusion isolée de #382 pourrait retirer les protections d'audit et les tests restaurés.
+- **Solution :** conserver #382 non fusionnée ; ne jamais fusionner sa branche seule. Toute réconciliation doit partir de `main` courant et inclure la restauration des événements d'audit et tests.
+- **Tests/preuves :** comparaison des blobs Git sur les trois routes effectuée ; CI sur `main` réussie au HEAD 34a32a9. Aucun changement de PR ou fusion n'a été effectué dans ce cycle.
+- **Risque résiduel :** le statut ouvert de #382 peut induire en erreur lors d'une revue future ; documenter clairement son caractère remplacé/cumulatif et exiger une revue avant toute action.
