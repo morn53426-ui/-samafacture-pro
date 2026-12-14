@@ -51,3 +51,16 @@ Au dernier contrôle :
 - Aucune restauration de sauvegarde utilisateur.
 - Aucun paiement marchand ou débit réel.
 - Aucune suppression/fermeture/fusion de branche ou PR.
+
+## Mise à jour du cycle — 14 décembre 2026, 05:48 UTC
+
+### Nouvelle reproduction CI sur le HEAD 4c012d52
+- Après correction du seuil de police et du contrat USD, la suite a progressé à 919 tests réussis, 1 échec, 2 ignorés (85 suites).
+- Le test restant échoue dans server/tests/facture-pdf.test.js:622 : facture détaillée de 28 lignes à 4 pages, alors que le plafond attendu est 3.
+- Cause directe confirmée : le passage du corps de tableau à 9 pt a augmenté la hauteur totale du document. Le journal ne prouve pas une autre panne.
+- Correction minimale poussée sur la même branche PR #385 : commit 406710ea6c60eda81a2ad27cc9fe8e0355ef2189.
+- Diff du commit correctif versus son parent : un seul fichier, public/css/style.css, 5 ajouts et 5 suppressions.
+- Mesures : colonne désignation élargie de 36 à 42 %, colonne prix unitaire de 22 à 18 %, total de 26 à 24 % ; corps du tableau conservé à 9 pt avec interligne 1,15 et padding vertical 2 px.
+- Aucun test n'a été modifié pour masquer le nombre de pages.
+- CI sur le nouveau HEAD 406710e : déclenchée, encore en cours à 05:48 UTC. Aucun succès n'est anticipé.
+- Comparaison à main : branche en avance de 10 commits et en retard de 3 ; ne pas synchroniser automatiquement. Les trois commits manquants doivent être examinés avant un rebase.
