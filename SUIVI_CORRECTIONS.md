@@ -237,3 +237,21 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - Les trois branches ont été créées à partir d'un ancien point de départ et sont chacune à 9 commits derrière le `main` courant (#377 +2 ahead, #378 +1, #379 +9). Les résultats CI sont valables pour leurs SHA respectifs seulement. Revue cumulative et CI après synchronisation requises.
 - Phase encore manquante : Bearer `localStorage` dans l'API client/file hors ligne, Socket.IO et Capacitor. #379 est une centralisation préparatoire, pas une migration cookie-only.
 - Aucune modification applicative, aucun changement d'authentification, aucune session révoquée ; pas de synchronisation/rebase effectué.
+
+
+## Résolution du lot impression A4 — PR #387
+
+**Vérification GitHub : 14 décembre 2026, 19:51 UTC.**
+
+- PR #387 (`fix/print-scope-385`) a été fusionnée dans `main` à 19:51:34 UTC.
+- Commit fusionné : `4808a5df444524750d23e612eed58810c87f9a29` ; commit de branche : `886a2a9a967c9c0cdba5aff1e37ec948b9ad0335`.
+- Base de la fusion : `34a32a9f6e017aec116531166939d0d7d556a9e8`.
+- Le contenu final reprend le correctif iPhone A4 de #385, mais retire les règles d'impression génériques de densité et les exceptions propres aux modèles qu'elles avaient rendues nécessaires. Restent les largeurs A4/colonnes, l'insécabilité des valeurs et devises, le compactage limité aux factures Classique denses et le formatage des devises sans décimales.
+- Les cinq contrôles CI sur le HEAD exact de #387 sont réussis : Tests automatisés (`49376049419`), Gitleaks (`49376049420`), package ZIP (`49376049669`), ESLint (`49376049399`) et audit statique (`49376049478`). Le workflow Tests comprend le job Node.js/MySQL et le smoke test Windows, tous deux réussis.
+- Après fusion, les workflows push de `main` consultés sont également réussis : Tests automatisés (`49377668992`) et détection de secrets (`49377668969`).
+- PR #385 reste ouverte en brouillon et est désormais remplacée par #387. Elle n'a pas été fermée et aucune branche n'a été supprimée.
+- `main` est au SHA `4808a5df444524750d23e612eed58810c87f9a29`.
+
+**Limites restantes :** Safari iOS natif sur iPhone réel et impression sur une imprimante physique n'ont pas été exécutés. La CI Chromium mobile ne certifie pas ces deux environnements.
+
+**Suivi documentaire :** PR #386 reste ouverte en brouillon. Sa branche a été créée depuis l'ancien SHA `34a32a9` et accuse maintenant un commit de retard sur `main` ; pas de synchronisation automatique réalisée.
