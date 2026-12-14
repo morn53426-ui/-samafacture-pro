@@ -21,7 +21,7 @@ async function getSessionContext(payload) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
 
   const [rows] = await pool.query(
-    `SELECT token_version, plan, trial_plan, trial_status, trial_started_at, trial_ends_at,
+    `SELECT token_version, closed_at, plan, trial_plan, trial_status, trial_started_at, trial_ends_at,
             CASE
               WHEN trial_status = 'trialing'
                AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())
@@ -31,6 +31,7 @@ async function getSessionContext(payload) {
     [id]
   );
   if (!rows.length) return null;
+  if (rows[0].closed_at) return null;
   if (Number(payload.tv || 0) !== Number(rows[0].token_version || 0)) return null;
   return rows[0];
 }

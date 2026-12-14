@@ -67,6 +67,7 @@ async function avecAuditAuthAtomique(req, action, construireEvenement) {
 // Incrémenter ces versions à chaque modification substantielle des documents publics.
 const TERMS_VERSION = '2026-11-13';
 const PRIVACY_VERSION = '2026-11-13';
+const COMPTE_FERME = { error: 'Ce compte est fermé. Contactez le support pour le rouvrir.', code: 'COMPTE_FERME' };
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
 
 // Un compte créé pour rejoindre une équipe ou un groupe de sociétés ne reçoit pas
@@ -453,6 +454,8 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       });
       return res.status(401).json({ error: 'Email ou mot de passe incorrect.' });
     }
+    // Vérifié après le mot de passe : l'état d'un compte n'est pas révélé à un tiers.
+    if (user.closed_at) return res.status(403).json(COMPTE_FERME);
 
     const authResult = await avecAuditAuthAtomique(req, async conn => {
       await expireTrialWithinTransaction(conn, user.id);
@@ -535,11 +538,13 @@ router.post('/google', async (req, res, next) => {
     let user = rows[0];
     let authResult = null;
 
+    if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
     if (user) {
       authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user });
     } else {
       [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [emailLower]);
       user = rows[0];
+      if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
       if (user) {
         try {
           authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user, linkExisting: true });
@@ -677,7 +682,7 @@ router.post('/mot-de-passe-oublie', resetLimiter, async (req, res, next) => {
     // quelles adresses sont inscrites (bonne pratique de sécurité).
     const genericMessage = { message: 'Si un compte existe avec cette adresse, un email de réinitialisation vient de lui être envoyé.' };
 
-    if (user) {
+    if (user && !user.closed_at) {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const expires = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes

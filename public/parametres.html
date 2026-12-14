@@ -819,8 +819,25 @@
       </p>
       <div id="reset-msg"></div>
       <button type="button" class="btn btn-danger" onclick="openResetModal()">Réinitialiser le tableau de bord</button>
+      <button type="button" class="btn btn-outline" onclick="ouvrirClotureModal()">Fermer mon compte</button>
     </div>
   </main>
+</div>
+
+<div id="cloture-modal" role="dialog" aria-modal="true" aria-labelledby="cloture-titre" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
+  <div class="card" style="width:420px; max-width:92vw; max-height:92vh; overflow:auto;">
+    <h3 id="cloture-titre" style="color:var(--clay);">Fermer mon compte</h3>
+    <p style="color:var(--ink-soft);">L’accès est coupé immédiatement, pour vous et votre équipe. Vos factures et pièces comptables sont conservées. Téléchargez d’abord vos données.</p>
+    <label for="cloture-confirmation">Adresse email du compte</label>
+    <input type="email" id="cloture-confirmation" autocomplete="off">
+    <label for="cloture-password">Mot de passe (inutile avec un compte Google)</label>
+    <input type="password" id="cloture-password" autocomplete="current-password">
+    <div id="cloture-msg" aria-live="polite"></div>
+    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:12px;">
+      <button type="button" class="btn btn-outline" onclick="fermerClotureModal()">Annuler</button>
+      <button type="button" class="btn btn-danger" onclick="fermerMonCompte()">Fermer l’accès</button>
+    </div>
+  </div>
 </div>
 
 <div id="reset-modal" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
@@ -1567,6 +1584,30 @@
       message.textContent = err.message;
     } finally {
       bouton.disabled = false;
+    }
+  }
+
+  function ouvrirClotureModal() {
+    document.getElementById('cloture-msg').textContent = '';
+    document.getElementById('cloture-modal').style.display = 'flex';
+    document.getElementById('cloture-confirmation').focus();
+  }
+  function fermerClotureModal() {
+    document.getElementById('cloture-password').value = '';
+    document.getElementById('cloture-modal').style.display = 'none';
+  }
+
+  async function fermerMonCompte() {
+    const message = document.getElementById('cloture-msg');
+    try {
+      await Api.post('/compte/cloture', {
+        confirmation: document.getElementById('cloture-confirmation').value,
+        password: document.getElementById('cloture-password').value
+      });
+      Api.clearSession();
+      window.location.href = '/';
+    } catch (err) {
+      message.textContent = err.message;
     }
   }
 
