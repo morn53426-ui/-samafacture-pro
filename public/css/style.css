@@ -8917,4 +8917,20 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     line-height: 1.2 !important;
     font-size: 8pt !important;
   }
+  /* Préserver les métriques contractuelles des modèles Consolidé et Signature.
+     Les espacements compacts du correctif mobile ne doivent viser que les autres modèles. */
+  .invoice-doc.tpl-consolide .sf-doc-footer {
+    margin-top: 20px !important;
+  }
+  .invoice-doc.tpl-consolide .sf-doc-extras {
+    margin-top: 10px !important;
+    gap: 6px !important;
+  }
+  .invoice-doc.tpl-signature .sf-doc-footer {
+    margin-top: 16px !important;
+  }
+  .invoice-doc.tpl-signature .sf-doc-extras {
+    margin-top: 10px !important;
+  }
+
 }
