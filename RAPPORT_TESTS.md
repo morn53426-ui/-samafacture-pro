@@ -220,3 +220,22 @@ Tests Safari iOS natifs et impression physique toujours non exécutés.
 - Migration ou restauration du volume MySQL local.
 - Recette comptable locale par expert-comptable.
 - Déploiement et paiements réels.
+
+
+## Preuves CI après fusion du correctif A4 — PR #387
+
+Référence du code fusionné : branche `fix/print-scope-385`, HEAD `886a2a9a967c9c0cdba5aff1e37ec948b9ad0335`, commit de fusion `4808a5df444524750d23e612eed58810c87f9a29`.
+
+| Contrôle | Run GitHub Actions | Résultat |
+|---|---:|---|
+| Tests automatisés | `49376049419` | Réussi |
+| Détection de secrets | `49376049420` | Réussi |
+| Package complet ZIP | `49376049669` | Réussi |
+| ESLint JavaScript modifié | `49376049399` | Réussi |
+| Audit statique | `49376049478` | Réussi |
+
+Détail du run Tests automatisés : job `Tests Node.js et MySQL` (`151961573409`) réussi ; job `Windows mysqldump wrapper smoke test` (`151961572855`) réussi.
+
+Après fusion, contrôles push `main` observés : tests (`49377668992`) et secrets (`49377668969`) réussis.
+
+La CI verte confirme le SHA fusionné, pas une recette Safari réelle. Restent non exécutés : Safari iOS natif et impression physique. Aucun test sur l'appareil ou l'imprimante de l'utilisateur n'est revendiqué.
