@@ -82,3 +82,12 @@
 - Le schéma courant est v28. Les migrations v21→v27 protègent notamment les dates d'essai, événements de facture, correspondances tenant-aware, audit HMAC et lien nullable des paiements legacy.
 - Utiliser uniquement la base de test isolée et les scénarios de migration déjà contrôlés (`DB_NAME` de test). Ne pas lancer les scénarios qui font `DROP TABLE`/`ALTER TABLE DROP COLUMN` sur une base utilisateur.
 - Étendre/relancer les upgrades historiques v8, v19, v20, v21 et v26 avec snapshots/restore isolés ; consigner les SHA exacts.
+
+
+## État actualisé du lot impression A4 — 14 décembre 2026
+
+- **Correction de code et CI : terminées dans `main`**, commit `4808a5df444524750d23e612eed58810c87f9a29`, PR #387 fusionnée.
+- **Preuves CI :** cinq workflows réussis sur le HEAD de #387 ; jobs Node.js/MySQL et smoke test Windows réussis. Deux contrôles push de `main` observés ensuite (tests et secrets) sont réussis.
+- **Ancienne PR #385 :** toujours ouverte en brouillon, remplacée par #387 ; ne pas la fermer sans autorisation explicite.
+- **Acceptation terrain : non terminée.** Il reste à imprimer depuis Safari iOS sur un iPhone réel et depuis une imprimante physique. Vérifier modèle Tech, Luxe, Signature, Platine et Classique, factures denses, montants XOF/FCFA et pied légal.
+- Ne pas déclarer la compatibilité iOS certifiée avant cette recette réelle.
