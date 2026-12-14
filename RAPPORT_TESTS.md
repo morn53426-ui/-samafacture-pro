@@ -58,3 +58,24 @@
 - Recette de clôture comptable OHADA avec données métier validées.
 
 Ne jamais transformer un contrôle non exécuté en succès supposé.
+
+## Mise à jour du 14 décembre 2026 — nouveau HEAD PDF
+
+### HEAD 4c012d52
+- 919 passés, 1 échoué, 2 ignorés, 85 suites.
+- Échec unique : tests/facture-pdf.test.js:622, facture volumineuse multipage affichée en 4 pages au lieu de 3 maximum.
+- L'échec précédent de police 8,5 pt n'apparaît plus dans cette suite, et le test USD à deux décimales ne figure plus parmi les échecs.
+- Cause directe : hauteur du rendu long supérieure au seuil de pagination après l'exigence de 9 pt.
+
+### HEAD 406710ea6c60eda81a2ad27cc9fe8e0355ef2189
+- Modification CSS uniquement, visant à réduire la hauteur des lignes longues tout en conservant 9 pt.
+- Workflow Tests automatisés : déclenché et en cours à 05:48 UTC.
+- Résultat final : non disponible ; lot non validé.
+- Exécution CI : https://github.com/morn53426-ui/-samafacture-pro/actions/runs/49222145675.
+
+### CI documentation PR #386
+Sur HEAD c6913e21e3b8747098faaab80319653879caf47b :
+- Tests Node.js/MySQL : succès.
+- Détection de secrets : succès.
+- Package source ZIP : succès.
+- La PR documentaire demeure ouverte et en brouillon.
