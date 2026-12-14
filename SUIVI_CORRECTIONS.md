@@ -87,3 +87,11 @@ Correction ciblée suivante enregistrée sur la même branche de PR #385 :
 - CI du SHA `158685e` déclenchée le 14 décembre ; résultat final non disponible à la mise à jour du registre.
 
 Ne pas considérer la pagination comme corrigée avant succès du test sur le SHA exact `158685e` et contrôle du PDF rendu.
+
+
+## Vérification de régression PR #382 / #383 — 14 décembre 2026
+- Comparaison des blobs Git sur `server/routes/factures.js`, `server/routes/portal.js` et `server/routes/public-api.js`.
+- Pour les trois fichiers, le blob de `main` est identique à celui de la branche `fix/restore-audit-coverage-quarantine-20261213` (PR #383) et différent de celui de `fix/quarantine-legacy-subscription-confirmations-20261213` (PR #382).
+- PR #383 est fermée avec fusion par le commit `34a32a9f6e017aec116531166939d0d7d556a9e8`. PR #382 reste ouverte sur son ancien head `57ee378b...` et son ancien base `8a66c7e...`.
+- Conclusion : le résultat cumulatif est présent dans `main`, mais #382 prise isolément est dangereuse : son diff retire la couverture HMAC factures/portail/API et les suites de tests associées. Ne pas fusionner #382 seule.
+- Aucun changement de statut de PR, aucun merge et aucune modification de `main` n'ont été effectués pendant ce contrôle.
