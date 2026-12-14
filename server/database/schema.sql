@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS users (
   trial_ends_at DATETIME NULL, -- fin exclusive de l'essai de 7 jours, UTC
   trial_status VARCHAR(20) NOT NULL DEFAULT 'not_started', -- not_started | trialing | expired
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  closed_at DATETIME NULL, -- compte fermé par son titulaire ; aucune pièce n'est supprimée
+  closed_at DATETIME NULL, -- compte fermé par son titulaire, aucune pièce n'est supprimée
   UNIQUE KEY uk_users_email (email),
   UNIQUE KEY uk_users_google_id (google_id),
   KEY idx_users_reset_token_hash (reset_token_hash), -- voir AMELIORATIONS_SCALABILITE.md : SELECT ... WHERE reset_token_hash = ? (server/routes/auth.js) tournait sans index
