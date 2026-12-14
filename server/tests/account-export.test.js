@@ -45,6 +45,29 @@ describe('Export des données du compte', () => {
     assert.ok(!res.text.includes('export-b'));
   });
 
+  test('inclut les appartenances d’équipe du propriétaire et du membre sans exporter les données du tiers', async () => {
+    const proprietaire = await creerCompte('export-owner-team');
+    const membre = await creerCompte('export-member-team');
+    await pool.query(
+      "INSERT INTO pro_team_members (owner_user_id, member_user_id, role, permissions_json, active) VALUES (?, ?, 'manager', ?, 1)",
+      [proprietaire.id, membre.id, '["clients.read"]']
+    );
+
+    const exportProprietaire = await exporter(proprietaire);
+    const exportMembre = await exporter(membre);
+    assert.equal(exportProprietaire.status, 200, exportProprietaire.text);
+    assert.equal(exportMembre.status, 200, exportMembre.text);
+
+    const lignesProprietaire = JSON.parse(exportProprietaire.text).donnees.pro_team_members;
+    const lignesMembre = JSON.parse(exportMembre.text).donnees.pro_team_members;
+    assert.equal(lignesProprietaire.length, 1);
+    assert.equal(lignesMembre.length, 1);
+    assert.equal(Number(lignesMembre[0].owner_user_id), proprietaire.id);
+    assert.equal(Number(lignesMembre[0].member_user_id), membre.id);
+    assert.ok(!exportMembre.text.includes('Client de export-owner-team'),
+      'l’export du membre ne doit pas contenir les clients du propriétaire');
+  });
+
   test('chaque requête d’export est valide et ne sort aucune colonne secrète', async () => {
     for (const { table, sql } of TABLES_EXPORTEES) {
       const [, champs] = await pool.query(`${sql} LIMIT 0`, [0]);
