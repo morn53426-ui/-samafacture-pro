@@ -149,3 +149,34 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - Police standard maintenue à 9 pt, line-height 1.35, padding 6 px ; compactage réservé à `invoice-doc--dense-print` (Classique, >=20 lignes et >=75 % des libellés >=160 caractères).
 - CI sur SHA `297bbaa` déclenchée : Tests automatisés, Secrets, audit statique, package ZIP, ESLint ; les workflows étaient en cours au dernier relevé.
 - Aucun test ni seuil d'acceptation n'a été modifié. Le PDF page par page ne pourra être considéré inspecté qu'après obtention d'un artefact PDF explicite.
+
+## Cycle de suivi — 14 décembre 2026, contrôle de 13:05 UTC
+
+### Inventaire
+- `main` reste au SHA `34a32a9f6e017aec116531166939d0d7d556a9e8` ; aucune modification de `main` pendant ce cycle.
+- Inventaire GitHub paginé : 218 branches (100 + 100 + 18) et 83 PR ouvertes.
+- Sur le HEAD `main` : Tests automatisés et Détection de secrets réussis ; le statut combiné GitHub ne fournit aucun statut individuel (`total_count=0`).
+- PR #386 reste ouverte en brouillon. Cette mise à jour est additive et ne change pas son statut.
+
+### Politique d'essai
+- `server/utils/free-trial.js` : `TRIAL_DAYS = 7` et plans `starter`, `pro`, `entreprise`.
+- `server/tests/free-trial.test.js` vérifie l'attribution de 7 jours pour les inscriptions email et Google et rejette la réintroduction de `INTERVAL 15 DAY` dans ces deux parcours.
+- L'occurrence `INTERVAL 15 DAY` dans `server/tests/schema-v21-upgrade-compatibility.test.js` crée volontairement un ancien abonnement pour prouver que la migration conserve sa date. Ne pas la supprimer.
+- PR historique #128 « essai 15 jours » : fermée sans fusion ; aucun changement de statut effectué pendant ce cycle. Aucun mécanisme de 15 jours n'a été trouvé dans les parcours d'inscription du HEAD `main` consulté.
+- Aucun recalcul ni prolongement rétroactif des abonnements.
+
+### PR #385 — impression A4 / cascade CSS
+- PR toujours ouverte en brouillon, base `main`, 5 fichiers modifiés, 20 commits au contrôle.
+- Le HEAD a évolué durant l'inspection : `5ce7b1b` → `174e1db` → `2abe9b0b749b7a287c3238bf931a39c5a11f69f3`.
+- Run `49272625450` (HEAD `5ce7b1b`) : échec de la recette visuelle sur le padding du panneau du modèle Signature (`6px` observé contre `8px` attendu).
+- Run `49282757789` (HEAD `174e1db`) : échec de la recette visuelle sur le modèle Luxe ; `line-height` calculé `16.2px` contre `15px` attendu (`recette-visuelle.js:5641`).
+- Le commit `2abe9b0b749b7a287c3238bf931a39c5a11f69f3` ajoute uniquement une exception dans `public/css/style.css` : `.invoice-doc.tpl-luxe .sf-luxe-table tbody td { line-height: 1.25 !important; }`, ce qui restaure 15 px à 9 pt après la règle générique.
+- Diff du commit par rapport à `174e1db` : un fichier (`public/css/style.css`), 7 ajouts, 0 suppression.
+- CI du HEAD `2abe9b0b` : ZIP, ESLint, audit statique et Gitleaks réussis ; job Windows réussi ; job Node.js/MySQL encore dans la construction de l'image Docker au dernier contrôle. La recette visuelle de ce HEAD n'avait pas encore commencé.
+- Ne pas déclarer la PR validée avant la réussite de la recette visuelle et des tests du SHA exact.
+
+### Garde-fous et limites
+- Aucune modification de `main` ; aucune fusion/fermeture de PR ; aucune suppression de branche, donnée, sauvegarde ou volume.
+- Aucun paiement réel activé.
+- Aucun test local, Safari iOS natif ou impression physique exécuté dans cet environnement.
+- Aucun accès à la base ou aux volumes Docker locaux de l'utilisateur.
