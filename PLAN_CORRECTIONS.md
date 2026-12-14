@@ -54,3 +54,10 @@
 - Actualiser runbooks, registre de risques, procédures de restauration et matrice de tests.
 - Documenter les prérequis de recette et les contrôles post-déploiement.
 - Garder des résultats horodatés avec SHA exact et liens Actions.
+
+## Ajustement du lot PDF — 14 décembre 2026
+- Le premier correctif à 9 pt a révélé une pagination en 4 pages pour une facture de 28 lignes. Cause directe : hauteur cumulée du tableau et retours à la ligne dans la colonne désignation.
+- Un correctif CSS minimal est poussé sur la branche PR #385 au commit 406710e : désignation 42 %, quantité 8 %, prix unitaire 18 %, TVA 8 %, total 24 %, corps 9 pt, interligne 1,15 et padding vertical 2 px.
+- Garder le seuil 9 pt ; ne pas baisser le seuil du test ni supprimer le suivi de règlement, le pied légal ou les totaux.
+- Attendre CI sur le SHA exact, puis contrôler les captures A4 et faire une recette Safari iOS native.
+- La branche #385 est en retard de trois commits sur main ; examiner les commits manquants avant toute synchronisation.

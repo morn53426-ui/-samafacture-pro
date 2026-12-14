@@ -42,3 +42,4 @@
 - Attacher chaque constat à un SHA, un fichier, un test et une preuve CI.
 - Distinguer confirmé, hypothèse, non testé et bloqué.
 - Ne jamais déclarer « prêt production » sans recette complète, sécurité, sauvegarde restaurable et validation métier.
+undefined

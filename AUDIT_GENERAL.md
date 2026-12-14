@@ -96,3 +96,11 @@ Sur le HEAD exact `34a32a9f6e017aec116531166939d0d7d556a9e8` :
 - Aucun paiement réel activé.
 - Les corrections PDF ont été apportées uniquement sur la branche dédiée de la PR #385.
 - Les résultats CI sont distingués des tests locaux non exécutés.
+
+## Addendum de suivi — 14 décembre 2026, 05:49 UTC
+
+Sur la PR #385, le HEAD 4c012d5 a supprimé les deux échecs précédents (seuil typographique et assertion USD) mais a révélé une régression de pagination : une facture longue de 28 lignes est passée à 4 pages. Le correctif CSS ciblé est enregistré au commit 406710ea6c60eda81a2ad27cc9fe8e0355ef2189 : largeur de désignation augmentée, colonnes numériques conservées sans coupure, corps à 9 pt et espacement vertical réduit.
+
+Le HEAD 406710e a déclenché une nouvelle CI. À 05:49 UTC : ESLint, Gitleaks, audit statique et ZIP réussis ; tests Node.js/MySQL et smoke test Windows encore en cours. Pas de résultat final déclaré.
+
+La branche de PR #385 a 10 commits en avance et 3 en retard sur main. Les trois commits manquants sont eabd040 (politique documentaire 7 jours), 058a013 (documentation identifiants MySQL/volume persistant) et 34a32a9 (quarantaine des paiements legacy et restauration des protections d'audit). Aucune synchronisation automatique n'a été faite.

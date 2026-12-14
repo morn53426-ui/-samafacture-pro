@@ -111,3 +111,10 @@
 - **Tests :** inventaire paginé terminé ; aucune suppression testée ou effectuée.
 - **Risque :** suppression d'une branche encore utilisée comme base d'une PR ou source de travail.
 - **Dépendances :** validation explicite avant toute fermeture ou suppression.
+
+## Nouvelle étape — validation finale du lot PDF
+1. Attendre la CI du HEAD 406710e et enregistrer les résultats exacts.
+2. En cas d'échec, examiner le log du test concerné et corriger uniquement la cause reproduite.
+3. Contrôler le PDF de 28 lignes : 9 pt minimum, 3 pages maximum, totaux et suivi de règlement conservés.
+4. Faire la recette Safari iOS native, non remplaçable par Chromium mobile.
+5. Examiner les trois commits main manquants de la branche #385 avant toute synchronisation ; ne pas rebaser ou fusionner automatiquement.

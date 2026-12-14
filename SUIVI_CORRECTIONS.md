@@ -64,3 +64,10 @@ Au dernier contrôle :
 - Aucun test n'a été modifié pour masquer le nombre de pages.
 - CI sur le nouveau HEAD 406710e : déclenchée, encore en cours à 05:48 UTC. Aucun succès n'est anticipé.
 - Comparaison à main : branche en avance de 10 commits et en retard de 3 ; ne pas synchroniser automatiquement. Les trois commits manquants doivent être examinés avant un rebase.
+## Mise à jour CI et correctif de pagination — 14 décembre 2026, 05:49 UTC
+- HEAD 4c012d5 : 919 réussis, 1 échec, 2 ignorés. Échec unique : facture longue 28 lignes en 4 pages au lieu de 3 maximum.
+- Cause directe confirmée par la CI : le tableau à 9 pt augmente la hauteur du document et fait apparaître une quatrième page.
+- Commit correctif : 406710ea6c60eda81a2ad27cc9fe8e0355ef2189, CSS uniquement (un seul fichier, cinq ajouts/cinq suppressions versus parent).
+- Sur 406710e : ESLint, Gitleaks, audit statique et archive ZIP réussis ; Tests automatisés et smoke Windows en cours au dernier contrôle.
+- Tests natifs Safari iOS, tests locaux et impression physique non exécutés.
+- Branche de PR #385 : 10 commits en avance, 3 commits en retard sur main. Les commits retardataires sont eabd040, 058a013 et 34a32a9. Ne pas fusionner/rebaser sans examen du diff cumulé.

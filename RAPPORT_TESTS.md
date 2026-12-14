@@ -79,3 +79,17 @@ Sur HEAD c6913e21e3b8747098faaab80319653879caf47b :
 - Détection de secrets : succès.
 - Package source ZIP : succès.
 - La PR documentaire demeure ouverte et en brouillon.
+## Risque complémentaire — pagination après seuil 9 pt
+- **ID : PDF-003** ; composant : public/css/style.css, test : server/tests/facture-pdf.test.js:622.
+- **Description :** le corps du tableau à 9 pt supprime le défaut de lisibilité, mais le scénario facture 28 lignes produit une quatrième page.
+- **Cause :** confirmée par le test CI sur 4c012d5 ; hauteur cumulée du tableau et retours à la ligne.
+- **Priorité :** P1 ; impact : facture multipage avec page supplémentaire et risque de pied/compléments isolés.
+- **Solution poussée :** commit 406710e ; équilibrage des colonnes, interligne 1,15, padding vertical 2 px tout en maintenant 9 pt.
+- **Tests :** nouvelle CI déclenchée ; résultat Node/MySQL encore en cours à 05:49 UTC. Safari natif non testé.
+- **Risque résiduel :** une largeur différente de colonne peut affecter les valeurs exceptionnellement longues ; contrôler les aperçus et le PDF réel.
+- **Dépendances :** CI sur HEAD exact, captures, recette Safari iOS et revue du diff.
+
+## Risque de synchronisation de la PR #385
+- La branche corrective est divergente de main : 10 commits en avance, 3 en retard.
+- Commits de main absents de la branche : eabd040 (essai 7 jours, clarification), 058a013 (documentation MySQL), 34a32a9 (paiements legacy/audit HMAC).
+- Ne pas rebaser automatiquement. Examiner le diff cumulé, les dépendances d'audit et la compatibilité avec les modifications d'abonnement avant toute synchronisation.
