@@ -8840,16 +8840,18 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     min-width: 0 !important;
     table-layout: fixed !important;
   }
+  /* Répartition A4 éprouvée : donner davantage de largeur aux désignations
+     longues tout en réservant des colonnes suffisantes aux montants XOF. */
   .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child { width: 42% !important; }
+  .invoice-doc .sf-document-table td:first-child { width: 48% !important; }
   .invoice-doc .sf-document-table th:nth-child(2),
-  .invoice-doc .sf-document-table td:nth-child(2) { width: 8% !important; }
+  .invoice-doc .sf-document-table td:nth-child(2) { width: 9% !important; }
   .invoice-doc .sf-document-table th:nth-child(3),
-  .invoice-doc .sf-document-table td:nth-child(3) { width: 18% !important; }
+  .invoice-doc .sf-document-table td:nth-child(3) { width: 15% !important; }
   .invoice-doc .sf-document-table th:nth-child(4),
   .invoice-doc .sf-document-table td:nth-child(4) { width: 8% !important; }
   .invoice-doc .sf-document-table th:nth-child(5),
-  .invoice-doc .sf-document-table td:nth-child(5) { width: 24% !important; }
+  .invoice-doc .sf-document-table td:nth-child(5) { width: 20% !important; }
 
   /* Valeur + devise insécables : ne plus séparer "145 678" et "FCFA". */
   .invoice-doc .sf-document-table th:nth-child(n+2),
