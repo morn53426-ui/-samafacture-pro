@@ -43,3 +43,11 @@
 - Distinguer confirmé, hypothèse, non testé et bloqué.
 - Ne jamais déclarer « prêt production » sans recette complète, sécurité, sauvegarde restaurable et validation métier.
 undefined
+
+## Mise à jour de la priorité impression — 14 décembre 2026
+
+1. **Terminé :** correction A4 intégrée dans `main` par PR #387, commit `4808a5df444524750d23e612eed58810c87f9a29`. Les cinq contrôles CI de la PR sont réussis.
+2. **À valider sur le terrain :** impression avec Safari iOS natif sur iPhone réel et imprimante physique ; conserver ce point comme bloquant pour toute déclaration de compatibilité iOS certifiée.
+3. **À traiter ensuite :** spécification comptable des avoirs et remboursements OHADA avec un expert-comptable local, sans migration ni écriture automatique avant validation écrite.
+4. **À maintenir dans le backlog :** supervision heartbeat/lag du PDF worker, contrôles readiness MySQL et essais de migration/restauration strictement isolés.
+5. **Réconciliation GitHub :** PR #385 reste ouverte mais remplacée par #387 ; toute fermeture de PR/branche nécessite une autorisation explicite. PR #386 documentaire est encore en retard d'un commit sur `main`.
