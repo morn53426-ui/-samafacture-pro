@@ -8867,9 +8867,20 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   .invoice-doc .sf-document-table tbody td {
     font-size: 9pt !important;
     line-height: 1.1 !important;
-    /* Réduire seulement le remplissage vertical pour éviter une page orpheline
-       sur les factures longues, sans réduire la taille de caractère. */
-    padding: 1px 4px !important;
+    /* Garder l'espacement lisible des factures courantes. */
+    padding: 6px 4px !important;
+  }
+
+  /* Les factures de 20 lignes ou plus ont besoin d'un interligne compact
+     pour éviter une page isolée, sans réduire la taille de caractère.
+     :has() est protégé par @supports ; les navigateurs anciens conservent
+     l'espacement standard de 6px. */
+  @supports selector(.invoice-doc:has(.sf-document-table tbody tr:nth-child(20))) {
+    .invoice-doc:has(.sf-document-table tbody tr:nth-child(20))
+      .sf-document-table tbody td {
+      padding-top: 1px !important;
+      padding-bottom: 1px !important;
+    }
   }
   .invoice-doc .sf-document-table th:first-child,
   .invoice-doc .sf-document-table td:first-child {
