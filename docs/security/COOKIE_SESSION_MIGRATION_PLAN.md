@@ -166,3 +166,29 @@ Inventaire statique effectué sur le SHA `0fb59c7b625e7705c0fcd19783e6071f1336f3
 ### Portée connue de l'inventaire
 
 Les usages du frontend applicatif principal trouvés par recherche de code sont centralisés dans les fichiers ci-dessus. Les autres occurrences de `Authorization: Bearer` observées concernent des scénarios de charge, des scripts de recette, des tests, l'API publique ou l'appel sortant de la passerelle Wave — pas l'authentification de navigation du client web. Cet inventaire statique est une base de travail ; il doit être complété par des tests d'intégration qui prouvent qu'aucun appel utilisateur ne dépend encore du Bearer local avant le retrait du mécanisme.
+
+
+## Addendum — réévaluation sur main du 14 décembre 2026
+
+**SHA main vérifié :** `4808a5df444524750d23e612eed58810c87f9a29`.
+
+Ce plan initial a été rédigé sur `0fb59c7b625e7705c0fcd19783e6071f1336f321`. La branche de cette PR est désormais en retard de 10 commits sur `main` ; les numéros de lignes et l'inventaire ci-dessus ne doivent donc pas être utilisés comme référence opérationnelle sans nouvelle vérification.
+
+### État confirmé sur le main courant
+
+- Les connexions email, l'inscription et la connexion Google continuent de poser un cookie de session HttpOnly et de renvoyer également `token` dans le JSON.
+- En production, le cookie utilise le préfixe `__Host-sf_token`, `Secure`, `HttpOnly`, `SameSite=Lax` et `Path=/`; le helper efface aussi l'ancien nom `sf_token`.
+- `server/middleware/auth.js` donne toujours priorité au Bearer ; le cookie est un repli. Les mutations authentifiées par cookie restent soumises au contrôle anti-CSRF `X-Requested-With: SamaFacturePro`.
+- Le rate limiter API vérifie actuellement l'identité à partir du Bearer ; en l'absence de Bearer valide, il retombe sur l'adresse IP. La phase de migration devra traiter ce point avant de rendre le cookie principal.
+- Le client web `public/js/api.js` conserve toujours son architecture historique localStorage/Bearer. La centralisation des téléchargements est proposée dans la PR #379, encore ouverte en brouillon et fondée sur un ancien SHA ; elle n'est pas considérée comme intégrée.
+- Le mécanisme Socket.IO et la file hors ligne doivent rester explicitement dans le périmètre de non-régression. Aucune preuve n'autorise une bascule cookie-only à ce stade.
+
+### Décision de séquencement
+
+1. Ne pas activer le cookie-only et ne pas retirer le champ JSON `token`.
+2. Reprendre l'inventaire sur le SHA courant avant d'utiliser les numéros de lignes de ce document.
+3. Traiter et valider les transports binaires / téléchargements via une PR dédiée, après réconciliation de #379 avec le main courant.
+4. Ajouter les tests de contrat web-cookie et Capacitor-Bearer, puis tester séparément la limitation de débit, le CSRF, Socket.IO, le rejeu hors ligne, la révocation et les changements de société.
+5. Garder chaque phase réversible et sur une branche dédiée ; aucune révocation massive ni invalidation de sessions.
+
+**Statut :** plan documentaire uniquement. Cet addendum ne modifie aucun comportement d'authentification, aucune session, aucun compte ni aucune donnée.
