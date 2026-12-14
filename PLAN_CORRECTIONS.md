@@ -1,0 +1,56 @@
+# Plan priorisé des corrections — SamaFacture-Pro
+
+**Référence :** audit du 14 décembre 2026, HEAD main `34a32a9f6e017aec116531166939d0d7d556a9e8`.
+
+## Lot 0 — Fiabiliser la preuve CI PDF (P1)
+**État :** correction ciblée poussée sur la branche de PR #385 ; CI en cours au dernier contrôle.
+
+- Fichiers : `public/css/style.css`, `server/tests/local-date-format.test.js`.
+- Défaut reproduit par CI : cellules du tableau à 8,5 pt ; assertion USD attend une sortie à une décimale.
+- Correction : 9 pt dans l'en-tête et le corps du tableau ; assertion attend désormais deux décimales pour USD.
+- Tests : workflow Tests automatisés, ESLint, audit statique, Gitleaks, ZIP, smoke Windows.
+- Dépendance : attendre le résultat du HEAD exact `4c012d52f8bf91cc2765a6cb4db4a2c0bbfbab0b`.
+- Risque : la branche est divergente de main (9 commits en avance, 3 en retard lors de la comparaison). Ne pas rebaser automatiquement ; examiner les trois commits manquants et le diff avant synchronisation.
+
+## Lot 1 — Recette réelle impression A4 et Safari iOS (P1)
+- Fichiers : `public/facture-detail.html`, `public/css/style.css`, `public/js/api.js`, `server/tests/facture-print-mobile.test.js`.
+- Vérifier : largeur imprimable A4, bandeau pleine largeur, tableau, quantités, prix, devise insécable, NINEA/RCCM, pagination, pied légal, QR code et polices lisibles.
+- Reproduire sur Safari iOS natif, Chrome Android, Chrome desktop et Firefox.
+- Ne pas conclure à la validation Safari à partir du seul viewport Chromium.
+
+## Lot 2 — Validation comptable OHADA (P1)
+- Fichiers : `server/routes/professionnel/shared.js`, `server/routes/professionnel/accounting-crm.js`, migrations 003/004/011/012 et tests comptables.
+- Faire valider le plan de comptes, journaux, TVA, lettrage, immobilisations/amortissements, stocks, clôture et états par un expert-comptable connaissant le référentiel applicable au Sénégal.
+- Ajouter des tests d'équilibrage, d'imputation et de clôture pour chaque flux.
+- Dépendance : référentiel comptable et règles fiscales confirmés par le responsable métier.
+- Risque : ne pas modifier les écritures historiques ni générer des écritures correctives sans procédure comptable approuvée.
+
+## Lot 3 — Contrôle Docker/MySQL/Redis/PDF worker (P2)
+- Fichiers : `docker-compose.yml`, `docker-compose.production.yml`, `server/config/database-readiness.js`, `server/workers/pdf-worker.js`, `server/config/redis.js`.
+- Séparer explicitement liveness MySQL et readiness applicative.
+- Étudier une sonde de santé worker qui ne déclenche pas de génération PDF.
+- Vérifier Redis Streams, reprise après crash, tâches pending, TTL et idempotence.
+- Tester avec un projet Compose isolé et des volumes dédiés de test, jamais avec les volumes utilisateurs.
+- Aucun `down -v`, prune, reset, suppression ou remplacement de volume.
+
+## Lot 4 — Migrations et conservation historique (P2)
+- Fichiers : `server/config/db.js`, `server/database/schema.sql`, `server/database/migrations/*`, tests `schema-v21-upgrade-compatibility`, `subscription-schema`, `paiements`.
+- Tester les mises à niveau v21→v28 et v26→v28 sur des bases éphémères clonées.
+- Vérifier idempotence, index, contraintes FK, colonnes nullable et conservation des anciennes dates d'essai/paiements.
+- Ne jamais appliquer une migration sur le volume réel sans sauvegarde vérifiée, plan de restauration et autorisation explicite.
+
+## Lot 5 — Sécurité sessions et téléchargements (P2)
+- PR concernées : #377, #378, #379.
+- Cartographier tous les clients web/mobile, les tokens Bearer actifs, le logout et la révocation.
+- Ajouter tests de compatibilité, CSRF, cookies Secure/HttpOnly/SameSite, expiration et révocation.
+- Ne pas fusionner les PR séparément sans valider leur ordre et leurs dépendances.
+
+## Lot 6 — Réconciliation branches/PR (P2)
+- Cartographier les branches de travail, bases des PR empilées, commits communs, PR remplacées et dépendances.
+- Établir un tableau de disposition : conserver, remplacer, archiver ou proposer fermeture.
+- Aucune suppression de branche et aucune fermeture de PR sans validation explicite de l'utilisateur.
+
+## Lot 7 — Documentation et exploitation (P3)
+- Actualiser runbooks, registre de risques, procédures de restauration et matrice de tests.
+- Documenter les prérequis de recette et les contrôles post-déploiement.
+- Garder des résultats horodatés avec SHA exact et liens Actions.

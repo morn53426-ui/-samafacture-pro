@@ -1,0 +1,60 @@
+# Rapport des tests — SamaFacture-Pro
+
+**Date :** 14 décembre 2026  
+**HEAD main :** `34a32a9f6e017aec116531166939d0d7d556a9e8`
+
+## 1. Main — CI GitHub Actions
+| Contrôle | Résultat | Preuve |
+|---|---|---|
+| Tests automatisés | Réussi | [Run 49178963918](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/49178963918) |
+| Détection de secrets | Réussi | [Run 49178963805](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/49178963805) |
+| Statut combiné GitHub | Aucun statut individuel | total_count=0 |
+
+## 2. PR #385 — HEAD initial
+- SHA : `091b0475bcdd5baee4522165cd043e6fbdbfcf40`.
+- 85 suites ; 912 tests passés ; 2 échoués ; 2 ignorés.
+- Échec 1 : `tests/facture-pdf.test.js:293`, tableau imprimé à 8,5 pt au lieu de 9 pt minimum.
+- Échec 2 : `tests/local-date-format.test.js:69`, sortie `1,234.50 USD` contre attente `1,234.5 USD`.
+- [Run Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/49169594414).
+
+## 3. PR #385 — HEAD corrigé
+- SHA : `4c012d52f8bf91cc2765a6cb4db4a2c0bbfbab0b`.
+- Gitleaks : succès.
+- ESLint : succès.
+- Audit statique : succès.
+- Package ZIP : succès.
+- Smoke Windows mysqldump : succès.
+- Tests Node.js/MySQL : en cours au dernier contrôle.
+- [Run Tests automatisés](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/49182824942).
+
+**Statut du lot :** en attente du résultat final du workflow Tests automatisés sur le HEAD corrigé. Les résultats du HEAD initial ne valident pas le HEAD corrigé.
+
+## 4. Tests abonnements observés dans le dépôt
+- `TRIAL_DAYS = 7`.
+- Les tests couvrent Standard, Pro et Entreprise.
+- Les parcours email et Google attendent exactement 7 jours.
+- Les tests couvrent le changement de formule sans remise à zéro.
+- Les dates d'essai historiques de 15 jours sont simulées pour vérifier la compatibilité et ne sont pas recalculées.
+
+## 5. Tests de base et paiements observés
+- Version de schéma attendue : 28.
+- Tests du lien nullable `saas_payment_attempt_id`, de sa clé étrangère et de son index unique.
+- Tests de conservation des paiements historiques v26→v28.
+- Les tests de paiement vérifient la quarantaine et l'absence d'activation du forfait legacy.
+
+## 6. Tests OHADA/comptabilité observés
+- Correspondances vente limitées à la classe 7 et dépenses à la classe 6.
+- Tests de normalisation des catégories et de rejet d'une classe inadaptée.
+- Test d'écriture équilibrée débit/crédit et de rejeu idempotent.
+- Ces tests ne certifient pas l'exhaustivité du référentiel SYSCOHADA ni la conformité fiscale locale.
+
+## 7. Tests non exécutés dans cet environnement
+- `npm test` local.
+- `npm run test:visual` local.
+- Safari iOS natif et impression sur imprimante physique.
+- Docker Compose sur l'environnement de l'utilisateur.
+- Migrations sur base/volume réel.
+- Restauration d'une sauvegarde utilisateur.
+- Recette de clôture comptable OHADA avec données métier validées.
+
+Ne jamais transformer un contrôle non exécuté en succès supposé.
