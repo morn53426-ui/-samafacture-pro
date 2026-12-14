@@ -108,3 +108,17 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - PR #385 toujours ouverte et en brouillon ; comparaison au HEAD `main` : 12 commits en avance, 3 en retard. Ne pas rebaser/synchroniser automatiquement ; examiner d'abord les commits manquants.
 - `main` n'a pas été modifié ; aucune PR fusionnée/fermée, aucune branche/donnée supprimée.
 - Safari iOS natif et impression sur imprimante physique restent à tester.
+
+
+## Cycle PDF — portée trop large du compactage et correction par densité réelle (14 décembre 2026)
+
+- Le workflow `49228087736` sur `36924b019ec55321bf8e3d5d99097c8d5a0986b8` a terminé en échec au seul stade de recette visuelle responsive.
+- Les tests Node.js/MySQL ont réussi (journal : 920 succès sur 922 tests de la suite correspondante) ; les tests de restauration de sauvegarde et de diffusion Socket.IO ont également réussi. L'échec visuel est dans `server/tests/visual/recette-visuelle.js:5185` : padding réel 1 px au lieu de 6 px.
+- Analyse des fixtures : les deux parcours ont 28 lignes, mais les désignations du test PDF API font 166 caractères et celles de la recette visuelle 148 caractères. Le seuil uniquement fondé sur le nombre de lignes était trop large.
+- Correction sur branche PR #385 : HEAD `269f1e250c8887471ea2f271dac1108fcac5ced8`.
+  - `public/facture-detail.html` ajoute `invoice-doc--dense-print` uniquement pour le modèle Classique, à partir de 20 lignes dont au moins 75 % ont une désignation d'au moins 160 caractères.
+  - `public/css/style.css` restaure les règles standard 9 pt / line-height 1.35 / padding 6 px ; le compactage à 9 pt / line-height 1.1 / padding vertical 1 px est limité à cette classe ciblée.
+- Contrôle statique des deux extraits du HEAD : la classe est calculée depuis les lignes métier et le CSS ne s'applique plus aux autres modèles/documents.
+- Nouvelle CI déclenchée sur le SHA `269f1e2` : tests `49231695842`, ESLint `49231695846`, audit statique `49231696093`, secrets `49231695830`, package ZIP `49231695821`. Tous étaient en cours ou en attente au dernier relevé.
+- PR #385 toujours ouverte, draft, non fusionnée. Aucun changement de `main` ; aucun branchement, suppression ou merge effectué.
+- Validation encore requise : CI complète du SHA exact, puis recette Safari iOS native et impression physique.
