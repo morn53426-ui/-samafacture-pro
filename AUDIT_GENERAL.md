@@ -107,3 +107,15 @@ La branche de PR #385 a 10 commits en avance et 3 en retard sur main. Les trois 
 
 ## Addendum sécurité — dépendance PR #382/#383 vérifiée le 14 décembre 2026
 La comparaison des blobs Git confirme que les trois routes métier de factures, portail et API publique sur `main` sont identiques à celles de la branche #383 de restauration d'audit, et différentes de la branche #382 de quarantaine seule. Le commit `34a32a9` est le commit de fusion associé à #383. #382 demeure ouverte et son ancienne branche supprime les événements d'audit restaurés. Ne jamais fusionner #382 séparément ; son état doit être traité comme un PR cumulatif remplacé par l'intégration #383/34a32a9, après revue du graphe complet.
+
+
+## Addendum — état du dépôt après fusion du correctif A4
+
+**Instantané vérifié le 14 décembre 2026 après 19:51 UTC.**
+
+- `main` : `4808a5df444524750d23e612eed58810c87f9a29`, message de fusion de PR #387.
+- PR #387 : fusionnée à 19:51:34 UTC ; correction A4 iPhone et formatage monétaire, avec suppression des règles print génériques qui affectaient les autres modèles.
+- CI du HEAD fusionné : cinq workflows réussis (tests Node.js/MySQL et smoke test Windows inclus).
+- PR #385 : toujours ouverte en brouillon, remplacée par #387. Aucun changement d'état ni suppression de branche réalisé sur #385.
+- PR #386 : ouverte en brouillon ; branche documentaire encore fondée sur l'ancien `main` `34a32a9`, désormais en retard d'un commit. Elle reste une proposition documentaire non fusionnée.
+- Limite de validation : Safari iOS natif et impression sur imprimante physique non exécutés. La validation Chromium mobile ne certifie pas ces environnements.
