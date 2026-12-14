@@ -8859,7 +8859,7 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     word-break: normal !important;
   }
   .invoice-doc .sf-document-table thead th {
-    font-size: 8.5pt !important;
+    font-size: 9pt !important;
     line-height: 1.25 !important;
     padding-left: 4px !important;
     padding-right: 4px !important;
