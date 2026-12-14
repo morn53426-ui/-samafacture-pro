@@ -95,3 +95,16 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - PR #383 est fermée avec fusion par le commit `34a32a9f6e017aec116531166939d0d7d556a9e8`. PR #382 reste ouverte sur son ancien head `57ee378b...` et son ancien base `8a66c7e...`.
 - Conclusion : le résultat cumulatif est présent dans `main`, mais #382 prise isolément est dangereuse : son diff retire la couverture HMAC factures/portail/API et les suites de tests associées. Ne pas fusionner #382 seule.
 - Aucun changement de statut de PR, aucun merge et aucune modification de `main` n'ont été effectués pendant ce contrôle.
+
+
+## Mise à jour — régression d'espacement isolée et correction ciblée (14 décembre 2026)
+
+- Le workflow `49222256488` sur le SHA `158685ea4b9fd0f232447a99ed4ed25f0c2c22d8` est terminé en échec.
+- Le job Windows `mysqldump` a réussi ; le job Node.js/MySQL a échoué sur `server/tests/facture-pdf.test.js:293`, assertion d'impression mobile : padding calculé `1px`, attendu `6px`.
+- Dans ce même journal, les scénarios de devis Executive de 28 lignes (3 pages maximum) et de facture longue avec suivi de règlement/totaux sans page isolée sont passés. L'échec restant est donc une régression d'espacement sur facture ordinaire, pas un nouvel échec de pagination longue.
+- Cause : la règle `padding: 1px 4px` s'appliquait à toutes les factures imprimées, y compris une facture de test à une seule ligne.
+- Correction commitée sur la branche PR #385 : `36924b019ec55321bf8e3d5d99097c8d5a0986b8` (`public/css/style.css` uniquement). Padding courant rétabli à 6 px ; padding vertical 1 px réservé aux documents contenant au moins 20 lignes via `:has()` et `@supports`. Police 9 pt et line-height 1.1 conservés.
+- Nouvelle CI déclenchée sur le SHA `36924b0` : tests `49228087736`, ESLint `49228087881`, audit statique `49228087727`, détection de secrets `49228087778`. Ces quatre contrôles étaient encore en cours au dernier relevé.
+- PR #385 toujours ouverte et en brouillon ; comparaison au HEAD `main` : 12 commits en avance, 3 en retard. Ne pas rebaser/synchroniser automatiquement ; examiner d'abord les commits manquants.
+- `main` n'a pas été modifié ; aucune PR fusionnée/fermée, aucune branche/donnée supprimée.
+- Safari iOS natif et impression sur imprimante physique restent à tester.
