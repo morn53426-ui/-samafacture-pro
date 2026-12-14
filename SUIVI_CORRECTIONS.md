@@ -227,3 +227,13 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 ### Garde-fous
 - `main` reste au SHA `34a32a9f6e017aec116531166939d0d7d556a9e8` au dernier contrôle.
 - Aucune branche/PR supprimée, fusionnée ou fermée ; aucun paiement réel activé ; aucune donnée/sauvegarde/volume supprimé.
+
+## Suite — lot sécurité sessions et téléchargements (14 décembre 2026)
+- État `main` : Bearer reste prioritaire et `sf_token` reste dans `localStorage`; cookie HttpOnly encore utilisé en repli. Pas de bascule cookie-only ni de révocation de sessions.
+- Recherche statique sur `main` : 4 points de téléchargement utilisent encore des `fetch()` avec Bearer manuel : `public/facture-detail.html` (PDF), `public/rapports.html` (export Excel), `public/professionnel.html` (export audit et download document).
+- PR #379 centralise ces points avec `Api.authHeaders()` / `Api.requestRaw()` et ajoute `server/tests/authenticated-downloads-contract.test.js` ainsi que des tests dans `offline-mode.test.js`. CI de son HEAD `b3a3b797759ff28584f40797dcc75174bcc1ad39` : Tests, Gitleaks, audit statique, ZIP et ESLint réussis.
+- PR #378 verrouille le Bearer actuel et l'ordre de déconnexion/file hors ligne ; CI de son HEAD `845f1be8f8b5eb7852b41d416a811666734cde82` : Tests, Gitleaks, ZIP et audit statique réussis.
+- PR #377 documente les phases de migration ; CI de son HEAD `7a95822f19a27d65670c0e9b4c82dda0cf90adcd` : Tests, Gitleaks et ZIP réussis.
+- Les trois branches ont été créées à partir d'un ancien point de départ et sont chacune à 9 commits derrière le `main` courant (#377 +2 ahead, #378 +1, #379 +9). Les résultats CI sont valables pour leurs SHA respectifs seulement. Revue cumulative et CI après synchronisation requises.
+- Phase encore manquante : Bearer `localStorage` dans l'API client/file hors ligne, Socket.IO et Capacitor. #379 est une centralisation préparatoire, pas une migration cookie-only.
+- Aucune modification applicative, aucun changement d'authentification, aucune session révoquée ; pas de synchronisation/rebase effectué.
