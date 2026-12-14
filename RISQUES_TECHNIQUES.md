@@ -184,3 +184,32 @@
 - Correctif de largeur sur `297bbaa564bcd13de60ed8e665d93fd425d9901a` : colonnes A4 48 % désignation / 9 % quantité / 15 % prix unitaire / 8 % TVA / 20 % total.
 - Risque résiduel : des valeurs XOF longues peuvent être serrées dans les colonnes chiffrées ; contrôler l'absence de débordement et la pagination dans la CI du nouveau SHA.
 - CI du SHA `297bbaa` encore en cours au dernier relevé. Statut P1 non résolu jusqu'à passage de la recette visuelle et des tests API de pagination, plus recette Safari iOS.
+
+## PDF-004 — interligne du modèle Tech (14 décembre 2026)
+- Composant : `public/css/style.css`; test : `server/tests/visual/recette-visuelle.js:5614`.
+- Reproduction CI sur SHA `c74a4bd4af02ab470e0a2b8405256546c999901c` : `facture/tech`, interligne calculé 17,1 px au lieu de 15 px.
+- Cause confirmée : règle générale de fin de média print `line-height: 1.35 !important` écrase le réglage spécifique Tech de 15 px ; le sélecteur Tech ne réaffirmait auparavant que la taille de police.
+- Priorité P1 ; impact : écart du contrat de rendu A4 et blocage de la recette visuelle de tous modèles.
+- Correctif : SHA `f453611d40ff342f5d3dc869450adadecd79672d`, une ligne `line-height: 15px !important` ajoutée au sélecteur spécifique Tech. Un seul fichier, une seule insertion, aucun seuil de test modifié.
+- Contrôles sur `f453611` : Windows mysqldump, ZIP, Gitleaks, ESLint et audit statique réussis ; job Tests automatisés encore en cours. La recette visuelle du nouveau SHA reste non exécutée/non validée au dernier relevé.
+- Risque résiduel : d'autres modèles peuvent avoir des valeurs propres écrasées par les règles génériques ; vérifier les assertions modèle par modèle avant d'ajouter d'autres exceptions.
+- Dépendances : CI complète sur SHA exact, captures de recette, Safari iOS natif et impression physique.
+
+## OHADA-002 — ventilation et comptabilisation des avoirs (14 décembre 2026)
+- Composants : `server/routes/professionnel/sales-team.js`, `server/database/migrations/003_professional_modules.sql`, `docs/accounting/AUDIT_AVOIRS_REMBOURSEMENTS_COMPTABILITE.md`.
+- Constat confirmé : l'avoir conserve un montant global et ne dispose pas de lignes avec bases HT, taux/base TVA, TTC, remise, frais ou compte de vente ; la validation `brouillon → valide` modifie son statut mais ne crée pas d'écriture de grand livre.
+- Cause : contrat métier historique insuffisant pour déduire une ventilation comptable fiable à partir d'un montant global sur une facture multi-lignes/multi-taux.
+- Priorité P1 ; impact : les avoirs validés ne sont pas intégrés au grand livre, et les rapports simplifiés ne représentent pas les ventes nettes d'avoirs.
+- Solution : obtenir une règle métier/comptable écrite ; ensuite modéliser les lignes/snapshots immuables, répartir HT/TVA/TTC au centime, poster une écriture équilibrée/idempotente dans la transaction de validation, et réconcilier les rapports.
+- Tests requis : avoir partiel/total, remises, frais, plusieurs taux TVA, arrondis, rejet sans écriture, validation, rejeu, concurrence, tenant A/B, migration/restore et non-double-déduction avec remboursement.
+- Risque : une implémentation sans consigne locale peut produire des journaux/TVA inexacts. Aucun DDL ni code ne doit être ajouté avant validation professionnelle.
+- Dépendances : validation expert-comptable local, spécification API HT/TVA/TTC, modèle de données et procédure de reprise des anciens avoirs non ventilés.
+
+## OPS-003 — supervision du PDF worker
+- Composant : `docker-compose.yml`, service `pdf-worker`.
+- Cause confirmée : `healthcheck: disable: true` ; le worker n'expose pas de serveur HTTP local.
+- Priorité P2 ; impact : Docker ne distingue pas directement un worker vivant d'un processus bloqué ou d'une file qui ne progresse plus.
+- Solution proposée : heartbeat horodaté/état de dernier job et métrique de lag Redis, avec supervision externe et seuils ; ne pas ajouter une sonde HTTP ou un simple `ps` sans conception.
+- Tests requis : worker arrêté, process bloqué, Redis indisponible, reprise de tâche, double worker, tâche longue et redémarrage sans perte.
+- Risque : une fausse alerte ou une fausse santé si l'état Redis n'est pas atomiquement mis à jour ; dépend d'un protocole de heartbeat et d'une surveillance de production.
+- Aucun changement Compose ou redémarrage n'a été effectué.
