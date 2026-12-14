@@ -8927,6 +8927,13 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     gap: 8px !important;
     padding: 6px 8px !important;
   }
+  /* Le modèle Luxe conserve son padding de ligne de 3 px : la règle mobile
+     générique à 6 px ne doit pas écraser ses métriques A4 validées. */
+  .invoice-doc.tpl-luxe .sf-document-table tbody td {
+    padding-top: 3px !important;
+    padding-bottom: 3px !important;
+  }
+
   /* Le modèle Signature conserve son espacement contractuel même si le
      récapitulatif de paiement reçoit un compactage global en impression. */
   .invoice-doc.tpl-signature .sf-doc-extras-signature .sf-extra-panel {
