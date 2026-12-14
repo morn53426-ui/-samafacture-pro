@@ -8841,15 +8841,15 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     table-layout: fixed !important;
   }
   .invoice-doc .sf-document-table th:first-child,
-  .invoice-doc .sf-document-table td:first-child { width: 36% !important; }
+  .invoice-doc .sf-document-table td:first-child { width: 42% !important; }
   .invoice-doc .sf-document-table th:nth-child(2),
   .invoice-doc .sf-document-table td:nth-child(2) { width: 8% !important; }
   .invoice-doc .sf-document-table th:nth-child(3),
-  .invoice-doc .sf-document-table td:nth-child(3) { width: 22% !important; }
+  .invoice-doc .sf-document-table td:nth-child(3) { width: 18% !important; }
   .invoice-doc .sf-document-table th:nth-child(4),
   .invoice-doc .sf-document-table td:nth-child(4) { width: 8% !important; }
   .invoice-doc .sf-document-table th:nth-child(5),
-  .invoice-doc .sf-document-table td:nth-child(5) { width: 26% !important; }
+  .invoice-doc .sf-document-table td:nth-child(5) { width: 24% !important; }
 
   /* Valeur + devise insécables : ne plus séparer "145 678" et "FCFA". */
   .invoice-doc .sf-document-table th:nth-child(n+2),
@@ -8866,8 +8866,8 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   }
   .invoice-doc .sf-document-table tbody td {
     font-size: 9pt !important;
-    padding-left: 4px !important;
-    padding-right: 4px !important;
+    line-height: 1.15 !important;
+    padding: 2px 4px !important;
   }
   .invoice-doc .sf-document-table th:first-child,
   .invoice-doc .sf-document-table td:first-child {
