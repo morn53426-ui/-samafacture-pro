@@ -216,7 +216,12 @@
       // s'applique aussi au PDF téléchargé.
       personnalisation: user.facture_personnalisation || null
     });
-    document.getElementById('doc').className = `invoice-doc tpl-${template}`;
+    const lignesDenses = Array.isArray(lignes) &&
+      lignes.length >= 20 &&
+      lignes.filter(ligne => String(ligne.designation || '').length >= 160).length >=
+        Math.ceil(lignes.length * 0.75);
+    document.getElementById('doc').className =
+      `invoice-doc tpl-${template}${template === 'classique' && lignesDenses ? ' invoice-doc--dense-print' : ''}`;
 
     // Signal utilisé par la génération de PDF côté serveur (Puppeteer attend cette variable
     // avant de capturer la page — voir server/routes/factures.js, route /:id/pdf).
