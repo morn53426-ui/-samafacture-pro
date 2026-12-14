@@ -129,3 +129,13 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - La validation du fichier Compose et de la dépendance app/worker avait réussi avant l'appel Docker ; aucune erreur applicative PDF n'a été démontrée dans cette tentative.
 - Le smoke test Windows `mysqldump` a réussi.
 - Relance du seul job échoué acceptée ; tentative 2 en attente sur le même workflow. Résultat non disponible au dernier relevé.
+
+
+## Revue des 3 commits main absents de PR #385 — 14 décembre 2026
+
+- `eabd040050c6a6434479ccc7ec2a5e652af51271` : politique d'essai 7 jours, modifie `server/config/db.js` (2 lignes).
+- `058a013dda6d140371657773bdba9e96137abe3e` : documentation MySQL/volumes persistants, modifie `DOCKER_DEPLOIEMENT.md`.
+- `34a32a9f6e017aec116531166939d0d7d556a9e8` : quarantaine des confirmations legacy et restauration d'audit, touche notamment paiements, auth, schéma, routes admin et workflows CI.
+- Comparaison des chemins : aucun de ces commits ne modifie les cinq chemins actuellement changés par PR #385 (`public/css/style.css`, `public/facture-detail.html`, `public/js/api.js`, `server/tests/facture-print-mobile.test.js`, `server/tests/local-date-format.test.js`). Aucun chevauchement direct de fichiers relevé.
+- Conclusion limitée : risque de conflit direct bas sur les chemins de fichiers observés ; cela ne remplace pas la revue complète du diff cumulé ni les tests de compatibilité après synchronisation.
+- Aucun rebase, merge ou changement de branche effectué. PR #385 reste 14 commits en avance et 3 en retard de main au dernier contrôle.
