@@ -105,3 +105,19 @@ Workflow du SHA `4c012d52f8bf91cc2765a6cb4db4a2c0bbfbab0b` :
 - [Run tests 49222256488](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/49222256488).
 
 Tests Safari iOS natifs et impression physique toujours non exécutés.
+
+
+## Mise à jour du 14 décembre 2026 — contrôle d'espacement après pagination
+
+### SHA 158685ea
+- Workflow `49222256488` terminé en échec.
+- Échec unique relevé dans `server/tests/facture-pdf.test.js:293` : le test d'impression avec viewport iPhone attend `6px` sur une cellule du tableau, mais le CSS global renvoie `1px`.
+- Les scénarios de devis Executive 28 lignes (maximum 3 pages) et de facture 28 lignes avec suivi de règlement et totaux sans page isolée sont passés dans les journaux de cette même exécution.
+- Conclusion : le compactage global a corrigé la hauteur des documents longs mais a également réduit l'espacement des factures courantes. La CI complète n'est pas verte.
+
+### Correctif SHA 36924b019ec55321bf8e3d5d99097c8d5a0986b8
+- `public/css/style.css` uniquement : padding vertical standard restauré à 6 px.
+- Les cellules des factures avec au moins 20 lignes sont compactées verticalement à 1 px par un sélecteur `:has()` protégé par `@supports`.
+- Corps du tableau conservé à 9 pt ; line-height 1.1 inchangé.
+- Nouvelle exécution CI : tests `49228087736`, ESLint `49228087881`, audit statique `49228087727`, secrets `49228087778` ; tous en cours au dernier relevé.
+- Validation finale en attente. Safari iOS natif, imprimante physique et environnement Docker de l'utilisateur non testés.
