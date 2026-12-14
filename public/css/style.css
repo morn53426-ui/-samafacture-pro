@@ -8866,8 +8866,10 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   }
   .invoice-doc .sf-document-table tbody td {
     font-size: 9pt !important;
-    line-height: 1.15 !important;
-    padding: 2px 4px !important;
+    line-height: 1.1 !important;
+    /* Réduire seulement le remplissage vertical pour éviter une page orpheline
+       sur les factures longues, sans réduire la taille de caractère. */
+    padding: 1px 4px !important;
   }
   .invoice-doc .sf-document-table th:first-child,
   .invoice-doc .sf-document-table td:first-child {
