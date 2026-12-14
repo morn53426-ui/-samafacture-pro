@@ -225,3 +225,13 @@
 - Limite restante après #379 : `localStorage`/Bearer demeure dans l'API client et la file hors ligne ; Socket.IO garde son flux d'authentification natif. Ne pas annoncer cookie-only tant que ces chemins et Capacitor ne sont pas migrés/testés séparément.
 - Tests requis avant toute phase cookie-only : web same-origin cookie + CSRF, PWA/offline replay/idempotency, Capacitor Bearer cross-origin, Socket.IO, sélection de société/tenant, déconnexion/révocation, exports et téléchargements, rate-limit, sessions actives et retour arrière.
 - Aucun jeton révoqué, aucune session utilisateur modifiée et aucun changement d'authentification déployé pendant ce cycle.
+
+
+## Mise à jour du risque impression A4 — après fusion #387
+
+- Le correctif A4 est intégré à `main` au commit `4808a5df444524750d23e612eed58810c87f9a29` via PR #387.
+- Revue du diff fusionné : les règles génériques de taille, interligne, padding, marges du pied et des compléments introduites pendant les essais #385 ont été retirées ; les ajustements de mise en page A4 et de devises restent ciblés.
+- Les cinq contrôles CI du HEAD #387 sont réussis, dont le workflow complet Node.js/MySQL et son smoke test Windows.
+- Risque de régression CSS inter-modèles : réduit par le retrait des règles génériques ; la CI ne constitue toutefois pas une preuve exhaustive de toutes les combinaisons utilisateur.
+- Risque résiduel P1 de validation terrain : Safari iOS natif et imprimante physique non testés. Maintenir ce point ouvert jusqu'à une recette sur appareil réel avec facture courte, facture longue, NINEA/RCCM, QR code, XOF/FCFA et page A4.
+- PR #385 demeure ouverte en brouillon et est remplacée par #387 ; aucune fermeture ni suppression automatique.
