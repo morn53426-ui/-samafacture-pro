@@ -213,3 +213,15 @@
 - Tests requis : worker arrêté, process bloqué, Redis indisponible, reprise de tâche, double worker, tâche longue et redémarrage sans perte.
 - Risque : une fausse alerte ou une fausse santé si l'état Redis n'est pas atomiquement mis à jour ; dépend d'un protocole de heartbeat et d'une surveillance de production.
 - Aucun changement Compose ou redémarrage n'a été effectué.
+
+## SEC-002 — migration progressive des sessions web (14 décembre 2026)
+- État de `main` : le Bearer reste le mécanisme prioritaire ; le cookie HttpOnly (`__Host-sf_token` en production) n'est qu'un repli dans `server/middleware/auth.js`. Le frontend conserve `sf_token` dans `localStorage` et l'envoie dans `Authorization` via `public/js/api.js`. `server/app.js` conserve `unsafe-inline` dans la CSP en raison des scripts/attributs inline actuels.
+- Risque P1/P2 : une XSS peut encore exposer le JWT stocké côté navigateur ; le cookie préparé ne réduit pas à lui seul cette exposition tant que le client web continue d'envoyer le Bearer.
+- PR #377 : plan de migration uniquement (`docs/security/COOKIE_SESSION_MIGRATION_PLAN.md`), CI Tests/ZIP/Gitleaks réussies sur `7a95822f19a27d65670c0e9b4c82dda0cf90adcd`.
+- PR #378 : baseline de tests du transport Bearer et de la file hors ligne, CI Tests/ZIP/Gitleaks/audit statique réussies sur `845f1be8f8b5eb7852b41d416a811666734cde82`.
+- PR #379 : centralisation des en-têtes via `Api.authHeaders()` et des téléchargements via `Api.requestRaw()` ; migrations de l'export Excel, du PDF facture, de l'export d'audit et du téléchargement de documents ; tests ciblés des quatre voies, des cookies same-origin et du contexte société. Cinq contrôles CI réussis sur `b3a3b797759ff28584f40797dcc75174bcc1ad39`.
+- Comparaison de chacune de ces branches avec le `main` courant : elles sont toutes en retard de 9 commits ; #377 est en avance de 2, #378 de 1, #379 de 9. Elles ont été créées sur l'ancien point de départ `0fb59c7b...`. Les succès CI sur ces HEAD ne prouvent pas leur compatibilité avec le `main` actuel.
+- Dépendance et ordre : conserver la séquence #377 (plan) → #378 (baseline) → #379 (centralisation) ; examiner le diff cumulatif et synchroniser chaque phase sur une branche dédiée, puis rejouer la CI. Aucun rebase/merge automatique réalisé.
+- Limite restante après #379 : `localStorage`/Bearer demeure dans l'API client et la file hors ligne ; Socket.IO garde son flux d'authentification natif. Ne pas annoncer cookie-only tant que ces chemins et Capacitor ne sont pas migrés/testés séparément.
+- Tests requis avant toute phase cookie-only : web same-origin cookie + CSRF, PWA/offline replay/idempotency, Capacitor Bearer cross-origin, Socket.IO, sélection de société/tenant, déconnexion/révocation, exports et téléchargements, rate-limit, sessions actives et retour arrière.
+- Aucun jeton révoqué, aucune session utilisateur modifiée et aucun changement d'authentification déployé pendant ce cycle.
