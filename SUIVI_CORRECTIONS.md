@@ -122,3 +122,10 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - Nouvelle CI déclenchée sur le SHA `269f1e2` : tests `49231695842`, ESLint `49231695846`, audit statique `49231696093`, secrets `49231695830`, package ZIP `49231695821`. Tous étaient en cours ou en attente au dernier relevé.
 - PR #385 toujours ouverte, draft, non fusionnée. Aucun changement de `main` ; aucun branchement, suppression ou merge effectué.
 - Validation encore requise : CI complète du SHA exact, puis recette Safari iOS native et impression physique.
+
+
+## Relance CI après incident réseau du runner — 14 décembre 2026
+- Première tentative du workflow `49231695842` : le job `Tests Node.js et MySQL` a été interrompu avant les tests car Docker ne parvenait pas à obtenir le jeton d'accès à `nginx:1.27-alpine` auprès de Docker Hub (`connection reset by peer`, code 125).
+- La validation du fichier Compose et de la dépendance app/worker avait réussi avant l'appel Docker ; aucune erreur applicative PDF n'a été démontrée dans cette tentative.
+- Le smoke test Windows `mysqldump` a réussi.
+- Relance du seul job échoué acceptée ; tentative 2 en attente sur le même workflow. Résultat non disponible au dernier relevé.
