@@ -150,3 +150,14 @@
 - CI du nouveau SHA encore en cours au dernier contrôle : tests `49228087736`, ESLint `49228087881`, audit statique `49228087727`, détection de secrets `49228087778`.
 - Risque résiduel : compatibilité et résultat réel de la règle `:has()` dans Safari iOS doivent être validés sur appareils/navigateurs ciblés ; sans prise en charge du sélecteur, les longues factures retombent sur l'espacement standard 6 px.
 - Statut : P1 ouvert jusqu'au succès CI du SHA exact et à la recette Safari iOS. Aucun merge et aucune synchronisation de branche effectués.
+
+
+## PDF-003 — correctif ciblé après échec de la recette visuelle (14 décembre 2026)
+
+- Le seuil précédent (20 lignes) s'est révélé insuffisant : deux fixtures de 28 lignes ont des exigences différentes. La fixture PDF API contient des libellés de 166 caractères ; la recette visuelle, 148 caractères.
+- La CI `49228087736` a validé les tests Node.js/MySQL et échoué au contrôle visuel demandant 6 px. Ce n'est pas un échec du test de pagination mais une portée CSS trop large.
+- Nouveau HEAD PR #385 : `269f1e250c8887471ea2f271dac1108fcac5ced8`.
+- Le compactage est désormais déterminé dans `facture-detail.html` : modèle Classique, au moins 20 lignes et 75 % des désignations >=160 caractères. Le CSS standard conserve 9 pt, line-height 1.35 et padding 6 px ; le mode dense conserve 9 pt, line-height 1.1 et padding 1 px vertical.
+- Risque résiduel : le seuil de 160 caractères/75 % est établi à partir des deux fixtures existantes ; il doit être corroboré par la CI sur ce HEAD et par des factures réelles diversifiées.
+- CI du nouveau SHA : tests `49231695842`, ESLint `49231695846`, audit statique `49231696093`, secrets `49231695830`, ZIP `49231695821` ; en attente/en cours.
+- Statut P1 ouvert jusqu'à validation complète et recette Safari iOS. Pas de merge, pas de rebase, pas de modification de main.
