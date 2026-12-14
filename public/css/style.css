@@ -8234,7 +8234,6 @@ a.btn .icon {
      conserve 9,5pt pour Tech, y compris après les règles communes du tableau. */
   .invoice-doc .sf-document-table.sf-tech-table tbody td {
     font-size: 9.5pt !important;
-    line-height: 15px !important;
   }
   .invoice-doc .sf-tech-totals {
     margin-top: 12px !important;
@@ -8861,33 +8860,6 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     overflow-wrap: normal !important;
     word-break: normal !important;
   }
-  .invoice-doc .sf-document-table thead th {
-    font-size: 9pt !important;
-    line-height: 1.25 !important;
-    padding-left: 4px !important;
-    padding-right: 4px !important;
-  }
-  .invoice-doc .sf-document-table tbody td {
-    font-size: 9pt !important;
-    line-height: 1.35 !important;
-    padding: 6px 6px !important;
-  }
-
-  /* Tech : restaurer le padding A4 contractuel après la règle générique d'impression. */
-  .invoice-doc .sf-document-table.sf-tech-table tbody td {
-    padding-top: 2px !important;
-    padding-bottom: 2px !important;
-  }
-
-  /* Platine conserve son interligne et son compactage A4 dédiés.
-     Cette exception doit suivre la règle générique ci-dessus pour éviter
-     qu'elle ne soit écrasée par la cascade du correctif mobile. */
-  .invoice-doc.tpl-platine .sf-document-table tbody td {
-    line-height: 1.15 !important;
-    padding-top: 1px !important;
-    padding-bottom: 1px !important;
-  }
-
   /* Le compactage est réservé aux factures Classique réellement denses :
      au moins 20 lignes, dont 75 % ont une désignation d'au moins 160 caractères.
      La classe est ajoutée par facture-detail.html à partir des lignes métier. */
@@ -8896,76 +8868,9 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     line-height: 1.1 !important;
     padding: 1px 4px !important;
   }
-
-  /* Luxe : rétablir l'interligne compact après la règle générique des cellules.
-     La spécificité du sélecteur générique incluant tbody écrasait la règle Luxe
-     déclarée plus haut et produisait 16,2 px au lieu des 15 px contractuels. */
-  .invoice-doc.tpl-luxe .sf-luxe-table tbody td {
-    line-height: 1.25 !important;
-  }
   .invoice-doc .sf-document-table th:first-child,
   .invoice-doc .sf-document-table td:first-child {
     white-space: normal !important;
     overflow-wrap: anywhere !important;
   }
-
-  /* Réduire les blancs périphériques : garder le NINEA et les contacts sur la même feuille
-     pour les documents courts, sans solidariser toutes les extensions d'une facture longue. */
-  .invoice-doc .sf-doc-footer {
-    margin-top: 14px !important;
-    gap: 10px !important;
-  }
-  .invoice-doc .sf-doc-extras {
-    margin-top: 5px !important;
-    gap: 4px !important;
-  }
-
-  /* Platine conserve sa marge dédiée au-dessus des compléments. */
-  .invoice-doc.tpl-platine .sf-doc-extras {
-    margin-top: 6px !important;
-  }
-  .invoice-doc .sf-doc-extras > * + * {
-    margin-top: 4px !important;
-  }
-  .invoice-doc .sf-doc-extras .sf-extra-panel {
-    padding: 5px 8px !important;
-  }
-  .invoice-doc .sf-doc-extras .sf-payment-summary {
-    gap: 8px !important;
-    padding: 6px 8px !important;
-  }
-  /* Le modèle Luxe conserve son padding de ligne de 3 px : la règle mobile
-     générique à 6 px ne doit pas écraser ses métriques A4 validées. */
-  .invoice-doc.tpl-luxe .sf-document-table tbody td {
-    padding-top: 3px !important;
-    padding-bottom: 3px !important;
-  }
-
-  /* Le modèle Signature conserve son espacement contractuel même si le
-     récapitulatif de paiement reçoit un compactage global en impression. */
-  .invoice-doc.tpl-signature .sf-doc-extras-signature .sf-extra-panel {
-    padding: 8px 10px !important;
-  }
-  .invoice-doc .sf-doc-legal {
-    margin-top: 0 !important;
-    padding-top: 2px !important;
-    line-height: 1.2 !important;
-    font-size: 8pt !important;
-  }
-  /* Préserver les métriques contractuelles des modèles Consolidé et Signature.
-     Les espacements compacts du correctif mobile ne doivent viser que les autres modèles. */
-  .invoice-doc.tpl-consolide .sf-doc-footer {
-    margin-top: 20px !important;
-  }
-  .invoice-doc.tpl-consolide .sf-doc-extras {
-    margin-top: 10px !important;
-    gap: 6px !important;
-  }
-  .invoice-doc.tpl-signature .sf-doc-footer {
-    margin-top: 16px !important;
-  }
-  .invoice-doc.tpl-signature .sf-doc-extras {
-    margin-top: 10px !important;
-  }
-
 }
