@@ -93,3 +93,15 @@ Sur HEAD c6913e21e3b8747098faaab80319653879caf47b :
 - La branche corrective est divergente de main : 10 commits en avance, 3 en retard.
 - Commits de main absents de la branche : eabd040 (essai 7 jours, clarification), 058a013 (documentation MySQL), 34a32a9 (paiements legacy/audit HMAC).
 - Ne pas rebaser automatiquement. Examiner le diff cumulé, les dépendances d'audit et la compatibilité avec les modifications d'abonnement avant toute synchronisation.
+
+## 8. Recontrôle PR #385 — pagination facture longue
+
+Workflow du SHA `4c012d52f8bf91cc2765a6cb4db4a2c0bbfbab0b` :
+- 85 suites ; 919 passés ; 1 échoué ; 2 ignorés.
+- Seul échec : `tests/facture-pdf.test.js:665`, facture 28 lignes longues générée en 4 pages au lieu de 3 maximum.
+- Les corrections précédentes du minimum 9 pt et du format USD sont passées dans cette exécution.
+- Nouveau correctif CSS sur SHA `158685ea4b9fd0f232447a99ed4ed25f0c2c22d8` : 9 pt conservés, line-height et padding vertical réduits légèrement.
+- CI sur ce nouveau SHA : en cours au dernier contrôle ; résultat non revendiqué.
+- [Run tests 49222256488](https://github.com/morn53426-ui/-samafacture-pro/actions/runs/49222256488).
+
+Tests Safari iOS natifs et impression physique toujours non exécutés.
