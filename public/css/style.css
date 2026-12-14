@@ -8866,21 +8866,17 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   }
   .invoice-doc .sf-document-table tbody td {
     font-size: 9pt !important;
-    line-height: 1.1 !important;
-    /* Garder l'espacement lisible des factures courantes. */
-    padding: 6px 4px !important;
+    line-height: 1.35 !important;
+    padding: 6px 6px !important;
   }
 
-  /* Les factures de 20 lignes ou plus ont besoin d'un interligne compact
-     pour éviter une page isolée, sans réduire la taille de caractère.
-     :has() est protégé par @supports ; les navigateurs anciens conservent
-     l'espacement standard de 6px. */
-  @supports selector(.invoice-doc:has(.sf-document-table tbody tr:nth-child(20))) {
-    .invoice-doc:has(.sf-document-table tbody tr:nth-child(20))
-      .sf-document-table tbody td {
-      padding-top: 1px !important;
-      padding-bottom: 1px !important;
-    }
+  /* Le compactage est réservé aux factures Classique réellement denses :
+     au moins 20 lignes, dont 75 % ont une désignation d'au moins 160 caractères.
+     La classe est ajoutée par facture-detail.html à partir des lignes métier. */
+  .invoice-doc.tpl-classique.invoice-doc--dense-print .sf-document-table tbody td {
+    font-size: 9pt !important;
+    line-height: 1.1 !important;
+    padding: 1px 4px !important;
   }
   .invoice-doc .sf-document-table th:first-child,
   .invoice-doc .sf-document-table td:first-child {
