@@ -104,3 +104,6 @@ Sur la PR #385, le HEAD 4c012d5 a supprimé les deux échecs précédents (seuil
 Le HEAD 406710e a déclenché une nouvelle CI. À 05:49 UTC : ESLint, Gitleaks, audit statique et ZIP réussis ; tests Node.js/MySQL et smoke test Windows encore en cours. Pas de résultat final déclaré.
 
 La branche de PR #385 a 10 commits en avance et 3 en retard sur main. Les trois commits manquants sont eabd040 (politique documentaire 7 jours), 058a013 (documentation identifiants MySQL/volume persistant) et 34a32a9 (quarantaine des paiements legacy et restauration des protections d'audit). Aucune synchronisation automatique n'a été faite.
+
+## Addendum sécurité — dépendance PR #382/#383 vérifiée le 14 décembre 2026
+La comparaison des blobs Git confirme que les trois routes métier de factures, portail et API publique sur `main` sont identiques à celles de la branche #383 de restauration d'audit, et différentes de la branche #382 de quarantaine seule. Le commit `34a32a9` est le commit de fusion associé à #383. #382 demeure ouverte et son ancienne branche supprime les événements d'audit restaurés. Ne jamais fusionner #382 séparément ; son état doit être traité comme un PR cumulatif remplacé par l'intégration #383/34a32a9, après revue du graphe complet.
