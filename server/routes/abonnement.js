@@ -132,7 +132,7 @@ router.post('/payer', requireAuth, async (req, res) => {
  *         description: Statut du paiement.
  *         content:
  *           application/json:
- *             schema: { type: object, properties: { statut: { type: string, enum: [en_attente, payee, echouee, expiree] }, plan: { type: string } } }
+ *             schema: { type: object, properties: { statut: { type: string, enum: [en_attente, payee, echouee, expiree, a_rapprocher] }, plan: { type: string } } }
  *       404: { description: "Paiement introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.get('/statut/:reference', requireAuth, async (req, res, next) => {
@@ -179,11 +179,18 @@ router.get('/statut/:reference', requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-/** Confirme un paiement et active son plan dans une transaction SQL unique.
- * Le verrou FOR UPDATE sérialise les webhooks concurrents ; le statut et le plan sont
- * validés ensemble ou aucun des deux n'est enregistré. Le montant doit être fourni par
- * le fournisseur et correspondre au prix attendu : une absence de montant n'est jamais
- * considérée comme une confirmation valide. */
+/**
+ * Enregistre une confirmation fournisseur authentifiée sans activer le plan historique.
+ *
+ * L'ancienne table abonnement_paiements n'est pas un registre de règlement SaaS :
+ * un callback peut confirmer le paiement reçu, mais seul un règlement relié à une
+ * période SaaS valide pourra un jour ouvrir un droit. Le moteur de règlement SaaS
+ * n'étant pas activé, chaque confirmation valide passe en rapprochement manuel.
+ *
+ * Les callbacks tardifs sont conservés dans le même état de rapprochement :
+ * ils ne sont jamais perdus et n'activent jamais users.plan. Les statuts terminaux
+ * restent idempotents et ne créent pas de seconde preuve ni de second audit.
+ */
 async function confirmerPaiement(paiement, montantConfirme) {
   const montantAttendu = Number(paiement?.montant);
   const montantRecu = montantConfirme === undefined || montantConfirme === null
@@ -209,10 +216,6 @@ async function confirmerPaiement(paiement, montantConfirme) {
     );
     const courant = rows[0];
 
-    // Un webhook rejoué ou une tentative échouée ne doit pas réactiver un plan.
-    // Une tentative locale expirée peut toutefois avoir été payée juste avant l'expiration :
-    // le statut fournisseur signé et le montant viennent d'être vérifiés, on accepte donc
-    // aussi 'expiree' pour éviter de perdre un règlement dont le callback arrive en retard.
     if (!courant || !['en_attente', 'expiree'].includes(courant.statut)) {
       await conn.commit();
       return false;
@@ -221,10 +224,11 @@ async function confirmerPaiement(paiement, montantConfirme) {
     const montantEnBase = Number(courant.montant);
     if (!Number.isFinite(montantEnBase) ||
         Math.round(montantRecu) !== Math.round(montantEnBase) ||
-        courant.devise !== 'XOF') {
+        courant.devise !== 'XOF' ||
+        !['wave', 'paydunya'].includes(courant.fournisseur)) {
       await conn.rollback();
       const erreur = new Error(
-        `Paiement #${courant.id} rejeté : montant ou devise non conforme (reçu ${montantRecu} ${courant.devise}, attendu ${courant.montant} XOF).`
+        `Paiement #${courant.id} rejeté : montant, devise ou fournisseur non conforme (reçu ${montantRecu} ${courant.devise}, attendu ${courant.montant} XOF).`
       );
       console.error('⚠️ ', erreur.message);
       captureException(erreur);
@@ -232,7 +236,8 @@ async function confirmerPaiement(paiement, montantConfirme) {
     }
 
     const [paymentUpdate] = await conn.query(
-      "UPDATE abonnement_paiements SET statut = 'payee', paid_at = NOW() WHERE id = ? AND statut IN ('en_attente', 'expiree')",
+      "UPDATE abonnement_paiements SET statut = 'a_rapprocher', paid_at = COALESCE(paid_at, NOW()) " +
+      "WHERE id = ? AND statut IN ('en_attente', 'expiree')",
       [courant.id]
     );
     if (paymentUpdate.affectedRows !== 1) {
@@ -240,20 +245,25 @@ async function confirmerPaiement(paiement, montantConfirme) {
       return false;
     }
 
-    // Vérifier l'existence de l'utilisateur séparément : MySQL rapporte affectedRows=0
-    // lorsque le plan est déjà identique. Un renouvellement payé du même plan doit réussir.
-    const [userRows] = await conn.query(
-      'SELECT id FROM users WHERE id = ? FOR UPDATE',
-      [courant.user_id]
-    );
-    if (!userRows.length) {
-      throw new Error(`Utilisateur #${courant.user_id} introuvable après paiement #${courant.id}.`);
-    }
+    const auditDetails = JSON.stringify({
+      payment_id: courant.id,
+      provider: courant.fournisseur,
+      amount: montantRecu,
+      currency: courant.devise,
+      saas_payment_attempt_id: courant.saas_payment_attempt_id || null,
+      reason: courant.saas_payment_attempt_id
+        ? 'SAAS_SETTLEMENT_PIPELINE_NOT_ENABLED'
+        : 'MISSING_SAAS_PAYMENT_ATTEMPT'
+    });
     await conn.query(
-      'UPDATE users SET plan = ? WHERE id = ?',
-      [courant.plan, courant.user_id]
+      `INSERT INTO saas_subscription_audit_events
+         (subscription_id, user_id, event_type, actor_type, details_json)
+       VALUES (NULL, ?, 'legacy_payment_quarantined', 'system', ?)`,
+      [courant.user_id, auditDetails]
     );
 
+    // Aucun UPDATE users.plan : une période SaaS et un règlement autorisé devront
+    // être vérifiés par un service distinct avant toute activation future.
     await conn.commit();
     return true;
   } catch (err) {
@@ -263,7 +273,6 @@ async function confirmerPaiement(paiement, montantConfirme) {
     conn.release();
   }
 }
-
 // Marque un paiement PayDunya comme échoué uniquement après lecture de son statut
 // authentique via l'API serveur-à-serveur. Le verrou évite qu'un callback concurrent
 // ne remplace un paiement déjà confirmé ou déjà traité.

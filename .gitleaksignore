@@ -1,2 +1,6 @@
 # Empreintes à ignorer (faux positifs confirmés), une par ligne.
 # Les mots de passe de fixtures dans server/tests/ sont des valeurs de test, pas des secrets.
+81a5fcec8225c6a5fa7076eb655985db123f96a6:server/tests/audit-ledger-auth-password-reset-events.test.js:generic-api-key:34
+81a5fcec8225c6a5fa7076eb655985db123f96a6:server/tests/audit-ledger-auth-password-reset-events.test.js:generic-api-key:160
+b76c93529dd5e76b4adc442dce51188b5129fdd0:server/tests/audit-ledger-auth-password-reset-events.test.js:generic-api-key:34
+b76c93529dd5e76b4adc442dce51188b5129fdd0:server/tests/audit-ledger-auth-password-reset-events.test.js:generic-api-key:160
