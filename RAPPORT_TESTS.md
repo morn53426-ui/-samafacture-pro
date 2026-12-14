@@ -152,3 +152,34 @@ Tests Safari iOS natifs et impression physique toujours non exécutés.
 - Correctif CSS SHA `297bbaa564bcd13de60ed8e665d93fd425d9901a` : largeurs des colonnes restaurées à 48/9/15/8/20 %. Aucun test n'a été assoupli.
 - Nouvelle CI déclenchée sur ce SHA : tests `49246754390`, secrets `49246754438`, audit statique `49246754425`, package ZIP `49246754391`, ESLint `49246754520`. Tous en cours au dernier relevé.
 - 9 pt et padding standard 6 px conservés ; mode dense ciblé continue à utiliser le padding réduit uniquement pour les factures Classique vraiment denses.
+
+## Mise à jour des preuves CI — 14 décembre 2026, 13:05 UTC
+
+### Main
+- HEAD : `34a32a9f6e017aec116531166939d0d7d556a9e8`.
+- Workflow Tests automatisés : réussi (run `49178963918`).
+- Workflow Détection de secrets : réussi (run `49178963805`).
+- Le statut combiné GitHub retourne `total_count=0`; les deux workflows Actions sont les preuves CI disponibles.
+
+### PR #385 — régressions visuelles successives
+- HEAD `5ce7b1b881e36aa8f9bb048bb33756064986bfda`, run `49272625450` : job principal en échec sur `facture/signature`, padding des panneaux complémentaires `6px` au lieu de `8px`. Le smoke test Windows a réussi.
+- HEAD `174e1dbe74e6f96402a876525bf5af1f389b4767`, run `49282757789` : recette visuelle en échec sur `facture/luxe`, line-height mesuré `16.2px` au lieu de `15px`, assertion `server/tests/visual/recette-visuelle.js:5641`. Les tests Node/MySQL avant la recette, la sauvegarde chiffrée, le cluster MySQL/Redis et Socket.IO avaient réussi ; le smoke test Windows a réussi.
+- HEAD `2abe9b0b749b7a287c3238bf931a39c5a11f69f3` : exception CSS spécifique Luxe ajoutée dans `public/css/style.css` pour restaurer `line-height: 1.25` (15 px à 9 pt).
+- CI déclenchée sur `2abe9b0b` : audit statique (`49292767652`), package ZIP (`49292767898`), ESLint (`49292767681`) et Gitleaks (`49292767668`) réussis ; smoke test Windows réussi dans le job `151664212366`.
+- Tests Node.js/MySQL (`49292767684`, job `151664212964`) : encore en cours dans l'étape de construction de l'image Docker au dernier relevé. Les dépendances, tests Node/MySQL et recette visuelle de ce HEAD n'étaient donc pas encore exécutés à ce point.
+- Conclusion au dernier relevé : aucune réussite globale de #385 revendiquée. Safari iOS natif, impression sur imprimante physique et tests sur l'environnement Docker de l'utilisateur non exécutés.
+
+### Essai gratuit
+- Recherche de code sur le HEAD `main` : `TRIAL_DAYS = 7`; tests email et Google vérifient une échéance à `INTERVAL 7 DAY` et l'absence de `INTERVAL 15 DAY` dans les deux parcours.
+- L'unique occurrence `INTERVAL 15 DAY` identifiée dans les scénarios métier est une fixture de `server/tests/schema-v21-upgrade-compatibility.test.js` destinée à préserver un essai historique ; elle ne doit pas être supprimée.
+- PR #128 (essai 15 jours) est fermée sans fusion ; aucune action n'a été réalisée sur cette PR.
+
+### Autres PR et documentation
+- PR #386 sur son HEAD avant cette mise à jour : Tests automatisés, Gitleaks et package source ZIP réussis.
+- PR #382 : 5 contrôles CI réussis sur son HEAD `57ee378b024ab0c761aa4c9d6e5a8c0b21f195ef`; ne pas fusionner isolément car elle dépend de la restauration d'audit #383 déjà intégrée à main.
+- PR #380 : 5 contrôles CI réussis sur son HEAD `8fb8e6f951ac7fe3bcd33523967b2066b211f005`; tests locaux non exécutés dans cette session.
+
+### Règles de preuve
+- Un workflow en cours ne vaut pas succès ; un résultat d'un ancien SHA ne valide pas le nouveau HEAD.
+- Aucun test local n'a été lancé dans l'environnement de l'utilisateur.
+- Aucune migration sur base réelle, restauration de sauvegarde utilisateur, modification de volume Docker, paiement réel ou déploiement n'a été réalisé.
