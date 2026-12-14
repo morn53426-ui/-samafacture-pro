@@ -121,3 +121,17 @@ Tests Safari iOS natifs et impression physique toujours non exécutés.
 - Corps du tableau conservé à 9 pt ; line-height 1.1 inchangé.
 - Nouvelle exécution CI : tests `49228087736`, ESLint `49228087881`, audit statique `49228087727`, secrets `49228087778` ; tous en cours au dernier relevé.
 - Validation finale en attente. Safari iOS natif, imprimante physique et environnement Docker de l'utilisateur non testés.
+
+
+## Mise à jour — correction du ciblage de compaction (14 décembre 2026)
+
+### SHA 36924b019ec55321bf8e3d5d99097c8d5a0986b8
+- Tests Node.js/MySQL et les tests de restauration/diffusion inter-instance ont réussi.
+- La recette visuelle a échoué à `server/tests/visual/recette-visuelle.js:5185` : padding mesuré 1 px, attendu 6 px.
+- Cause identifiée : les fixtures du test PDF API et de la recette visuelle avaient toutes deux 28 lignes ; elles différaient toutefois par la longueur des désignations (166 contre 148 caractères). Le sélecteur CSS basé uniquement sur 20 lignes compactait donc trop de documents.
+
+### HEAD 269f1e250c8887471ea2f271dac1108fcac5ced8
+- Détection côté `facture-detail.html` : modèle Classique uniquement, au moins 20 lignes et au moins 75 % des désignations à 160 caractères ou plus.
+- CSS standard restauré : police 9 pt, line-height 1.35, padding 6 px. Mode dense ciblé : police 9 pt, line-height 1.1, padding vertical 1 px.
+- Nouvelle CI déclenchée : tests `49231695842`, ESLint `49231695846`, audit statique `49231696093`, secrets `49231695830`, ZIP `49231695821`. Résultats non disponibles au dernier relevé.
+- Le scénario API de 28 lignes et la recette visuelle de 28 lignes doivent tous deux être contrôlés sur ce HEAD. Safari natif / imprimante physique non testés.
