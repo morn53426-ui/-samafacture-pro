@@ -197,3 +197,33 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - Le healthcheck Compose du `pdf-worker` reste désactivé ; aucun changement opérationnel n'a été appliqué faute de test de supervision et de déploiement contrôlé.
 - La PR #386 documentaire demeure ouverte en brouillon ; ce suivi est un ajout de traçabilité, sans changement de statut.
 
+
+## Suite du cycle — vérifications complémentaires (14 décembre 2026)
+
+### PR #385 — régression Tech
+- CI du SHA `c74a4bd4af02ab470e0a2b8405256546c999901c` terminée en échec uniquement à la recette visuelle : `facture/tech`, interligne mesuré `17.1px` au lieu de `15px`, assertion `server/tests/visual/recette-visuelle.js:5614`.
+- Cause confirmée par la cascade CSS : le média print générique impose `line-height: 1.35 !important` aux cellules `tbody`, ce qui écrase le `line-height: 15px` du tableau Tech. L'exception Tech existante ne réaffirmait que `font-size: 9.5pt`.
+- Correctif minimal ajouté sur la branche existante : SHA `f453611d40ff342f5d3dc869450adadecd79672d`, fichier `public/css/style.css`, ajout d'une seule déclaration `line-height: 15px !important` dans `.invoice-doc .sf-document-table.sf-tech-table tbody td`.
+- Diff du commit : 1 fichier, 1 ligne ajoutée, aucune suppression. Les tests ne sont pas modifiés.
+- Comparaison au `main` courant : 22 commits en avance et 3 en retard ; 5 fichiers dans le diff de PR. Ne pas rebaser automatiquement. Examiner les trois commits manquants et rejouer CI après synchronisation éventuelle.
+- CI sur `f453611` : Windows mysqldump, ZIP, Gitleaks, ESLint et audit statique réussis ; Tests automatisés encore en cours, avant l'installation des dépendances au dernier relevé. La recette visuelle n'a pas encore tourné sur ce SHA : résultat final non revendiqué.
+- Commentaire de suivi ajouté à la conversation PR #385 (commentaire GitHub `7701306500`). PR conservée ouverte en brouillon.
+
+### Comptabilité OHADA — avoirs et remboursements
+- Constat confirmé dans `server/routes/professionnel/sales-team.js` et documenté dans `docs/accounting/AUDIT_AVOIRS_REMBOURSEMENTS_COMPTABILITE.md` : `pro_avoirs` stocke un montant global, sans lignes d'avoir, bases HT/TVA/TTC, taux de TVA ni allocation par ligne de facture.
+- `PUT /credit-notes/:id/status` valide le brouillon en modifiant son statut ; aucun posting au grand livre n'est exécuté dans cette route.
+- L'audit existant décrit également que les synthèses de rapports ne déduisent pas actuellement les avoirs ; les indicateurs courants doivent rester qualifiés de synthèse simplifiée, pas d'état financier certifié.
+- Risque P1 confirmé : l'absence d'une ventilation explicite empêche de générer sans hypothèse une écriture d'avoir correcte sur facture multi-lignes, multi-taux ou avec remises/frais.
+- Décision : pas de correctif DDL ou de comptabilisation automatique sans validation écrite d'un professionnel comptable local sur la convention HT/TVA/TTC, l'allocation des lignes, les arrondis, la TVA, les frais de livraison et les comptes/journaux applicables. Ne pas inventer de ventilation pour les avoirs historiques.
+- Tests existants couvrent création/validation/rejet, isolation tenant, montant disponible et verrouillage checkout ; aucun test d'écriture comptable d'avoir ne peut être considéré présent sur les éléments examinés.
+
+### Migrations, Docker et autres lots
+- `CURRENT_SCHEMA_VERSION = 28` dans `server/config/db.js`. Les migrations v22 à v27 contrôlent notamment la conservation d'événements comptables, la création de correspondances tenant-aware, l'append-only HMAC et le lien nullable entre paiements legacy et tentatives SaaS.
+- Le test `server/tests/schema-v21-upgrade-compatibility.test.js` simule un essai historique de 15 jours dans une base dont `DB_NAME` doit inclure `test`, puis vérifie la conservation des dates après migration vers v28. Ne pas exécuter ce scénario sur une base utilisateur/production.
+- `docker-compose.yml` désactive explicitement le healthcheck du `pdf-worker` car il ne sert pas de serveur HTTP local. Risque P2 de détection opérationnelle tardive ; préférer une supervision par heartbeat/état de file Redis testée avec worker arrêté/repris, pas une sonde HTTP inventée.
+- La liveness MySQL (`mysqladmin ping`) ne prouve pas à elle seule l'authentification du compte applicatif ; conserver aussi `/api/ready` et un contrôle de connexion applicative.
+- Aucun accès à la base/volumes Docker de l'utilisateur ; aucun DDL, restauration ou redémarrage n'a été effectué.
+
+### Garde-fous
+- `main` reste au SHA `34a32a9f6e017aec116531166939d0d7d556a9e8` au dernier contrôle.
+- Aucune branche/PR supprimée, fusionnée ou fermée ; aucun paiement réel activé ; aucune donnée/sauvegarde/volume supprimé.
