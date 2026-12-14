@@ -61,3 +61,24 @@
 - Garder le seuil 9 pt ; ne pas baisser le seuil du test ni supprimer le suivi de règlement, le pied légal ou les totaux.
 - Attendre CI sur le SHA exact, puis contrôler les captures A4 et faire une recette Safari iOS native.
 - La branche #385 est en retard de trois commits sur main ; examiner les commits manquants avant toute synchronisation.
+## Suite des lots — 14 décembre 2026
+
+### Lot PDF-A4 (P1) — validation du correctif Tech
+- Régression reproduite sur `c74a4bd`: modèle Tech, line-height `17.1px` au lieu de `15px`.
+- Correctif ciblé poussé sur la branche existante #385 au SHA `f453611d40ff342f5d3dc869450adadecd79672d`, une seule déclaration CSS ajoutée.
+- Sortie attendue : CI complète verte sur le SHA exact, inspection des captures et contrôle du nombre de pages. Ne pas synchroniser la branche tant que les trois commits manquants de `main` n'ont pas été relus.
+
+### Lot OHADA-AVOIRS (P1) — bloqué par la spécification métier
+- Point de départ : avoirs stockés par montant global, sans ventilation HT/TVA/TTC ni lignes figées ; la validation ne poste pas au grand livre.
+- Prérequis obligatoire : validation écrite par expert-comptable local des règles d'allocation, des taux/arrondis, remises, frais et comptes/journaux.
+- Après validation seulement : migration additive, lignes d'avoir avec snapshots, posting équilibré/idempotent transactionnel et réconciliation rapports/avoirs/remboursements.
+- Ne pas créer de migration ni recalculer les avoirs historiques sans procédure de reprise approuvée.
+
+### Lot OPS-PDF-WORKER (P2) — supervision
+- Le healthcheck Compose est volontairement désactivé car le worker n'expose pas de serveur HTTP local.
+- Concevoir un heartbeat Redis et une mesure de progression/lag ; tester worker bloqué, arrêt, perte Redis, reprise et workers concurrents avant de toucher au Compose.
+
+### Lot DB-MYSQL (P2) — migrations et restauration
+- Le schéma courant est v28. Les migrations v21→v27 protègent notamment les dates d'essai, événements de facture, correspondances tenant-aware, audit HMAC et lien nullable des paiements legacy.
+- Utiliser uniquement la base de test isolée et les scénarios de migration déjà contrôlés (`DB_NAME` de test). Ne pas lancer les scénarios qui font `DROP TABLE`/`ALTER TABLE DROP COLUMN` sur une base utilisateur.
+- Étendre/relancer les upgrades historiques v8, v19, v20, v21 et v26 avec snapshots/restore isolés ; consigner les SHA exacts.
