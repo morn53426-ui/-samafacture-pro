@@ -8873,6 +8873,12 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     padding: 6px 6px !important;
   }
 
+  /* Tech : restaurer le padding A4 contractuel après la règle générique d'impression. */
+  .invoice-doc .sf-document-table.sf-tech-table tbody td {
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
+  }
+
   /* Platine conserve son interligne et son compactage A4 dédiés.
      Cette exception doit suivre la règle générique ci-dessus pour éviter
      qu'elle ne soit écrasée par la cascade du correctif mobile. */
