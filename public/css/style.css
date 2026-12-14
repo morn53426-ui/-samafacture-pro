@@ -8905,6 +8905,11 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     margin-top: 5px !important;
     gap: 4px !important;
   }
+
+  /* Platine conserve sa marge dédiée au-dessus des compléments. */
+  .invoice-doc.tpl-platine .sf-doc-extras {
+    margin-top: 6px !important;
+  }
   .invoice-doc .sf-doc-extras > * + * {
     margin-top: 4px !important;
   }
