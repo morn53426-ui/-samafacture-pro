@@ -139,3 +139,13 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - Comparaison des chemins : aucun de ces commits ne modifie les cinq chemins actuellement changés par PR #385 (`public/css/style.css`, `public/facture-detail.html`, `public/js/api.js`, `server/tests/facture-print-mobile.test.js`, `server/tests/local-date-format.test.js`). Aucun chevauchement direct de fichiers relevé.
 - Conclusion limitée : risque de conflit direct bas sur les chemins de fichiers observés ; cela ne remplace pas la revue complète du diff cumulé ni les tests de compatibilité après synchronisation.
 - Aucun rebase, merge ou changement de branche effectué. PR #385 reste 14 commits en avance et 3 en retard de main au dernier contrôle.
+
+
+## Pagination visuelle — restauration de la largeur utile des désignations (14 décembre 2026)
+
+- Tentative 2 du workflow `49231695842` sur `269f1e2` : les tests Node.js/MySQL ont réussi ; la recette visuelle a échoué à `server/tests/visual/recette-visuelle.js:5209`, facture longue 28 lignes en 4 pages au lieu de 3 maximum.
+- L'archive de recette `samafacture-recette-visuelle-2924` a été examinée : elle contient les captures PNG de l'aperçu et des pages, mais pas le PDF imprimé lui-même. La capture de la facture montre des désignations longues qui se répartissent sur plusieurs lignes.
+- Correctif CSS poussé sur PR #385, SHA `297bbaa564bcd13de60ed8e665d93fd425d9901a` : répartition de colonnes A4 restaurée à 48 % désignation, 9 % quantité, 15 % prix unitaire, 8 % TVA, 20 % total. Objectif : limiter les retours à la ligne sans réduire le corps de texte ni l'espacement des factures standard.
+- Police standard maintenue à 9 pt, line-height 1.35, padding 6 px ; compactage réservé à `invoice-doc--dense-print` (Classique, >=20 lignes et >=75 % des libellés >=160 caractères).
+- CI sur SHA `297bbaa` déclenchée : Tests automatisés, Secrets, audit statique, package ZIP, ESLint ; les workflows étaient en cours au dernier relevé.
+- Aucun test ni seuil d'acceptation n'a été modifié. Le PDF page par page ne pourra être considéré inspecté qu'après obtention d'un artefact PDF explicite.
