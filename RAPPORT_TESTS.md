@@ -142,3 +142,13 @@ Tests Safari iOS natifs et impression physique toujours non exécutés.
 - La commande `docker compose ... config` et le contrôle de dépendance `pdf-worker → app healthy` ont réussi avant cette erreur.
 - Le smoke test Windows `mysqldump` a réussi.
 - Le job échoué a été relancé individuellement ; tentative 2 du workflow `49231695842` en attente. Ne pas interpréter la tentative 1 comme un échec des tests du correctif PDF.
+
+
+## Mise à jour pagination visuelle — SHA 269f1e2 / correction de largeur A4
+
+- Workflow `49231695842`, tentative 2 : tests Node.js/MySQL réussis ; recette visuelle échouée car la facture de démonstration 28 lignes atteint 4 pages au lieu de 3 maximum (`recette-visuelle.js:5209`).
+- Le contrôle d'espacement standard de 6 px a passé cette fois ; le défaut restant est la pagination.
+- Archive de captures inspectée : les désignations sont longues et se répartissent en plusieurs lignes. L'archive ne contient pas le PDF imprimé ; la pagination du PDF est connue par l'assertion CI, pas par une revue visuelle page par page.
+- Correctif CSS SHA `297bbaa564bcd13de60ed8e665d93fd425d9901a` : largeurs des colonnes restaurées à 48/9/15/8/20 %. Aucun test n'a été assoupli.
+- Nouvelle CI déclenchée sur ce SHA : tests `49246754390`, secrets `49246754438`, audit statique `49246754425`, package ZIP `49246754391`, ESLint `49246754520`. Tous en cours au dernier relevé.
+- 9 pt et padding standard 6 px conservés ; mode dense ciblé continue à utiliser le padding réduit uniquement pour les factures Classique vraiment denses.
