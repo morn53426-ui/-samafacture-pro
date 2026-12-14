@@ -8872,6 +8872,15 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     padding: 6px 6px !important;
   }
 
+  /* Platine conserve son interligne et son compactage A4 dédiés.
+     Cette exception doit suivre la règle générique ci-dessus pour éviter
+     qu'elle ne soit écrasée par la cascade du correctif mobile. */
+  .invoice-doc.tpl-platine .sf-document-table tbody td {
+    line-height: 1.15 !important;
+    padding-top: 1px !important;
+    padding-bottom: 1px !important;
+  }
+
   /* Le compactage est réservé aux factures Classique réellement denses :
      au moins 20 lignes, dont 75 % ont une désignation d'au moins 160 caractères.
      La classe est ajoutée par facture-detail.html à partir des lignes métier. */
