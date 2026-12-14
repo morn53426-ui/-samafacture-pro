@@ -71,3 +71,19 @@ Au dernier contrôle :
 - Sur 406710e : ESLint, Gitleaks, audit statique et archive ZIP réussis ; Tests automatisés et smoke Windows en cours au dernier contrôle.
 - Tests natifs Safari iOS, tests locaux et impression physique non exécutés.
 - Branche de PR #385 : 10 commits en avance, 3 commits en retard sur main. Les commits retardataires sont eabd040, 058a013 et 34a32a9. Ne pas fusionner/rebaser sans examen du diff cumulé.
+
+## Cycle suivant — pagination PDF sur facture longue (14 décembre 2026)
+
+Le workflow de la PR #385 sur le SHA `4c012d52f8bf91cc2765a6cb4db4a2c0bbfbab0b` est terminé en échec :
+- 919 tests passés, 1 échoué, 2 ignorés, 85 suites.
+- Échec unique : `server/tests/facture-pdf.test.js:665`.
+- Reproduction : facture avec 28 lignes longues = 4 pages, alors que le test attend au plus 3 pages.
+- Cause immédiate : hauteur cumulée du tableau et des blocs de fin ; la taille de police de 9 pt n'est pas à réduire.
+
+Correction ciblée suivante enregistrée sur la même branche de PR #385 :
+- SHA `158685ea4b9fd0f232447a99ed4ed25f0c2c22d8`.
+- `public/css/style.css` : cellules du corps du tableau restent à 9 pt ; line-height 1.15→1.1 ; padding vertical 2px→1px.
+- Objectif : récupérer de la hauteur sans sacrifier la taille du texte.
+- CI du SHA `158685e` déclenchée le 14 décembre ; résultat final non disponible à la mise à jour du registre.
+
+Ne pas considérer la pagination comme corrigée avant succès du test sur le SHA exact `158685e` et contrôle du PDF rendu.
