@@ -8865,7 +8865,7 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     padding-right: 4px !important;
   }
   .invoice-doc .sf-document-table tbody td {
-    font-size: 8.5pt !important;
+    font-size: 9pt !important;
     padding-left: 4px !important;
     padding-right: 4px !important;
   }
