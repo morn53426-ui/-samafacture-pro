@@ -20,3 +20,94 @@
 - Ne pas activer de checkout ni de clés marchandes réelles.
 - Ne pas fusionner ni fermer de PR.
 - Préserver les essais déjà accordés et les écritures comptables historiques.
+
+
+## Fiches détaillées — cause, remède, preuve, risque et dépendances
+
+### PDF-001 — lisibilité et format monétaire du PDF
+- **Composants/fichiers :** `public/css/style.css`, `server/tests/facture-pdf.test.js`, `server/tests/local-date-format.test.js`.
+- **Description :** le HEAD initial de #385 imprimait le corps du tableau à 8,5 pt ; un test attendait une sortie USD à une seule décimale alors que le formatteur émet deux décimales.
+- **Cause :** confirmée par les logs CI du SHA `091b0475`.
+- **Priorité :** P1.
+- **Impact :** lisibilité en impression et échec du workflow automatisé.
+- **Solution :** porter les règles print de l'en-tête et du corps à 9 pt ; aligner l'assertion sur `1,234.50 USD`.
+- **Tests :** échec initial confirmé ; nouveau workflow sur `4c012d5` en cours au dernier contrôle. Exiger succès de Tests Node.js/MySQL et revue du diff.
+- **Risque :** texte plus grand pouvant accroître les retours de ligne ; vérifier largeur des colonnes et pagination A4.
+- **Dépendances :** recette native Safari iOS et contrôle de la PR #385, qui est 3 commits derrière main.
+
+### PDF-002 — absence de validation Safari iOS natif
+- **Composants/fichiers :** `public/facture-detail.html`, `public/css/style.css`, `server/tests/facture-print-mobile.test.js`.
+- **Description :** le test CI utilise Puppeteer/Chromium avec viewport mobile et génération A4 ; Safari iOS natif n'a pas été exécuté.
+- **Cause :** confirmée comme limite de l'environnement.
+- **Priorité :** P1.
+- **Impact :** différences possibles de pagination, largeur imprimable et pied légal sur iPhone.
+- **Solution :** exécuter une recette manuelle sur Safari iOS avec PDF enregistré et impression physique/aperçu.
+- **Tests :** scénario Chromium présent ; test Safari natif non exécuté.
+- **Risque :** défauts propres au moteur WebKit non détectés.
+- **Dépendances :** appareil iOS et jeu de factures anonymisé avec NINEA/RCCM et longues lignes.
+
+### OHADA-001 — plan comptable de démarrage non certifié
+- **Composants/fichiers :** `server/routes/professionnel/shared.js`, `server/routes/professionnel/accounting-crm.js`, migrations 003/004/011/012, tests comptables.
+- **Description :** le code propose un ensemble de comptes de démarrage et contrôle classe 6 pour dépenses / classe 7 pour ventes ; l'API précise que le plan doit être validé localement.
+- **Cause :** périmètre partiel confirmé ; non-conformité effective non démontrée.
+- **Priorité :** P1.
+- **Impact :** mauvaise imputation, TVA ou états financiers inexacts si le plan est pris comme exhaustif.
+- **Solution :** faire valider comptes, journaux, TVA, immobilisations, stocks, clôture et états par un expert-comptable local ; compléter la couverture de tests.
+- **Tests :** tests de correspondances, classes 6/7, équilibrage débit/crédit et idempotence présents ; certification complète non exécutée.
+- **Risque :** modification incorrecte d'écritures historiques si corrections de données sont faites sans procédure.
+- **Dépendances :** référentiel comptable et fiscal applicable, règles métier approuvées, données anonymisées.
+
+### OPS-001 — liveness MySQL confondue avec readiness applicative
+- **Composants/fichiers :** `docker-compose.yml`, `server/config/database-readiness.js`, `DOCKER_DEPLOIEMENT.md`.
+- **Description :** le healthcheck MySQL utilise `mysqladmin ping`, qui ne prouve pas à lui seul que le compte applicatif peut s'authentifier et exécuter des requêtes.
+- **Cause :** confirmée par la configuration et la documentation de PR #384.
+- **Priorité :** P2.
+- **Impact :** le conteneur MySQL peut sembler disponible alors que l'application ne peut pas se connecter avec ses identifiants.
+- **Solution :** conserver la distinction liveness/readiness ; contrôler /api/ready et effectuer un test SQL avec le compte applicatif sans exposer le secret.
+- **Tests :** CI valide Docker Compose et le démarrage MySQL/Redis ; diagnostic sur l'installation locale non exécuté.
+- **Risque :** modifier le healthcheck en injectant des secrets en clair dans les arguments/logs.
+- **Dépendances :** environnement Compose isolé, compte applicatif de test, accès lecture aux logs.
+
+### OPS-002 — absence de healthcheck indépendant du PDF worker
+- **Composants/fichiers :** `docker-compose.yml`, `server/workers/pdf-worker.js`, `server/pdf-queue`.
+- **Description :** le service désactive son healthcheck Compose et consomme Redis Streams dans une boucle.
+- **Cause :** configuration confirmée ; panne effective non observée.
+- **Priorité :** P2.
+- **Impact :** worker vivant mais bloqué ou backlog croissant potentiellement détecté tard.
+- **Solution :** définir une sonde non destructive et superviser pending/failed/oldest age, sans générer de PDF depuis le healthcheck.
+- **Tests :** smoke test Redis Streams CI réussi ; test de blocage du worker et alerte de backlog non vérifiés dans cet audit.
+- **Risque :** sonde trop intrusive qui consomme des tâches ou ouvre Chromium.
+- **Dépendances :** métriques de file, endpoint/commande de diagnostic sans mutation.
+
+### DB-001 — migration d'une base existante non vérifiée localement
+- **Composants/fichiers :** `server/config/db.js`, `server/database/schema.sql`, `server/database/migrations/*`.
+- **Description :** schéma version 28 et migrations additives ; aucune lecture/écriture sur le volume MySQL réel de l'utilisateur n'a été effectuée.
+- **Cause :** accès runtime local indisponible dans cette session.
+- **Priorité :** P2.
+- **Impact :** risque d'écart entre version attendue et base existante, notamment sur authentification ou migration.
+- **Solution :** clone isolé, backup vérifié, migration v21→v28 et v26→v28, contrôle d'idempotence et restauration.
+- **Tests :** tests de schéma et compatibilité sont présents dans le dépôt ; tests locaux non exécutés.
+- **Risque :** toute migration directe peut rendre la base indisponible si les prérequis ou données diffèrent.
+- **Dépendances :** autorisation explicite, sauvegarde vérifiée, environnement de restauration isolé.
+
+### SEC-001 — statut de la PR #382 à réconcilier
+- **Composants/fichiers :** `server/routes/abonnement.js`, migration v27, PR #382 et #383.
+- **Description :** #382 reste ouverte ; le code actuellement lu sur main met les paiements legacy confirmés en rapprochement et n'exécute pas `UPDATE users.plan`.
+- **Cause :** différence entre statut de PR, branche empilée et contenu actuellement intégré ; cause de cette divergence à confirmer par graphe de commits.
+- **Priorité :** P2.
+- **Impact :** risque de revue redondante ou de confusion sur ce qui est déjà actif.
+- **Solution :** comparer précisément les SHAs et fichiers de #382/#383 avec main ; ne pas fusionner #382 indépendamment.
+- **Tests :** main CI réussie ; tests paiements et conservation historique présents ; revue de la pile complète non exécutée dans cet audit.
+- **Risque :** réintroduire une version legacy qui active un plan ou perdre des événements d'audit.
+- **Dépendances :** graphe de commits, diff complet, CI sur le HEAD cumulatif exact.
+
+### PR-001 — accumulation de branches et PR
+- **Composants :** refs Git, PR, workflows GitHub Actions.
+- **Description :** 217 branches et 381 PR inventoriées au début du cycle ; 82 PR ouvertes.
+- **Cause :** accumulation de branches empilées, historiques, essais remplacés et lots d'audit.
+- **Priorité :** P2.
+- **Impact :** dépendances difficiles à suivre, CI redondante, risque de fusion dans le mauvais ordre.
+- **Solution :** matrice branches/PR/base/commits/CI ; proposition de conservation ou archivage à faire valider.
+- **Tests :** inventaire paginé terminé ; aucune suppression testée ou effectuée.
+- **Risque :** suppression d'une branche encore utilisée comme base d'une PR ou source de travail.
+- **Dépendances :** validation explicite avant toute fermeture ou suppression.
