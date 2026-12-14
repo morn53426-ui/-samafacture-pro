@@ -118,3 +118,14 @@
 3. Contrôler le PDF de 28 lignes : 9 pt minimum, 3 pages maximum, totaux et suivi de règlement conservés.
 4. Faire la recette Safari iOS native, non remplaçable par Chromium mobile.
 5. Examiner les trois commits main manquants de la branche #385 avant toute synchronisation ; ne pas rebaser ou fusionner automatiquement.
+
+### PDF-003 — facture longue avec page finale isolée
+- **Composants/fichiers :** `public/css/style.css`, `server/tests/facture-pdf.test.js:622-665`.
+- **Description :** une facture avec 28 lignes longues produit 4 pages au lieu de 3 maximum ; le suivi de règlement et les compléments occupent une quatrième page.
+- **Cause :** hauteur cumulée des lignes et des blocs de fin ; cause immédiate confirmée par le test et le PDF généré dans CI. La contribution exacte de chaque bloc de fin reste à isoler.
+- **Priorité :** P1.
+- **Impact :** document A4 moins compact, éléments de règlement isolés et impression moins professionnelle.
+- **Solution tentée :** conserver 9 pt et réduire seulement le remplissage vertical des cellules de 2 px à 1 px, line-height de 1.15 à 1.1.
+- **Tests :** échec confirmé sur SHA `4c012d5`; nouveau workflow sur `158685e` en cours. Pas de validation avant résultat vert et inspection du PDF.
+- **Risque :** si la quatrième page persiste, réduire encore les marges globales pourrait nuire à la lisibilité ; préférer ajuster les blocs de fin avec des règles ciblées.
+- **Dépendances :** test PDF MySQL/Chromium, inspection des pages extraites, recette Safari iOS.
