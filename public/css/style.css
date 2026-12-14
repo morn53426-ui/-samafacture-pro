@@ -8234,6 +8234,7 @@ a.btn .icon {
      conserve 9,5pt pour Tech, y compris après les règles communes du tableau. */
   .invoice-doc .sf-document-table.sf-tech-table tbody td {
     font-size: 9.5pt !important;
+    line-height: 15px !important;
   }
   .invoice-doc .sf-tech-totals {
     margin-top: 12px !important;
