@@ -8889,6 +8889,13 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     line-height: 1.1 !important;
     padding: 1px 4px !important;
   }
+
+  /* Luxe : rétablir l'interligne compact après la règle générique des cellules.
+     La spécificité du sélecteur générique incluant tbody écrasait la règle Luxe
+     déclarée plus haut et produisait 16,2 px au lieu des 15 px contractuels. */
+  .invoice-doc.tpl-luxe .sf-luxe-table tbody td {
+    line-height: 1.25 !important;
+  }
   .invoice-doc .sf-document-table th:first-child,
   .invoice-doc .sf-document-table td:first-child {
     white-space: normal !important;
