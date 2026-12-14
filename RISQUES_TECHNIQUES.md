@@ -168,3 +168,10 @@
 - Les vérifications Compose/dépendance applicative ont passé avant le téléchargement ; les tests du code n'ont pas été exécutés dans cette tentative.
 - Le job Windows `mysqldump` a réussi.
 - Relance du seul job échoué acceptée (tentative 2) ; verdict encore en attente. Risque transitoire de dépendance au registre externe, distinct du défaut PDF.
+
+
+## Revue des commits main manquants — PR #385 (14 décembre 2026)
+- Les trois commits manquants ont été examinés : essai 7 jours (`eabd040`), documentation MySQL/volumes persistants (`058a013`), restauration cumulée paiements/audit (`34a32a9`).
+- Leurs listes de fichiers ne recoupent pas les cinq chemins modifiés par #385. Pas de conflit de fichier direct identifié à ce stade.
+- Le commit `34a32a9` contient néanmoins des changements sensibles de sécurité/audit et de paiements, qui doivent être conservés lors de toute synchronisation.
+- Le risque de conflit direct semble bas, mais le risque d'intégration fonctionnelle n'est pas déclaré nul. Aucun rebase/merge automatique ; synchronisation seulement après CI PDF concluante et comparaison du diff cumulé.
