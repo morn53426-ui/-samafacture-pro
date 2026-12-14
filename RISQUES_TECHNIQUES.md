@@ -140,3 +140,13 @@
 - **Solution :** conserver #382 non fusionnée ; ne jamais fusionner sa branche seule. Toute réconciliation doit partir de `main` courant et inclure la restauration des événements d'audit et tests.
 - **Tests/preuves :** comparaison des blobs Git sur les trois routes effectuée ; CI sur `main` réussie au HEAD 34a32a9. Aucun changement de PR ou fusion n'a été effectué dans ce cycle.
 - **Risque résiduel :** le statut ouvert de #382 peut induire en erreur lors d'une revue future ; documenter clairement son caractère remplacé/cumulatif et exiger une revue avant toute action.
+
+
+## PDF-003 — mise à jour après correction ciblée (14 décembre 2026)
+
+- Le run `49222256488` sur `158685e` a confirmé le passage des tests de pagination longue, mais a échoué sur l'espacement du tableau d'une facture courte : padding calculé 1 px au lieu des 6 px attendus par `server/tests/facture-pdf.test.js:293`.
+- Cause : le padding compact était global à toutes les factures imprimées.
+- Correctif ciblé : commit `36924b019ec55321bf8e3d5d99097c8d5a0986b8`, padding 6 px par défaut et 1 px uniquement à partir de 20 lignes via `:has()` / `@supports` ; police maintenue à 9 pt.
+- CI du nouveau SHA encore en cours au dernier contrôle : tests `49228087736`, ESLint `49228087881`, audit statique `49228087727`, détection de secrets `49228087778`.
+- Risque résiduel : compatibilité et résultat réel de la règle `:has()` dans Safari iOS doivent être validés sur appareils/navigateurs ciblés ; sans prise en charge du sélecteur, les longues factures retombent sur l'espacement standard 6 px.
+- Statut : P1 ouvert jusqu'au succès CI du SHA exact et à la recette Safari iOS. Aucun merge et aucune synchronisation de branche effectués.
