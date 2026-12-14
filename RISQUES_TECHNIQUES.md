@@ -161,3 +161,10 @@
 - Risque résiduel : le seuil de 160 caractères/75 % est établi à partir des deux fixtures existantes ; il doit être corroboré par la CI sur ce HEAD et par des factures réelles diversifiées.
 - CI du nouveau SHA : tests `49231695842`, ESLint `49231695846`, audit statique `49231696093`, secrets `49231695830`, ZIP `49231695821` ; en attente/en cours.
 - Statut P1 ouvert jusqu'à validation complète et recette Safari iOS. Pas de merge, pas de rebase, pas de modification de main.
+
+
+## Risque d'infrastructure — accès Docker Hub durant la CI PDF (14 décembre 2026)
+- Workflow `49231695842`, tentative 1 : le runner a échoué au téléchargement de l'image `nginx:1.27-alpine` avec une réinitialisation de connexion lors de la demande de jeton à Docker Hub. Code de sortie 125.
+- Les vérifications Compose/dépendance applicative ont passé avant le téléchargement ; les tests du code n'ont pas été exécutés dans cette tentative.
+- Le job Windows `mysqldump` a réussi.
+- Relance du seul job échoué acceptée (tentative 2) ; verdict encore en attente. Risque transitoire de dépendance au registre externe, distinct du défaut PDF.
