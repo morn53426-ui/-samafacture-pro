@@ -183,3 +183,40 @@ Tests Safari iOS natifs et impression physique toujours non exécutés.
 - Un workflow en cours ne vaut pas succès ; un résultat d'un ancien SHA ne valide pas le nouveau HEAD.
 - Aucun test local n'a été lancé dans l'environnement de l'utilisateur.
 - Aucune migration sur base réelle, restauration de sauvegarde utilisateur, modification de volume Docker, paiement réel ou déploiement n'a été réalisé.
+
+## Mise à jour de validation — 14 décembre 2026
+
+### PR #385 — SHA `c74a4bd4af02ab470e0a2b8405256546c999901c`
+- Run Tests automatisés `49297082221` : échec de l'étape 18, recette visuelle responsive.
+- Assertion : `facture/tech : interligne compact`, mesuré `17.1px`, attendu `15px`, `server/tests/visual/recette-visuelle.js:5614`.
+- Cause : le sélecteur générique du média print fixait `line-height:1.35 !important`, en conflit avec le contrat Tech de 15 px.
+- Job Windows mysqldump : réussi. ESLint, audit statique, Gitleaks et ZIP : réussis sur ce même SHA.
+
+### PR #385 — SHA correctif `f453611d40ff342f5d3dc869450adadecd79672d`
+- Diff du commit exact : `public/css/style.css`, une ligne ajoutée (`line-height: 15px !important`) dans le sélecteur de cellules Tech ; aucune suppression.
+- Contrôles terminés réussis : package ZIP (`49302181832`), Gitleaks (`49302181852`), ESLint (`49302181841`), audit statique (`49302181866`), smoke test Windows (`151697095576`).
+- Tests automatisés (`49302181833`) : encore en cours au dernier relevé ; le job Node.js/MySQL était à l'étape d'installation des dépendances. Les tests Node, restauration chiffrée, smoke cluster, Socket.IO et recette visuelle n'avaient pas encore commencé dans ce relevé.
+- Résultat global : en attente. Ne pas transformer le succès des contrôles statiques en réussite des tests complets.
+- Comparaison `main` → branche : 22 commits en avance, 3 en retard ; cinq fichiers changés dans la PR. Pas de rebase automatique.
+
+### PR #380 — sécurité des changements d'abonnement
+- Les cinq workflows sur son HEAD `8fb8e6f951ac7fe3bcd33523967b2066b211f005` sont réussis : Tests automatisés, détection secrets, ZIP, ESLint et audit statique.
+- Comparaison des commits : branche divergente, 2 commits en avance et 9 en retard par rapport au `main` consulté. Ces succès ne remplacent pas une relecture/re-synchronisation contrôlée avant intégration.
+- Les tests de la branche vérifient conservation des dates d'essai, événement HMAC, répétition idempotente et expiration concurrente.
+
+### Comptabilité OHADA — état des tests existants
+- `server/tests/phases-2-4.test.js` vérifie l'équilibre débit/crédit, les correspondances manquantes, l'idempotence des écritures et les contre-écritures de remboursement (521/571 ↔ 411).
+- `server/tests/audit-ledger-professional-events.test.js` couvre l'audit des événements d'avoir créé/rejeté/validé, mais les éléments examinés ne montrent pas de posting automatique de l'avoir dans le grand livre.
+- La validation comptable d'un avoir multi-lignes/multi-taux reste non spécifiée ; aucun test correspondant n'est revendiqué.
+
+### Migrations MySQL
+- Version de schéma déclarée : 28 (`server/config/db.js`). Les tests de compatibilité v21 vérifient les dates d'essai historiques après montée vers v28, en base explicitement nommée test.
+- Le chemin v20→v28 comporte des scénarios de répétition (idempotence) et vérifie le maintien du mode de règlement bancaire. Le scénario modifie volontairement le schéma de sa base test avec `DROP`/`ALTER`; ne jamais l'exécuter hors environnement isolé.
+- Aucun DDL n'a été exécuté sur une base utilisateur ou production dans cette session.
+
+### Non exécutés
+- Safari iOS natif et imprimante physique.
+- Docker Compose sur l'environnement de l'utilisateur.
+- Migration ou restauration du volume MySQL local.
+- Recette comptable locale par expert-comptable.
+- Déploiement et paiements réels.
