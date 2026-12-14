@@ -135,3 +135,10 @@ Tests Safari iOS natifs et impression physique toujours non exécutés.
 - CSS standard restauré : police 9 pt, line-height 1.35, padding 6 px. Mode dense ciblé : police 9 pt, line-height 1.1, padding vertical 1 px.
 - Nouvelle CI déclenchée : tests `49231695842`, ESLint `49231695846`, audit statique `49231696093`, secrets `49231695830`, ZIP `49231695821`. Résultats non disponibles au dernier relevé.
 - Le scénario API de 28 lignes et la recette visuelle de 28 lignes doivent tous deux être contrôlés sur ce HEAD. Safari natif / imprimante physique non testés.
+
+
+### Incident infrastructure CI — tentative 1 du SHA 269f1e2
+- Le job principal a échoué avant l'installation des dépendances et avant l'exécution des tests : Docker Hub n'a pas délivré le jeton pour télécharger `nginx:1.27-alpine` (`connection reset by peer`, code 125).
+- La commande `docker compose ... config` et le contrôle de dépendance `pdf-worker → app healthy` ont réussi avant cette erreur.
+- Le smoke test Windows `mysqldump` a réussi.
+- Le job échoué a été relancé individuellement ; tentative 2 du workflow `49231695842` en attente. Ne pas interpréter la tentative 1 comme un échec des tests du correctif PDF.
