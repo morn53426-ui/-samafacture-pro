@@ -180,3 +180,20 @@ Ne pas considérer la pagination comme corrigée avant succès du test sur le SH
 - Aucun paiement réel activé.
 - Aucun test local, Safari iOS natif ou impression physique exécuté dans cet environnement.
 - Aucun accès à la base ou aux volumes Docker locaux de l'utilisateur.
+
+
+## Cycle de suivi complémentaire — 14 décembre 2026, 13:26 UTC
+
+### Résultat vérifié sur PR #385
+- Le HEAD `2abe9b0` a échoué dans la recette visuelle, non dans les tests métier : `facture/luxe` attendait un padding supérieur de 3 px mais la cascade CSS calculait 6 px (`server/tests/visual/recette-visuelle.js:5642`).
+- Cause confirmée : la règle print générique `.invoice-doc .sf-document-table tbody td` impose `padding: 6px 6px !important` et l'exception Luxe existante ne rétablissait que le line-height, pas le padding.
+- Correction minimale poussée sur la branche dédiée `fix/invoice-ios-safari-print-layout-20261213` : commit `c74a4bd4af02ab470e0a2b8405256546c999901c`, fichier `public/css/style.css` uniquement. L'exception `.invoice-doc.tpl-luxe .sf-document-table tbody td` restaure 3 px haut/bas sans changer les autres modèles.
+- Diff vérifié : 7 lignes ajoutées, aucune suppression. PR #385 reste ouverte en brouillon, base `main`; aucune fusion effectuée.
+- Au contrôle immédiatement après le commit, aucun workflow n'était encore associé à ce SHA et aucun statut combiné n'était disponible. Résultat CI du correctif : en attente/non observé, pas déclaré réussi.
+
+### État des autres lots
+- La politique de 7 jours est confirmée dans `server/utils/free-trial.js` et les tests `server/tests/free-trial.test.js`. Les données historiques ne doivent pas être recalculées.
+- Le plan SYSCOHADA reste un socle de démarrage, non une certification OHADA complète.
+- Le healthcheck Compose du `pdf-worker` reste désactivé ; aucun changement opérationnel n'a été appliqué faute de test de supervision et de déploiement contrôlé.
+- La PR #386 documentaire demeure ouverte en brouillon ; ce suivi est un ajout de traçabilité, sans changement de statut.
+
