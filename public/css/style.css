@@ -8906,6 +8906,11 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     gap: 8px !important;
     padding: 6px 8px !important;
   }
+  /* Le modèle Signature conserve son espacement contractuel même si le
+     récapitulatif de paiement reçoit un compactage global en impression. */
+  .invoice-doc.tpl-signature .sf-doc-extras-signature .sf-extra-panel {
+    padding: 8px 10px !important;
+  }
   .invoice-doc .sf-doc-legal {
     margin-top: 0 !important;
     padding-top: 2px !important;
