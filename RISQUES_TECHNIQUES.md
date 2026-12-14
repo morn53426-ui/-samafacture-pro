@@ -175,3 +175,12 @@
 - Leurs listes de fichiers ne recoupent pas les cinq chemins modifiés par #385. Pas de conflit de fichier direct identifié à ce stade.
 - Le commit `34a32a9` contient néanmoins des changements sensibles de sécurité/audit et de paiements, qui doivent être conservés lors de toute synchronisation.
 - Le risque de conflit direct semble bas, mais le risque d'intégration fonctionnelle n'est pas déclaré nul. Aucun rebase/merge automatique ; synchronisation seulement après CI PDF concluante et comparaison du diff cumulé.
+
+
+## PDF-003 — nouveau correctif pagination visuelle (14 décembre 2026)
+- Tentative 2 CI sur `269f1e2` : tests Node.js/MySQL réussis ; la recette visuelle de facture longue 28 lignes a échoué à 4 pages, plafond 3.
+- Le contrôle de padding 6 px est désormais passé pour le document visuel standard. Il faut donc préserver cet espacement et ne pas réintroduire une règle générale de compaction.
+- Les captures de recette montrent des désignations qui se répartissent sur plusieurs lignes. L'archive ne contient pas le PDF imprimé, donc aucune inspection page par page n'est revendiquée.
+- Correctif de largeur sur `297bbaa564bcd13de60ed8e665d93fd425d9901a` : colonnes A4 48 % désignation / 9 % quantité / 15 % prix unitaire / 8 % TVA / 20 % total.
+- Risque résiduel : des valeurs XOF longues peuvent être serrées dans les colonnes chiffrées ; contrôler l'absence de débordement et la pagination dans la CI du nouveau SHA.
+- CI du SHA `297bbaa` encore en cours au dernier relevé. Statut P1 non résolu jusqu'à passage de la recette visuelle et des tests API de pagination, plus recette Safari iOS.
