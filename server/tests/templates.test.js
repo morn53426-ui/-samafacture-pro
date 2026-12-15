@@ -194,6 +194,71 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
     });
   }
 
+  // Un logo de test suffit : ces contrôles portent sur la structure HTML produite, pas sur
+  // le décodage de l'image. Les dimensions et le fond du cadre sont vérifiés pour les 31 modèles.
+  const LOGO_DE_TEST = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+  function rendreAvecLogo(template, logo_taille) {
+    return templates.renderInvoiceHtml({
+      user: userDeTest({ entreprise_logo: LOGO_DE_TEST }),
+      facture: factureDeTest(), lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template,
+      personnalisation: { logo_taille }
+    });
+  }
+
+  test('chaque modèle affiche un logo non déformé, même en taille « grand »', () => {
+    for (const template of TEMPLATES_ATTENDUS) {
+      const html = rendreAvecLogo(template, 'grand');
+      const images = [...html.matchAll(/<img class="sf-doc-logo-img"[^>]*style="([^"]*)"/g)];
+      assert.equal(images.length, 1, `${template} : le logo doit apparaître une seule fois`);
+      const style = images[0][1];
+      assert.match(style, /width:auto/, `${template} : la largeur doit rester proportionnelle`);
+      assert.match(style, /height:auto/, `${template} : la hauteur doit rester proportionnelle`);
+      assert.match(style, /object-fit:contain/, `${template} : le logo ne doit jamais être étiré`);
+      const maxWidth = style.match(/max-width:(\d+)px/);
+      const maxHeight = style.match(/max-height:(\d+)px/);
+      assert.ok(maxWidth && maxHeight, `${template} : le logo doit être borné dans un carré`);
+      assert.equal(maxWidth[1], maxHeight[1],
+        `${template} : la taille « grand » doit s'appliquer aux deux dimensions`);
+    }
+  });
+
+  test('les cadres de logo épousent le logo au lieu de le rogner', () => {
+    for (const template of TEMPLATES_ATTENDUS) {
+      const html = rendreAvecLogo(template, 'grand');
+      const cadres = [...html.matchAll(/<span class="sf-doc-logo" style="([^"]*)">/g)];
+      for (const [, style] of cadres) {
+        assert.doesNotMatch(style, /(?:^|;)width:\d+px/,
+          `${template} : le cadre ne doit pas imposer une largeur fixe`);
+        assert.doesNotMatch(style, /(?:^|;)height:\d+px/,
+          `${template} : le cadre ne doit pas imposer une hauteur fixe`);
+        assert.match(style, /padding:\d+px/,
+          `${template} : le cadre doit réserver une marge autour du logo`);
+        assert.match(style, /background:(?:#fff|#948B7E)/,
+          `${template} : le cadre doit rester opaque pour un logo sombre`);
+      }
+    }
+  });
+
+  test('les bandeaux sombres posent le logo sur une pastille pierre lisible par un logo clair ou foncé', () => {
+    const bandeauxSombres = [
+      'moderne', 'corporate', 'prestige', 'executive', 'consolide', 'azur',
+      'circuit', 'nova', 'luxe', 'tech', 'saphir', 'imperial'
+    ];
+    for (const template of bandeauxSombres) {
+      const html = rendreAvecLogo(template, 'moyen');
+      assert.match(html, /<span class="sf-doc-logo" style="[^"]*background:#948B7E/,
+        `${template} : la pastille grise doit garder un logo clair comme un logo foncé lisible`);
+    }
+    // Les en-têtes clairs conservent une pastille blanche, qui se fond dans le papier.
+    for (const template of ['creatif', 'atelier', 'institution', 'signature']) {
+      const html = rendreAvecLogo(template, 'moyen');
+      assert.match(html, /<span class="sf-doc-logo" style="[^"]*background:#fff/,
+        `${template} : un en-tête clair ne doit pas afficher de pastille grise`);
+    }
+  });
+
   test('un devis conserve sa zone Bon pour accord même sans coordonnées bancaires ou mentions légales', () => {
     const user = userDeTest({
       entreprise_ninea: null, entreprise_rccm: null, entreprise_site_web: null,

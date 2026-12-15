@@ -30,6 +30,11 @@ function createFactureTemplates(helpers) {
   // fixe (cercle, carré blanc...) sans `overflow:hidden` — un facteur trop grand le ferait déborder
   // visuellement de son cadre.
   const LOGO_ECHELLES = { petit: 0.85, moyen: 1, grand: 1.15 };
+  // Pastille des bandeaux sombres. Un blanc pur rend invisible un logo blanc livré sur fond
+  // transparent ; ce gris pierre garde un contraste suffisant avec un logo clair comme avec un
+  // logo foncé (≈ 3,4:1 et 4,3:1), sans dépendre de la couleur réelle de l'image (inconnue au
+  // moment du rendu). Le blanc reste utilisé sur les en-têtes clairs, où il se fond dans le papier.
+  const LOGO_PASTILLE_SOMBRE = '#948B7E';
 
   // Polices proposées : uniquement des piles "web-safe" (aucun fichier de police à charger côté
   // Puppeteer pour la génération PDF, donc rendu garanti identique à l'écran et sur le PDF).
@@ -113,7 +118,39 @@ function createFactureTemplates(helpers) {
     // reste toujours à l'intérieur du cadre que chaque modèle lui a réservé.
     const echelle = LOGO_ECHELLES[personnalisation && personnalisation.logo_taille] || 1;
     const taille = Math.round(maxSize * echelle);
-    return `<img src="${escapeHtml(user.entreprise_logo)}" alt="Logo" style="max-width:${taille}px; max-height:${taille}px; object-fit:contain;" />`;
+    // `inline-block` préserve l'alignement centré ou à droite des modèles qui placent le logo
+    // dans un conteneur textuel ; `width/height:auto` conserve les proportions d'un logo large
+    // ou haut sans le déformer. Le cadre éventuel est fourni par logoFrameHtml().
+    return `<img class="sf-doc-logo-img" src="${escapeHtml(user.entreprise_logo)}" alt="Logo" style="display:inline-block;vertical-align:middle;width:auto;height:auto;max-width:${taille}px;max-height:${taille}px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(15,23,42,.35));" />`;
+  }
+
+  // Cadre autour du logo. Il épouse la forme réelle de l'image (carrée ou en bandeau) et
+  // grandit avec elle en « grand » au lieu de la rogner. Une légère marge intérieure et une
+  // pastille opaque gardent le logo lisible sur un bandeau sombre.
+  function logoFrameHtml(user, maxSize, personnalisation, options) {
+    if (!user.entreprise_logo) return '';
+    const cadre = options || {};
+    const padding = Number(cadre.padding) || 0;
+    const border = Number(cadre.border) || 0;
+    const radius = cadre.radius === undefined ? 0 : cadre.radius;
+    const style = [
+      'display:inline-flex',
+      'align-items:center',
+      'justify-content:center',
+      'flex:0 0 auto',
+      'vertical-align:middle',
+      // Le cadre n'impose pas de largeur fixe : un logo carré obtient une pastille carrée,
+      // un logo en bandeau obtient une pastille plus large au lieu d'un grand carré vide.
+      // La taille passée à logoHtml sert de largeur maximale à l'image, pas de dimension du cadre.
+      `padding:${padding}px`,
+      `border:${border}px solid ${cadre.borderColor || 'transparent'}`,
+      `border-radius:${typeof radius === 'number' ? radius + 'px' : radius}`,
+      `background:${cadre.background || 'transparent'}`,
+      'box-sizing:border-box',
+      'overflow:hidden',
+      'max-width:100%'
+    ].join(';');
+    return `<span class="sf-doc-logo" style="${style}">${logoHtml(user, maxSize, personnalisation)}</span>`;
   }
 
   function lignesRowsHtml(lignes) {
@@ -231,7 +268,7 @@ function createFactureTemplates(helpers) {
     return `
       <div style="margin:-40px -40px 28px; padding:32px 40px; background:linear-gradient(135deg, var(--navy-950), var(--emerald)); color:#fff; display:flex; justify-content:space-between; align-items:center;">
         <div style="display:flex; align-items:center; gap:16px;">
-          ${user.entreprise_logo ? `<div style="width:64px; height:64px; background:#fff; border-radius:12px; display:flex; align-items:center; justify-content:center; padding:6px;">${logoHtml(user, 52, personnalisation)}</div>` : ''}
+          ${logoFrameHtml(user, 52, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, radius: 12 })}
           <div>
             <div style="font-family:var(--font-display); font-weight:700; font-size:1.3rem;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
             <div style="font-size:0.82rem; opacity:0.85;">
@@ -358,7 +395,7 @@ function createFactureTemplates(helpers) {
     return `
       <div style="display:flex; gap:0; margin:-40px -40px 26px;">
         <div style="background:var(--navy-950); color:#fff; padding:26px 32px; flex:1; display:flex; align-items:center; gap:14px;">
-          ${user.entreprise_logo ? `<div style="width:52px; height:52px; background:#fff; border-radius:8px; display:flex; align-items:center; justify-content:center; padding:5px; flex-shrink:0;">${logoHtml(user, 42, personnalisation)}</div>` : ''}
+          ${logoFrameHtml(user, 42, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })}
           <div>
             <div style="font-family:var(--font-display); font-weight:700; font-size:1.1rem;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
             <div style="font-size:0.78rem; opacity:0.8;">${escapeHtml(user.entreprise_adresse)}</div>
@@ -406,7 +443,7 @@ function createFactureTemplates(helpers) {
     return `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:26px;">
         <div style="display:flex; align-items:center; gap:14px;">
-          ${user.entreprise_logo ? `<div style="width:60px; height:60px; border-radius:50%; overflow:hidden; border:3px solid var(--gold); display:flex; align-items:center; justify-content:center;">${logoHtml(user, 54, personnalisation)}</div>` : ''}
+          ${logoFrameHtml(user, 50, personnalisation, { padding: 5, background: '#fff', border: 2, borderColor: 'var(--gold)', radius: 12 })}
           <div>
             <div style="font-family:var(--font-display); font-weight:800; font-size:1.2rem; color:var(--emerald);">${escapeHtml(user.entreprise_nom || user.nom)}</div>
             <div style="color:var(--ink-soft); font-size:0.82rem;">${escapeHtml(user.entreprise_adresse)}</div>
@@ -467,7 +504,7 @@ function createFactureTemplates(helpers) {
       <div style="margin:-40px -40px 30px; padding:36px 40px; background:var(--navy-950); border-bottom:3px solid var(--gold); display:flex; justify-content:space-between; align-items:center;">
         <div style="display:flex; align-items:center; gap:16px;">
           ${user.entreprise_logo
-            ? `<div style="width:58px; height:58px; background:#fff; border-radius:6px; display:flex; align-items:center; justify-content:center; padding:6px; border:1px solid var(--gold); flex-shrink:0;">${logoHtml(user, 46, personnalisation)}</div>`
+            ? logoFrameHtml(user, 44, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, border: 1, borderColor: 'var(--gold)', radius: 6 })
             : `<div style="width:58px; height:58px; border:1px solid var(--gold); border-radius:6px; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:800; font-size:1.3rem; color:var(--gold); flex-shrink:0;">${escapeHtml((user.entreprise_nom || user.nom || '?').charAt(0).toUpperCase())}</div>`}
           <div>
             <div style="font-family:var(--font-display); font-weight:700; font-size:1.2rem; color:#fff; letter-spacing:0.02em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
@@ -669,7 +706,7 @@ function createFactureTemplates(helpers) {
         <div style="position:absolute; bottom:-50px; right:60px; width:110px; height:110px; background:var(--emerald); transform:rotate(20deg); opacity:0.3;"></div>
         <div style="position:relative; display:flex; justify-content:space-between; align-items:center;">
           <div style="display:flex; align-items:center; gap:14px;">
-            ${user.entreprise_logo ? `<div style="width:56px; height:56px; background:#fff; border-radius:10px; display:flex; align-items:center; justify-content:center; padding:6px;">${logoHtml(user, 44, personnalisation)}</div>` : ''}
+            ${logoFrameHtml(user, 44, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, radius: 10 })}
             <div>
               <div style="font-family:var(--font-display); font-weight:700; font-size:1.15rem; color:#fff;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
               <div style="font-size:0.8rem; color:rgba(255,255,255,0.75);">${escapeHtml(user.entreprise_adresse)}</div>
@@ -720,7 +757,7 @@ function createFactureTemplates(helpers) {
       <div style="position:relative; margin:-40px -40px 30px; padding:30px 40px; background:#0B1F1A; ${dotGrid}">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <div style="display:flex; align-items:center; gap:14px;">
-            ${user.entreprise_logo ? `<div style="width:52px; height:52px; background:#0f2a22; border:1px solid var(--emerald); border-radius:8px; display:flex; align-items:center; justify-content:center; padding:6px;">${logoHtml(user, 40, personnalisation)}</div>` : ''}
+            ${logoFrameHtml(user, 40, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, border: 1, borderColor: 'var(--emerald)', radius: 8 })}
             <div>
               <div style="font-family:var(--font-display); font-weight:700; font-size:1.1rem; color:#fff;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
               <div style="font-size:0.78rem; color:var(--emerald);">${escapeHtml(user.entreprise_adresse)}</div>
@@ -815,7 +852,7 @@ function createFactureTemplates(helpers) {
     return `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:26px; padding-bottom:20px; border-bottom:4px solid #C1622B;">
         <div style="display:flex; align-items:center; gap:14px;">
-          ${user.entreprise_logo ? `<div style="width:58px; height:58px; border-radius:8px; overflow:hidden; border:2px solid #C1622B; display:flex; align-items:center; justify-content:center;">${logoHtml(user, 50, personnalisation)}</div>` : ''}
+          ${logoFrameHtml(user, 46, personnalisation, { padding: 4, background: '#fff', border: 2, borderColor: '#C1622B', radius: 8 })}
           <div>
             <div style="font-family:var(--font-display); font-weight:800; font-size:1.15rem; color:#8A3F16;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
             <div style="color:var(--ink-soft); font-size:0.82rem;">${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}</div>
@@ -1042,7 +1079,7 @@ function createFactureTemplates(helpers) {
     return `
       <div class="sf-executive-header" style="margin:-40px -40px 28px; padding:28px 40px 25px; background:#172840; border-bottom:4px solid #C8A96B; color:#fff; display:flex; justify-content:space-between; align-items:center; gap:18px;">
         <div style="display:flex; align-items:center; gap:15px; min-width:0;">
-          ${user.entreprise_logo ? `<div style="width:58px;height:58px;display:grid;place-items:center;padding:5px;border-radius:8px;background:#fff;">${logoHtml(user,48,personnalisation)}</div>` : ''}
+          ${logoFrameHtml(user, 48, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })}
           <div><div style="font-family:var(--font-display);font-size:1.14rem;font-weight:800;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
             <div style="margin-top:5px;color:#C8D2DF;font-size:.76rem;">${escapeHtml(user.entreprise_adresse || '')}</div>
             <div style="color:#C8D2DF;font-size:.72rem;">${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
@@ -1072,7 +1109,7 @@ function createFactureTemplates(helpers) {
     return `
       <div style="padding-bottom:20px;margin-bottom:24px;border-top:5px solid #315A78;border-bottom:1px solid #C9D4DE;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:19px 0 16px;">
-          <div style="display:flex;align-items:center;gap:13px;min-width:0;">${user.entreprise_logo ? `<div style="width:54px;height:54px;display:grid;place-items:center;">${logoHtml(user,48,personnalisation)}</div>` : ''}
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;">${logoFrameHtml(user, 46, personnalisation, { padding: 4, background: '#fff', border: 1, borderColor: '#DCE3E9', radius: 8 })}
             <div><div style="font-family:var(--font-display);font-size:1.04rem;font-weight:800;color:#24465F;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
               <div style="margin-top:4px;color:#66798A;font-size:.76rem;">${escapeHtml(user.entreprise_adresse || '')}</div>
               <div style="color:#66798A;font-size:.72rem;">${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
@@ -1101,7 +1138,7 @@ function createFactureTemplates(helpers) {
           <div style="max-width:65%;"><div style="color:#9A7B4F;font-size:.64rem;font-weight:800;letter-spacing:.2em;">SÉLECTION SIGNATURE</div>
             <div style="margin-top:8px;color:#173D38;font-family:var(--font-display);font-size:1.48rem;font-weight:800;letter-spacing:-.035em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
             <div style="margin-top:5px;color:#64756F;font-size:.76rem;line-height:1.55;">${escapeHtml(user.entreprise_adresse || '')}<br/>${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
-          <div style="width:76px;height:76px;display:grid;place-items:center;padding:7px;border:1px solid #C7B18A;border-radius:50%;background:#fff;">${logoHtml(user,58,personnalisation)}</div>
+          ${logoFrameHtml(user, 52, personnalisation, { padding: 7, background: '#fff', border: 1, borderColor: '#C7B18A', radius: 12 })}
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:15px;margin-top:21px;padding-top:14px;border-top:1px solid #D8DED6;">
           <div style="color:#174D46;font-family:var(--font-display);font-size:1.15rem;font-weight:800;letter-spacing:.12em;">${isDevis ? 'PROPOSITION' : 'FACTURE'}</div>
@@ -1129,7 +1166,7 @@ function createFactureTemplates(helpers) {
           <div><div style="color:#A9B8CA;font-size:.62rem;font-weight:800;letter-spacing:.2em;">ESPACE FINANCE & GESTION</div>
             <div style="margin-top:7px;font-family:var(--font-display);font-size:1.22rem;font-weight:800;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
             <div style="margin-top:4px;color:#C6D0DD;font-size:.74rem;">${escapeHtml(user.entreprise_adresse || '')}</div></div>
-          <div style="text-align:right;">${user.entreprise_logo ? `<div style="margin-bottom:8px;">${logoHtml(user,45,personnalisation)}</div>` : ''}
+          <div style="text-align:right;">${logoFrameHtml(user, 38, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })}
             <div style="color:#D8BF8D;font-size:.65rem;font-weight:800;letter-spacing:.16em;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
             <div style="margin-top:4px;font-size:.86rem;font-weight:700;">${escapeHtml(facture.numero)}</div></div>
         </div>
@@ -1153,7 +1190,7 @@ function createFactureTemplates(helpers) {
     return [
       '<div style="margin:-40px -40px 25px;padding:27px 40px 24px;background:#142B3B;color:#fff;border-bottom:5px solid #20B89A;">',
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:18px;">',
-          '<div style="display:flex;align-items:center;gap:14px;min-width:0;">' + logoHtml(user,58,personnalisation) +
+          '<div style="display:flex;align-items:center;gap:14px;min-width:0;">' + logoFrameHtml(user, 50, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, radius: 8 }) +
             '<div><div style="font-size:1.2rem;font-weight:800;letter-spacing:-.02em;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
             '<div style="margin-top:5px;color:#C6D8DF;font-size:.76rem;line-height:1.6;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
           '</div>',
@@ -1205,7 +1242,7 @@ function createFactureTemplates(helpers) {
           '<div><div style="color:#C9AE7B;font-size:.62rem;font-weight:800;letter-spacing:.24em;">COLLECTION LUXE</div>' +
             '<div style="margin-top:9px;font-family:Georgia,serif;font-size:1.42rem;font-weight:700;letter-spacing:.01em;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
             '<div style="margin-top:5px;color:#D3CBBE;font-size:.74rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
-          '<div style="width:74px;height:74px;display:grid;place-items:center;flex-shrink:0;border:1px solid #B99A62;border-radius:50%;background:#fff;">' + logoHtml(user,58,personnalisation) + '</div>',
+          logoFrameHtml(user, 58, personnalisation, { padding: 7, background: LOGO_PASTILLE_SOMBRE, border: 1, borderColor: '#B99A62', radius: 12 }),
         '</div>',
         '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-top:23px;padding-top:13px;border-top:1px solid rgba(201,174,123,.4);">' +
           '<div style="color:#D8BF8A;font-family:Georgia,serif;font-size:1.18rem;letter-spacing:.12em;">' + (isDevis ? 'PROPOSITION' : 'FACTURE') + '</div>' +
@@ -1230,7 +1267,7 @@ function createFactureTemplates(helpers) {
           '<div><div style="color:#74D8E8;font-size:.62rem;font-weight:800;letter-spacing:.2em;">TECH / BUSINESS</div>' +
             '<div style="margin-top:8px;font-size:1.23rem;font-weight:800;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
             '<div style="margin-top:5px;color:#BCD0E1;font-size:.73rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
-          '<div style="min-width:145px;text-align:right;">' + logoHtml(user,52,personnalisation) +
+          '<div style="min-width:145px;text-align:right;">' + logoFrameHtml(user, 46, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 }) +
             '<div style="margin-top:10px;color:#74D8E8;font-size:.62rem;font-weight:800;letter-spacing:.15em;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
             '<div style="margin-top:4px;font-family:monospace;font-size:.82rem;">' + escapeHtml(facture.numero) + '</div></div>',
         '</div>',
@@ -1282,7 +1319,12 @@ function createFactureTemplates(helpers) {
         user.entreprise_telephone ? escapeHtml(user.entreprise_telephone) : '',
         user.entreprise_email ? escapeHtml(user.entreprise_email) : ''
       ].filter(Boolean).join(' · ');
-      const logo = logoHtml(user, config.logoSize || 58, personnalisation);
+      // Les compositions « bar » et « frame » placent le logo sur un aplat sombre : un cadre
+      // opaque évite qu'un logo foncé disparaisse dans le bandeau. Les autres compositions
+      // restent sur fond clair et conservent le logo sans cadre.
+      const logo = (config.layout === 'bar' || config.layout === 'frame')
+        ? logoFrameHtml(user, config.logoSize || 58, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })
+        : logoHtml(user, config.logoSize || 58, personnalisation);
       const documentName = isDevis ? 'DEVIS' : 'FACTURE';
       const documentRef = escapeHtml(facture.numero || '');
       const identity = '<div style="display:flex;align-items:center;gap:13px;min-width:0;">' + logo +
