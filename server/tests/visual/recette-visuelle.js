@@ -2659,7 +2659,11 @@ async function verifyWorkspaceShell(browser, baseUrl, fixtures) {
         return Boolean(style && style.position === 'absolute' && style.width === '1px' && style.height === '1px');
       })(),
       themeInSidebar: Boolean(document.querySelector('.sidebar-theme-control .theme-toggle-btn')),
-      localizationInSidebar: Boolean(document.querySelector('#app-navigation a[href="internationalisation.html"]'))
+      // L’espace professionnel expose volontairement cette page via l’entrée
+      // « Préférences » de la barre latérale. Le raccourci « Pays, langue et
+      // devise » reste, lui, réservé à la barre supérieure : aucun doublon.
+      localizationSidebarLabels: Array.from(document.querySelectorAll('#app-navigation a[href="internationalisation.html"]'))
+        .map(link => link.getAttribute('aria-label'))
     };
   });
   assert.deepEqual(topbarControls, {
@@ -2671,8 +2675,8 @@ async function verifyWorkspaceShell(browser, baseUrl, fixtures) {
     localizationTooltip: 'Pays, langue et devise',
     localizationTextVisuallyHidden: true,
     themeInSidebar: false,
-    localizationInSidebar: false
-  }, 'Le bouton Système et l’accès Pays, langue & devise doivent être placés entre Notifications et Déconnexion dans la barre supérieure.');
+    localizationSidebarLabels: ['Préférences']
+  }, 'Le bouton Système et l’accès Pays, langue & devise doivent être placés entre Notifications et Déconnexion dans la barre supérieure, sans doublon dans la barre latérale hors de l’entrée « Préférences ».');
   await page.click('#workspace-notification-toggle');
   assert.equal(await page.$eval('#workspace-notification-panel', element => !element.hidden), true,
     'La cloche doit ouvrir le panneau de notifications.');
