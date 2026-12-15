@@ -191,8 +191,9 @@ describe('Navigation et structure des pages métier', () => {
   test('la synthèse OHADA affiche une évolution mensuelle issue des écritures réelles', () => {
     const html = readPage('comptabilite.html');
     assert.match(html, /id="accounting-evolution-chart"/);
-    assert.match(html, /function renderEvolutionChart\(rows\)/);
-    assert.match(html, /renderEvolutionChart\(entries\.ecritures\|\|\[\]\)/);
+    assert.match(html, /async function loadAccountingEvolution\(\)/);
+    assert.match(html, /Api\.get\('\/pro\/accounting\/trial-balance\?from='/);
+    assert.match(html, /renderEvolutionChart\(evolution\)/);
     assert.match(html, /data-icon="trending-up"/);
   });
 
