@@ -105,7 +105,9 @@ function renderSidebar(activePage) {
     const [targetFile, targetQuery] = item.href.split('?');
     const currentFile = location.pathname.split('/').pop() || '';
     const currentQuery = location.search ? location.search.slice(1) : '';
-    const routeMatch = currentFile === targetFile && (targetQuery ? currentQuery === targetQuery : !currentQuery);
+    const routeMatch = currentFile === targetFile && (targetQuery
+      ? currentQuery === targetQuery || (targetQuery === 'view=overview' && !currentQuery)
+      : !currentQuery);
     const legacyMatch = !targetQuery && !currentQuery &&
       (activePage === item.id || (activePage === 'nouvelle-facture' && item.id === 'factures'));
     return routeMatch || legacyMatch;
