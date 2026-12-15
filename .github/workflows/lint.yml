@@ -6,6 +6,7 @@ on:
     paths:
       - 'eslint.config.mjs'
       - 'public/js/sidebar.js'
+      - 'public/js/workspace-views.js'
       - 'public/js/api.js'
       - 'public/js/workspace-modals.js'
       - 'server/tests/visual/recette-visuelle.js'
@@ -131,6 +132,7 @@ jobs:
           npx --yes --package=eslint@10.15.0 eslint
           eslint.config.mjs
           public/js/sidebar.js
+          public/js/workspace-views.js
           public/js/api.js
           public/js/workspace-modals.js
           public/js/admin.js
