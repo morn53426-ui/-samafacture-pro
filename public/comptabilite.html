@@ -13,25 +13,40 @@
   <nav class="workspace-module-nav" aria-label="Pages de la comptabilité OHADA">
     <a class="workspace-module-link" href="comptabilite.html?view=overview" data-accounting-view-link="overview"><i class="ic" data-icon="landmark" aria-hidden="true"></i><span>Vue d’ensemble</span></a>
     <a class="workspace-module-link" href="comptabilite.html?view=accounts" data-accounting-view-link="accounts"><i class="ic" data-icon="calculator" aria-hidden="true"></i><span>Plan comptable</span></a>
-    <a class="workspace-module-link" href="comptabilite.html?view=journals" data-accounting-view-link="journals"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>Journaux</span></a>
-    <a class="workspace-module-link" href="comptabilite.html?view=entries" data-accounting-view-link="entries"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>Écritures</span></a>
-    <a class="workspace-module-link" href="comptabilite.html?view=ledger" data-accounting-view-link="ledger"><i class="ic" data-icon="calculator" aria-hidden="true"></i><span>Grand livre</span></a>
-    <a class="workspace-module-link" href="comptabilite.html?view=balance" data-accounting-view-link="balance"><i class="ic" data-icon="calculator" aria-hidden="true"></i><span>Balance</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=journals" data-accounting-view-link="journals"><i class="ic" data-icon="file-stack" aria-hidden="true"></i><span>Journaux</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=entries" data-accounting-view-link="entries"><i class="ic" data-icon="file-plus" aria-hidden="true"></i><span>Écritures</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=ledger" data-accounting-view-link="ledger"><i class="ic" data-icon="receipt" aria-hidden="true"></i><span>Grand livre</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=balance" data-accounting-view-link="balance"><i class="ic" data-icon="bar-chart" aria-hidden="true"></i><span>Balance</span></a>
     <a class="workspace-module-link" href="comptabilite.html?view=statements" data-accounting-view-link="statements"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>États financiers</span></a>
-    <a class="workspace-module-link" href="comptabilite.html?view=reports" data-accounting-view-link="reports"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>Rapports</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=reports" data-accounting-view-link="reports"><i class="ic" data-icon="clipboard-list" aria-hidden="true"></i><span>Rapports</span></a>
   </nav>
   <div class="grid grid-3" style="margin-bottom:18px" data-accounting-panel="overview">
     <article class="card stat-card"><div class="stat-label">Total débit</div><div class="stat-value mono" id="kpi-debit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Total crédit</div><div class="stat-value mono" id="kpi-credit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Équilibre de la balance</div><div class="stat-value" id="kpi-balance">—</div></article>
   </div>
+  <section class="card accounting-evolution-card" data-accounting-panel="overview" aria-labelledby="accounting-evolution-title">
+    <div class="accounting-evolution-heading">
+      <div class="accounting-evolution-title-wrap"><span class="accounting-evolution-icon"><i class="ic" data-icon="trending-up" aria-hidden="true"></i></span><div><h2 id="accounting-evolution-title">Évolution des mouvements comptables</h2><p>Comparaison mensuelle des débits et crédits sur les six derniers mois.</p></div></div>
+      <span class="accounting-evolution-period">6 derniers mois</span>
+    </div>
+    <div id="accounting-evolution-chart" class="accounting-evolution-chart" aria-live="polite">
+      <p class="pro-muted">Chargement de l’évolution comptable…</p>
+    </div>
+    <p class="accounting-evolution-note">Graphique calculé à partir des écritures comptables enregistrées. Aucun montant n’est simulé.</p>
+  </section>
   <section class="grid grid-2 accounting-overview-grid" data-accounting-panel="overview" aria-label="Synthèse et accès rapides">
     <article class="card accounting-overview-card"><div class="accounting-overview-heading"><i class="ic" data-icon="landmark" aria-hidden="true"></i><div><h2>Contrôles comptables</h2><p>État indicatif fondé sur les données chargées.</p></div></div>
       <ul class="accounting-check-list"><li><span>Équilibre débit / crédit</span><strong id="accounting-overview-balance">À vérifier</strong></li><li><span>Journaux configurés</span><strong id="accounting-overview-journals">—</strong></li><li><span>Plan de comptes disponible</span><strong id="accounting-overview-accounts">—</strong></li></ul>
       <p class="pro-note">Le plan fourni est un socle simplifié inspiré du SYSCOHADA. Ces indicateurs ne constituent pas une certification de conformité réglementaire.</p>
     </article>
     <article class="card accounting-overview-card"><div class="accounting-overview-heading"><i class="ic" data-icon="sliders-horizontal" aria-hidden="true"></i><div><h2>Accès rapides</h2><p>Ouvrez directement les opérations comptables.</p></div></div>
-      <div class="accounting-quick-links"><a href="comptabilite.html?view=entries">Nouvelle écriture</a><a href="comptabilite.html?view=ledger">Consulter le grand livre</a><a href="comptabilite.html?view=balance">Générer la balance</a><a href="comptabilite.html?view=statements">États financiers</a></div>
+      <div class="accounting-quick-links">
+        <a href="comptabilite.html?view=entries"><i class="ic" data-icon="file-plus" aria-hidden="true"></i><span>Nouvelle écriture</span></a>
+        <a href="comptabilite.html?view=ledger"><i class="ic" data-icon="receipt" aria-hidden="true"></i><span>Consulter le grand livre</span></a>
+        <a href="comptabilite.html?view=balance"><i class="ic" data-icon="bar-chart" aria-hidden="true"></i><span>Générer la balance</span></a>
+        <a href="comptabilite.html?view=statements"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>États financiers</span></a>
+      </div>
     </article>
   </section>
   <section class="card accounting-accounts-card" style="margin-bottom:20px" id="accounting-accounts" data-accounting-panel="accounts">
@@ -147,6 +162,47 @@ const $ = id => document.getElementById(id);
 let accounts=[], journals=[];
 function fmt(v){return formatMontant(Number(v)||0);}
 
+function renderEvolutionChart(rows){
+  const host=$('accounting-evolution-chart');
+  if(!host)return;
+  const now=new Date();
+  const months=Array.from({length:6},(_,index)=>new Date(now.getFullYear(),now.getMonth()-5+index,1));
+  const buckets=new Map(months.map(date=>[date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0'),{date,debit:0,credit:0,count:0}]));
+  (Array.isArray(rows)?rows:[]).forEach(entry=>{
+    const rawDate=String(entry.date_ecriture||'').slice(0,10);
+    const parsed=new Date(rawDate+'T00:00:00');
+    if(!rawDate||Number.isNaN(parsed.getTime()))return;
+    const key=parsed.getFullYear()+'-'+String(parsed.getMonth()+1).padStart(2,'0');
+    const bucket=buckets.get(key);
+    if(!bucket)return;
+    bucket.debit+=Math.max(0,Number(entry.total_debit)||0);
+    bucket.credit+=Math.max(0,Number(entry.total_credit)||0);
+    bucket.count+=1;
+  });
+  const values=[...buckets.values()];
+  if(!values.some(item=>item.count)){
+    host.innerHTML='<div class="accounting-chart-empty"><i class="ic" data-icon="chart-no-axes-combined" aria-hidden="true"></i><strong>Aucune évolution disponible</strong><span>Le graphique apparaîtra dès que des écritures auront été enregistrées sur la période.</span></div>';
+    if(window.hydrateIcons)window.hydrateIcons(host);
+    return;
+  }
+  const width=760,height=270,left=58,right=18,top=18,bottom=48,plotWidth=width-left-right,plotHeight=height-top-bottom;
+  const maxValue=Math.max(1,...values.flatMap(item=>[item.debit,item.credit]));
+  const numberFormat=new Intl.NumberFormat('fr-FR',{notation:'compact',maximumFractionDigits:1});
+  const grid=[0,1,2,3].map(step=>{
+    const y=top+plotHeight-(plotHeight*step/3);
+    return '<line class="accounting-chart-gridline" x1="'+left+'" y1="'+y.toFixed(1)+'" x2="'+(width-right)+'" y2="'+y.toFixed(1)+'"/><text class="accounting-chart-axis-label" x="'+(left-10)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end">'+numberFormat.format(maxValue*step/3)+'</text>';
+  }).join('');
+  const bars=values.map((item,index)=>{
+    const groupWidth=plotWidth/6,center=left+groupWidth*(index+.5),barWidth=22,gap=7;
+    const debitHeight=plotHeight*item.debit/maxValue,creditHeight=plotHeight*item.credit/maxValue;
+    const debitX=center-gap/2-barWidth,creditX=center+gap/2;
+    const debitY=top+plotHeight-debitHeight,creditY=top+plotHeight-creditHeight;
+    const label=item.date.toLocaleDateString('fr-FR',{month:'short'}).replace('.','');
+    return '<g><rect class="accounting-chart-bar accounting-chart-debit" x="'+debitX.toFixed(1)+'" y="'+debitY.toFixed(1)+'" width="'+barWidth+'" height="'+Math.max(0,debitHeight).toFixed(1)+'" rx="5"><title>'+label+' — Débit : '+escapeHtml(fmt(item.debit))+'</title></rect><rect class="accounting-chart-bar accounting-chart-credit" x="'+creditX.toFixed(1)+'" y="'+creditY.toFixed(1)+'" width="'+barWidth+'" height="'+Math.max(0,creditHeight).toFixed(1)+'" rx="5"><title>'+label+' — Crédit : '+escapeHtml(fmt(item.credit))+'</title></rect><text class="accounting-chart-month" x="'+center.toFixed(1)+'" y="'+(height-17)+'" text-anchor="middle">'+escapeHtml(label)+'</text></g>';
+  }).join('');
+  host.innerHTML='<div class="accounting-chart-legend"><span><i class="accounting-legend-dot accounting-chart-debit"></i>Débit</span><span><i class="accounting-legend-dot accounting-chart-credit"></i>Crédit</span></div><svg class="accounting-evolution-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-labelledby="accounting-chart-svg-title accounting-chart-svg-desc"><title id="accounting-chart-svg-title">Évolution des débits et crédits</title><desc id="accounting-chart-svg-desc">Comparaison des montants mensuels issus des écritures comptables des six derniers mois.</desc>'+grid+bars+'</svg>';
+}
+
 function refreshMappingAccountOptions(){
   const [sourceType]= $('mapping-key').value.split(':');
   const expectedClass=sourceType==='vente'?7:6;
@@ -210,6 +266,7 @@ async function loadAccounting(){
   $('kpi-balance').textContent=balance.equilibree?'Équilibrée':'À contrôler';
   $('trial-balance').innerHTML=(balance.balance||[]).map(a=>'<tr><td>'+escapeHtml(a.code)+'</td><td>'+escapeHtml(a.libelle)+'</td><td>'+fmt(a.total_debit)+'</td><td>'+fmt(a.total_credit)+'</td><td>'+fmt(a.solde)+'</td></tr>').join('')||'<tr><td colspan="5">Aucun compte.</td></tr>';
   $('entries-list').innerHTML=(entries.ecritures||[]).map(e=>'<tr><td>'+escapeHtml(e.date_ecriture)+'</td><td>'+escapeHtml(e.numero)+'</td><td>'+escapeHtml(e.journal_code)+'</td><td>'+escapeHtml(e.libelle)+'</td><td>'+fmt(e.total_debit)+'</td><td>'+fmt(e.total_credit)+'</td></tr>').join('')||'<tr><td colspan="6">Aucune écriture.</td></tr>';
+  renderEvolutionChart(entries.ecritures||[]);
   $('post-invoice').innerHTML='<option value="">Sélectionner</option>'+(invoices.factures||[]).filter(f=>f.statut!=='annulee').map(f=>'<option value="'+f.id+'">'+escapeHtml(f.numero+' · '+f.client_nom)+'</option>').join('');
   $('post-payment').innerHTML='<option value="">Sélectionner</option>'+(payments.paiements||[]).map(p=>'<option value="'+p.id+'">'+escapeHtml(p.numero+' · '+p.client_nom+' · '+p.montant)+'</option>').join('');
   $('post-expense').innerHTML='<option value="">Sélectionner</option>'+(expenses.depenses||[]).map(e=>'<option value="'+e.id+'">'+escapeHtml(e.libelle+' · '+e.montant)+'</option>').join('');
