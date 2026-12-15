@@ -174,14 +174,17 @@ function accountingEvolutionPeriods(){
 
 async function loadAccountingEvolution(){
   const periods=accountingEvolutionPeriods();
-  const monthly=await Promise.all(periods.map(period=>
-    Api.get('/pro/accounting/trial-balance?from='+period.from+'&to='+period.to)
-  ));
-  return periods.map((period,index)=>({
-    date:period.date,
-    debit:Number(monthly[index].total_debit)||0,
-    credit:Number(monthly[index].total_credit)||0
-  }));
+  const result=await Api.get('/pro/accounting/evolution?from='+periods[0].from+'&to='+periods[periods.length-1].to);
+  const monthly=new Map((result.evolution||[]).map(item=>[String(item.periode),item]));
+  return periods.map(period=>{
+    const key=period.date.getFullYear()+'-'+String(period.date.getMonth()+1).padStart(2,'0');
+    const values=monthly.get(key)||{};
+    return {
+      date:period.date,
+      debit:Number(values.total_debit)||0,
+      credit:Number(values.total_credit)||0
+    };
+  });
 }
 
 function renderEvolutionChart(rows){
