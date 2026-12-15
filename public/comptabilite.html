@@ -181,7 +181,7 @@ function renderEvolutionChart(rows){
   });
   const values=[...buckets.values()];
   if(!values.some(item=>item.count)){
-    host.innerHTML='<div class="accounting-chart-empty"><i class="ic" data-icon="chart-no-axes-combined" aria-hidden="true"></i><strong>Aucune évolution disponible</strong><span>Le graphique apparaîtra dès que des écritures auront été enregistrées sur la période.</span></div>';
+    host.innerHTML='<div class="accounting-chart-empty"><i class="ic" data-icon="bar-chart" aria-hidden="true"></i><strong>Aucune évolution disponible</strong><span>Le graphique apparaîtra dès que des écritures auront été enregistrées sur la période.</span></div>';
     if(window.hydrateIcons)window.hydrateIcons(host);
     return;
   }
