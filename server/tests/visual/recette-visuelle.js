@@ -603,7 +603,7 @@ async function preparePage(browser, baseUrl, fixtures, reduceMotion, apiFailures
         const fromQrVerificationPage = refererPath === '/verifier.html';
         const hasVisualAuthorization = request.headers().authorization === 'Bearer visual-recette-token';
         if (fromQrVerificationPage &&
-            /^\/api\/factures\/987(?:\/pdf)?$/.test(requestUrl.pathname) &&
+            /^\/api\/factures\/(?:987|988)(?:\/pdf)?$/.test(requestUrl.pathname) &&
             !hasVisualAuthorization) {
           request.respond({
             status: 401,
