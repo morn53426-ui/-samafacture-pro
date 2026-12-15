@@ -76,7 +76,7 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
     assert.equal(devis.body.type, 'devis');
     assert.equal(devis.body.devise, 'USD');
     assert.equal(Number(devis.body.montant_paye), 0);
-    assert.equal(Number(devis.body.solde_restant), Number(devis.body.total));
+    assert.equal(devis.body.solde_restant, null, 'un devis n’a pas de solde à payer');
 
     const invalide = await request(app).get(`/api/public/verifier/${factureId}/mauvais-code`);
     assert.equal(invalide.status, 404);
