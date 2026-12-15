@@ -10,19 +10,31 @@
 <body>
 <a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a><div class="app-shell"><div id="sidebar-root"></div><main class="main-content workspace-page page-comptabilite" id="main-content" tabindex="-1">
   <div class="page-header workspace-page-header"><div><div class="pro-eyebrow">PILOTAGE FINANCIER</div><h1>Comptabilité OHADA</h1><p>Journaux, écritures en partie double, balance générale et grand livre.</p></div></div>
-  <nav class="workspace-section-nav" aria-label="Accès rapides à la comptabilité">
-    <a href="#accounting-accounts">Plan de comptes</a>
-    <a href="#accounting-entry">Saisir une écriture</a>
-    <a href="#accounting-guided">Comptabilisation guidée</a>
-    <a href="#accounting-balance">Balance générale</a>
-    <a href="#accounting-ledger">Grand livre</a>
+  <nav class="workspace-module-nav" aria-label="Pages de la comptabilité OHADA">
+    <a class="workspace-module-link" href="comptabilite.html?view=overview" data-accounting-view-link="overview"><i class="ic" data-icon="landmark" aria-hidden="true"></i><span>Vue d’ensemble</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=accounts" data-accounting-view-link="accounts"><i class="ic" data-icon="calculator" aria-hidden="true"></i><span>Plan comptable</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=journals" data-accounting-view-link="journals"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>Journaux</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=entries" data-accounting-view-link="entries"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>Écritures</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=ledger" data-accounting-view-link="ledger"><i class="ic" data-icon="calculator" aria-hidden="true"></i><span>Grand livre</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=balance" data-accounting-view-link="balance"><i class="ic" data-icon="calculator" aria-hidden="true"></i><span>Balance</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=statements" data-accounting-view-link="statements"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>États financiers</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=reports" data-accounting-view-link="reports"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>Rapports</span></a>
   </nav>
-  <div class="grid grid-3" style="margin-bottom:18px">
+  <div class="grid grid-3" style="margin-bottom:18px" data-accounting-panel="overview">
     <article class="card stat-card"><div class="stat-label">Total débit</div><div class="stat-value mono" id="kpi-debit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Total crédit</div><div class="stat-value mono" id="kpi-credit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Équilibre de la balance</div><div class="stat-value" id="kpi-balance">—</div></article>
   </div>
-  <section class="card accounting-accounts-card" style="margin-bottom:20px" id="accounting-accounts">
+  <section class="grid grid-2 accounting-overview-grid" data-accounting-panel="overview" aria-label="Synthèse et accès rapides">
+    <article class="card accounting-overview-card"><div class="accounting-overview-heading"><i class="ic" data-icon="landmark" aria-hidden="true"></i><div><h2>Contrôles comptables</h2><p>État indicatif fondé sur les données chargées.</p></div></div>
+      <ul class="accounting-check-list"><li><span>Équilibre débit / crédit</span><strong id="accounting-overview-balance">À vérifier</strong></li><li><span>Journaux configurés</span><strong id="accounting-overview-journals">—</strong></li><li><span>Plan de comptes disponible</span><strong id="accounting-overview-accounts">—</strong></li></ul>
+      <p class="pro-note">Le plan fourni est un socle simplifié inspiré du SYSCOHADA. Ces indicateurs ne constituent pas une certification de conformité réglementaire.</p>
+    </article>
+    <article class="card accounting-overview-card"><div class="accounting-overview-heading"><i class="ic" data-icon="sliders-horizontal" aria-hidden="true"></i><div><h2>Accès rapides</h2><p>Ouvrez directement les opérations comptables.</p></div></div>
+      <div class="accounting-quick-links"><a href="comptabilite.html?view=entries">Nouvelle écriture</a><a href="comptabilite.html?view=ledger">Consulter le grand livre</a><a href="comptabilite.html?view=balance">Générer la balance</a><a href="comptabilite.html?view=statements">États financiers</a></div>
+    </article>
+  </section>
+  <section class="card accounting-accounts-card" style="margin-bottom:20px" id="accounting-accounts" data-accounting-panel="accounts">
     <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Plan de comptes</h2><p class="pro-note">Comptes de démarrage préchargés et comptes personnalisés de votre entreprise.</p></div></div>
     <form id="account-form" class="grid grid-3 accounting-accounts-form">
       <div class="field"><label for="account-code">Numéro de compte *</label><input id="account-code" required maxlength="20" pattern="[0-9]{1,8}" placeholder="Ex. 411" /></div>
@@ -36,7 +48,7 @@
     <p class="pro-note" style="margin-top:12px">Le plan préchargé est un socle de démarrage simplifié inspiré du SYSCOHADA. Faites valider les comptes et leur paramétrage par votre expert-comptable avant de produire des états réglementaires.</p>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="accounting-mappings">
+  <section class="card" style="margin-bottom:20px" id="accounting-mappings" data-accounting-panel="accounts">
     <h2 style="margin-top:0">Correspondances comptables automatiques</h2>
     <p class="pro-note">Affectez les ventes et les dépenses à des comptes de votre entreprise. Les changements ne modifient jamais les écritures déjà validées. Les fiches non classées et les lignes libres n'ont aucun compte automatique : choisissez explicitement leur compte avant de les comptabiliser. Attention : le réglage « produit catalogue » s’applique à tous les produits de ce type. En SYSCOHADA, 701 concerne les marchandises revendues sans transformation, 702 les produits finis fabriqués, 703 les produits intermédiaires, 704 les produits résiduels, 705 les travaux et 706 les services. Choisissez le compte selon la nature réelle de votre activité. Pour les dépenses, 638 est le compte de repli « autres charges externes » ; configurez un compte précis pour les catégories connues (loyer 622, déplacements 6181, assurance 625, etc.). Les comptes existants des entreprises ne sont pas renommés automatiquement.</p>
     <form id="mapping-form" class="grid grid-3">
@@ -72,7 +84,12 @@
     </div>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="accounting-entry">
+  <section class="card" id="accounting-journals" data-accounting-panel="journals">
+    <h2>Journaux comptables</h2><p class="pro-note">Journaux disponibles dans la configuration comptable de votre entreprise.</p>
+    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:480px"><thead><tr><th>Code</th><th>Libellé</th><th>État</th></tr></thead><tbody id="journals-list"><tr><td colspan="3">Chargement…</td></tr></tbody></table></div>
+    <p class="pro-note">La création et la modification des journaux ne sont pas proposées par l’API actuelle. Cet écran présente les journaux renvoyés par la configuration.</p>
+  </section>
+  <section class="card" style="margin-bottom:20px" id="accounting-entry" data-accounting-panel="entries">
     <h2 style="margin-top:0">Saisir une écriture</h2>
     <p class="pro-note">Chaque écriture est enregistrée comme validée et devient non modifiable. Vérifiez les montants avant validation. Toute correction doit être passée par une écriture de contrepassation.</p>
     <form id="entry-form">
@@ -90,7 +107,7 @@
       </div>
     </form>
   </section>
-  <section class="card" style="margin-bottom:20px" id="accounting-guided">
+  <section class="card" style="margin-bottom:20px" id="accounting-guided" data-accounting-panel="entries">
     <h2 style="margin-top:0">Comptabilisation guidée</h2>
     <p class="pro-note">Ces actions génèrent une écriture équilibrée à partir des montants déjà présents. Elles sont idempotentes : une même facture, un même paiement ou une même dépense ne peut pas être comptabilisé deux fois.</p>
     <div class="grid grid-3">
@@ -99,20 +116,31 @@
       <div class="field"><label for="post-expense">Dépense enregistrée</label><select id="post-expense"></select><button class="btn btn-outline" id="post-expense-btn" type="button">Comptabiliser la dépense</button></div>
     </div>
   </section>
-  <section class="card" style="margin-bottom:20px" id="accounting-balance">
+  <section class="card" id="accounting-recent-entries" data-accounting-panel="entries">
+    <h2>Dernières écritures</h2><div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Date</th><th>N°</th><th>Journal</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody id="entries-list"></tbody></table></div>
+  </section>
+  <section class="card" style="margin-bottom:20px" id="accounting-balance" data-accounting-panel="balance">
     <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Balance générale</h2><p class="pro-note">Soldes cumulés des écritures validées.</p></div><button class="btn btn-outline" type="button" id="refresh-accounting">Actualiser</button></div>
     <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Compte</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde D/C</th></tr></thead><tbody id="trial-balance"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div>
   </section>
-  <section class="card" id="accounting-ledger">
+  <section class="card" id="accounting-ledger" data-accounting-panel="ledger">
     <h2 style="margin-top:0">Grand livre</h2>
     <div class="grid grid-2"><div class="field"><label for="ledger-account">Compte</label><select id="ledger-account"></select></div><div class="field" style="align-self:end"><button class="btn btn-outline" type="button" id="load-ledger">Afficher le grand livre</button></div></div>
     <div id="ledger-result" class="pro-list"><p class="pro-muted">Sélectionnez un compte.</p></div>
-    <h3>Dernières écritures</h3>
-    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Date</th><th>N°</th><th>Journal</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody id="entries-list"></tbody></table></div>
   </section>
-  <p class="pro-note" style="margin-top:16px">Important : le plan de comptes fourni est un plan de démarrage simplifié inspiré du SYSCOHADA. Les règles de TVA, comptes de contrepartie, clôtures, états financiers et obligations fiscales doivent être paramétrés et validés par un expert-comptable habilité dans le pays concerné. Cet écran ne constitue pas à lui seul une certification de conformité.</p>
+  <section class="card accounting-unavailable-panel" id="accounting-statements" data-accounting-panel="statements">
+    <i class="ic" data-icon="file-check" aria-hidden="true"></i><h2>États financiers</h2>
+    <p>La version actuelle expose le plan de comptes, les journaux, les écritures, la balance et le grand livre. Elle ne fournit pas encore de générateur d’états financiers OHADA validés.</p>
+    <p class="pro-note">Le bilan, le compte de résultat et les tableaux réglementaires ne doivent pas être simulés à partir de données partielles. Leur génération nécessitera la validation des règles, des périodes et des contrôles par un expert-comptable.</p>
+  </section>
+  <section class="card accounting-unavailable-panel" id="accounting-reports" data-accounting-panel="reports">
+    <i class="ic" data-icon="file-check" aria-hidden="true"></i><h2>Rapports comptables</h2>
+    <p>Les rapports généraux de l’application restent accessibles depuis le module Rapports.</p><a class="btn btn-outline" href="rapports.html">Ouvrir les rapports généraux</a>
+    <p class="pro-note">Ces rapports généraux ne sont pas présentés comme des états financiers réglementaires OHADA.</p>
+  </section>
+  <p class="pro-note" style="margin-top:16px" data-accounting-panel="overview">Important : le plan de comptes fourni est un plan de démarrage simplifié inspiré du SYSCOHADA. Les règles de TVA, comptes de contrepartie, clôtures, états financiers et obligations fiscales doivent être paramétrés et validés par un expert-comptable habilité dans le pays concerné. Cet écran ne constitue pas à lui seul une certification de conformité.</p>
 </main></div>
-<script src="js/api.js"></script><script src="js/pwa.js"></script><script src="js/sidebar.js"></script>
+<script src="js/api.js"></script><script src="js/pwa.js"></script><script src="js/sidebar.js"></script><script src="js/workspace-views.js"></script>
 <script>
 requireAuthPage(); renderSidebar('comptabilite');
 const $ = id => document.getElementById(id);
@@ -168,6 +196,10 @@ async function loadAccounting(){
     Api.get('/pro/payments'),Api.get('/depenses'),Api.get('/pro/accounting/mappings')
   ]);
   accounts=cfg.comptes||[]; journals=cfg.journaux||[];
+  $('journals-list').innerHTML=journals.map(j=>'<tr><td class="mono">'+escapeHtml(j.code||'—')+'</td><td>'+escapeHtml(j.libelle||'—')+'</td><td>'+(j.actif===false||Number(j.actif)===0?'Inactif':'Actif')+'</td></tr>').join('')||'<tr><td colspan="3">Aucun journal configuré.</td></tr>';
+  $('accounting-overview-balance').textContent=balance.equilibree?'Équilibrée':'À contrôler';
+  $('accounting-overview-journals').textContent=String(journals.length);
+  $('accounting-overview-accounts').textContent=String(accounts.length);
   refreshMappingAccountOptions();
   renderAccountingMappings(mappingData);
   $('accounts-list').innerHTML=accounts.map(a=>'<tr><td class="mono">'+escapeHtml(a.code)+'</td><td>'+escapeHtml(a.libelle)+'</td><td>Classe '+escapeHtml(String(a.classe))+'</td><td>'+escapeHtml(a.nature==='credit'?'Crédit':'Débit')+'</td><td>'+(a.lettrable?'Oui':'Non')+'</td><td>'+(a.actif?'Actif':'Inactif')+'</td></tr>').join('')||'<tr><td colspan="6">Aucun compte.</td></tr>';
