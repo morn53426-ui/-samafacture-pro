@@ -6041,8 +6041,13 @@ async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots)
         downloadButtonVisible: Boolean(card.querySelector('button')),
         restrictedMessage: card.innerText.includes('réservé à une session autorisée'),
         cardWithinViewport: rect.left >= -1 && rect.right <= window.innerWidth + 1,
-        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1 ||
-          document.body.scrollWidth > window.innerWidth + 1
+        documentScrollWidth: document.documentElement.scrollWidth,
+        bodyScrollWidth: document.body.scrollWidth,
+        bodyOverflowX: getComputedStyle(document.body).overflowX,
+        // Le décor radial de verifier.html dépasse volontairement du viewport mais
+        // est masqué par overflow-x:hidden sur body. Seule la largeur défilable du
+        // document racine représente un débordement horizontal réellement accessible.
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1
       };
     });
     assert.equal(publicInvoice.stamp, 'FACTURE AUTHENTIQUE');
@@ -6061,8 +6066,11 @@ async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots)
     assert.equal(publicInvoice.restrictedMessage, true);
     assert.equal(publicInvoice.cardWithinViewport, true,
       'La carte de vérification doit tenir sur un écran de 320 px : ' + JSON.stringify(publicInvoice));
+    assert.equal(publicInvoice.bodyOverflowX, 'hidden',
+      'Le décor hors écran de la page QR doit rester masqué horizontalement.');
     assert.equal(publicInvoice.horizontalOverflow, false,
-      'La page publique de vérification QR ne doit pas déborder horizontalement sur mobile.');
+      'La page publique de vérification QR ne doit pas créer de défilement horizontal sur mobile : ' +
+      JSON.stringify(publicInvoice));
 
     const pdfWithoutSessionStatus = await page.evaluate(async () => {
       const response = await fetch('/api/factures/987/pdf', {
