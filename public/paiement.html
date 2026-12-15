@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <title>Demande de paiement — Sunupilot</title>
+<script src="js/theme.js"></script>
 <link rel="stylesheet" href="css/style.css" />
 <link rel="icon" type="image/png" href="images/icon-192.png" />
 <style>
@@ -15,7 +16,7 @@ body{min-height:100vh;background:var(--cream);display:grid;place-items:center;pa
 .payment-brand img{width:38px;height:38px;border-radius:10px}
 .payment-amount{margin:24px 0;padding:22px;border-radius:18px;background:var(--emerald-light);text-align:center}
 .payment-amount small{display:block;color:var(--ink-soft);font-weight:600}
-.payment-amount strong{display:block;color:var(--emerald);font:800 clamp(2rem,8vw,3rem) var(--font-display);margin-top:6px}
+.payment-amount strong{display:block;color:var(--emerald-text);font:800 clamp(2rem,8vw,3rem) var(--font-display);margin-top:6px}
 .payment-info{display:grid;gap:12px;margin:20px 0}
 .payment-info div{display:flex;justify-content:space-between;gap:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .payment-info span{color:var(--ink-soft)}
@@ -38,7 +39,7 @@ body{min-height:100vh;background:var(--cream);display:grid;place-items:center;pa
     const amount=Number(data.montant||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
     const phone=String(data.telephone||'').replace(/[^0-9]/g,'');
     const wa=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent('Bonjour, je vous contacte au sujet de la demande de paiement de la facture '+data.facture+'.'):'';
-    target.innerHTML='<span class="badge" style="background:var(--emerald-light);color:var(--emerald)">DEMANDE DE PAIEMENT</span><h1 style="margin-top:16px">'+escapeHtml(data.entreprise||'Entreprise')+'</h1><p>Facture <strong>'+escapeHtml(data.facture)+'</strong></p><div class="payment-amount"><small>Montant demandé</small><strong>'+amount+' '+escapeHtml(data.devise)+'</strong></div><div class="payment-info"><div><span>Entreprise</span><strong>'+escapeHtml(data.entreprise||'—')+'</strong></div><div><span>Référence</span><strong>'+escapeHtml(data.facture)+'</strong></div><div><span>Solde de la facture</span><strong>'+Number(data.solde_facture||0).toLocaleString('fr-FR')+' '+escapeHtml(data.devise)+'</strong></div><div><span>Expire le</span><strong>'+escapeHtml(data.expiration?formatDate(data.expiration):'Sans expiration')+'</strong></div></div><div class="payment-note"><strong>Comment payer ?</strong><p style="margin:6px 0 0">Contactez l’entreprise pour obtenir les instructions de règlement par le moyen convenu. Ce lien et son QR code affichent une demande de paiement ; ils ne déclenchent pas un débit automatique.</p></div>'+(data.telephone?'<p style="margin-top:18px">Téléphone : <strong>'+escapeHtml(data.telephone)+'</strong></p>':'')+(data.email?'<p>Email : <strong>'+escapeHtml(data.email)+'</strong></p>':'')+(wa?'<a class="btn btn-primary" style="width:100%;margin-top:18px" href="'+wa+'" target="_blank" rel="noopener">Contacter l’entreprise sur WhatsApp</a>':'')+'<p class="pro-muted" style="margin-top:18px;font-size:.78rem">Conservez la référence de la facture et vérifiez toujours la confirmation du paiement auprès du bénéficiaire.</p>';
+    target.innerHTML='<span class="badge" style="background:var(--emerald-light);color:var(--emerald-text)">DEMANDE DE PAIEMENT</span><h1 style="margin-top:16px">'+escapeHtml(data.entreprise||'Entreprise')+'</h1><p>Facture <strong>'+escapeHtml(data.facture)+'</strong></p><div class="payment-amount"><small>Montant demandé</small><strong>'+amount+' '+escapeHtml(data.devise)+'</strong></div><div class="payment-info"><div><span>Entreprise</span><strong>'+escapeHtml(data.entreprise||'—')+'</strong></div><div><span>Référence</span><strong>'+escapeHtml(data.facture)+'</strong></div><div><span>Solde de la facture</span><strong>'+Number(data.solde_facture||0).toLocaleString('fr-FR')+' '+escapeHtml(data.devise)+'</strong></div><div><span>Expire le</span><strong>'+escapeHtml(data.expiration?formatDate(data.expiration):'Sans expiration')+'</strong></div></div><div class="payment-note"><strong>Comment payer ?</strong><p style="margin:6px 0 0">Contactez l’entreprise pour obtenir les instructions de règlement par le moyen convenu. Ce lien et son QR code affichent une demande de paiement ; ils ne déclenchent pas un débit automatique.</p></div>'+(data.telephone?'<p style="margin-top:18px">Téléphone : <strong>'+escapeHtml(data.telephone)+'</strong></p>':'')+(data.email?'<p>Email : <strong>'+escapeHtml(data.email)+'</strong></p>':'')+(wa?'<a class="btn btn-primary" style="width:100%;margin-top:18px" href="'+wa+'" target="_blank" rel="noopener">Contacter l’entreprise sur WhatsApp</a>':'')+'<p class="pro-muted" style="margin-top:18px;font-size:.78rem">Conservez la référence de la facture et vérifiez toujours la confirmation du paiement auprès du bénéficiaire.</p>';
   }catch(err){target.innerHTML='<h2>Demande indisponible</h2><p>'+escapeHtml(err.message)+'</p>';}
 })();
 </script>
