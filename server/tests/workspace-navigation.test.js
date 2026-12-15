@@ -188,5 +188,19 @@ describe('Navigation et structure des pages métier', () => {
     }
   });
 
+  test('la synthèse OHADA affiche une évolution mensuelle issue des écritures réelles', () => {
+    const html = readPage('comptabilite.html');
+    assert.match(html, /id="accounting-evolution-chart"/);
+    assert.match(html, /function renderEvolutionChart\(rows\)/);
+    assert.match(html, /renderEvolutionChart\(entries\.ecritures\|\|\[\]\)/);
+    assert.match(html, /data-icon="trending-up"/);
+  });
+
+  test('les neuf modules professionnels affichent une icône SVG cohérente', () => {
+    const html = readPage('professionnel.html');
+    const launcher = html.match(/<section class="pro-module-launcher"[^>]*>([\s\S]*?)<\/section>/);
+    assert.ok(launcher);
+    assert.equal([...launcher[1].matchAll(/class="ic pro-module-launcher-icon" data-icon=/g)].length, 9);
+  });
 
 });
