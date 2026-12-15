@@ -369,3 +369,47 @@ body > .recurrent-invoice-modal {
 @media(hover:hover) and (pointer:fine){.pro-module-launcher-grid>a:hover{border-color:var(--emerald);background:var(--emerald-light)}}
 @media(max-width:1000px){.pro-module-launcher-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.pro-module-launcher-heading{align-items:flex-start;flex-direction:column}.pro-module-launcher-grid{grid-template-columns:minmax(0,1fr)}.pro-module-launcher-grid>a{min-height:68px}}
+
+
+/* Graphique d’évolution comptable : données réelles débit / crédit. */
+.accounting-evolution-card{margin:0 0 18px;padding:20px;min-width:0}
+.accounting-evolution-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.accounting-evolution-title-wrap{display:flex;align-items:center;gap:12px;min-width:0}
+.accounting-evolution-title-wrap h2{margin:0 0 4px;font-size:1rem}
+.accounting-evolution-title-wrap p{margin:0;color:var(--ink-soft);font-size:.8rem}
+.accounting-evolution-icon{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 auto;border-radius:12px;background:var(--emerald-light);color:var(--emerald)}
+.accounting-evolution-icon svg{width:22px;height:22px}
+.accounting-evolution-period{padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink-soft);font-size:.72rem;font-weight:750;white-space:nowrap}
+.accounting-evolution-chart{min-width:0}
+.accounting-chart-legend{display:flex;justify-content:flex-end;gap:18px;margin:0 8px 8px;color:var(--ink-soft);font-size:.76rem}
+.accounting-chart-legend span{display:flex;align-items:center;gap:7px}
+.accounting-legend-dot{width:9px;height:9px;border-radius:3px;display:inline-block}
+.accounting-chart-debit{fill:var(--emerald)}
+.accounting-chart-credit{fill:#8173d5}
+.accounting-evolution-svg{display:block;width:100%;height:auto;overflow:visible}
+.accounting-chart-gridline{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}
+.accounting-chart-axis-label,.accounting-chart-month{fill:var(--ink-soft);font-size:11px}
+.accounting-chart-month{font-size:12px;font-weight:700}
+.accounting-chart-bar{transition:opacity 120ms ease}
+.accounting-chart-bar:hover{opacity:.78}
+.accounting-chart-empty{display:flex;min-height:160px;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;text-align:center;border:1px dashed var(--line);border-radius:12px;color:var(--ink-soft)}
+.accounting-chart-empty svg{width:28px;height:28px;color:var(--emerald)}
+.accounting-chart-empty strong{color:var(--ink);font-size:.9rem}
+.accounting-chart-empty span{max-width:48ch;font-size:.8rem}
+.accounting-evolution-note{margin:10px 0 0;color:var(--ink-soft);font-size:.72rem}
+.accounting-quick-links a{gap:10px}
+.accounting-quick-links a>.ic{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:0 0 auto;border-radius:8px;background:var(--emerald-light);color:var(--emerald)}
+.accounting-quick-links a>.ic svg{width:17px;height:17px}
+.accounting-quick-links a>span{min-width:0}
+.pro-module-launcher-grid>a{align-items:flex-start}
+.pro-module-launcher-icon{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex:0 0 auto;border-radius:10px;background:var(--emerald-light);color:var(--emerald)}
+.pro-module-launcher-icon svg{width:18px;height:18px}
+@media(max-width:560px){
+  .accounting-evolution-card{padding:16px}
+  .accounting-evolution-heading{align-items:flex-start;flex-direction:column}
+  .accounting-evolution-title-wrap{align-items:flex-start}
+  .accounting-evolution-period{margin-left:54px}
+  .accounting-chart-legend{justify-content:flex-start;margin-left:6px}
+  .accounting-chart-axis-label{font-size:10px}
+  .accounting-chart-month{font-size:10px}
+}
