@@ -192,7 +192,7 @@ describe('Navigation et structure des pages métier', () => {
     const html = readPage('comptabilite.html');
     assert.match(html, /id="accounting-evolution-chart"/);
     assert.match(html, /async function loadAccountingEvolution\(\)/);
-    assert.match(html, /Api\.get\('\/pro\/accounting\/trial-balance\?from='/);
+    assert.match(html, /Api\.get\('\/pro\/accounting\/evolution\?from='/);
     assert.match(html, /renderEvolutionChart\(evolution\)/);
     assert.match(html, /data-icon="trending-up"/);
   });
