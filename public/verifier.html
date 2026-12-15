@@ -170,7 +170,7 @@
   }
 
   async function verifier() {
-    if (!id || !code || !/^\\d+$/.test(id) || !/^[a-f0-9]{10}$/i.test(code)) {
+    if (!id || !code || !/^[0-9]+$/.test(id) || !/^[a-f0-9]{10}$/i.test(code)) {
       card.innerHTML = `${stampHtml(false)}<h3>Lien invalide</h3><p style="color:var(--ink-soft);">Ce lien de vérification est incomplet ou invalide.</p>`;
       return;
     }
