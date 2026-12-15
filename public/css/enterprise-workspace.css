@@ -19,11 +19,11 @@
   text-decoration:none;white-space:nowrap;transition:background var(--dur-fast),color var(--dur-fast)
 }
 .group-section-nav a:focus-visible{
-  background:var(--emerald-light);color:var(--emerald)
+  background:var(--emerald-light);color:var(--emerald-text)
 }
 @media (hover: hover) and (pointer: fine) {
   .group-section-nav a:hover{
-    background:var(--emerald-light);color:var(--emerald)
+    background:var(--emerald-light);color:var(--emerald-text)
   }
 }
 .group-section-nav a:focus-visible{outline:2px solid var(--emerald);outline-offset:2px}
@@ -35,13 +35,13 @@
 .group-overview-heading h2{margin:0 0 5px;font-size:clamp(1.2rem,1.65vw,1.55rem)}
 .group-overview-heading p,.group-panel-heading p{margin:0;max-width:76ch}
 .group-section-eyebrow{
-  margin-bottom:6px;color:var(--emerald);font-size:.68rem;font-weight:800;
+  margin-bottom:6px;color:var(--emerald-text);font-size:.68rem;font-weight:800;
   letter-spacing:.1em;text-transform:uppercase
 }
 .group-status-chip{
   display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;padding:7px 11px;
   border:1px solid color-mix(in srgb,var(--emerald) 26%,var(--line));border-radius:999px;
-  background:var(--emerald-light);color:var(--emerald);font-size:.75rem;font-weight:750
+  background:var(--emerald-light);color:var(--emerald-text);font-size:.75rem;font-weight:750
 }
 .group-overview-kpis{
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:18px 0 6px
@@ -307,6 +307,8 @@ body.enterprise-console-shell .enterprise-console-topbar .app-topbar-localizatio
 
 @media (min-width: 901px) {
   body.enterprise-console-shell #app-sidebar.sidebar {
+    inset: 54px auto 0 0 !important;
+    height: calc(100vh - 54px) !important;
     top: 54px;
     bottom: 0;
     left: 0;
@@ -1438,56 +1440,56 @@ body.enterprise-console-shell {
   --enterprise-page-bg: var(--cream);
   --enterprise-page-text: var(--ink);
   --enterprise-surface: var(--paper);
-  --enterprise-surface-alt: #302e27;
+  --enterprise-surface-alt: #24263D;
   --enterprise-text-strong: var(--ink);
   --enterprise-text: var(--ink);
   --enterprise-muted: var(--ink-soft);
-  --enterprise-muted-soft: #c2baad;
+  --enterprise-muted-soft: var(--ink-soft);
   --enterprise-border: var(--line);
-  --enterprise-hover-bg: #34372f;
-  --enterprise-active-bg: #18382d;
-  --enterprise-active-text: #d7f0e3;
-  --enterprise-accent: #8cbfd8;
-  --enterprise-icon-bg: #18382d;
-  --enterprise-icon-text: #8ed0b1;
-  --enterprise-track: #454238;
-  --enterprise-link: #8cbfd8;
-  --enterprise-sidebar-bg: #161638;
-  --enterprise-sidebar-text: #d6cfc3;
-  --enterprise-sidebar-muted: #a9a397;
-  --enterprise-sidebar-border: #48443a;
-  --enterprise-sidebar-hover: #302e27;
-  --enterprise-sidebar-active: #18382d;
-  --enterprise-sidebar-active-text: #d7f0e3;
-  --enterprise-sidebar-icon: #8ed0b1;
+  --enterprise-hover-bg: #24263D;
+  --enterprise-active-bg: #173D2B;
+  --enterprise-active-text: #D7F0E3;
+  --enterprise-accent: #8CBFD8;
+  --enterprise-icon-bg: #173D2B;
+  --enterprise-icon-text: #8ED0B1;
+  --enterprise-track: #343650;
+  --enterprise-link: #8CBFD8;
+  --enterprise-sidebar-bg: var(--paper);
+  --enterprise-sidebar-text: var(--ink-soft);
+  --enterprise-sidebar-muted: var(--ink-soft);
+  --enterprise-sidebar-border: var(--line);
+  --enterprise-sidebar-hover: #24263D;
+  --enterprise-sidebar-active: #173D2B;
+  --enterprise-sidebar-active-text: #D7F0E3;
+  --enterprise-sidebar-icon: #8ED0B1;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) body.enterprise-console-shell {
     --enterprise-page-bg: var(--cream);
     --enterprise-page-text: var(--ink);
     --enterprise-surface: var(--paper);
-    --enterprise-surface-alt: #302e27;
+    --enterprise-surface-alt: #24263D;
     --enterprise-text-strong: var(--ink);
     --enterprise-text: var(--ink);
     --enterprise-muted: var(--ink-soft);
-    --enterprise-muted-soft: #c2baad;
+    --enterprise-muted-soft: var(--ink-soft);
     --enterprise-border: var(--line);
-    --enterprise-hover-bg: #34372f;
-    --enterprise-active-bg: #18382d;
-    --enterprise-active-text: #d7f0e3;
-    --enterprise-accent: #8cbfd8;
-    --enterprise-icon-bg: #18382d;
-    --enterprise-icon-text: #8ed0b1;
-    --enterprise-track: #454238;
-    --enterprise-link: #8cbfd8;
-    --enterprise-sidebar-bg: #161638;
-    --enterprise-sidebar-text: #d6cfc3;
-    --enterprise-sidebar-muted: #a9a397;
-    --enterprise-sidebar-border: #48443a;
-    --enterprise-sidebar-hover: #302e27;
-    --enterprise-sidebar-active: #18382d;
-    --enterprise-sidebar-active-text: #d7f0e3;
-    --enterprise-sidebar-icon: #8ed0b1;
+    --enterprise-hover-bg: #24263D;
+    --enterprise-active-bg: #173D2B;
+    --enterprise-active-text: #D7F0E3;
+    --enterprise-accent: #8CBFD8;
+    --enterprise-icon-bg: #173D2B;
+    --enterprise-icon-text: #8ED0B1;
+    --enterprise-track: #343650;
+    --enterprise-link: #8CBFD8;
+    --enterprise-sidebar-bg: var(--paper);
+    --enterprise-sidebar-text: var(--ink-soft);
+    --enterprise-sidebar-muted: var(--ink-soft);
+    --enterprise-sidebar-border: var(--line);
+    --enterprise-sidebar-hover: #24263D;
+    --enterprise-sidebar-active: #173D2B;
+    --enterprise-sidebar-active-text: #D7F0E3;
+    --enterprise-sidebar-icon: #8ED0B1;
   }
 }
 body.enterprise-console-shell {
@@ -1712,7 +1714,7 @@ body.enterprise-console-shell #app-sidebar .sidebar-logout {
 }
 :root[data-theme="dark"] body.enterprise-console-shell #app-sidebar .nav-item.active .ic,
 :root[data-theme="dark"] body.enterprise-console-shell #app-sidebar .nav-item.active:hover .ic {
-  color: var(--emerald) !important;
+  color: var(--emerald-text) !important;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell #app-sidebar .nav-item.active,
@@ -1723,7 +1725,7 @@ body.enterprise-console-shell #app-sidebar .sidebar-logout {
   }
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell #app-sidebar .nav-item.active .ic,
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell #app-sidebar .nav-item.active:hover .ic {
-    color: var(--emerald) !important;
+    color: var(--emerald-text) !important;
   }
 }
 
@@ -1772,7 +1774,7 @@ body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-item.active
   color: var(--ink-soft) !important;
 }
 :root[data-theme="dark"] body.enterprise-console-shell #app-sidebar.sidebar .nav-item:not(.active) .ic {
-  color: var(--emerald) !important;
+  color: var(--emerald-text) !important;
   background: transparent !important;
 }
 :root[data-theme="dark"] body.enterprise-console-shell #app-sidebar .nav-group-label,
@@ -1783,7 +1785,7 @@ body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-item.active
   :root[data-theme="dark"] body.enterprise-console-shell #app-sidebar.sidebar .nav-item:not(.active):hover,
   :root[data-theme="dark"] body.enterprise-console-shell #app-sidebar.sidebar .nav-item:not(.active):focus-visible {
     border-color: var(--line) !important;
-    background: #302e27 !important;
+    background: #24263D !important;
     color: var(--ink) !important;
   }
 }
@@ -1794,7 +1796,7 @@ body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-item.active
     color: var(--ink-soft) !important;
   }
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell #app-sidebar.sidebar .nav-item:not(.active) .ic {
-    color: var(--emerald) !important;
+    color: var(--emerald-text) !important;
     background: transparent !important;
   }
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell #app-sidebar .nav-group-label,
@@ -1816,7 +1818,7 @@ body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-item.active
    héritaient encore d'une ancienne couleur bleu-gris définie dans style.css. */
 :root[data-theme="dark"] body.enterprise-console-shell aside#app-sidebar.sidebar nav#app-navigation a.nav-item:not(.active),
 :root[data-theme="dark"] body.enterprise-console-shell aside#app-sidebar.sidebar nav#app-navigation a.nav-item:not(.active) .nav-label {
-  color: #D6CFC3 !important;
+  color: var(--ink-soft) !important;
 }
 :root[data-theme="dark"] body.enterprise-console-shell aside#app-sidebar.sidebar nav#app-navigation a.nav-item:not(.active) .ic {
   color: #8ED0B1 !important;
@@ -1825,7 +1827,7 @@ body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-item.active
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell aside#app-sidebar.sidebar nav#app-navigation a.nav-item:not(.active),
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell aside#app-sidebar.sidebar nav#app-navigation a.nav-item:not(.active) .nav-label {
-    color: #D6CFC3 !important;
+    color: var(--ink-soft) !important;
   }
   :root:not([data-theme="light"]):not([data-theme="dark"]) body.enterprise-console-shell aside#app-sidebar.sidebar nav#app-navigation a.nav-item:not(.active) .ic {
     color: #8ED0B1 !important;

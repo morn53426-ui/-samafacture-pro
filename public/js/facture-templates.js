@@ -1334,21 +1334,24 @@ function createFactureTemplates(helpers) {
           (companyContact ? ' · ' + companyContact : '') + '</div><div style="margin-top:13px;font-size:.65rem;font-weight:800;letter-spacing:.22em;">' +
           documentName + ' · ' + documentRef + '</div></div>';
       }
+      // Les libellés de métadonnées et de client utilisent l'encre principale, jamais la couleur
+      // d'accent : sur les fonds pastel des modèles Imperial, Panorama, Groupe et Majesté,
+      // l'accent tombe sous 3:1. Les filets et bordures conservent l'accent décoratif.
       const metaCards = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 21px;">' +
         '<div style="padding:11px 12px;background:' + config.pale + ';border:1px solid ' + config.line +
-        ';"><div style="color:' + config.accent + ';font-size:.58rem;font-weight:800;letter-spacing:.1em;">DATE D’ÉMISSION</div>' +
+        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:800;letter-spacing:.1em;">DATE D’ÉMISSION</div>' +
         '<strong style="display:block;margin-top:6px;color:' + config.primary + ';font-size:.78rem;">' +
         formatDate(facture.date_emission) + '</strong></div>' +
         '<div style="padding:11px 12px;background:' + config.pale + ';border:1px solid ' + config.line +
-        ';"><div style="color:' + config.accent + ';font-size:.58rem;font-weight:800;letter-spacing:.1em;">' +
+        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:800;letter-spacing:.1em;">' +
         (isDevis ? 'VALIDITÉ DU DEVIS' : 'ÉCHÉANCE') + '</div><strong style="display:block;margin-top:6px;color:' +
         config.primary + ';font-size:.78rem;">' + formatDate(facture.date_echeance) + '</strong></div>' +
         '<div style="padding:11px 12px;background:' + config.pale + ';border:1px solid ' + config.line +
-        ';"><div style="color:' + config.accent + ';font-size:.58rem;font-weight:800;letter-spacing:.1em;">STATUT</div>' +
+        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:800;letter-spacing:.1em;">STATUT</div>' +
         '<div style="margin-top:5px;">' + statutBadge(facture.statut) + '</div></div></div>';
       const client = '<div style="margin-bottom:21px;padding:14px 16px;background:' +
         (config.clientBackground || config.pale) + ';border:1px solid ' + config.line + ';border-left:4px solid ' +
-        config.accent + ';"><div style="margin-bottom:7px;color:' + config.accent +
+        config.accent + ';"><div style="margin-bottom:7px;color:' + config.primary +
         ';font-size:.62rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;">' +
         (config.clientLabel || 'FACTURÉ À') + '</div>' + clientBlockHtml(facture) + '</div>';
       const table = '<table><thead><tr><th style="background:' + config.primary +

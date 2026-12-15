@@ -1094,8 +1094,21 @@ input[type=checkbox]:disabled, input[type=radio]:disabled { cursor: not-allowed;
 .stamp.stamp-clay { border-color: var(--clay); color: var(--clay); }
 
 .invoice-doc {
+  /* Le papier de la facture ne suit jamais le thème de l'application : il doit rester
+     identique à l'écran et à l'impression. On réinitialise localement les variables
+     pour que les modèles qui utilisent var(--ink), var(--navy-950)… restent lisibles. */
+  --navy-950: #24211D; --navy-900: #302C26; --navy-800: #403A32; --navy-700: #514A40;
+  --ink: #24211D; --ink-soft: #655E55; --line: #E6DED2;
+  --paper: #FFFEFC; --cream: #F7F4EE;
+  --emerald: #087A57; --emerald-light: #E5F1E9;
+  --gold: #96713E; --gold-light: #F1EBDD;
+  --clay: #B64D48; --clay-light: #F6E9E5;
+  --structural-dark-1: #272722; --structural-dark-2: #302F29;
+  --surface-muted: #F2EFE8;
+  --emerald-text: #066144; --gold-text: #7A5A2E; --clay-text: #A13D3A;
   background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 40px;
   box-shadow: var(--shadow-md);
+  color: #24211D;
 }
 .invoice-doc .head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; }
 .invoice-doc table { border-radius: 8px; overflow: hidden; }
@@ -3833,6 +3846,7 @@ thead th { background: #F2F6FD; color: #52627D; }
     border:0;
     text-align:left !important;
     font-size:.76rem;
+    white-space:normal;
     overflow-wrap:anywhere;
   }
   .dashboard-table tbody td::before {
@@ -3930,15 +3944,26 @@ thead th { background: #F2F6FD; color: #52627D; }
 
 
 /* Tableau d'encaissements : les montants restent sur une ligne, même avec de gros totaux. */
-.dashboard-table {
-  min-width:620px !important;
-  table-layout:fixed;
+@media (min-width: 641px) {
+  .dashboard-table {
+    min-width:620px !important;
+    table-layout:fixed;
+  }
+  .dashboard-table th:nth-child(1) { width:20%; }
+  .dashboard-table th:nth-child(2) { width:22%; }
+  .dashboard-table th:nth-child(3) { width:17%; }
+  .dashboard-table th:nth-child(4) { width:16%; }
+  .dashboard-table th:nth-child(5) { width:25%; }
+  /* Le numéro, la date et le statut ne doivent jamais se couper au milieu d'un mot
+     (« 14/12/202 » + « 6 »). Seul le nom du client peut passer à la ligne. */
+  .dashboard-table td:nth-child(1),
+  .dashboard-table td:nth-child(3),
+  .dashboard-table td:nth-child(4) {
+    white-space:nowrap !important;
+    overflow-wrap:normal;
+    word-break:normal;
+  }
 }
-.dashboard-table th:nth-child(1) { width:18%; }
-.dashboard-table th:nth-child(2) { width:25%; }
-.dashboard-table th:nth-child(3) { width:16%; }
-.dashboard-table th:nth-child(4) { width:15%; }
-.dashboard-table th:nth-child(5) { width:26%; }
 .dashboard-table td:nth-child(5) {
   white-space:nowrap !important;
   overflow-wrap:normal;
@@ -5033,6 +5058,9 @@ tbody td { border-color: #ECE6DC; }
   letter-spacing: .02em !important;
   text-transform: none !important;
 }
+/* Le panneau de connexion garde un fond bleu nuit dans les deux thèmes :
+   son sur-titre doit rester clair, pas hériter de l'encre du thème courant. */
+.auth-slide-caption .eyebrow { color: #A9F0D5; }
 thead th, .workspace-data-card th {
   text-transform: none !important;
   letter-spacing: normal !important;
@@ -8873,4 +8901,17 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     white-space: normal !important;
     overflow-wrap: anywhere !important;
   }
+}
+
+/* Documents papier : les badges de statut gardent les couleurs claires même quand
+   l'application est en thème sombre. Le papier reste identique à l'impression. */
+:root[data-theme="dark"] .invoice-doc .badge-payee { color: #066144 !important; }
+:root[data-theme="dark"] .invoice-doc .badge-attente { color: #76501E; }
+:root[data-theme="dark"] .invoice-doc .badge-retard { color: #A9413C; }
+:root[data-theme="dark"] .invoice-doc .badge-annulee { color: #655E55; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .invoice-doc .badge-payee { color: #066144 !important; }
+  :root:not([data-theme="light"]) .invoice-doc .badge-attente { color: #76501E; }
+  :root:not([data-theme="light"]) .invoice-doc .badge-retard { color: #A9413C; }
+  :root:not([data-theme="light"]) .invoice-doc .badge-annulee { color: #655E55; }
 }
