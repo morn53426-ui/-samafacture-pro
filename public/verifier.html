@@ -10,6 +10,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <link rel="stylesheet" href="css/style.css" />
+<style>
+  /* Le sélecteur de thème reste hors de la carte de vérification, même sur mobile. */
+  .theme-toggle-flottant {
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+    bottom: auto;
+    left: auto;
+  }
+</style>
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#29265E" />
 <link rel="icon" type="image/png" href="images/icon-192.png" />
