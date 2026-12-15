@@ -393,6 +393,27 @@ function fixtureFor(pathname, fixtures, requestUrl) {
       { id: 2, code: 'BQ', libelle: 'Journal de banque', actif: 1 }
     ]
   };
+  if (pathname === '/api/pro/accounting/evolution') {
+    const from = requestUrl?.searchParams.get('from') || null;
+    const to = requestUrl?.searchParams.get('to') || null;
+    if (!from || !to || DATASET === 'empty') return { evolution: [] };
+    const first = new Date(from.slice(0, 7) + '-01T00:00:00');
+    const last = new Date(to.slice(0, 7) + '-01T00:00:00');
+    const evolution = [];
+    for (const month = new Date(first); month <= last; month.setMonth(month.getMonth() + 1)) {
+      const monthNumber = month.getMonth() + 1;
+      const scale = 1 + (monthNumber % 6) / 10;
+      const base = DATASET === 'normal' ? 250000 : 99999999999;
+      const total = Number((base * scale).toFixed(2));
+      evolution.push({
+        periode: month.getFullYear() + '-' + String(monthNumber).padStart(2, '0'),
+        total_debit: total,
+        total_credit: total,
+        nombre_ecritures: 1
+      });
+    }
+    return { evolution, periode: { from, to } };
+  }
   if (pathname === '/api/pro/accounting/trial-balance') {
     const from = requestUrl?.searchParams.get('from') || null;
     const to = requestUrl?.searchParams.get('to') || null;
