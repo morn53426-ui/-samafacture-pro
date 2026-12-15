@@ -154,7 +154,7 @@ describe('Navigation et structure des pages métier', () => {
       assert.ok(html.includes('data-accounting-panel="' + view + '"'),
         'La vue ' + view + ' doit disposer d’un panneau dédié.');
     }
-  });;
+  });
   test('l’espace professionnel relie les domaines aux modules OHADA et Achats existants', () => {
     const html = readPage('professionnel.html');
     const navStart = html.indexOf('<nav class="pro-workspace-guide"');
@@ -174,5 +174,19 @@ describe('Navigation et structure des pages métier', () => {
       assert.ok(fs.existsSync(path.join(PUBLIC_DIR, destination.split('?')[0])), 'La page ' + destination + ' doit exister.');
     }
   });
+  test('tous les modules professionnels historiques restent accessibles depuis la vue d’ensemble', () => {
+    const html = readPage('professionnel.html');
+    const launcher = html.match(/<section class="pro-module-launcher"[^>]*>([\s\S]*?)<\/section>/);
+    assert.ok(launcher, 'La vue d’ensemble doit proposer un accès aux modules opérationnels.');
+    const links = [...launcher[1].matchAll(/href="professionnel\.html\?view=([^"]+)"/g)].map(match => match[1]);
+    for (const id of [
+      'pro-sales','pro-clients','pro-payments','pro-management','pro-documents',
+      'pro-reports','pro-automation','pro-integrations','pro-audit'
+    ]) {
+      assert.ok(links.includes(id), 'Le module ' + id + ' doit rester accessible.');
+      assert.ok(html.includes('data-professional-panel="' + id + '"'), 'Le panneau ' + id + ' doit être conservé.');
+    }
+  });
+
 
 });
