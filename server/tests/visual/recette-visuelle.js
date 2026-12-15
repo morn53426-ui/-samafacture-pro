@@ -35,6 +35,7 @@ const PAGES = [
   { name: 'devis', file: 'devis.html', ready: '#devis-body tr', responsiveTable: '#devis-body' },
   { name: 'depenses', file: 'depenses.html', ready: '#depenses-body tr', responsiveTable: '#depenses-body' },
   { name: 'rapports', file: 'rapports.html', ready: '#table-body tr', charts: ['chart-ventes'], responsiveTable: '#table-body' },
+  { name: 'comptabilite', file: 'comptabilite.html', ready: '#accounting-evolution-chart' },
   { name: 'finances', file: 'finances.html', ready: '#stat-prevision', charts: ['chart-finances'] },
   { name: 'parametres', file: 'parametres.html', ready: '[data-template-card="classique"]' },
   { name: 'professionnel', file: 'professionnel.html', ready: '#pro-sales' },
@@ -295,7 +296,7 @@ const CHART_STUB = [
   '})();'
 ].join('\n');
 
-function fixtureFor(pathname, fixtures) {
+function fixtureFor(pathname, fixtures, requestUrl) {
   if (pathname === '/api/pro/warehouses') return { entrepots: [
     { id: 1, code: 'PRINCIPAL', nom: 'Magasin principal', actif: 1, par_defaut: 1 },
     { id: 2, code: 'SECONDAIRE', nom: 'Dépôt secondaire', actif: 1, par_defaut: 0 }
@@ -381,6 +382,35 @@ function fixtureFor(pathname, fixtures) {
       tva_collectee: DATASET === 'empty' ? 0 : (DATASET === 'normal' ? 36000 : 777777777777.77)
     };
   }
+  if (pathname === '/api/pro/accounting/config') return {
+    comptes: [
+      { id: 1, code: '411', libelle: 'Clients', classe: 4, nature: 'debit', lettrable: true, actif: 1 },
+      { id: 2, code: '701', libelle: 'Ventes de marchandises', classe: 7, nature: 'credit', lettrable: false, actif: 1 },
+      { id: 3, code: '521', libelle: 'Banques locales', classe: 5, nature: 'debit', lettrable: true, actif: 1 }
+    ],
+    journaux: [
+      { id: 1, code: 'VE', libelle: 'Journal des ventes', actif: 1 },
+      { id: 2, code: 'BQ', libelle: 'Journal de banque', actif: 1 }
+    ]
+  };
+  if (pathname === '/api/pro/accounting/trial-balance') {
+    const from = requestUrl?.searchParams.get('from') || null;
+    const to = requestUrl?.searchParams.get('to') || null;
+    const month = from ? Number(from.slice(5, 7)) || 1 : 1;
+    const scale = 1 + (month % 6) / 10;
+    const base = DATASET === 'empty' ? 0 : (DATASET === 'normal' ? 250000 : 99999999999);
+    const total = Number((base * scale).toFixed(2));
+    return {
+      balance: [],
+      total_debit: total,
+      total_credit: total,
+      equilibree: true,
+      periode: { from, to }
+    };
+  }
+  if (pathname === '/api/pro/accounting/entries') return { ecritures: [] };
+  if (pathname === '/api/pro/accounting/mappings') return { correspondances: [], categories_depenses: [] };
+  if (pathname === '/api/pro/payments') return { paiements: [] };
   if (pathname === '/api/pro/company-group') return {
     groupe: { id: 1, nom: 'Groupe de démonstration', actif: true },
     societes: [
@@ -575,7 +605,7 @@ async function preparePage(browser, baseUrl, fixtures, reduceMotion, apiFailures
         if (request.method() === 'POST' && requestUrl.pathname === '/api/factures') {
           response = { facture: { id: 987, numero: 'FAC-VISUAL-0987' } };
         } else {
-          response = fixtureFor(requestUrl.pathname, fixtures);
+          response = fixtureFor(requestUrl.pathname, fixtures, requestUrl);
         }
         if (requestUrl.pathname === '/api/auth/me' && response.user) {
           // Permet à la recette d'exercer explicitement chaque modèle sans modifier
@@ -1516,6 +1546,39 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       pageDefinition.name + ' : aucun voile de navigation ne doit masquer le contenu desktop.');
   }
 
+
+  if (pageDefinition.name === 'comptabilite') {
+    const chartSelector = DATASET === 'empty'
+      ? '#accounting-evolution-chart .accounting-chart-empty'
+      : '#accounting-evolution-chart svg.accounting-evolution-svg';
+    await page.waitForSelector(chartSelector, { timeout: 15000 });
+    const chart = await page.evaluate(() => {
+      const card = document.querySelector('.accounting-evolution-card');
+      const svg = card?.querySelector('svg.accounting-evolution-svg');
+      const rect = svg?.getBoundingClientRect();
+      return {
+        visible: Boolean(card && rect && rect.width > 0 && rect.height > 0),
+        bars: svg ? svg.querySelectorAll('rect.accounting-chart-bar').length : 0,
+        legendItems: card?.querySelectorAll('.accounting-chart-legend > span').length || 0,
+        cardWidth: card?.getBoundingClientRect().width || 0,
+        chartWidth: rect?.width || 0,
+        viewportWidth: window.innerWidth,
+        bodyWidth: document.documentElement.scrollWidth
+      };
+    });
+    if (DATASET === 'empty') {
+      assert.ok(await page.$('#accounting-evolution-chart .accounting-chart-empty'),
+        'Un jeu de données vide ne doit pas fabriquer de graphique.');
+    } else {
+      assert.equal(chart.visible, true, 'Le graphique comptable doit être rendu et visible.');
+      assert.equal(chart.bars, 12, 'Le graphique doit afficher deux séries pour chacun des six mois.');
+      assert.equal(chart.legendItems, 2, 'La légende doit distinguer les débits et les crédits.');
+      assert.ok(chart.chartWidth <= chart.cardWidth + 1,
+        'Le graphique doit rester dans sa carte sur chaque largeur : ' + JSON.stringify(chart));
+      assert.ok(chart.bodyWidth <= chart.viewportWidth + 1,
+        'Le graphique ne doit pas créer de débordement horizontal : ' + JSON.stringify(chart));
+    }
+  }
 
   if (pageDefinition.name === 'groupe-entreprise' && viewport.width >= 901 && viewport.width <= 1100) {
     const toolbar = navigationGeometry.enterpriseToolbar;
