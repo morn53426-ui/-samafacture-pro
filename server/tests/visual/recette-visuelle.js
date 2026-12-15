@@ -6047,9 +6047,9 @@ async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots)
     });
     assert.equal(publicInvoice.stamp, 'FACTURE AUTHENTIQUE');
     assert.equal(publicInvoice.heading, 'Document authentique');
-    assert.equal(publicInvoice.total.replace(/\\D/g, ''), '11800');
-    assert.equal(publicInvoice.paid.replace(/\\D/g, ''), '3500');
-    assert.equal(publicInvoice.balance.replace(/\\D/g, ''), '8300');
+    assert.equal(publicInvoice.total.replace(/\D/g, ''), '11800');
+    assert.equal(publicInvoice.paid.replace(/\D/g, ''), '3500');
+    assert.equal(publicInvoice.balance.replace(/\D/g, ''), '8300');
     assert.equal(publicInvoice.partialPayment, true);
     assert.ok(Number.isFinite(Date.parse(publicInvoice.verificationTimestamp)),
       'La page QR doit afficher un horodatage de vérification valide.');
