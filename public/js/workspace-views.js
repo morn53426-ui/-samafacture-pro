@@ -77,6 +77,7 @@
       document.querySelectorAll('[data-settings-panel]').forEach(el=>el.hidden=el.dataset.settingsPanel!==req);
       const nav=document.querySelector('.settings-section-nav');if(nav)nav.hidden=true;
       const save=document.querySelector('[data-settings-save]');if(save)save.hidden=req!=='company'&&req!=='parameters';
+      const formCard=document.querySelector('.settings-main-card');if(formCard)formCard.hidden=req==='subscription'||req==='reset';
       heading(...views[req]);
     }
   }
