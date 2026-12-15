@@ -501,9 +501,7 @@ async function downloadAuditExport(format) {
   if (!can('audit.export')) return;
   const button = el(format === 'pdf' ? 'audit-export-pdf' : 'audit-export-csv');
   const params = auditFilterParams();
-  const headers = { Authorization: 'Bearer ' + Api.token() };
-  const selectedOwner = localStorage.getItem('sf_company_owner');
-  if (selectedOwner) headers['X-SF-Company-Owner'] = selectedOwner;
+  const headers = Api.authHeaders({ companyOwner: true, csrf: false });
   button.disabled = true;
   try {
     const response = await fetch('/api/pro/audit-events/export.' + format + '?' + params.toString(), {
@@ -749,9 +747,7 @@ async function testWebhook(id) {
 }
 async function downloadDocument(id) {
   try {
-    const headers = { 'Authorization': 'Bearer ' + Api.token(), 'X-Requested-With': 'SamaFacturePro' };
-    const companyOwner = localStorage.getItem('sf_company_owner');
-    if (companyOwner) headers['X-SF-Company-Owner'] = companyOwner;
+    const headers = Api.authHeaders({ companyOwner: true });
     const response = await fetch(API_BASE + '/pro/documents/' + id + '/download', { headers });
     if (!response.ok) throw new Error('Téléchargement impossible.');
     const blob = await response.blob();
