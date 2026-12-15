@@ -1168,10 +1168,10 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
   }
   if (pageDefinition.name === 'professionnel') {
     const workspaceUi = await page.evaluate(() => {
-      const links = [...document.querySelectorAll('#pro-sections a[href^="#"]')];
+      const links = [...document.querySelectorAll('.pro-module-launcher-grid a[data-professional-view-link^="pro-"]')];
       return {
         linkCount: links.length,
-        targets: links.map(link => Boolean(document.querySelector(link.getAttribute('href')))),
+        targets: links.map(link => Boolean(document.getElementById(link.dataset.professionalViewLink))),
         mainLandmark: Boolean(document.querySelector('main#main-content')),
         skipLink: Boolean(document.querySelector('.workspace-skip-link[href="#main-content"]')),
         moduleRegion: Boolean(document.querySelector('#pro-modules[role="region"][aria-label]'))
