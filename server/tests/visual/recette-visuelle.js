@@ -296,6 +296,30 @@ const CHART_STUB = [
 ].join('\n');
 
 function fixtureFor(pathname, fixtures) {
+  if (pathname === '/api/public/verifier/987/0123456789') return {
+    type: 'facture',
+    numero: 'FAC-VISUAL-0987',
+    date_emission: '2026-11-15',
+    total: 11800,
+    devise: 'EUR',
+    statut: 'en_attente',
+    montant_paye: 3500,
+    solde_restant: 8300,
+    verifie_le: '2026-12-15T17:55:00.000Z',
+    entreprise: 'SamaFacture — Société de test'
+  };
+  if (pathname === '/api/public/verifier/988/0123456789') return {
+    type: 'devis',
+    numero: 'DV-VISUAL-0988',
+    date_emission: '2026-11-15',
+    total: 25000,
+    devise: 'FCFA',
+    statut: 'en_attente',
+    montant_paye: 0,
+    solde_restant: null,
+    verifie_le: '2026-12-15T17:56:00.000Z',
+    entreprise: 'SamaFacture — Société de test'
+  };
   if (pathname === '/api/pro/warehouses') return { entrepots: [
     { id: 1, code: 'PRINCIPAL', nom: 'Magasin principal', actif: 1, par_defaut: 1 },
     { id: 2, code: 'SECONDAIRE', nom: 'Dépôt secondaire', actif: 1, par_defaut: 0 }
@@ -569,6 +593,31 @@ async function preparePage(browser, baseUrl, fixtures, reduceMotion, apiFailures
             status: apiFailure.status || 503,
             contentType: 'application/json',
             body: JSON.stringify(apiFailure.body || { error: 'Service temporairement indisponible' })
+          }).catch(() => {});
+          return;
+        }
+        const refererPath = (() => {
+          try { return new URL(request.headers().referer || '').pathname; }
+          catch (_) { return ''; }
+        })();
+        const fromQrVerificationPage = refererPath === '/verifier.html';
+        const hasVisualAuthorization = request.headers().authorization === 'Bearer visual-recette-token';
+        if (fromQrVerificationPage &&
+            /^\/api\/factures\/987(?:\/pdf)?$/.test(requestUrl.pathname) &&
+            !hasVisualAuthorization) {
+          request.respond({
+            status: 401,
+            contentType: 'application/json',
+            body: JSON.stringify({ error: 'Non autorisé' })
+          }).catch(() => {});
+          return;
+        }
+        if (fromQrVerificationPage && requestUrl.pathname === '/api/factures/987/pdf') {
+          request.respond({
+            status: 200,
+            contentType: 'application/pdf',
+            headers: { 'Content-Disposition': 'attachment; filename="facture-987.pdf"' },
+            body: Buffer.from('%PDF-1.4\\n% fixture de recette visuelle\\n%%EOF')
           }).catch(() => {});
           return;
         }
@@ -5955,6 +6004,164 @@ async function verifyTopbarMobileTouch(browser, baseUrl, fixtures) {
   }
 }
 
+async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots) {
+  const page = await preparePage(browser, baseUrl, fixtures, false);
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+
+  try {
+    await page.setViewport({ width: 320, height: 812, deviceScaleFactor: 1 });
+    await page.evaluate(() => localStorage.removeItem('sf_token'));
+    await page.goto(baseUrl + '/verifier.html?id=987&code=0123456789', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => {
+      const text = document.getElementById('result-card')?.innerText || '';
+      return text.includes('FACTURE AUTHENTIQUE') &&
+        text.includes('réservé à une session autorisée');
+    }, { timeout: 15000 });
+
+    const publicInvoice = await page.evaluate(() => {
+      const card = document.getElementById('result-card');
+      const lineValue = label => {
+        const row = Array.from(card.querySelectorAll('div')).find(element =>
+          element.children.length === 2 &&
+          element.children[0].tagName === 'SPAN' &&
+          element.children[0].textContent.trim() === label
+        );
+        return row?.children[1]?.textContent.trim() || '';
+      };
+      const rect = card.getBoundingClientRect();
+      return {
+        stamp: card.querySelector('[role="status"] strong')?.textContent.trim() || '',
+        heading: card.querySelector('h1')?.textContent.trim() || '',
+        total: lineValue('Montant total'),
+        paid: lineValue('Montant déjà payé'),
+        balance: lineValue('Solde restant'),
+        partialPayment: card.innerText.includes('Paiement partiel'),
+        verificationTimestamp: card.querySelector('time[datetime]')?.getAttribute('datetime') || '',
+        downloadButtonVisible: Boolean(card.querySelector('button')),
+        restrictedMessage: card.innerText.includes('réservé à une session autorisée'),
+        cardWithinViewport: rect.left >= -1 && rect.right <= window.innerWidth + 1,
+        horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 1 ||
+          document.body.scrollWidth > window.innerWidth + 1
+      };
+    });
+    assert.equal(publicInvoice.stamp, 'FACTURE AUTHENTIQUE');
+    assert.equal(publicInvoice.heading, 'Document authentique');
+    assert.equal(publicInvoice.total.replace(/\\D/g, ''), '11800');
+    assert.equal(publicInvoice.paid.replace(/\\D/g, ''), '3500');
+    assert.equal(publicInvoice.balance.replace(/\\D/g, ''), '8300');
+    assert.equal(publicInvoice.partialPayment, true);
+    assert.ok(Number.isFinite(Date.parse(publicInvoice.verificationTimestamp)),
+      'La page QR doit afficher un horodatage de vérification valide.');
+    assert.equal(publicInvoice.downloadButtonVisible, false,
+      'Le code QR seul ne doit pas afficher le téléchargement du PDF original.');
+    assert.equal(publicInvoice.restrictedMessage, true);
+    assert.equal(publicInvoice.cardWithinViewport, true,
+      'La carte de vérification doit tenir sur un écran de 320 px : ' + JSON.stringify(publicInvoice));
+    assert.equal(publicInvoice.horizontalOverflow, false,
+      'La page publique de vérification QR ne doit pas déborder horizontalement sur mobile.');
+
+    const pdfWithoutSessionStatus = await page.evaluate(async () => {
+      const response = await fetch('/api/factures/987/pdf', {
+        method: 'GET',
+        headers: { Accept: 'application/pdf' },
+        credentials: 'same-origin'
+      });
+      return response.status;
+    });
+    assert.equal(pdfWithoutSessionStatus, 401,
+      'Le téléchargement du PDF doit rester refusé sans session autorisée.');
+    await page.screenshot({
+      path: path.join(screenshots, 'verifier-qr-facture-sans-session-mobile-320.png'),
+      fullPage: true
+    });
+
+    await page.evaluate(() => localStorage.setItem('sf_token', 'visual-recette-token'));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#result-card button.btn-outline', { timeout: 15000 });
+    const authorizedButton = await page.$eval('#result-card button.btn-outline', button => button.textContent.trim());
+    assert.equal(authorizedButton, 'Télécharger la facture originale');
+    await page.click('#result-card button.btn-outline');
+    await page.waitForFunction(() =>
+      document.querySelector('#result-card button.btn-outline')?.textContent.trim() === 'Téléchargement lancé',
+    { timeout: 10000 });
+    await page.screenshot({
+      path: path.join(screenshots, 'verifier-qr-facture-session-autorisee-mobile-320.png'),
+      fullPage: true
+    });
+
+    await page.evaluate(() => localStorage.removeItem('sf_token'));
+    await page.goto(baseUrl + '/verifier.html?id=987&code=badcode', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#result-card h1', { timeout: 10000 });
+    const invalidQrHeading = await page.$eval('#result-card h1', heading => heading.textContent.trim());
+    assert.equal(invalidQrHeading, 'Lien invalide',
+      'Un QR mal formé doit recevoir un état d’erreur clairement identifié.');
+
+    await page.goto(baseUrl + '/verifier.html?id=988&code=0123456789', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => {
+      const text = document.getElementById('result-card')?.innerText || '';
+      return text.includes('DEVIS AUTHENTIQUE') &&
+        text.includes('Montant proposé') &&
+        text.includes('réservé à une session autorisée');
+    }, { timeout: 15000 });
+    const publicQuote = await page.evaluate(() => {
+      const card = document.getElementById('result-card');
+      return {
+        stamp: card.querySelector('[role="status"] strong')?.textContent.trim() || '',
+        proposedAmountVisible: card.innerText.includes('Montant proposé'),
+        paidAmountVisible: card.innerText.includes('Montant déjà payé'),
+        balanceVisible: card.innerText.includes('Solde restant')
+      };
+    });
+    assert.equal(publicQuote.stamp, 'DEVIS AUTHENTIQUE');
+    assert.equal(publicQuote.proposedAmountVisible, true);
+    assert.equal(publicQuote.paidAmountVisible, false,
+      'Un devis ne doit pas afficher un montant payé.');
+    assert.equal(publicQuote.balanceVisible, false,
+      'Un devis ne doit pas afficher un solde restant fictif.');
+    await page.screenshot({
+      path: path.join(screenshots, 'verifier-qr-devis-sans-session-mobile-320.png'),
+      fullPage: true
+    });
+
+    await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
+    await page.goto(baseUrl + '/verifier.html?id=987&code=0123456789', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() =>
+      (document.getElementById('result-card')?.innerText || '').includes('réservé à une session autorisée'),
+    { timeout: 15000 });
+    const desktopLayout = await page.evaluate(() => {
+      const card = document.getElementById('result-card').parentElement;
+      const rect = card.getBoundingClientRect();
+      return {
+        cardWithinViewport: rect.left >= -1 && rect.right <= window.innerWidth + 1,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth
+      };
+    });
+    assert.equal(desktopLayout.cardWithinViewport, true);
+    assert.ok(desktopLayout.documentWidth <= desktopLayout.viewportWidth + 1,
+      'La page QR ne doit pas déborder horizontalement sur ordinateur.');
+    await page.screenshot({
+      path: path.join(screenshots, 'verifier-qr-facture-sans-session-desktop-1440.png'),
+      fullPage: true
+    });
+
+    assert.deepEqual(pageErrors, [],
+      'La page de vérification QR ne doit produire aucune erreur JavaScript.');
+    return {
+      invoice: publicInvoice,
+      pdfWithoutSessionStatus,
+      authorizedPdfDownload: 'ok',
+      invalidQrHeading,
+      quote: publicQuote,
+      desktopLayout,
+      screenshots: 4
+    };
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   if (!['worst', 'normal', 'empty'].includes(DATASET)) {
     throw new Error('VISUAL_DATASET doit valoir worst, normal ou empty.');
@@ -6004,6 +6211,7 @@ async function main() {
     const businessPagesDarkThemeZoom200 = await verifyBusinessPagesDarkThemeZoom200(browser, baseUrl, fixtures);
     const accessibility = await verifyBusinessPagesAccessibility(browser, baseUrl, fixtures);
     const documentFlows = await verifyInvoiceAndQuoteFlows(browser, baseUrl, fixtures);
+    const qrVerification = await verifyQrVerificationPage(browser, baseUrl, fixtures, OUTPUT_DIR);
     const report = {
       dataset: DATASET,
       generatedAt: new Date().toISOString(),
@@ -6023,11 +6231,12 @@ async function main() {
       businessPagesDarkThemeZoom200,
       accessibility,
       documentFlows,
+      qrVerification,
       recurringInvoiceModalScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-' + viewport.name + '-' + DATASET + '.png'),
       recurringInvoiceModalBottomScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-bottom-' + viewport.name + '-' + DATASET + '.png'),
       invoiceNumericInputScreenshots: VIEWPORTS.map(viewport => 'nouvelle-facture-numeric-values-' + viewport.name + '-' + DATASET + '.png'),
       invoiceNumericTouchScreenshot: 'nouvelle-facture-numeric-values-mobile-touch-dpr3-' + DATASET + '.png',
-      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.length + 1 + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
+      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + (qrVerification.screenshots || 0) + VIEWPORTS.length + 1 + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
       note: 'Captures du navigateur avec réponses API fictives injectées ; aucune donnée réelle n’est utilisée.'
     };
     fs.writeFileSync(path.join(OUTPUT_DIR, 'rapport-recette-visuelle.json'), JSON.stringify(report, null, 2));
