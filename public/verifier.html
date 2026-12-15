@@ -180,6 +180,11 @@
       const total = Math.max(0, Number(data.total) || 0);
       const montantPaye = Math.max(0, Number(data.montant_paye) || 0);
       const soldeRestant = Math.max(0, Number(data.solde_restant) || 0);
+      const montantsHtml = isDevis
+        ? `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant proposé</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>`
+        : `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant total</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>
+          <div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant déjà payé</span><strong class="mono">${formatMontant(montantPaye, data.devise)}</strong></div>
+          <div style="display:flex; justify-content:space-between; gap:12px; padding:9px 0 3px; margin-top:4px; border-top:1px solid var(--line);"><span style="color:var(--ink-soft);">Solde restant</span><strong class="mono" style="color:var(--emerald);">${formatMontant(soldeRestant, data.devise)}</strong></div>`;
 
       card.innerHTML = `
         ${stampHtml(true, isDevis)}
@@ -191,9 +196,7 @@
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:14px; padding:7px 0;"><span style="color:var(--ink-soft);">Date d'émission</span><span>${formatDate(data.date_emission)}</span></div>
         </div>
         <div style="margin-top:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--paper); text-align:left;">
-          <div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant total</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>
-          <div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant déjà payé</span><strong class="mono">${formatMontant(montantPaye, data.devise)}</strong></div>
-          <div style="display:flex; justify-content:space-between; gap:12px; padding:9px 0 3px; margin-top:4px; border-top:1px solid var(--line);"><span style="color:var(--ink-soft);">Solde restant</span><strong class="mono" style="color:var(--emerald);">${formatMontant(soldeRestant, data.devise)}</strong></div>
+          ${montantsHtml}
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:14px;">
           <span style="color:var(--ink-soft);">Statut</span>${statutBadge(data.statut)}
