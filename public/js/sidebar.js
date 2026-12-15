@@ -41,7 +41,7 @@ function renderSidebar(activePage) {
       { id: 'pro-company', icon: 'building', label: 'Entreprise', href: 'parametres.html?view=company' },
       { id: 'pro-settings', icon: 'settings', label: 'Paramètres', href: 'parametres.html?view=parameters' },
       { id: 'pro-users', icon: 'users', label: 'Utilisateurs', href: 'professionnel.html?view=users' },
-      { id: 'pro-roles', icon: 'shield', label: 'Rôles et permissions', href: 'professionnel.html?view=roles' },
+      { id: 'pro-roles', icon: 'file-check', label: 'Rôles et permissions', href: 'professionnel.html?view=roles' },
       { id: 'pro-preferences', icon: 'sliders-horizontal', label: 'Préférences', href: 'internationalisation.html' },
       { id: 'pro-configurations', icon: 'globe', label: 'Configurations', href: 'professionnel.html?view=configurations' }
     ]},
