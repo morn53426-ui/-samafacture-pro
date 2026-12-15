@@ -1,5 +1,6 @@
 const express = require('express');
 const crypto = require('crypto');
+const { genererNumeroFactureApi } = require('../utils/api-invoice-number');
 const { pool } = require('../config/db');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { computeTotals, insererLignesFacture, ajusterStockFacture } = require('./factures');
@@ -154,7 +155,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     if (!hasExplicitEmissionDate) {
       dateEmission = localDateString(lockedCompany.fuseau_horaire || 'Africa/Dakar');
     }
-    const numero = 'API-' + dateEmission.slice(0, 4) + '-' + crypto.randomBytes(5).toString('hex').toUpperCase();
+    const numero = genererNumeroFactureApi(dateEmission.slice(0, 4));
     const [result] = await conn.query(
       'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, Number(req.body.frais_livraison) || 0, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, crypto.randomBytes(4).toString('hex').toUpperCase(), idempotencyKey]
