@@ -121,7 +121,7 @@ describe('Navigation et structure des pages métier', () => {
 
   test('la navigation des domaines professionnels est défilable au clavier sur mobile', () => {
     const html = readPage('professionnel.html');
-    const grid = html.match(/<div class="pro-workspace-guide-grid"([^>]*)>/);
+    const grid = html.match(/<div class="pro-workspace-guide-grid(?: [^"]*)?"([^>]*)>/);
     assert.ok(grid, 'Le rail des domaines professionnels doit être présent.');
     assert.match(grid[1], /role="region"/);
     assert.match(grid[1], /tabindex="0"/);
