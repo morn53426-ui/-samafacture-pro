@@ -50,7 +50,7 @@ const verifyLimiter = rateLimit({
  *                 devise: { type: string }
  *                 statut: { type: string }
  *                 montant_paye: { type: number }
- *                 solde_restant: { type: number }
+ *                 solde_restant: { type: number, nullable: true }
  *                 verifie_le: { type: string, format: date-time }
  *                 entreprise: { type: string }
  *       404: { description: "Document introuvable ou code invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
@@ -74,7 +74,7 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
       devise: facture.devise || 'FCFA',
       statut: facture.statut,
       montant_paye: facture.montant_paye,
-      solde_restant: Math.max(0, Number(facture.total || 0) - Number(facture.montant_paye || 0)),
+      solde_restant: facture.type === 'devis' ? null : Math.max(0, Number(facture.total || 0) - Number(facture.montant_paye || 0)),
       verifie_le: new Date().toISOString(),
       entreprise: facture.entreprise_nom || facture.user_nom
     });
