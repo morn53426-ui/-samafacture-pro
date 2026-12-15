@@ -37,7 +37,7 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
     factureId = facture.body.facture.id;
     factureCode = facture.body.facture.verification_code;
     assert.ok(factureCode, 'la facture de test doit avoir un verification_code (généré à la création)');
-    await pool.query('UPDATE factures SET devise = ? WHERE id = ?', ['EUR', factureId]);
+    await pool.query('UPDATE factures SET devise = ?, montant_paye = ? WHERE id = ?', ['EUR', 3500, factureId]);
 
     const devis = await request(app).post('/api/factures').set('Authorization', `Bearer ${token}`).send({
       client_id: clientId, type: 'devis', date_validite: '2026-12-31',
@@ -52,6 +52,40 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
 
   after(async () => {
     await nettoyerUtilisateur(userId);
+  });
+
+  test('GET /public/verifier expose les montants et l’heure de vérification sans données client', async () => {
+    const res = await request(app).get(`/api/public/verifier/${factureId}/${factureCode}`);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body.numero != null, true);
+    assert.equal(res.body.type, 'facture');
+    assert.equal(Number(res.body.total), 11800);
+    assert.equal(res.body.devise, 'EUR');
+    assert.equal(Number(res.body.montant_paye), 3500);
+    assert.equal(Number(res.body.solde_restant), 8300);
+    assert.ok(Number.isFinite(Date.parse(res.body.verifie_le)), 'verifie_le doit être un horodatage ISO valide');
+    assert.equal(res.body.entreprise, 'Boutique Phase4');
+    for (const field of ['verification_code', 'user_id', 'client_id', 'client_nom', 'client_email', 'client_telephone', 'client_adresse', 'lignes']) {
+      assert.equal(Object.hasOwn(res.body, field), false, field + ' ne doit pas être exposé par la vérification publique');
+    }
+  });
+
+  test('GET /public/verifier fonctionne aussi pour un devis et rejette un mauvais code', async () => {
+    const devis = await request(app).get(`/api/public/verifier/${devisId}/${devisCode}`);
+    assert.equal(devis.status, 200, devis.text);
+    assert.equal(devis.body.type, 'devis');
+    assert.equal(devis.body.devise, 'USD');
+    assert.equal(Number(devis.body.montant_paye), 0);
+    assert.equal(Number(devis.body.solde_restant), Number(devis.body.total));
+
+    const invalide = await request(app).get(`/api/public/verifier/${factureId}/mauvais-code`);
+    assert.equal(invalide.status, 404);
+  });
+
+  test('le PDF original reste inaccessible sans authentification', async () => {
+    const res = await request(app).get(`/api/factures/${factureId}/pdf`);
+    assert.equal(res.status, 401, res.text);
+    assert.notEqual(res.headers['content-type'], 'application/pdf');
   });
 
   test('GET /public/consulter/:id/:code ne renvoie plus verification_code, user_id ni client_id', async () => {
