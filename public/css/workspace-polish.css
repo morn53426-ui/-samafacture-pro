@@ -351,3 +351,5 @@ body > .recurrent-invoice-modal {
 @media(max-width:760px){.workspace-module-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.workspace-module-link{min-height:68px;font-size:.78rem}.pro-workspace-guide-grid.workspace-professional-grid{grid-auto-flow:column;grid-auto-columns:min(84vw,300px);grid-template-columns:none;overflow-x:auto;scroll-snap-type:x proximity}.workspace-professional-grid .pro-workspace-guide-group{scroll-snap-align:start}}
 [data-accounting-panel][hidden],[data-professional-panel][hidden],[data-professional-overview-only][hidden],[data-professional-subpanel][hidden],[data-settings-panel][hidden],[data-settings-save][hidden]{display:none!important}
 @media(max-width:560px){.accounting-overview-grid{grid-template-columns:minmax(0,1fr)}.accounting-overview-card{padding:16px}}
+
+.settings-section-nav[hidden],.settings-main-card[hidden]{display:none!important}
