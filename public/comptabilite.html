@@ -162,25 +162,38 @@ const $ = id => document.getElementById(id);
 let accounts=[], journals=[];
 function fmt(v){return formatMontant(Number(v)||0);}
 
+function accountingEvolutionPeriods(){
+  const now=new Date();
+  const iso=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+  return Array.from({length:6},(_,index)=>{
+    const first=new Date(now.getFullYear(),now.getMonth()-5+index,1);
+    const last=index===5?new Date(now.getFullYear(),now.getMonth(),now.getDate()):new Date(first.getFullYear(),first.getMonth()+1,0);
+    return {date:first,from:iso(first),to:iso(last)};
+  });
+}
+
+async function loadAccountingEvolution(){
+  const periods=accountingEvolutionPeriods();
+  const monthly=await Promise.all(periods.map(period=>
+    Api.get('/pro/accounting/trial-balance?from='+period.from+'&to='+period.to)
+  ));
+  return periods.map((period,index)=>({
+    date:period.date,
+    debit:Number(monthly[index].total_debit)||0,
+    credit:Number(monthly[index].total_credit)||0
+  }));
+}
+
 function renderEvolutionChart(rows){
   const host=$('accounting-evolution-chart');
   if(!host)return;
-  const now=new Date();
-  const months=Array.from({length:6},(_,index)=>new Date(now.getFullYear(),now.getMonth()-5+index,1));
-  const buckets=new Map(months.map(date=>[date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0'),{date,debit:0,credit:0,count:0}]));
-  (Array.isArray(rows)?rows:[]).forEach(entry=>{
-    const rawDate=String(entry.date_ecriture||'').slice(0,10);
-    const parsed=new Date(rawDate+'T00:00:00');
-    if(!rawDate||Number.isNaN(parsed.getTime()))return;
-    const key=parsed.getFullYear()+'-'+String(parsed.getMonth()+1).padStart(2,'0');
-    const bucket=buckets.get(key);
-    if(!bucket)return;
-    bucket.debit+=Math.max(0,Number(entry.total_debit)||0);
-    bucket.credit+=Math.max(0,Number(entry.total_credit)||0);
-    bucket.count+=1;
-  });
-  const values=[...buckets.values()];
-  if(!values.some(item=>item.count)){
+  if(rows===null){
+    host.innerHTML='<div class="accounting-chart-empty"><i class="ic" data-icon="alert-circle" aria-hidden="true"></i><strong>Évolution momentanément indisponible</strong><span>Les agrégats mensuels n’ont pas pu être chargés. Réessayez après actualisation.</span></div>';
+    if(window.hydrateIcons)window.hydrateIcons(host);
+    return;
+  }
+  const values=Array.isArray(rows)?rows:[];
+  if(!values.some(item=>item.debit>0||item.credit>0)){
     host.innerHTML='<div class="accounting-chart-empty"><i class="ic" data-icon="bar-chart" aria-hidden="true"></i><strong>Aucune évolution disponible</strong><span>Le graphique apparaîtra dès que des écritures auront été enregistrées sur la période.</span></div>';
     if(window.hydrateIcons)window.hydrateIcons(host);
     return;
@@ -200,7 +213,7 @@ function renderEvolutionChart(rows){
     const label=item.date.toLocaleDateString('fr-FR',{month:'short'}).replace('.','');
     return '<g><rect class="accounting-chart-bar accounting-chart-debit" x="'+debitX.toFixed(1)+'" y="'+debitY.toFixed(1)+'" width="'+barWidth+'" height="'+Math.max(0,debitHeight).toFixed(1)+'" rx="5"><title>'+label+' — Débit : '+escapeHtml(fmt(item.debit))+'</title></rect><rect class="accounting-chart-bar accounting-chart-credit" x="'+creditX.toFixed(1)+'" y="'+creditY.toFixed(1)+'" width="'+barWidth+'" height="'+Math.max(0,creditHeight).toFixed(1)+'" rx="5"><title>'+label+' — Crédit : '+escapeHtml(fmt(item.credit))+'</title></rect><text class="accounting-chart-month" x="'+center.toFixed(1)+'" y="'+(height-17)+'" text-anchor="middle">'+escapeHtml(label)+'</text></g>';
   }).join('');
-  host.innerHTML='<div class="accounting-chart-legend"><span><i class="accounting-legend-dot accounting-chart-debit"></i>Débit</span><span><i class="accounting-legend-dot accounting-chart-credit"></i>Crédit</span></div><svg class="accounting-evolution-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-labelledby="accounting-chart-svg-title accounting-chart-svg-desc"><title id="accounting-chart-svg-title">Évolution des débits et crédits</title><desc id="accounting-chart-svg-desc">Comparaison des montants mensuels issus des écritures comptables des six derniers mois.</desc>'+grid+bars+'</svg>';
+  host.innerHTML='<div class="accounting-chart-legend"><span><i class="accounting-legend-dot accounting-chart-debit"></i>Débit</span><span><i class="accounting-legend-dot accounting-chart-credit"></i>Crédit</span></div><svg class="accounting-evolution-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-labelledby="accounting-chart-svg-title accounting-chart-svg-desc"><title id="accounting-chart-svg-title">Évolution des débits et crédits</title><desc id="accounting-chart-svg-desc">Comparaison des montants mensuels issus des agrégats comptables validés des six derniers mois.</desc>'+grid+bars+'</svg>';
 }
 
 function refreshMappingAccountOptions(){
@@ -246,10 +259,13 @@ function updateTotals(){
   $('entry-total').textContent='Débit '+fmt(debit)+' · Crédit '+fmt(credit)+' · Écart '+fmt(Math.abs(debit-credit));
 }
 async function loadAccounting(){
-  const [cfg,balance,entries,invoices,payments,expenses,mappingData]=await Promise.all([
+  const chartPanel=$('accounting-evolution-chart')?.closest('[data-accounting-panel]');
+  const showEvolution=Boolean(chartPanel&&!chartPanel.hidden);
+  const evolutionPromise=showEvolution?loadAccountingEvolution().catch(()=>null):Promise.resolve(null);
+  const [cfg,balance,entries,invoices,payments,expenses,mappingData,evolution]=await Promise.all([
     Api.get('/pro/accounting/config'),Api.get('/pro/accounting/trial-balance'),
     Api.get('/pro/accounting/entries'),Api.get('/factures?type=facture'),
-    Api.get('/pro/payments'),Api.get('/depenses'),Api.get('/pro/accounting/mappings')
+    Api.get('/pro/payments'),Api.get('/depenses'),Api.get('/pro/accounting/mappings'),evolutionPromise
   ]);
   accounts=cfg.comptes||[]; journals=cfg.journaux||[];
   $('journals-list').innerHTML=journals.map(j=>'<tr><td class="mono">'+escapeHtml(j.code||'—')+'</td><td>'+escapeHtml(j.libelle||'—')+'</td><td>'+(j.actif===false||Number(j.actif)===0?'Inactif':'Actif')+'</td></tr>').join('')||'<tr><td colspan="3">Aucun journal configuré.</td></tr>';
@@ -266,7 +282,7 @@ async function loadAccounting(){
   $('kpi-balance').textContent=balance.equilibree?'Équilibrée':'À contrôler';
   $('trial-balance').innerHTML=(balance.balance||[]).map(a=>'<tr><td>'+escapeHtml(a.code)+'</td><td>'+escapeHtml(a.libelle)+'</td><td>'+fmt(a.total_debit)+'</td><td>'+fmt(a.total_credit)+'</td><td>'+fmt(a.solde)+'</td></tr>').join('')||'<tr><td colspan="5">Aucun compte.</td></tr>';
   $('entries-list').innerHTML=(entries.ecritures||[]).map(e=>'<tr><td>'+escapeHtml(e.date_ecriture)+'</td><td>'+escapeHtml(e.numero)+'</td><td>'+escapeHtml(e.journal_code)+'</td><td>'+escapeHtml(e.libelle)+'</td><td>'+fmt(e.total_debit)+'</td><td>'+fmt(e.total_credit)+'</td></tr>').join('')||'<tr><td colspan="6">Aucune écriture.</td></tr>';
-  renderEvolutionChart(entries.ecritures||[]);
+  if(showEvolution)renderEvolutionChart(evolution);
   $('post-invoice').innerHTML='<option value="">Sélectionner</option>'+(invoices.factures||[]).filter(f=>f.statut!=='annulee').map(f=>'<option value="'+f.id+'">'+escapeHtml(f.numero+' · '+f.client_nom)+'</option>').join('');
   $('post-payment').innerHTML='<option value="">Sélectionner</option>'+(payments.paiements||[]).map(p=>'<option value="'+p.id+'">'+escapeHtml(p.numero+' · '+p.client_nom+' · '+p.montant)+'</option>').join('');
   $('post-expense').innerHTML='<option value="">Sélectionner</option>'+(expenses.depenses||[]).map(e=>'<option value="'+e.id+'">'+escapeHtml(e.libelle+' · '+e.montant)+'</option>').join('');
