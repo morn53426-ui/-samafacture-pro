@@ -1788,18 +1788,18 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         ? (() => {
             const guide = document.querySelector('.pro-workspace-guide');
             const rect = guide?.getBoundingClientRect();
-            const links = Array.from(document.querySelectorAll('.pro-workspace-guide a[href^="#"]'));
+            const links = Array.from(document.querySelectorAll('.pro-module-launcher-grid a[data-professional-view-link^="pro-"]'));
+            const domainLinks = Array.from(document.querySelectorAll('.pro-workspace-guide a[href]'));
             return {
               found: Boolean(guide),
               left: rect ? rect.left : -1,
               right: rect ? rect.right : window.innerWidth + 1,
               width: rect ? rect.width : 0,
               linkCount: links.length,
-              totalLinkCount: document.querySelectorAll('.pro-workspace-guide a').length,
-              directPageLinkCount: Array.from(document.querySelectorAll('.pro-workspace-guide a'))
-                .filter(link => !link.getAttribute('href').startsWith('#')).length,
-              missingTargets: links.filter(link => !document.getElementById(link.getAttribute('href').slice(1)))
-                .map(link => link.getAttribute('href')),
+              totalLinkCount: links.length + domainLinks.length,
+              directPageLinkCount: domainLinks.length,
+              missingTargets: links.filter(link => !document.getElementById(link.dataset.professionalViewLink))
+                .map(link => link.dataset.professionalViewLink),
               groupCount: document.querySelectorAll('.pro-workspace-guide-group').length
             };
           })()
@@ -1882,8 +1882,8 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     assert.equal(nav?.found, true, 'L’espace professionnel doit présenter une navigation par activité.');
     assert.equal(nav.groupCount, 6, 'Les outils professionnels doivent être rangés en six domaines.');
     assert.equal(nav.linkCount, 9, 'Les neuf raccourcis internes doivent rester accessibles depuis la navigation.');
-    assert.equal(nav.totalLinkCount, 11, 'Les onze accès directs, dont OHADA et Achats, doivent être présents.');
-    assert.equal(nav.directPageLinkCount, 2, 'Les liens vers les pages OHADA et Achats doivent être conservés.');
+    assert.equal(nav.totalLinkCount, 15, 'Les quinze accès directs des six domaines et des neuf modules doivent être présents.');
+    assert.equal(nav.directPageLinkCount, 6, 'Les six domaines professionnels doivent conserver leurs destinations dédiées.');
     assert.deepEqual(nav.missingTargets, [], 'Chaque accès rapide doit pointer vers un module existant.');
     assert.ok(nav.left >= -1 && nav.right <= metrics.viewport + 1,
       'La navigation professionnelle ne doit pas sortir de l’écran : ' + JSON.stringify(nav));
