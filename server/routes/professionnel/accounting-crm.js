@@ -310,8 +310,8 @@ router.get('/accounting/evolution', async (req, res, next) => {
        FROM pro_compta_ecritures e
        WHERE e.user_id = ? AND e.statut = 'validee'
          AND e.date_ecriture >= ? AND e.date_ecriture <= ?
-       GROUP BY YEAR(e.date_ecriture), MONTH(e.date_ecriture)
-       ORDER BY YEAR(e.date_ecriture), MONTH(e.date_ecriture)`,
+       GROUP BY DATE_FORMAT(e.date_ecriture, '%Y-%m')
+       ORDER BY DATE_FORMAT(e.date_ecriture, '%Y-%m')`,
       [owner(req), from, to]
     );
     res.json({ evolution: rows, periode: { from, to } });
