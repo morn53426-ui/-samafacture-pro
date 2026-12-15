@@ -6041,6 +6041,13 @@ async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots)
         downloadButtonVisible: Boolean(card.querySelector('button')),
         restrictedMessage: card.innerText.includes('réservé à une session autorisée'),
         cardWithinViewport: rect.left >= -1 && rect.right <= window.innerWidth + 1,
+        themeToggleOutsideCard: (() => {
+          const toggle = document.querySelector('.theme-toggle-flottant');
+          if (!toggle) return false;
+          const toggleRect = toggle.getBoundingClientRect();
+          return toggleRect.right <= rect.left || toggleRect.left >= rect.right ||
+            toggleRect.bottom <= rect.top || toggleRect.top >= rect.bottom;
+        })(),
         documentScrollWidth: document.documentElement.scrollWidth,
         bodyScrollWidth: document.body.scrollWidth,
         bodyOverflowX: getComputedStyle(document.body).overflowX,
@@ -6064,6 +6071,8 @@ async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots)
     assert.equal(publicInvoice.downloadButtonVisible, false,
       'Le code QR seul ne doit pas afficher le téléchargement du PDF original.');
     assert.equal(publicInvoice.restrictedMessage, true);
+    assert.equal(publicInvoice.themeToggleOutsideCard, true,
+      'Le sélecteur de thème ne doit pas recouvrir la carte QR : ' + JSON.stringify(publicInvoice));
     assert.equal(publicInvoice.cardWithinViewport, true,
       'La carte de vérification doit tenir sur un écran de 320 px : ' + JSON.stringify(publicInvoice));
     assert.equal(publicInvoice.bodyOverflowX, 'hidden',
