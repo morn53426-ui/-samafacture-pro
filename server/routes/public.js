@@ -22,7 +22,7 @@ const verifyLimiter = rateLimit({
  * /public/verifier/{id}/{code}:
  *   get:
  *     summary: Vérifie l'authenticité d'une facture/devis à partir du QR code imprimé dessus (aucun compte requis)
- *     description: "Renvoie uniquement des informations minimales (montant, statut, émetteur) — jamais les coordonnées du client, contrairement à /public/consulter."
+ *     description: "Renvoie uniquement les informations de vérification (émetteur, numéro, date, devise, total, montant payé, solde et heure de vérification) — jamais les coordonnées du client ni le détail des lignes."
  *     tags: [Public]
  *     security: []
  *     parameters:
@@ -47,15 +47,18 @@ const verifyLimiter = rateLimit({
  *                 type: { type: string, enum: [facture, devis] }
  *                 date_emission: { type: string, format: date }
  *                 total: { type: number }
+ *                 devise: { type: string }
  *                 statut: { type: string }
  *                 montant_paye: { type: number }
+ *                 solde_restant: { type: number }
+ *                 verifie_le: { type: string, format: date-time }
  *                 entreprise: { type: string }
  *       404: { description: "Document introuvable ou code invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
   try {
     const [rows] = await pool.query(
-      `SELECT f.numero, f.type, f.date_emission, f.total, f.statut, f.montant_paye, u.entreprise_nom, u.nom as user_nom
+      `SELECT f.numero, f.type, f.date_emission, f.total, f.devise, f.statut, f.montant_paye, u.entreprise_nom, u.nom as user_nom
        FROM factures f JOIN users u ON u.id = f.user_id
        WHERE f.id = ? AND f.verification_code = ?`,
       [req.params.id, req.params.code]
@@ -68,8 +71,11 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
       type: facture.type,
       date_emission: facture.date_emission,
       total: facture.total,
+      devise: facture.devise || 'FCFA',
       statut: facture.statut,
       montant_paye: facture.montant_paye,
+      solde_restant: Math.max(0, Number(facture.total || 0) - Number(facture.montant_paye || 0)),
+      verifie_le: new Date().toISOString(),
       entreprise: facture.entreprise_nom || facture.user_nom
     });
   } catch (err) { next(err); }
