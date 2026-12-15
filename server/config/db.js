@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 29;
+const CURRENT_SCHEMA_VERSION = 30;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -189,6 +189,7 @@ async function runMigrations(conn) {
   // v26 : registre d'audit HMAC append-only, avec une chaîne cryptographique par tenant.
   // v27 : lien nullable entre une tentative legacy et une tentative SaaS ; aucune donnée historique supprimée.
   // v29 : date de fermeture de compte, nullable ; les comptes existants restent ouverts.
+  // v30 : vérification d'adresse email (date, empreinte et expiration du jeton), nullable ; aucun compte existant n'est bloqué.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -215,6 +216,9 @@ async function runMigrations(conn) {
     { table: 'users', column: 'trial_started_at', definition: 'DATETIME NULL' },
     { table: 'users', column: 'trial_ends_at', definition: 'DATETIME NULL' },
     { table: 'users', column: 'closed_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'email_verified_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'email_verify_token_hash', definition: 'CHAR(64) NULL' },
+    { table: 'users', column: 'email_verify_expires', definition: 'DATETIME NULL' },
     { table: 'users', column: 'trial_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'not_started'" },
     { table: 'users', column: 'pays_code', definition: "VARCHAR(2) NOT NULL DEFAULT 'SN'" },
     { table: 'users', column: 'langue', definition: "VARCHAR(5) NOT NULL DEFAULT 'fr'" },

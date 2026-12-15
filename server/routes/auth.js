@@ -403,7 +403,100 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 
     const { user, token } = authResult;
     definirCookieSession(res, token);
+    // L'échec d'un envoi ne doit jamais empêcher l'inscription : le renvoi reste possible.
+    await envoyerVerificationEmail(user).catch(() => {});
     res.status(201).json({ token, user: sanitizeUser(user) });
+  } catch (err) { next(err); }
+});
+
+const VERIF_VALIDITE_MS = 24 * 60 * 60 * 1000;
+// Renvoi : par compte. Confirmation : par IP, large (le jeton fait 256 bits, la force brute est vaine).
+const verifLimiter = rateLimit({
+  ...createRateLimitStore('auth-verif-email'),
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  passOnStoreError: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: req => `user:${req.user.id}`,
+  message: { error: 'Trop de demandes. Réessayez dans une heure.' }
+});
+const verifConfirmLimiter = rateLimit({
+  ...createRateLimitStore('auth-verif-confirm'),
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  passOnStoreError: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' }
+});
+
+/** Génère un nouveau jeton (l'ancien devient invalide) et envoie le lien de confirmation. */
+async function envoyerVerificationEmail(user) {
+  if (user.email_verified_at || user.closed_at) return false;
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  await pool.query(
+    'UPDATE users SET email_verify_token_hash = ?, email_verify_expires = ? WHERE id = ? AND email_verified_at IS NULL',
+    [tokenHash, new Date(Date.now() + VERIF_VALIDITE_MS), user.id]
+  );
+  const url = `${process.env.APP_URL || 'http://localhost:4000'}/verifier-email.html?token=${rawToken}`;
+  await sendMail({
+    to: user.email,
+    subject: 'Confirmez votre adresse email SamaFacture Pro',
+    text: `Bonjour ${user.nom},\n\nConfirmez votre adresse email en ouvrant ce lien (valable 24 heures) :\n${url}\n\nSi vous n'avez pas créé de compte, ignorez cet email.`,
+    html: `<p>Bonjour ${escapeHtmlEmail(user.nom)},</p><p>Confirmez votre adresse email avec ce lien, valable 24 heures :</p><p><a href="${url}">${url}</a></p><p>Si vous n'avez pas créé de compte, ignorez cet email.</p>`
+  });
+  return true;
+}
+
+/**
+ * @openapi
+ * /auth/verifier-email:
+ *   post:
+ *     summary: Confirme l'adresse email à partir du jeton reçu par email
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [token], properties: { token: { type: string } } }
+ *     responses:
+ *       200: { description: "Adresse confirmée." }
+ *       400: { description: "Lien invalide ou expiré." }
+ */
+router.post('/verifier-email', verifConfirmLimiter, async (req, res, next) => {
+  try {
+    const token = String((req.body && req.body.token) || '');
+    if (!/^[0-9a-f]{64}$/.test(token)) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    // Une seule requête atomique : un jeton ne sert qu'une fois, même en cas de clics concurrents.
+    const [result] = await pool.query(
+      'UPDATE users SET email_verified_at = NOW(), email_verify_token_hash = NULL, email_verify_expires = NULL ' +
+      'WHERE email_verify_token_hash = ? AND email_verify_expires > NOW() AND email_verified_at IS NULL AND closed_at IS NULL',
+      [tokenHash]
+    );
+    if (result.affectedRows !== 1) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    res.json({ message: 'Votre adresse email est confirmée.' });
+  } catch (err) { next(err); }
+});
+
+/**
+ * @openapi
+ * /auth/renvoyer-verification:
+ *   post:
+ *     summary: Renvoie l'email de confirmation au compte connecté
+ *     tags: [Auth]
+ *     responses:
+ *       200: { description: "Email renvoyé, ou adresse déjà confirmée." }
+ */
+router.post('/renvoyer-verification', requireAuth, verifLimiter, async (req, res, next) => {
+  try {
+    const [[user]] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (user.email_verified_at) return res.json({ message: 'Votre adresse email est déjà confirmée.' });
+    await envoyerVerificationEmail(user);
+    res.json({ message: 'Un nouvel email de confirmation vient de vous être envoyé.' });
   } catch (err) { next(err); }
 });
 
@@ -571,11 +664,11 @@ router.post('/google', async (req, res, next) => {
       const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
       const insertSql = trialPlan
         ? "INSERT INTO users " +
-          "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, " +
+          "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at, " +
           "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')"
-        : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version) " +
-          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)";
+          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW(), ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')"
+        : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at) " +
+          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW())";
       const insertParams = trialPlan
         ? [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
         : [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION];
@@ -1213,7 +1306,7 @@ function sanitizeUser(user) {
   // tels quels sur /auth/me et toutes les routes qui passent par cette fonction (voir
   // AUDIT_PRODUCTION.md §2.2) : même si seul le propriétaire du compte pouvait les lire, envoyer
   // le hash d'un jeton de réinitialisation actif au JavaScript client n'a aucune raison d'être.
-  const { password_hash, reset_token_hash, reset_token_expires, ...rest } = user;
+  const { password_hash, reset_token_hash, reset_token_expires, email_verify_token_hash, email_verify_expires, ...rest } = user;
   // La colonne est stockée en JSON texte (voir migration facture_personnalisation) ; on la renvoie
   // au client déjà parsée pour lui éviter un JSON.parse. Une valeur corrompue ne doit jamais faire
   // planter la réponse : on retombe alors sur "pas de personnalisation" (comportement par défaut).
