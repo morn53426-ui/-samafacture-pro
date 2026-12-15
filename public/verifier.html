@@ -180,6 +180,13 @@
       const total = Math.max(0, Number(data.total) || 0);
       const montantPaye = Math.max(0, Number(data.montant_paye) || 0);
       const soldeRestant = Math.max(0, Number(data.solde_restant) || 0);
+      const paiementPartiel = !isDevis &&
+        montantPaye > 0 &&
+        soldeRestant > 0 &&
+        !['payee', 'annulee'].includes(data.statut);
+      const statutHtml = paiementPartiel
+        ? '<span class="badge badge-attente">Paiement partiel</span>'
+        : statutBadge(data.statut);
       const montantsHtml = isDevis
         ? `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant proposé</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>`
         : `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant total</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>
@@ -199,7 +206,7 @@
           ${montantsHtml}
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-top:14px;">
-          <span style="color:var(--ink-soft);">Statut</span>${statutBadge(data.statut)}
+          <span style="color:var(--ink-soft);">Statut</span>${statutHtml}
         </div>
         <p style="margin:14px 0 0; padding-top:12px; border-top:1px solid var(--line); color:var(--ink-soft); font-size:.78rem;">
           Vérification effectuée le <time datetime="${escapeHtml(data.verifie_le)}">${escapeHtml(formatDateTime(data.verifie_le))}</time>
