@@ -148,7 +148,7 @@ describe('Navigation et structure des pages métier', () => {
     const html = readPage('comptabilite.html');
     const nav = html.match(/<nav class="workspace-module-nav"[^>]*>([\s\S]*?)<\/nav>/);
     assert.ok(nav, 'La navigation par pages OHADA doit être présente.');
-    const links = [...nav[1].matchAll(/href="comptabilite\\.html\\?view=([^"]+)"/g)].map(match => match[1]);
+    const links = [...nav[1].matchAll(/href="comptabilite\.html\?view=([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(links, ['overview','accounts','journals','entries','ledger','balance','statements','reports']);
     for (const view of links) {
       assert.ok(html.includes('data-accounting-panel="' + view + '"'),
