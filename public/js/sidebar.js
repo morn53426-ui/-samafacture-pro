@@ -16,17 +16,34 @@ function renderSidebar(activePage) {
     { group: 'Comptabilité', items: [
       { id: 'finances', icon: 'hand-coins', label: 'Paiements', href: 'finances.html' },
       { id: 'paiements-pro', icon: 'credit-card', label: 'Paiements en ligne', href: 'paiements-professionnels.html' },
-      { id: 'comptabilite', icon: 'landmark', label: 'Comptabilité OHADA', href: 'comptabilite.html' },
       { id: 'depenses', icon: 'receipt', label: 'Dépenses', href: 'depenses.html' },
       { id: 'rapports', icon: 'bar-chart', label: 'Rapports', href: 'rapports.html' }
     ]},
+    { group: 'Comptabilité OHADA', items: [
+      { id: 'comptabilite', icon: 'landmark', label: 'Vue d’ensemble', href: 'comptabilite.html?view=overview' },
+      { id: 'comptabilite-comptes', icon: 'calculator', label: 'Plan comptable', href: 'comptabilite.html?view=accounts' },
+      { id: 'comptabilite-journaux', icon: 'file-check', label: 'Journaux', href: 'comptabilite.html?view=journals' },
+      { id: 'comptabilite-ecritures', icon: 'file-check', label: 'Écritures', href: 'comptabilite.html?view=entries' },
+      { id: 'comptabilite-grand-livre', icon: 'calculator', label: 'Grand livre', href: 'comptabilite.html?view=ledger' },
+      { id: 'comptabilite-balance', icon: 'calculator', label: 'Balance', href: 'comptabilite.html?view=balance' },
+      { id: 'comptabilite-etats', icon: 'file-check', label: 'États financiers', href: 'comptabilite.html?view=statements' },
+      { id: 'comptabilite-rapports', icon: 'file-check', label: 'Rapports', href: 'comptabilite.html?view=reports' }
+    ]},
     { group: 'Outils professionnels', items: [
       { id: 'factures-recurrentes', icon: 'repeat', label: 'Factures récurrentes', href: 'factures-recurrentes.html' },
-      { id: 'professionnel', icon: 'briefcase-business', label: 'Espace professionnel', href: 'professionnel.html' },
       { id: 'achats', icon: 'truck', label: 'Achats & stocks', href: 'achats.html' },
       { id: 'assistant-ia', icon: 'sparkles', label: 'Assistant IA', href: 'assistant-ia.html' },
       { id: 'automatisations', icon: 'workflow', label: 'Automatisations', href: 'automatisations.html' },
       { id: 'facture-ia', icon: 'wand', label: 'Facture par IA', href: 'facture-ia.html' }
+    ]},
+    { group: 'Espace professionnel', items: [
+      { id: 'professionnel', icon: 'briefcase-business', label: 'Vue d’ensemble', href: 'professionnel.html' },
+      { id: 'pro-company', icon: 'building', label: 'Entreprise', href: 'parametres.html?view=company' },
+      { id: 'pro-settings', icon: 'settings', label: 'Paramètres', href: 'parametres.html?view=parameters' },
+      { id: 'pro-users', icon: 'users', label: 'Utilisateurs', href: 'professionnel.html?view=users' },
+      { id: 'pro-roles', icon: 'shield', label: 'Rôles et permissions', href: 'professionnel.html?view=roles' },
+      { id: 'pro-preferences', icon: 'sliders-horizontal', label: 'Préférences', href: 'internationalisation.html' },
+      { id: 'pro-configurations', icon: 'globe', label: 'Configurations', href: 'professionnel.html?view=configurations' }
     ]},
     { group: 'Compte', items: [
       { id: 'abonnement', icon: 'gem', label: 'Abonnement', href: 'abonnement.html' },
@@ -84,10 +101,19 @@ function renderSidebar(activePage) {
   document.body.classList.add('sidebar-initializing');
   document.body.classList.toggle('sidebar-collapsed', sidebarCollapsed);
 
+  const itemIsCurrent = item => {
+    const [targetFile, targetQuery] = item.href.split('?');
+    const currentFile = location.pathname.split('/').pop() || '';
+    const currentQuery = location.search ? location.search.slice(1) : '';
+    const routeMatch = currentFile === targetFile && (targetQuery ? currentQuery === targetQuery : !currentQuery);
+    const legacyMatch = !targetQuery && !currentQuery &&
+      (activePage === item.id || (activePage === 'nouvelle-facture' && item.id === 'factures'));
+    return routeMatch || legacyMatch;
+  };
   const navHtml = nav.map(section => `
     ${section.group ? `<div class="nav-group-label" role="heading" aria-level="2">${section.group}</div>` : ''}
     ${section.items.map(item => `
-      <a href="${item.href}" class="nav-item ${(activePage === item.id || (activePage === 'nouvelle-facture' && item.id === 'factures')) ? 'active' : ''}" title="${item.label}" aria-label="${item.label}" ${(activePage === item.id || (activePage === 'nouvelle-facture' && item.id === 'factures')) ? 'aria-current="page"' : ''} onclick="closeSidebar()">
+      <a href="${item.href}" class="nav-item ${itemIsCurrent(item) ? 'active' : ''}" title="${item.label}" aria-label="${item.label}" ${itemIsCurrent(item) ? 'aria-current="page"' : ''} onclick="closeSidebar()">
         <span class="ic" aria-hidden="true">${Icon(item.icon)}</span><span class="nav-label">${item.label}</span>
       </a>
     `).join('')}
