@@ -307,7 +307,11 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
       acceptTerms: true
     });
   assert.equal(other.status, 201, other.text);
-  secondaryUserIds.push(other.body.user.id);
+  const otherUserId = other.body.user.id;
+  secondaryUserIds.push(otherUserId);
+  // Ce endpoint appartient à l’espace comptable Pro : le second tenant doit aussi
+  // disposer de la même formule pour que le test vérifie bien l’isolation, pas l’accès.
+  await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [otherUserId]);
 
   const isolated = await request(app)
     .get('/api/pro/accounting/evolution?from=2027-01-01&to=2027-02-28')
