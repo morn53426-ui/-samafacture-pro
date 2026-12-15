@@ -47,7 +47,7 @@ const TABLES_EXCLUES = [
 ];
 
 // Aucun secret, empreinte de jeton ou lien d'accès ne doit sortir du serveur.
-const COLONNE_SECRETE = /(password|token|secret|credentials|_enc$|^google_id$|^request_hash$|^checkout_url$|_sha256$)/i;
+const COLONNE_SECRETE = /(password|token|secret|totp|credentials|_enc$|^google_id$|^request_hash$|^checkout_url$|_sha256$)/i;
 const EXCEPTIONS = new Set(['terms_sha256']);
 const TAILLE_LOT = 200;
 

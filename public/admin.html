@@ -25,6 +25,21 @@
       </form>
     </section>
     <div class="admin-notice" id="admin-notice" role="status" hidden></div>
+    <section class="admin-state" id="admin-mfa" hidden>
+      <h2>Double authentification</h2>
+      <p id="mfa-intro"></p>
+      <div id="mfa-setup" hidden>
+        <p>Ajoutez ce compte dans votre application d'authentification (adresse à copier, ou saisie manuelle de la clé) :</p>
+        <p><code id="mfa-secret"></code></p>
+        <p><code id="mfa-uri" style="word-break:break-all;"></code></p>
+      </div>
+      <form id="mfa-form">
+        <label for="mfa-code">Code à 6 chiffres</label>
+        <input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required>
+        <button type="submit" class="btn btn-primary">Valider</button>
+      </form>
+      <p id="mfa-error" role="alert"></p>
+    </section>
     <section class="admin-state" id="admin-state" role="status"><span class="admin-loader"></span>Chargement des indicateurs sécurisés…</section>
     <div id="admin-dashboard" hidden>
       <p class="admin-period-caption" id="period-caption"></p>
