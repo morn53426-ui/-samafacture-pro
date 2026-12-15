@@ -1955,9 +1955,18 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         'Les domaines doivent passer sur deux colonnes sur tablette : ' + gridColumns);
     }
     if (viewport.width === 1440) {
-      await page.click('.pro-workspace-guide a[href="#pro-integrations"]');
-      assert.equal(await page.evaluate(() => location.hash), '#pro-integrations',
-        'Les accès rapides doivent naviguer jusqu’au module choisi.');
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+        page.click('.pro-module-launcher-grid a[data-professional-view-link="pro-integrations"]')
+      ]);
+      const integrationView = await page.evaluate(() => ({
+        view: new URLSearchParams(location.search).get('view'),
+        visible: document.getElementById('pro-integrations')?.hidden === false
+      }));
+      assert.equal(integrationView.view, 'pro-integrations',
+        'Le raccourci API et intégrations doit ouvrir sa vue dédiée.');
+      assert.equal(integrationView.visible, true,
+        'La vue API et intégrations doit être visible après navigation.');
     }
   }
   if (pageDefinition.name === 'parametres') {
