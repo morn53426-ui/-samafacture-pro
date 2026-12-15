@@ -318,3 +318,36 @@ body > .recurrent-invoice-modal {
     max-width: 100%;
   }
 }
+
+
+/* Cartes de navigation : chaque entrée ouvre une vue dédiée par URL. */
+.workspace-module-nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px;margin:0 0 20px;min-width:0}
+.workspace-module-link{display:flex;min-width:0;min-height:74px;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border:1px solid var(--line);border-radius:13px;background:var(--paper);color:var(--ink-soft);box-shadow:var(--shadow-xs);font-size:.76rem;font-weight:750;line-height:1.3;text-align:center;text-decoration:none;transition:background var(--dur-fast),color var(--dur-fast),border-color var(--dur-fast),transform 120ms ease}
+.workspace-module-link .ic{display:inline-flex;align-items:center;justify-content:center;color:var(--ink-soft)}
+.workspace-module-link .ic svg{width:21px;height:21px}
+.workspace-module-link[aria-current="page"],.workspace-module-link.is-active{border-color:var(--emerald);background:var(--emerald-light);color:var(--ink)}
+.workspace-module-link[aria-current="page"] .ic,.workspace-module-link.is-active .ic{color:var(--emerald)}
+.workspace-module-link:focus-visible{outline:2px solid var(--emerald);outline-offset:2px}
+.workspace-module-link:active{transform:scale(.98)}
+@media(hover:hover) and (pointer:fine){.workspace-module-link:hover{border-color:var(--emerald);color:var(--emerald);background:var(--emerald-light)}}
+.accounting-overview-grid{align-items:stretch;margin-bottom:18px}
+.accounting-overview-card{min-width:0;padding:20px}
+.accounting-overview-heading{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.accounting-overview-heading>.ic{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 auto;border-radius:12px;background:var(--emerald-light);color:var(--emerald)}
+.accounting-overview-heading>.ic svg{width:22px;height:22px}
+.accounting-overview-heading h2{margin:0 0 3px;font-size:1rem}
+.accounting-overview-heading p{margin:0;color:var(--ink-soft);font-size:.8rem}
+.accounting-check-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.accounting-check-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line);font-size:.84rem}
+.accounting-check-list strong{white-space:nowrap;font-size:.82rem}
+.accounting-quick-links{display:grid;gap:8px}
+.accounting-quick-links a{display:flex;align-items:center;min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--cream);font-size:.82rem;font-weight:700}
+.accounting-quick-links a:focus-visible{outline:2px solid var(--emerald);outline-offset:2px}
+.accounting-unavailable-panel{max-width:900px;padding:clamp(20px,3vw,34px)}
+.accounting-unavailable-panel h2{margin:0 0 8px}
+.accounting-unavailable-panel p{max-width:75ch}
+.pro-workspace-guide-grid.workspace-professional-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:1200px){.workspace-module-nav{grid-template-columns:repeat(4,minmax(0,1fr))}.pro-workspace-guide-grid.workspace-professional-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.workspace-module-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.workspace-module-link{min-height:68px;font-size:.78rem}.pro-workspace-guide-grid.workspace-professional-grid{grid-auto-flow:column;grid-auto-columns:min(84vw,300px);grid-template-columns:none;overflow-x:auto;scroll-snap-type:x proximity}.workspace-professional-grid .pro-workspace-guide-group{scroll-snap-align:start}}
+[data-accounting-panel][hidden],[data-professional-panel][hidden],[data-professional-overview-only][hidden],[data-professional-subpanel][hidden],[data-settings-panel][hidden],[data-settings-save][hidden]{display:none!important}
+@media(max-width:560px){.accounting-overview-grid{grid-template-columns:minmax(0,1fr)}.accounting-overview-card{padding:16px}}
