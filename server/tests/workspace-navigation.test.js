@@ -102,9 +102,11 @@ describe('Navigation et structure des pages métier', () => {
 
   test('le centre de paramètres expose six vues courtes accessibles et conserve le formulaire historique', () => {
     const html = readPage('parametres.html');
-    const nav = html.match(/<nav class="workspace-section-nav settings-section-nav"[^>]*>([\\s\\S]*?)<\\/nav>/);
-    assert.ok(nav, 'La navigation locale des paramètres doit rester visible.');
-    const links = [...nav[1].matchAll(/data-settings-view-link="([^"]+)"/g)].map(match => match[1]);
+    const navStart = html.indexOf('<nav class="workspace-section-nav settings-section-nav"');
+    const navEnd = html.indexOf('</nav>', navStart);
+    assert.ok(navStart >= 0 && navEnd > navStart, 'La navigation locale des paramètres doit rester visible.');
+    const navHtml = html.slice(navStart, navEnd);
+    const links = [...navHtml.matchAll(/data-settings-view-link="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(links, ['company', 'invoicing', 'documents', 'appearance', 'subscription', 'reset']);
 
     for (const view of links) {
@@ -114,13 +116,13 @@ describe('Navigation et structure des pages métier', () => {
         'Le moteur de vues doit connaître la destination ' + view + '.');
     }
 
-    assert.match(workspaceViewsScript, /parameters:'invoicing'/,
+    assert.ok(workspaceViewsScript.includes("parameters:'invoicing'"),
       'Les anciennes URL ?view=parameters doivent rester compatibles.');
-    assert.match(workspaceViewsScript, /if\\(nav\\)nav\\.hidden=false/,
+    assert.ok(workspaceViewsScript.includes('if(nav)nav.hidden=false;'),
       'La navigation locale doit rester disponible dans chaque vue.');
-    assert.match(html, /id="entreprise-form"/,
+    assert.ok(html.includes('id="entreprise-form"'),
       'Le formulaire d’enregistrement existant doit être conservé.');
-    assert.match(html, /Api\\.put\\('\\/auth\\/entreprise', payload\\)/,
+    assert.ok(html.includes("Api.put('/auth/entreprise', payload)"),
       'La sauvegarde doit continuer à utiliser la même API.');
     for (const id of [
       'entreprise_nom', 'entreprise_ninea', 'entreprise_rccm', 'entreprise_banque',
@@ -129,7 +131,7 @@ describe('Navigation et structure des pages métier', () => {
     ]) {
       assert.ok(html.includes('id="' + id + '"'), 'Le champ ' + id + ' doit être préservé.');
     }
-    assert.match(html, /31 modèles/,
+    assert.ok(html.includes('31 modèles'),
       'Le compteur de modèles doit refléter les 31 modèles réellement définis.');
   });
 
