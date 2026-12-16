@@ -210,8 +210,12 @@ describe('Navigation et structure des pages métier', () => {
     const end = html.indexOf('async function copyPaymentLink()', start);
     assert.ok(start >= 0 && end > start, 'Le chargement de l’espace professionnel doit être présent.');
     const loader = html.slice(start, end);
+    const failClosed = loader.indexOf('activePermissions = [];');
+    const firstPermissionApply = loader.indexOf('applyModulePermissions();');
     const permissionLookup = loader.indexOf("Api.get('/pro/team/companies')");
     const businessRequests = loader.indexOf('const results = await Promise.all');
+    assert.ok(failClosed >= 0 && firstPermissionApply > failClosed && firstPermissionApply < permissionLookup,
+      'L’interface doit masquer les actions avant de récupérer les permissions.');
     assert.ok(permissionLookup >= 0 && permissionLookup < businessRequests,
       'Les permissions doivent être résolues avant les requêtes métier.');
     assert.match(loader, /activePermissions = Array\.isArray\(companies\.permissions\) \? companies\.permissions : \[\]/,
