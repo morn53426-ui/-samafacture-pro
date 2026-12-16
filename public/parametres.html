@@ -544,6 +544,17 @@
     color: var(--emerald) !important;
     font-weight: 800;
   }
+  /* Le vert de marque est trop sombre sur le fond vert foncé du thème sombre. */
+  :root[data-theme="dark"] .settings-section-nav a.is-active,
+  :root[data-theme="dark"] .settings-section-nav a[aria-current="page"] {
+    color: #9DE7BC !important;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]):not([data-theme="dark"]) .settings-section-nav a.is-active,
+    :root:not([data-theme="light"]):not([data-theme="dark"]) .settings-section-nav a[aria-current="page"] {
+      color: #9DE7BC !important;
+    }
+  }
   .settings-section-title {
     margin: 28px 0 14px;
     padding-bottom: 9px;
