@@ -233,11 +233,14 @@ describe('Navigation et structure des pages métier', () => {
     assert.equal(ohadaLinks.length, 1, 'Une seule entrée latérale doit ouvrir l’espace OHADA.');
     assert.match(navConfig, /matchAnyQuery: true/);
     assert.match(navConfig, /href: 'comptabilite\.html\?view=overview'/);
-    assert.equal([...navConfig.matchAll(/label: 'Centre de paramètres'/g)].length, 1);
+    const settingsViews = [...navConfig.matchAll(/href: 'parametres\\.html\\?view=([^']+)'/g)]
+      .map(match => match[1]).sort();
+    assert.deepEqual(settingsViews, ['account', 'appearance', 'billing', 'company', 'documents'],
+      'Les cinq vues de paramètres doivent disposer chacune d’une destination unique.');
     assert.equal([...navConfig.matchAll(/group: 'Paramètres'/g)].length, 1);
-    assert.match(navConfig, /href: 'parametres\.html\?view=company'/);
-    assert.match(navConfig, /href: 'parametres\.html\?view=parameters'/);
     assert.doesNotMatch(navConfig, /label: 'Paramètres'/);
+    assert.doesNotMatch(navConfig, /href: 'parametres\\.html\\?view=parameters'/,
+      'L’ancienne vue longue ne doit plus être proposée dans le menu.');
   });
 
   test('les sous-rubriques de navigation sont repliables et accessibles au clavier', () => {
@@ -268,7 +271,8 @@ describe('Navigation et structure des pages métier', () => {
 
   test('une vue interne active sa destination exacte avant la destination parente', () => {
     assert.match(sidebarScript, /const exactRouteItem = allNavItems\.find/);
-    assert.match(sidebarScript, /return exactRouteItem === item \|\| routeMatch \|\| legacyMatch/);
+    assert.match(sidebarScript, /return exactRouteItem === item \\|\\| routeMatch \\|\\| legacySettingsMatch \\|\\| legacyMatch/);
+    assert.match(sidebarScript, /const legacySettingsMatch = currentFile === 'parametres\\.html'/);
     assert.match(sidebarScript, /href: 'professionnel\.html\?view=users'/);
     assert.match(sidebarScript, /href: 'professionnel\.html\?view=roles'/);
     assert.match(sidebarScript, /href: 'professionnel\.html\?view=configurations'/);
