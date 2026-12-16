@@ -494,7 +494,7 @@ async function downloadAuditExport(format) {
   }
 }
 
-let activePermissions = ['*'];
+let activePermissions = [];
 function can(permission) {
   const implied = {
     'clients.read':'clients.write', 'products.read':'products.write',
@@ -551,6 +551,9 @@ function applyModulePermissions() {
   if (!can('integrations.manage')) document.querySelectorAll('#api-keys-list button, #webhooks-list button').forEach(button => { button.hidden = true; });
 }
 
+// Masquer l’espace sensible immédiatement, avant le chargement des permissions du tenant.
+applyModulePermissions();
+
 el('audit-filters').addEventListener('submit', event => {
   event.preventDefault();
   loadAuditEvents(1);
@@ -571,17 +574,19 @@ el('audit-export-pdf').addEventListener('click', () => downloadAuditExport('pdf'
 
 async function loadWorkspace() {
   try {
+    // Les droits effectifs doivent être connus avant toute récupération des données métier.
+    const companies = await Api.get('/pro/team/companies');
+    activePermissions = Array.isArray(companies.permissions) ? companies.permissions : [];
+    applyModulePermissions();
     const results = await Promise.all([
       optionalApiGet('/pro/orders'), optionalApiGet('/pro/delivery-notes'), optionalApiGet('/pro/credit-notes'), optionalApiGet('/pro/deposits'),
       optionalApiGet('/pro/team'), optionalApiGet('/pro/establishments'), optionalApiGet('/pro/cash/registers'),
       optionalApiGet('/pro/payments'), optionalApiGet('/pro/payment-links'), optionalApiGet('/pro/documents'),
       optionalApiGet('/pro/automations'), optionalApiGet('/pro/integrations/api-keys'), optionalApiGet('/pro/integrations/webhooks'),
-      Api.get('/pro/team/companies'), optionalApiGet('/clients?page=1&limite=100'),
+      optionalApiGet('/clients?page=1&limite=100'),
       optionalApiGet('/factures?type=facture&page=1&limite=100'), optionalApiGet('/pro/cash/operations')
     ]);
-    const [orders, delivery, credits, deposits, team, branches, registers, payments, links, docs, automations, keys, webhooks, companies, clients, invoices, cashOps] = results;
-    activePermissions = Array.isArray(companies.permissions) ? companies.permissions : ['*'];
-    applyModulePermissions();
+    const [orders, delivery, credits, deposits, team, branches, registers, payments, links, docs, automations, keys, webhooks, clients, invoices, cashOps] = results;
     customRolesCache = team.roles || [];
     el('invite-custom-role').innerHTML = '<option value="">Choisir un rôle enregistré</option>' + customRolesCache.map(r => '<option value="' + r.id + '">' + escapeHtml(r.nom) + '</option>').join('');
     clientsCache = clients.clients || [];
