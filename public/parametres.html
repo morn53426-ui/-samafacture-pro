@@ -526,7 +526,24 @@
 
 
   /* Navigation détaillée des paramètres : les champs restent dans le formulaire unique. */
-  .settings-section-nav { margin: 4px 0 18px; }
+  .settings-section-nav {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 4px 0 18px;
+    padding: 2px 2px 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .settings-section-nav a { flex: 0 0 auto; white-space: nowrap; }
+  .settings-section-nav a.is-active,
+  .settings-section-nav a[aria-current="page"] {
+    border-color: var(--emerald) !important;
+    background: var(--emerald-light) !important;
+    color: var(--emerald) !important;
+    font-weight: 800;
+  }
   .settings-section-title {
     margin: 28px 0 14px;
     padding-bottom: 9px;
@@ -553,6 +570,33 @@
     .settings-company-fields-grid .settings-field-wide { grid-column: auto; }
   }
 
+  .settings-preferences-card {
+    width: min(100%, 1460px);
+    margin: 0 auto 18px;
+    padding: clamp(20px, 2.6vw, 38px);
+  }
+  .settings-preferences-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 18px 0 22px;
+  }
+  .settings-preferences-summary > div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 15px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--paper);
+  }
+  .settings-preferences-summary strong { color: var(--ink); font-size: .86rem; }
+  .settings-preferences-summary span { color: var(--ink-soft); font-size: .76rem; line-height: 1.55; }
+  @media (max-width: 640px) {
+    .settings-preferences-summary { grid-template-columns: minmax(0, 1fr); }
+    .settings-preferences-card .btn { width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -564,12 +608,13 @@
       <div><div class="workspace-page-kicker">CONFIGURATION DE L’ESPACE</div><h1>Paramètres</h1><p>Identité de l’entreprise, informations légales et préférences de facturation.</p></div>
     </div>
 
-    <nav class="workspace-section-nav settings-section-nav" aria-label="Navigation des paramètres">
-      <a href="#settings-company">Entreprise</a>
-      <a href="#settings-invoicing">Facturation</a>
-      <a href="#settings-appearance">Personnalisation</a>
-      <a href="#settings-subscription">Abonnement</a>
-      <a href="#settings-reset">Données &amp; réinitialisation</a>
+    <nav class="workspace-section-nav settings-section-nav" aria-label="Rubriques du centre de paramètres">
+      <a href="parametres.html?view=company" data-settings-view-link="company">Entreprise</a>
+      <a href="parametres.html?view=billing" data-settings-view-link="billing">Facturation</a>
+      <a href="parametres.html?view=documents" data-settings-view-link="documents">Documents &amp; impression</a>
+      <a href="parametres.html?view=appearance" data-settings-view-link="appearance">Apparence</a>
+      <a href="parametres.html?view=preferences" data-settings-view-link="preferences">Préférences</a>
+      <a href="parametres.html?view=account" data-settings-view-link="account">Compte &amp; abonnement</a>
     </nav>
 
     <div class="card settings-main-card" style="max-width:none;">
@@ -658,14 +703,14 @@
         <div class="field"><label for="entreprise_banque">Banque de règlement</label><input type="text" id="entreprise_banque" maxlength="120" placeholder="Nom de la banque" /></div>
         <div class="field settings-field-wide"><label for="entreprise_rib">RIB / IBAN / compte de règlement</label><input type="text" id="entreprise_rib" maxlength="100" /></div>
         </div>
-        <div class="field"><label for="entreprise_conditions_reglement">Conditions de règlement par défaut</label><textarea id="entreprise_conditions_reglement" rows="3" maxlength="5000" placeholder="Ex. Paiement à 30 jours. Acompte de 50 % à la commande."></textarea><div class="helper">Ces conditions apparaissent sur les factures et devis, sauf si vous les remplacez sur un document.</div></div>
-        <div class="field"><label for="entreprise_mentions_legales">Mentions légales / pied de page</label><textarea id="entreprise_mentions_legales" rows="3" maxlength="2000" placeholder="Informations légales ou commerciales à afficher en bas des documents."></textarea></div>
+        
+        
         </section>
 
-        <section class="settings-section" id="settings-documents" data-settings-panel="parameters" aria-labelledby="settings-invoicing">
+        <section class="settings-section" id="settings-billing" data-settings-panel="billing" aria-labelledby="settings-billing-title">
           <div class="settings-section-heading">
-            <h2 id="settings-invoicing" tabindex="-1">Facturation et documents</h2>
-            <p>Devise par défaut, modèle de facture et présentation des documents imprimés.</p>
+            <h2 id="settings-billing-title">Facturation</h2>
+            <p>Définissez la devise par défaut et les conditions de règlement utilisées sur vos documents.</p>
           </div>
         <div class="field">
           <label for="devise">Devise</label>
@@ -675,6 +720,14 @@
             <option value="USD">USD</option>
           </select>
         </div>
+        <div class="field"><label for="entreprise_conditions_reglement">Conditions de règlement par défaut</label><textarea id="entreprise_conditions_reglement" rows="3" maxlength="5000" placeholder="Ex. Paiement à 30 jours. Acompte de 50 % à la commande."></textarea><div class="helper">Ces conditions apparaissent sur les factures et devis, sauf si vous les remplacez sur un document.</div></div>
+        </section>
+
+        <section class="settings-section" id="settings-documents" data-settings-panel="documents" aria-labelledby="settings-documents-title">
+          <div class="settings-section-heading">
+            <h2 id="settings-documents-title">Documents &amp; impression</h2>
+            <p>Choisissez le modèle de vos factures et devis, puis les mentions affichées sur les documents imprimés.</p>
+          </div>
         <div class="field invoice-template-field">
           <div class="invoice-template-heading">
             <div>
@@ -720,7 +773,14 @@
           </select>
           <div id="invoice-template-help" class="helper invoice-template-help">Le modèle choisi s’applique à toutes vos factures et à vos devis imprimés. Les modèles Pro et Entreprise restent visibles pour vous permettre de les comparer ; leur activation dépend de votre formule.</div>
         </div>
+        <div class="field"><label for="entreprise_mentions_legales">Mentions légales / pied de page</label><textarea id="entreprise_mentions_legales" rows="3" maxlength="2000" placeholder="Informations légales ou commerciales à afficher en bas des documents."></textarea></div>
+        </section>
 
+        <section class="settings-section" id="settings-appearance" data-settings-panel="appearance" aria-labelledby="settings-appearance-title">
+          <div class="settings-section-heading">
+            <h2 id="settings-appearance-title">Apparence &amp; lisibilité</h2>
+            <p>Personnalisez la présentation des documents sans modifier les données de l’entreprise.</p>
+          </div>
         <h2 class="settings-section-title" id="settings-appearance" data-settings-panel="parameters" tabindex="-1">Personnalisation et lisibilité</h2>
         <div class="perso-section" data-settings-panel="parameters">
           <div class="perso-title">Personnalisation du modèle</div>
@@ -792,14 +852,27 @@
             </div>
           </div>
         </div>
+        
         </section>
 
         <button type="submit" class="btn btn-primary" id="entreprise-save-button" data-settings-save>Enregistrer</button>
       </form>
     </div>
 
-    <h2 class="settings-section-title settings-outside-title" id="settings-subscription" data-settings-panel="subscription" tabindex="-1">Abonnement et formule</h2>
-    <div class="card settings-support-card" data-settings-panel="subscription" style="max-width:560px; margin-top:12px;">
+    <section class="card settings-support-card settings-preferences-card" data-settings-panel="preferences" aria-labelledby="settings-preferences-title">
+      <div class="settings-section-heading">
+        <h2 id="settings-preferences-title">Préférences régionales</h2>
+        <p>La langue, le pays, la devise d’affichage, le fuseau horaire et les formats régionaux sont administrés dans l’espace dédié.</p>
+      </div>
+      <div class="settings-preferences-summary">
+        <div><strong>Langue &amp; région</strong><span>Langue de l’application, pays de l’entreprise et fuseau horaire.</span></div>
+        <div><strong>Formats</strong><span>Formats de date, de nombres et préférences régionales.</span></div>
+      </div>
+      <a href="internationalisation.html" class="btn btn-primary">Gérer les préférences régionales</a>
+    </section>
+
+    <h2 class="settings-section-title settings-outside-title" id="settings-subscription" data-settings-panel="account" tabindex="-1">Compte &amp; abonnement</h2>
+    <div class="card settings-support-card" data-settings-panel="account" style="max-width:560px; margin-top:12px;">
       <h3 style="margin-top:0;">Mon abonnement</h3>
       <p style="color:var(--ink-soft);">
         Plan actuel : <strong id="plan-actuel-label">—</strong>
@@ -807,8 +880,8 @@
       <a href="abonnement.html" class="btn btn-outline">Voir les offres et gérer mon abonnement</a>
     </div>
 
-    <h2 class="settings-section-title settings-outside-title" id="settings-reset" data-settings-panel="reset" tabindex="-1">Données et réinitialisation</h2>
-    <div class="card settings-support-card" id="settings-data" data-settings-panel="reset" style="max-width:560px; margin-top:12px; border-color:var(--clay);">
+    <h2 class="settings-section-title settings-outside-title" id="settings-reset" data-settings-panel="account" tabindex="-1">Données et réinitialisation</h2>
+    <div class="card settings-support-card" id="settings-data" data-settings-panel="account" style="max-width:560px; margin-top:12px; border-color:var(--clay);">
       <h3 style="color:var(--clay-text);">Zone dangereuse</h3>
       <p style="color:var(--ink-soft);">
         Réinitialise le tableau de bord : supprime définitivement tous vos clients, produits, factures, devis et dépenses.
