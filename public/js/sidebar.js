@@ -39,7 +39,7 @@ function renderSidebar(activePage) {
       { id: 'pro-company', icon: 'building', label: 'Entreprise', href: 'parametres.html?view=company', matchAnyQuery: true },
       { id: 'pro-settings', icon: 'sliders-horizontal', label: 'Facturation', href: 'parametres.html?view=billing' },
       { id: 'pro-documents', icon: 'file-text', label: 'Documents & impression', href: 'parametres.html?view=documents' },
-      { id: 'pro-appearance', icon: 'palette', label: 'Apparence', href: 'parametres.html?view=appearance' },
+      { id: 'pro-appearance', icon: 'sliders-horizontal', label: 'Apparence', href: 'parametres.html?view=appearance' },
       { id: 'pro-preferences', icon: 'globe', label: 'Préférences régionales', href: 'parametres.html?view=preferences' },
       { id: 'pro-account', icon: 'gem', label: 'Compte & abonnement', href: 'parametres.html?view=account' },
       { id: 'abonnement', icon: 'gem', label: 'Gérer mon abonnement', href: 'abonnement.html' }
