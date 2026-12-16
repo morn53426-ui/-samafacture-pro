@@ -233,7 +233,7 @@ describe('Navigation et structure des pages métier', () => {
     assert.equal(ohadaLinks.length, 1, 'Une seule entrée latérale doit ouvrir l’espace OHADA.');
     assert.match(navConfig, /matchAnyQuery: true/);
     assert.match(navConfig, /href: 'comptabilite\.html\?view=overview'/);
-    assert.equal([...navConfig.matchAll(/label: 'Centre de paramètres'/g)].length, 1);
+    assert.equal([...navConfig.matchAll(/label: 'Centre de paramètres'/g)].length, 0, 'Le menu ne doit pas répéter un ancien intitulé de centre de paramètres.');
     assert.equal([...navConfig.matchAll(/group: 'Paramètres'/g)].length, 1);
     assert.match(navConfig, /href: 'parametres\.html\?view=company'/);
     assert.match(navConfig, /href: 'parametres\.html\?view=parameters'/);
@@ -268,7 +268,7 @@ describe('Navigation et structure des pages métier', () => {
 
   test('une vue interne active sa destination exacte avant la destination parente', () => {
     assert.match(sidebarScript, /const exactRouteItem = allNavItems\.find/);
-    assert.match(sidebarScript, /return exactRouteItem === item \|\| routeMatch \|\| legacyMatch/);
+    assert.match(sidebarScript, /return exactRouteItem === item \|\| routeMatch \|\| legacySettingsMatch \|\| legacyMatch/);
     assert.match(sidebarScript, /href: 'professionnel\.html\?view=users'/);
     assert.match(sidebarScript, /href: 'professionnel\.html\?view=roles'/);
     assert.match(sidebarScript, /href: 'professionnel\.html\?view=configurations'/);
