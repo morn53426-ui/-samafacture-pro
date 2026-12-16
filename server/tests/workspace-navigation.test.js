@@ -219,7 +219,7 @@ describe('Navigation et structure des pages métier', () => {
     const automationRead = loader.indexOf("Api.get('/pro/automations')");
     assert.ok(permissionLookup >= 0 && automationRead > permissionLookup,
       'Les permissions doivent être récupérées avant le registre des automatisations.');
-    assert.match(html, /automation-create-section.*hidden/);
+    assert.match(html, /\$\('automation-create-section'\)\.hidden=!canManage/);
     assert.match(html, /if\(!can\('automations\.manage'\)\)return/);
     assert.match(html, /can\('automations\.manage'\)\?/,
       'Les actions d’activation et de suppression doivent être réservées à la gestion.');
@@ -234,7 +234,7 @@ describe('Navigation et structure des pages métier', () => {
     assert.ok(init.indexOf("Api.get('/pro/team/companies')") < init.indexOf('Promise.all'),
       'Les permissions doivent précéder le chargement des comptes marchands et des factures.');
     assert.match(html, /can\('integrations\.manage'\)/);
-    assert.match(html, /can\('payments\.write'\)&&can\('invoices\.read'\)/);
+    assert.match(html, /canCheckout=can\('invoices\.read'\)&&can\('payments\.write'\)/);
     assert.match(html, /if\(!can\('integrations\.manage'\)\)return/);
     assert.match(html, /if\(!can\('payments\.write'\)\|\|!can\('invoices\.read'\)\)return/);
   });
