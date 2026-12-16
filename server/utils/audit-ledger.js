@@ -7,6 +7,9 @@ const GENESIS_HASH = '0'.repeat(64);
 const SENSITIVE_KEY = /(password|passwd|pwd|passphrase|secret|token|authorization|cookie|api.?key|private.?key|cvv|cvc|card.?number|otp|one.?time|verification.?code|reset.?token|signature|email|e.?mail|phone|telephone|mobile|iban|rib|bank.?account|account.?number|identity.?number|document.?number|ninea|rccm|birth|address)/i;
 const BEARER_VALUE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const CARD_VALUE = /\b(?:\d[ -]*?){13,19}\b/g;
+// Référence générée par public-api.js : API-AAAA- suivi de 10 caractères hexadécimaux.
+// Ce format strict n'est pas un PAN ; toute autre chaîne reste soumise au masquage.
+const API_INVOICE_NUMBER = /^API-\d{4}-[A-F0-9]{10}$/i;
 const SEVERITIES = new Set(['info', 'low', 'medium', 'high', 'critical']);
 const OUTCOMES = new Set(['success', 'failure', 'denied', 'blocked', 'pending', 'error']);
 
@@ -22,9 +25,11 @@ function sortedValue(value, depth = 0) {
   if (depth > 6) return '[MAX_DEPTH]';
   if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
   if (typeof value === 'string') {
-    return value.replace(BEARER_VALUE, 'Bearer [REDACTED]')
-      .replace(CARD_VALUE, '[REDACTED_CARD_NUMBER]')
-      .slice(0, 1000);
+    const bearerRedacted = value.replace(BEARER_VALUE, 'Bearer [REDACTED]');
+    const safeValue = API_INVOICE_NUMBER.test(bearerRedacted)
+      ? bearerRedacted
+      : bearerRedacted.replace(CARD_VALUE, '[REDACTED_CARD_NUMBER]');
+    return safeValue.slice(0, 1000);
   }
   if (Array.isArray(value)) return value.slice(0, 50).map(item => sortedValue(item, depth + 1));
   if (typeof value === 'object') {
