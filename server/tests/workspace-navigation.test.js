@@ -29,12 +29,19 @@ const sidebarScript = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'sidebar.js'),
 const sidebarStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'style.css'), 'utf8');
 const enterpriseStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'enterprise-workspace.css'), 'utf8');
 const iconCatalogue = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'icons.js'), 'utf8');
+const visualRecipeSource = fs.readFileSync(path.join(__dirname, 'visual', 'recette-visuelle.js'), 'utf8');
 
 function readPage(file) {
   return fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
 }
 
 describe('Navigation et structure des pages métier', () => {
+  test('la recette visuelle simule les permissions du propriétaire pour l’espace professionnel', () => {
+    assert.ok(visualRecipeSource.includes("if (pathname === '/api/pro/team/companies')"),
+      'La fixture doit simuler l’endpoint qui renvoie les permissions du tenant.');
+    assert.ok(visualRecipeSource.includes("permissions: ['*']"),
+      'La fixture propriétaire doit fournir tous les droits attendus par les vues professionnelles et OHADA.');
+  });
   for (const file of pages) {
     test(file + ' expose le même point d’accès au contenu principal', () => {
       const html = readPage(file);
@@ -154,6 +161,14 @@ describe('Navigation et structure des pages métier', () => {
       assert.ok(html.includes('data-accounting-panel="' + view + '"'),
         'La vue ' + view + ' doit disposer d’un panneau dédié.');
     }
+    assert.ok(html.includes("Api.get('/pro/team/companies')"),
+      'La page doit récupérer les permissions du tenant avant de charger la comptabilité.');
+    assert.ok(html.includes('function applyAccountingPermissions()'),
+      'La page doit masquer les vues comptables sans droit de consultation.');
+    assert.ok(html.includes("canAccounting('accounting.write')"),
+      'La page doit distinguer les droits de consultation et de modification.');
+    assert.ok(html.includes("canWriteAccounting?Api.get('/pro/payments')"),
+      'Les API annexes de paiement ne doivent être chargées que pour un rôle autorisé à modifier la comptabilité.');
   });
   test('l’espace professionnel relie les domaines aux modules OHADA et Achats existants', () => {
     const html = readPage('professionnel.html');

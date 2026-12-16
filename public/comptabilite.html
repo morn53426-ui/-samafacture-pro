@@ -162,6 +162,42 @@ const $ = id => document.getElementById(id);
 let accounts=[], journals=[];
 function fmt(v){return formatMontant(Number(v)||0);}
 
+let activeAccountingPermissions=[];
+function canAccounting(permission){
+  return activeAccountingPermissions.includes('*') ||
+    activeAccountingPermissions.includes(permission) ||
+    (permission==='accounting.read' && activeAccountingPermissions.includes('accounting.write'));
+}
+function applyAccountingPermissions(){
+  const canRead=canAccounting('accounting.read');
+  const canWrite=canAccounting('accounting.write');
+  document.querySelectorAll('.workspace-module-nav a[data-accounting-view-link]').forEach(link=>{link.hidden=!canRead;});
+  document.querySelectorAll('#app-navigation a[href^="comptabilite.html"]').forEach(link=>{link.hidden=!canRead;});
+  if(!canRead){
+    document.querySelectorAll('[data-accounting-panel]').forEach(panel=>{panel.hidden=true;});
+    const nav=document.querySelector('.workspace-module-nav');
+    if(nav)nav.hidden=true;
+    const notice=document.createElement('section');
+    notice.className='card accounting-access-denied';
+    notice.setAttribute('role','alert');
+    const title=document.createElement('h2');
+    title.textContent='Accès restreint à la comptabilité';
+    const message=document.createElement('p');
+    message.textContent='Votre rôle ne dispose pas de la permission de consultation comptable. Contactez le propriétaire de l’entreprise pour demander un accès.';
+    notice.append(title,message);
+    document.querySelector('.main-content')?.appendChild(notice);
+    return false;
+  }
+  ['account-form','mapping-form'].forEach(id=>{const form=$(id);if(form)form.hidden=!canWrite;});
+  ['accounting-entry','accounting-guided'].forEach(id=>{const panel=$(id);if(panel)panel.hidden=!canWrite;});
+  return true;
+}
+async function initializeAccountingAccess(){
+  const context=await Api.get('/pro/team/companies');
+  activeAccountingPermissions=Array.isArray(context.permissions)?context.permissions:[];
+  if(applyAccountingPermissions())await loadAccounting();
+}
+
 function accountingEvolutionPeriods(){
   const now=new Date();
   const iso=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
@@ -247,7 +283,7 @@ function renderAccountingMappings(data){
 }
 function addLine(line={}) {
   const row=document.createElement('tr');
-  row.innerHTML='<td><select class="line-account" required></select></td><td><input class="line-label" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
+  row.innerHTML='<td><select class="line-account" aria-label="Compte comptable de la ligne d’écriture" required></select></td><td><input class="line-label" aria-label="Libellé de la ligne d’écriture" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" aria-label="Montant au débit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" aria-label="Montant au crédit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
   const select=row.querySelector('.line-account');
   select.innerHTML='<option value="">Compte…</option>'+accounts.map(a=>'<option value="'+a.id+'">'+escapeHtml(a.code+' · '+a.libelle)+'</option>').join('');
   if(line.compte_id) select.value=String(line.compte_id);
@@ -265,10 +301,14 @@ async function loadAccounting(){
   const chartPanel=$('accounting-evolution-chart')?.closest('[data-accounting-panel]');
   const showEvolution=Boolean(chartPanel&&!chartPanel.hidden);
   const evolutionPromise=showEvolution?loadAccountingEvolution().catch(()=>null):Promise.resolve(null);
+  const canWriteAccounting=canAccounting('accounting.write');
   const [cfg,balance,entries,invoices,payments,expenses,mappingData,evolution]=await Promise.all([
     Api.get('/pro/accounting/config'),Api.get('/pro/accounting/trial-balance'),
-    Api.get('/pro/accounting/entries'),Api.get('/factures?type=facture'),
-    Api.get('/pro/payments'),Api.get('/depenses'),Api.get('/pro/accounting/mappings'),evolutionPromise
+    Api.get('/pro/accounting/entries'),
+    canWriteAccounting?Api.get('/factures?type=facture'):Promise.resolve({factures:[]}),
+    canWriteAccounting?Api.get('/pro/payments'):Promise.resolve({paiements:[]}),
+    canWriteAccounting?Api.get('/depenses'):Promise.resolve({depenses:[]}),
+    Api.get('/pro/accounting/mappings'),evolutionPromise
   ]);
   accounts=cfg.comptes||[]; journals=cfg.journaux||[];
   $('journals-list').innerHTML=journals.map(j=>'<tr><td class="mono">'+escapeHtml(j.code||'—')+'</td><td>'+escapeHtml(j.libelle||'—')+'</td><td>'+(j.actif===false||Number(j.actif)===0?'Inactif':'Actif')+'</td></tr>').join('')||'<tr><td colspan="3">Aucun journal configuré.</td></tr>';
@@ -347,5 +387,5 @@ $('load-ledger').addEventListener('click',async()=>{
   catch(err){showToast(err.message,'error');}
 });
 $('entry-date').value=new Date().toISOString().slice(0,10);
-loadAccounting().catch(err=>showFatalError(err.message));
+initializeAccountingAccess().catch(err=>showFatalError(err.message));
 </script></body></html>
