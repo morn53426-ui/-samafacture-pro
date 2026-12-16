@@ -94,6 +94,8 @@ describe('Navigation et structure des pages métier', () => {
     assert.match(sidebarScript, /aria-controls/);
     assert.match(sidebarScript, /button\.addEventListener\('click'/);
     assert.match(sidebarScript, /comptabilite\.html\?view=overview/);
+    assert.match(sidebarScript, /targetFile === 'comptabilite\\.html' \\|\\|/,
+      'Le lien OHADA doit rester actif pour toutes les sous-vues du module.');
     for (const view of ['accounts','journals','entries','ledger','balance','statements','reports']) {
       assert.ok(!sidebarScript.includes('comptabilite.html?view=' + view),
         'La vue OHADA ' + view + ' doit rester dans la navigation interne du module.');
