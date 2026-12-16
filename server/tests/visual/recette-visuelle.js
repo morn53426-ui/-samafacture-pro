@@ -3272,7 +3272,10 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   }, { timeout: 15000 }, novaPreviewSelector);
   const novaPreviewPoint = await settingsPage.$eval(novaPreviewSelector, trigger => {
     const rect = trigger.getBoundingClientRect();
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    return {
+      x: Math.max(0, Math.min(window.innerWidth - 1, rect.left + rect.width / 2)),
+      y: Math.max(0, Math.min(window.innerHeight - 1, rect.top + rect.height / 2))
+    };
   });
   await settingsPage.mouse.click(novaPreviewPoint.x, novaPreviewPoint.y);
   await settingsPage.waitForFunction(() =>
