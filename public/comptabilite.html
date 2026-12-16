@@ -283,7 +283,7 @@ function renderAccountingMappings(data){
 }
 function addLine(line={}) {
   const row=document.createElement('tr');
-  row.innerHTML='<td><select class="line-account" required></select></td><td><input class="line-label" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
+  row.innerHTML='<td><select class="line-account" aria-label="Compte comptable de la ligne d’écriture" required></select></td><td><input class="line-label" aria-label="Libellé de la ligne d’écriture" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" aria-label="Montant au débit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" aria-label="Montant au crédit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
   const select=row.querySelector('.line-account');
   select.innerHTML='<option value="">Compte…</option>'+accounts.map(a=>'<option value="'+a.id+'">'+escapeHtml(a.code+' · '+a.libelle)+'</option>').join('');
   if(line.compte_id) select.value=String(line.compte_id);
