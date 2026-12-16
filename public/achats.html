@@ -141,7 +141,7 @@ function applyBuyingPermissions(){
   setHidden('purchase-orders',!purchasing);
   setHidden('buying-receipts',!purchasing||!inventory);
   setHidden('buying-warehouses',!inventory);
-  setHidden('buying-adjustments',!can('inventory.write'));
+  setHidden('buying-adjustments',!can('inventory.write')||!can('products.read'));
   setHidden('buying-inventory',!inventory);
   setHidden('buying-movements',!inventory);
   setHidden('supplier-form',!can('purchasing.write'));
@@ -288,7 +288,7 @@ function renderReceiptLines(){
   $('receipt-lines').innerHTML='<div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:760px"><thead><tr><th>Produit / Désignation</th><th>Commandé</th><th>Déjà reçu</th><th>Reste</th><th>À réceptionner</th></tr></thead><tbody>'+lines.map(l=>{
     const remaining=Math.max(0,Number(l.quantite)-Number(l.quantite_recue));
     const canAssociate=!l.produit_id&&Number(l.quantite_recue)<=0;
-    const association=canAssociate&&can('purchasing.write')?'<div class="receipt-product-association"><select class="receipt-product" aria-label="Produit catalogue pour '+escapeHtml(l.designation)+'"><option value="">Sélectionner un produit</option>'+products.map(p=>opt(p.id,p.nom+' · '+(p.reference||'sans réf.'))).join('')+'</select><button type="button" class="btn btn-outline btn-sm" data-associate-purchase-line="'+Number(l.id)+'" aria-label="Associer un produit à '+escapeHtml(l.designation)+'">Associer</button></div>':(!l.produit_id?'<span class="pro-note">Produit non associé ; ligne déjà réceptionnée, association verrouillée.</span>':'');
+    const association=canAssociate&&can('purchasing.write')&&can('products.read')?'<div class="receipt-product-association"><select class="receipt-product" aria-label="Produit catalogue pour '+escapeHtml(l.designation)+'"><option value="">Sélectionner un produit</option>'+products.map(p=>opt(p.id,p.nom+' · '+(p.reference||'sans réf.'))).join('')+'</select><button type="button" class="btn btn-outline btn-sm" data-associate-purchase-line="'+Number(l.id)+'" aria-label="Associer un produit à '+escapeHtml(l.designation)+'">Associer</button></div>':(!l.produit_id?'<span class="pro-note">Produit non associé ; l’association exige la lecture du catalogue et le droit de modification des achats.</span>':'');
     return '<tr data-line="'+Number(l.id)+'"><td><div>'+escapeHtml(l.designation)+association+'</div></td><td>'+Number(l.quantite)+'</td><td>'+Number(l.quantite_recue)+'</td><td>'+remaining+'</td><td><input class="receive-qty" type="number" min="0" max="'+remaining+'" step="0.001" value="0" '+(can('purchasing.write')&&l.produit_id&&remaining>0?'':'disabled')+'></td></tr>';
   }).join('')+'</tbody></table></div>';
   $('submit-receipt').hidden=!can('purchasing.write')||!lines.some(line=>Number(line.produit_id)>0&&Number(line.quantite)-Number(line.quantite_recue)>0);
