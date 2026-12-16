@@ -3962,9 +3962,14 @@ thead th { background: #F2F6FD; color: #52627D; }
   .dashboard-table th:nth-child(3) { width:17%; }
   .dashboard-table th:nth-child(4) { width:16%; }
   .dashboard-table th:nth-child(5) { width:25%; }
-  /* Le numéro, la date et le statut ne doivent jamais se couper au milieu d'un mot
-     (« 14/12/202 » + « 6 »). Seul le nom du client peut passer à la ligne. */
-  .dashboard-table td:nth-child(1),
+  /* Le numéro de facture peut dépasser les cas habituels (import ou référence longue) :
+     autoriser son retour à la ligne sans laisser le texte déborder sur la colonne Client.
+     La date et le statut restent, eux, sur une seule ligne. */
+  .dashboard-table td:nth-child(1) {
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+    word-break:normal;
+  }
   .dashboard-table td:nth-child(3),
   .dashboard-table td:nth-child(4) {
     white-space:nowrap !important;
