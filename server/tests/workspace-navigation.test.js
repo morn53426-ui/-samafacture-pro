@@ -169,6 +169,10 @@ describe('Navigation et structure des pages métier', () => {
       'Aucune vue comptable ne doit rester affichée pendant la résolution des droits.');
     assert.ok(html.includes("document.querySelector('.accounting-access-denied')?.remove()"),
       'Le message d’accès restreint doit disparaître lorsque la lecture comptable est autorisée.');
+    assert.ok(html.includes("const activeView=document.querySelector('.workspace-module-nav a[data-accounting-view-link][aria-current=\"page\"]')?.dataset.accountingViewLink||'overview'"),
+      'La vue précédemment sélectionnée doit être restaurée après validation des droits.');
+    assert.ok(html.includes("panel.hidden=panel.dataset.accountingPanel!==activeView"),
+      'La restauration doit conserver une seule vue comptable visible.');
     assert.ok(html.includes('function applyAccountingPermissions()'),
       'La page doit masquer les vues comptables sans droit de consultation.');
     assert.ok(html.includes("canAccounting('accounting.write')"),
