@@ -96,6 +96,7 @@
       text-align: left; font-size: 11px; font-weight: 550;
     }
     .nav-child:hover { background: rgba(255,255,255,.07); color: #fff; }
+    .nav-child.active { background: rgba(255,255,255,.13); color: #fff; font-weight: 850; }
     .nav-foot { border-top: 1px solid rgba(255,255,255,.13); padding: 14px 6px 1px; }
     .account-chip { display: flex; align-items: center; gap: 10px; padding: 8px 5px 5px; }
     .avatar { display: grid; place-items: center; flex: 0 0 34px; height: 34px; border-radius: 50%; background: #d9f0e7; color: #145b49; font-size: 11px; font-weight: 900; }
@@ -621,6 +622,8 @@
       });
 
       document.querySelectorAll('.nav-group-trigger').forEach(function (button) {
+        const label = button.querySelector('.nav-text');
+        if (label) button.setAttribute('aria-label', label.textContent.trim());
         button.addEventListener('click', function () {
           const isOpen = button.getAttribute('aria-expanded') === 'true';
           button.setAttribute('aria-expanded', String(!isOpen));
@@ -663,6 +666,8 @@
       }
 
       document.querySelectorAll('[data-page]').forEach(function (button) {
+        button.setAttribute('aria-label', button.getAttribute('data-page'));
+        button.setAttribute('title', button.getAttribute('data-page'));
         button.addEventListener('click', function () {
           setActiveNavigation(button);
           const page = button.getAttribute('data-page');
