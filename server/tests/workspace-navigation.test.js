@@ -205,6 +205,8 @@ describe('Navigation et structure des pages métier', () => {
     }
     assert.match(html, /setHidden\('supplier-form',!can\('purchasing\.write'\)\)/);
     assert.match(html, /setHidden\('adjustment-form',!can\('inventory\.write'\)\)/);
+    assert.match(html, /setHidden\('buying-adjustments',!can\('inventory\.write'\)\|\|!can\('products\.read'\)\)/);
+    assert.match(html, /can\('purchasing\.write'\)&&can\('products\.read'\)/);
     assert.match(html, /if\(!can\('purchasing\.write'\)\)return/);
     assert.match(html, /if\(!can\('inventory\.write'\)\)return/);
   });
