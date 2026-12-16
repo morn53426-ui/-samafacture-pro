@@ -48,7 +48,7 @@ function renderSidebar(activePage) {
       { id: 'confidentialite', icon: 'shield-check', label: 'Confidentialité', href: 'confidentialite.html?from=workspace' },
       { id: 'conditions', icon: 'file-text', label: "Conditions d'utilisation", href: 'conditions.html?from=workspace' }
     ]}
-  ];;
+  ];
 
   const hasCompanyGroupAccess = user?.plan === 'entreprise' || (() => {
     try { return localStorage.getItem('sf_company_group_member') === 'true'; }
