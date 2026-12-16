@@ -147,6 +147,55 @@ describe('Envoi automatique optionnel des factures récurrentes', () => {
     assert.equal(sent.statut, 'sent');
     assert.equal(Number(sent.tentatives), 2);
     assert.ok(sent.envoye_le);
+
+    const secondModele = await request(app)
+      .post('/api/factures-recurrentes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId, libelle: 'Adresse email modifiée après mise en file', frequence: 'mensuelle',
+        prochaine_date: new Date().toISOString().slice(0, 10),
+        envoi_auto_email: true,
+        lignes: [{ designation: 'Service', quantite: 1, prix_unitaire: 2000, tva: 18 }]
+      });
+    assert.equal(secondModele.status, 201, secondModele.text);
+    await assert.doesNotReject(verifierFacturesRecurrentes());
+
+    const [[staleEmail]] = await pool.query(
+      `SELECT o.id
+       FROM email_outbox o
+       JOIN factures f ON f.id = o.entity_id AND f.user_id = o.owner_user_id
+       WHERE o.owner_user_id = ? AND o.entity_type = 'recurring_invoice'
+         AND f.client_id = ? AND f.total = 2360
+       ORDER BY o.id DESC LIMIT 1`,
+      [userId, clientId]
+    );
+    assert.ok(staleEmail, 'une seconde notification doit être mise en file');
+
+    await pool.query(
+      'UPDATE clients SET email = ? WHERE id = ? AND user_id = ?',
+      ['nouvelle-adresse@exemple-test.com', clientId, userId]
+    );
+
+    let staleRecipientAttempted = false;
+    const cancelledAttempt = await dispatchPendingEmails({
+      batchSize: 5,
+      entityTypes: ['recurring_invoice'],
+      sender: async () => {
+        staleRecipientAttempted = true;
+        return { sent: true };
+      }
+    });
+    assert.equal(cancelledAttempt.claimed, 1);
+    assert.equal(cancelledAttempt.cancelled, 1);
+    assert.equal(cancelledAttempt.sent, 0);
+    assert.equal(staleRecipientAttempted, false,
+      'ne jamais livrer une facture à une ancienne adresse email du client');
+
+    const [[cancelledEmail]] = await pool.query(
+      'SELECT statut FROM email_outbox WHERE id = ? AND owner_user_id = ?',
+      [staleEmail.id, userId]
+    );
+    assert.equal(cancelledEmail.statut, 'cancelled');
   });
 
   test('activer/désactiver envoi_auto_email via PUT fonctionne', async () => {
