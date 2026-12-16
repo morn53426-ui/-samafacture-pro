@@ -114,8 +114,10 @@ test('les six rubriques disposent chacune d’un panneau et les anciennes URL re
     'Sans query string, l’ouverture doit afficher la rubrique Entreprise.');
   assert.match(views, /subscription:'account',reset:'account',parameters:'billing'/,
     'Les anciennes URL abonnement, reset et paramètres doivent rester reconnues.');
-  assert.match(views, /\['billing','documents','appearance'\]\.includes\(panel\)/,
-    'L’ancienne vue générale parameters doit rester consultable sans casser les champs.');
+  assert.match(views, /el\.hidden=el\.dataset\.settingsPanel!==view/,
+    'Une seule rubrique doit être visible à la fois pour éviter une page longue.');
+  assert.doesNotMatch(views, /legacyAllSettings/,
+    'L’ancien paramètre ne doit pas réafficher plusieurs rubriques ensemble.');
   assert.ok(html.includes('href="internationalisation.html"'),
     'Les réglages régionaux doivent renvoyer vers l’écran existant.');
   assert.ok(html.includes('id="settings-reset" data-settings-panel="account"'),
