@@ -30,6 +30,8 @@ on:
       - 'server/app.js'
       - 'server/config/monitoring.js'
       - 'server/utils/log-sanitizer.js'
+      - 'server/utils/audit-ledger.js'
+      - 'server/tests/audit-ledger.test.js'
       - 'server/tests/log-sanitizer.test.js'
       - 'server/config/db.js'
       - 'server/email-outbox.js'
@@ -156,6 +158,8 @@ jobs:
           server/app.js
           server/config/monitoring.js
           server/utils/log-sanitizer.js
+          server/utils/audit-ledger.js
+          server/tests/audit-ledger.test.js
           server/tests/log-sanitizer.test.js
           server/config/db.js
           server/email-outbox.js
