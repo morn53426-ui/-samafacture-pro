@@ -2,9 +2,9 @@ name: Tests automatisés
 
 on:
   pull_request:
-    branches: [main, feat/enterprise-multi-company-foundation-20261116, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/prototype-navigation-settings-20261216', 'ux/ohada-professional-pages-20261215', 'ux/shared-navigation-20261216']
+    branches: [main, feat/enterprise-multi-company-foundation-20261116, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/prototype-navigation-settings-20261216', 'ux/ohada-professional-pages-20261215', 'ux/shared-navigation-20261216', 'ux/settings-views-20261216']
   push:
-    branches: [main, 'fix/ux-settings-ci-assertions-20261216']
+    branches: [main]
 
 permissions:
   contents: read
