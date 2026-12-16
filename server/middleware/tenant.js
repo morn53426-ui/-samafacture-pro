@@ -130,7 +130,9 @@ function permissionForRequest(req) {
     if (path.startsWith('/orders') || path.startsWith('/delivery-notes')) return method === 'GET' ? 'sales.read' : 'sales.write';
     return 'admin.only';
   }
-  return null;
+  // Refus par défaut : un routeur monté derrière requirePermission dont la base n'est pas
+  // listée ci-dessus ne doit jamais devenir accessible à tous les membres par oubli.
+  return 'admin.only';
 }
 
 function requirePermission(req, res, next) {
@@ -158,4 +160,4 @@ function requirePermission(req, res, next) {
   return res.status(403).json({ error: 'Cette action n’est pas autorisée pour votre rôle.' });
 }
 
-module.exports = { resolveTenant, requirePermission, ROLE_PERMISSIONS };
+module.exports = { resolveTenant, requirePermission, permissionForRequest, ROLE_PERMISSIONS };
