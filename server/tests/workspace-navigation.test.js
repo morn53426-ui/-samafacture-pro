@@ -251,6 +251,19 @@ describe('Navigation et structure des pages métier', () => {
     assert.ok(enterpriseStyles.includes('body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-group-icon'));
   });
 
+  test('le menu global donne un accès direct aux six vues du centre de paramètres', () => {
+    const navConfig = sidebarScript.match(/const nav = \[([\s\S]*?)\n  \];/);
+    assert.ok(navConfig);
+    for (const view of ['company','billing','documents','appearance','preferences','account']) {
+      assert.ok(navConfig[1].includes("href: 'parametres.html?view=" + view + "'"),
+        'La vue de paramètres ' + view + ' doit être accessible directement.');
+    }
+    assert.doesNotMatch(navConfig[1], /href: 'parametres\.html\?view=parameters'/,
+      'Le menu principal ne doit plus utiliser l’ancienne vue longue parameters.');
+    assert.ok(navConfig[1].includes("href: 'abonnement.html'"),
+      'La page détaillée de gestion d’abonnement reste accessible.');
+  });
+
   test('une vue interne active sa destination exacte avant la destination parente', () => {
     assert.match(sidebarScript, /const exactRouteItem = allNavItems\.find/);
     assert.match(sidebarScript, /return exactRouteItem === item \|\| routeMatch \|\| legacyMatch/);
