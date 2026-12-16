@@ -33,27 +33,24 @@ const ariaLabelledControlIds = [
   'perso_couleur_texte'
 ];
 
-test('les paramètres proposent cinq accès rapides sans casser le formulaire unique', () => {
+test('les paramètres exposent six vues URL-backed sans multiplier les formulaires', () => {
   const nav = html.match(/<nav class="workspace-section-nav settings-section-nav"[^>]*>([\s\S]*?)<\/nav>/);
-  assert.ok(nav, 'La navigation des paramètres doit être présente.');
-  const links = [...nav[1].matchAll(/href="#([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(links, [
-    'settings-company',
-    'settings-invoicing',
-    'settings-appearance',
-    'settings-subscription',
-    'settings-reset'
-  ]);
-  for (const id of links) assert.match(html, new RegExp('\\bid="' + id + '"'));
+  assert.ok(nav, 'La navigation du centre de paramètres doit être présente.');
+  const links = [...nav[1].matchAll(/href="parametres\.html\?view=([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(links, ['company', 'billing', 'documents', 'appearance', 'preferences', 'account']);
+  for (const view of links) {
+    assert.ok(nav[1].includes('data-settings-view-link="' + view + '"'),
+      'La vue ' + view + ' doit avoir un état actif adressable.');
+  }
   assert.equal((html.match(/<form\b/g) || []).length, 1,
-    'Les réglages doivent rester dans le formulaire d’enregistrement existant.');
+    'Les réglages opérationnels doivent rester dans le formulaire d’enregistrement existant.');
   assert.ok(html.includes('<form id="entreprise-form">'));
 });
 
-test('les coordonnées de l’entreprise sont groupées en grille responsive sans déplacer les champs légaux', () => {
+test('les coordonnées légales restent groupées et les champs de facturation/documents sont séparés', () => {
   const start = html.indexOf('<div class="settings-company-fields-grid">');
-  const end = html.indexOf('<div class="field"><label for="entreprise_conditions_reglement">', start);
-  assert.ok(start >= 0 && end > start, 'La grille de coordonnées doit être présente et se fermer avant les conditions de règlement.');
+  const end = html.indexOf('</div>\n        </section>', start);
+  assert.ok(start >= 0 && end > start, 'La grille de coordonnées doit être présente dans la vue Entreprise.');
   const fields = html.slice(start, end);
   for (const id of [
     'entreprise_nom', 'entreprise_adresse', 'entreprise_telephone',
@@ -65,8 +62,16 @@ test('les coordonnées de l’entreprise sont groupées en grille responsive san
   assert.match(fields, /class="field settings-field-wide"><label for="entreprise_rib"/);
   assert.match(html, /\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(html, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
-  assert.match(html, /id="entreprise_conditions_reglement"/);
-  assert.match(html, /id="entreprise_mentions_legales"/);
+  const billingStart = html.indexOf('data-settings-panel="billing"');
+  const documentsStart = html.indexOf('data-settings-panel="documents"');
+  const appearanceStart = html.indexOf('data-settings-panel="appearance"');
+  assert.ok(billingStart >= 0 && documentsStart > billingStart && appearanceStart > documentsStart);
+  const billingPanel = html.slice(billingStart, documentsStart);
+  const documentsPanel = html.slice(documentsStart, appearanceStart);
+  assert.ok(billingPanel.includes('id="devise"'));
+  assert.ok(billingPanel.includes('id="entreprise_conditions_reglement"'));
+  assert.ok(documentsPanel.includes('id="facture_template"'));
+  assert.ok(documentsPanel.includes('id="entreprise_mentions_legales"'));
 });
 
 
@@ -93,23 +98,26 @@ test('les sélecteurs de couleur ont chacun un nom accessible', () => {
   }
 });
 
-test('les paramètres proposent une navigation par domaines sans casser le formulaire unique', () => {
-  const navStart = html.indexOf('<nav class="workspace-section-nav settings-section-nav"');
-  const navEnd = html.indexOf('</nav>', navStart);
-  assert.ok(navStart >= 0 && navEnd > navStart, 'La navigation par domaines doit être présente.');
-  const navHtml = html.slice(navStart, navEnd);
-  const targets = [...navHtml.matchAll(/href="#([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(targets, [
-    'settings-company',
-    'settings-invoicing',
-    'settings-appearance',
-    'settings-subscription',
-    'settings-reset'
-  ]);
-  for (const id of targets) {
-    assert.ok(html.includes('id="' + id + '"'), 'La cible #' + id + ' doit exister.');
+test('les six rubriques disposent chacune d’un panneau et les anciennes URL restent compatibles', () => {
+  const views = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'public', 'js', 'workspace-views.js'),
+    'utf8'
+  );
+  const expected = ['company', 'billing', 'documents', 'appearance', 'preferences', 'account'];
+  const present = [...new Set([...html.matchAll(/data-settings-panel="([^"]+)"/g)].map(match => match[1]))];
+  assert.deepEqual(present, expected);
+  for (const key of expected) {
+    assert.ok(html.includes('data-settings-view-link="' + key + '"'));
+    assert.ok(views.includes(key + ':['), 'Le contrôleur doit définir la vue ' + key + '.');
   }
-  assert.equal((html.match(/<form\b/g) || []).length, 1,
-    'Les contrôles restent dans le formulaire d’enregistrement existant.');
-  assert.ok(html.includes('<form id="entreprise-form">'));
+  assert.match(views, /params\.get\('view'\)\|\|'company'/,
+    'Sans query string, l’ouverture doit afficher la rubrique Entreprise.');
+  assert.match(views, /subscription:'account',reset:'account',parameters:'billing'/,
+    'Les anciennes URL abonnement, reset et paramètres doivent rester reconnues.');
+  assert.match(views, /\['billing','documents','appearance'\]\.includes\(panel\)/,
+    'L’ancienne vue générale parameters doit rester consultable sans casser les champs.');
+  assert.ok(html.includes('href="internationalisation.html"'),
+    'Les réglages régionaux doivent renvoyer vers l’écran existant.');
+  assert.ok(html.includes('id="settings-reset" data-settings-panel="account"'),
+    'La réinitialisation reste dans la rubrique Compte et reste identifiée.');
 });
