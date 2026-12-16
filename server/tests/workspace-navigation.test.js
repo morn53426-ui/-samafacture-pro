@@ -227,6 +227,24 @@ describe('Navigation et structure des pages métier', () => {
       assert.ok(loader.includes("getIfAllowed('" + permission + "'"),
         'Les chargements doivent être conditionnés par ' + permission + '.');
     }
+    const dynamicListsRendered = loader.indexOf("setList('webhooks-list'");
+    const permissionsReapplied = loader.lastIndexOf('applyModulePermissions();');
+    assert.ok(dynamicListsRendered >= 0 && permissionsReapplied > dynamicListsRendered,
+      'Les permissions doivent être réappliquées après le rendu des listes d’actions dynamiques.');
+  });
+
+  test('les commutateurs d’automatisation sont réservés aux rôles avec automations.manage', () => {
+    const html = readPage('professionnel.html');
+    const start = html.indexOf('function applyModulePermissions()');
+    const end = html.indexOf("el('audit-filters')", start);
+    assert.ok(start >= 0 && end > start, 'Le contrôle des permissions des modules doit être présent.');
+    const permissions = html.slice(start, end);
+    assert.match(permissions, /if \(!can\('automations\.manage'\)\)/,
+      'La liste des automatisations doit distinguer lecture et modification.');
+    assert.match(permissions, /#automations-list \.pro-switch, #automations-list button/,
+      'Les commutateurs et boutons générés doivent être masqués sans droit de gestion.');
+    assert.match(permissions, /control\.disabled = true/,
+      'Les contrôles dynamiques sans permission doivent également être désactivés.');
   });
 
   test('la synthèse OHADA affiche une évolution mensuelle issue des écritures réelles', () => {
