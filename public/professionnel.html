@@ -549,6 +549,12 @@ function applyModulePermissions() {
   if (!can('payments.write')) document.querySelectorAll('#payments-list button, #refunds-list button, #deposits-list button').forEach(button => { button.hidden = true; });
   if (!can('team.manage')) document.querySelectorAll('#team-list button').forEach(button => { button.hidden = true; });
   if (!can('integrations.manage')) document.querySelectorAll('#api-keys-list button, #webhooks-list button').forEach(button => { button.hidden = true; });
+  if (!can('automations.manage')) {
+    document.querySelectorAll('#automations-list .pro-switch, #automations-list button').forEach(control => {
+      control.hidden = true;
+      if ('disabled' in control) control.disabled = true;
+    });
+  }
 }
 
 el('audit-filters').addEventListener('submit', event => {
@@ -571,17 +577,35 @@ el('audit-export-pdf').addEventListener('click', () => downloadAuditExport('pdf'
 
 async function loadWorkspace() {
   try {
-    const results = await Promise.all([
-      optionalApiGet('/pro/orders'), optionalApiGet('/pro/delivery-notes'), optionalApiGet('/pro/credit-notes'), optionalApiGet('/pro/deposits'),
-      optionalApiGet('/pro/team'), optionalApiGet('/pro/establishments'), optionalApiGet('/pro/cash/registers'),
-      optionalApiGet('/pro/payments'), optionalApiGet('/pro/payment-links'), optionalApiGet('/pro/documents'),
-      optionalApiGet('/pro/automations'), optionalApiGet('/pro/integrations/api-keys'), optionalApiGet('/pro/integrations/webhooks'),
-      Api.get('/pro/team/companies'), optionalApiGet('/clients?page=1&limite=100'),
-      optionalApiGet('/factures?type=facture&page=1&limite=100'), optionalApiGet('/pro/cash/operations')
-    ]);
-    const [orders, delivery, credits, deposits, team, branches, registers, payments, links, docs, automations, keys, webhooks, companies, clients, invoices, cashOps] = results;
-    activePermissions = Array.isArray(companies.permissions) ? companies.permissions : ['*'];
+    // Ne pas charger de données métier ni afficher des actions avant de connaître
+    // les permissions effectives de l'entreprise sélectionnée.
+    activePermissions = [];
     applyModulePermissions();
+    const companies = await Api.get('/pro/team/companies');
+    activePermissions = Array.isArray(companies.permissions) ? companies.permissions : [];
+    applyModulePermissions();
+
+    const getIfAllowed = (permission, path, emptyResponse) =>
+      can(permission) ? optionalApiGet(path) : Promise.resolve(emptyResponse);
+    const results = await Promise.all([
+      getIfAllowed('sales.read', '/pro/orders', { commandes: [] }),
+      getIfAllowed('sales.read', '/pro/delivery-notes', { bons_livraison: [] }),
+      getIfAllowed('sales.read', '/pro/credit-notes', { avoirs: [] }),
+      getIfAllowed('payments.read', '/pro/deposits', { acomptes: [] }),
+      getIfAllowed('team.read', '/pro/team', { roles: [], membres: [], invitations: [] }),
+      getIfAllowed('cash.read', '/pro/establishments', { etablissements: [] }),
+      getIfAllowed('cash.read', '/pro/cash/registers', { caisses: [] }),
+      getIfAllowed('payments.read', '/pro/payments', { paiements: [], remboursements: [] }),
+      getIfAllowed('payments.read', '/pro/payment-links', { liens: [] }),
+      getIfAllowed('documents.read', '/pro/documents', { documents: [] }),
+      getIfAllowed('automations.read', '/pro/automations', { automatisations: [] }),
+      getIfAllowed('integrations.read', '/pro/integrations/api-keys', { cles: [] }),
+      getIfAllowed('integrations.read', '/pro/integrations/webhooks', { webhooks: [] }),
+      getIfAllowed('clients.read', '/clients?page=1&limite=100', { clients: [] }),
+      getIfAllowed('invoices.read', '/factures?type=facture&page=1&limite=100', { factures: [] }),
+      getIfAllowed('cash.read', '/pro/cash/operations', { operations: [] })
+    ]);
+    const [orders, delivery, credits, deposits, team, branches, registers, payments, links, docs, automations, keys, webhooks, clients, invoices, cashOps] = results;
     customRolesCache = team.roles || [];
     el('invite-custom-role').innerHTML = '<option value="">Choisir un rôle enregistré</option>' + customRolesCache.map(r => '<option value="' + r.id + '">' + escapeHtml(r.nom) + '</option>').join('');
     clientsCache = clients.clients || [];
@@ -629,6 +653,9 @@ async function loadWorkspace() {
     setList('automations-list', (automations.automatisations || []).map(a => '<div class="pro-list-row"><div><strong>' + escapeHtml(a.nom) + '</strong><small>' + escapeHtml(a.type) + ' · prochaine exécution ' + formatDate(a.prochaine_execution) + '</small></div><label class="pro-switch"><input type="checkbox" ' + (a.actif ? 'checked' : '') + ' onchange="toggleAutomation(' + a.id + ',this.checked)" /> Actif</label></div>').join(''));
     setList('api-keys-list', (keys.cles || []).map(k => '<div class="pro-list-row"><div><strong>' + escapeHtml(k.nom) + '</strong><small>' + escapeHtml((k.scopes || []).join(', ')) + ' · ' + formatDate(k.created_at) + '</small></div>' + statusPill(k.revoked_at ? 'Révoquée' : 'Active') + (!k.revoked_at ? '<button class="btn btn-sm btn-outline" onclick="revokeKey(' + k.id + ')">Révoquer</button>' : '') + '</div>').join(''));
     setList('webhooks-list', (webhooks.webhooks || []).map(w => '<div class="pro-list-row"><div><strong>' + escapeHtml(w.url) + '</strong><small>' + escapeHtml((w.evenements || []).join(', ')) + '</small></div><button class="btn btn-sm btn-outline" onclick="testWebhook(' + w.id + ')">Tester</button><button class="btn btn-sm btn-outline" onclick="deleteWebhook(' + w.id + ')">Supprimer</button></div>').join(''));
+    // Les listes ci-dessus viennent d'être reconstruites : réappliquer les droits
+    // pour masquer aussi les boutons et commutateurs créés dynamiquement.
+    applyModulePermissions();
     if (can('audit.read')) await loadAuditEvents(1);
 
     const select = el('company-select');
