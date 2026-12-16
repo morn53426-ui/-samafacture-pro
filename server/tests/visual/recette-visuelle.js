@@ -4425,12 +4425,38 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
       await page.evaluate(() => document.fonts && document.fonts.ready);
       await new Promise(resolve => setTimeout(resolve, 80));
 
+      // Un <summary> natif doit rester pilotable au clavier, même quand son groupe est replié.
+      if (pageDefinition.name === 'dashboard') {
+        const disclosure = await page.$('#app-navigation details.nav-section > summary');
+        assert.ok(disclosure, 'La navigation doit exposer des rubriques repliables.');
+        const initialOpen = await page.$eval('#app-navigation details.nav-section', details => details.open);
+        await disclosure.focus();
+        const summaryFocused = await page.evaluate(() => {
+          const summary = document.querySelector('#app-navigation details.nav-section > summary');
+          return Boolean(summary && document.activeElement === summary);
+        });
+        assert.ok(summaryFocused, 'Une rubrique de navigation doit recevoir le focus clavier.');
+        await page.keyboard.press('Enter');
+        const openedByKeyboard = await page.$eval('#app-navigation details.nav-section', details => details.open);
+        assert.equal(openedByKeyboard, !initialOpen,
+          'Entrée doit ouvrir ou fermer la rubrique de navigation ciblée.');
+        await page.keyboard.press('Enter');
+        const restoredOpen = await page.$eval('#app-navigation details.nav-section', details => details.open);
+        assert.equal(restoredOpen, initialOpen,
+          'La seconde activation clavier doit rétablir l’état initial de la rubrique.');
+        await disclosure.dispose();
+      }
+
       // Recenser les éléments réellement visibles et tabulables, puis parcourir
       // l'ordre clavier dans les deux sens. Une page entière ne doit pas enfermer
       // le focus : le navigateur peut sortir du document après le dernier arrêt.
       const { focusableKeys, nativeDateControls } = await page.evaluate(() => {
         const isVisible = element => {
           if (!element.getClientRects().length) return false;
+          // Les liens d’un <details> fermé ne font pas partie de l’ordre Tab ;
+          // son <summary> reste, lui, visible et focalisable.
+          const closedDisclosure = element.closest('details:not([open])');
+          if (closedDisclosure && !element.closest('details:not([open]) > summary')) return false;
           let current = element;
           while (current && current !== document.documentElement) {
             const style = getComputedStyle(current);
@@ -4627,6 +4653,10 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
       const reverseAnchorFocused = await page.evaluate(() => {
         const isVisible = element => {
           if (!element.getClientRects().length) return false;
+          // Les liens d’un <details> fermé ne font pas partie de l’ordre Tab ;
+          // son <summary> reste, lui, visible et focalisable.
+          const closedDisclosure = element.closest('details:not([open])');
+          if (closedDisclosure && !element.closest('details:not([open]) > summary')) return false;
           let current = element;
           while (current && current !== document.documentElement) {
             const style = getComputedStyle(current);
