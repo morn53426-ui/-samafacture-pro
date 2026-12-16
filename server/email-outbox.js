@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const { pool } = require('./config/db');
 const { sendMail } = require('./config/mailer');
-const { decryptEmailPayload } = require('./utils/email-outbox-crypto');
+const { encryptEmailPayload, decryptEmailPayload } = require('./utils/email-outbox-crypto');
 
 const MAX_ATTEMPTS = 8;
 const RETRY_DELAYS_SECONDS = [60, 300, 1800, 7200, 21600, 43200, 86400];
@@ -22,20 +22,54 @@ function safeErrorCode(error) {
   return /^[A-Za-z0-9_-]{1,80}$/.test(code) ? code : 'email_delivery_failed';
 }
 
-async function claimPendingEmails(batchSize = DEFAULT_BATCH_SIZE) {
+/**
+ * Ajoute un message à l'outbox dans la transaction métier appelante.
+ * L'idempotence est stable pour une entité : une facture récurrente ne peut
+ * créer qu'une seule notification, même si le code appelant est rejoué.
+ */
+async function enqueueEmail(conn, { ownerUserId, entityType, entityId, payload }) {
+  if (!conn || typeof conn.query !== 'function') {
+    throw new TypeError('Une connexion transactionnelle MySQL est requise.');
+  }
+  const ownerId = Number(ownerUserId);
+  const id = Number(entityId);
+  const type = String(entityType || '').trim();
+  if (!Number.isSafeInteger(ownerId) || ownerId <= 0 ||
+      !Number.isSafeInteger(id) || id <= 0 ||
+      !/^[a-z][a-z0-9_]{1,63}$/.test(type)) {
+    throw new TypeError('Les références de l’email à mettre en file sont invalides.');
+  }
+
+  const idempotencyKey = crypto.createHash('sha256')
+    .update('samafacture-email-v1:' + type + ':' + ownerId + ':' + id)
+    .digest('hex');
+  const payloadEncrypted = encryptEmailPayload(payload);
+  const [result] = await conn.query(
+    `INSERT IGNORE INTO email_outbox
+       (owner_user_id, entity_type, entity_id, idempotency_key, payload_enc, statut, tentatives, prochaine_tentative)
+     VALUES (?, ?, ?, ?, ?, 'queued', 0, NOW())`,
+    [ownerId, type, id, idempotencyKey, payloadEncrypted]
+  );
+  return Number(result.affectedRows) === 1;
+}
+
+async function claimPendingEmails(batchSize = DEFAULT_BATCH_SIZE, entityTypes = null) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const entityFilter = entityTypes
+      ? ` AND entity_type IN (${entityTypes.map(() => '?').join(', ')})`
+      : '';
     const [rows] = await conn.query(
-      `SELECT id, entity_type, entity_id, payload_enc, tentatives
+      `SELECT id, owner_user_id, entity_type, entity_id, payload_enc, tentatives
        FROM email_outbox
        WHERE
          ((statut IN ('queued', 'retry') AND prochaine_tentative <= NOW())
-          OR (statut = 'processing' AND (verrouille_le IS NULL OR verrouille_le < DATE_SUB(NOW(), INTERVAL 5 MINUTE))))
+          OR (statut = 'processing' AND (verrouille_le IS NULL OR verrouille_le < DATE_SUB(NOW(), INTERVAL 5 MINUTE))))${entityFilter}
        ORDER BY id ASC
        LIMIT ?
        FOR UPDATE SKIP LOCKED`,
-      [batchSize]
+      [...(entityTypes || []), batchSize]
     );
 
     const claimed = [];
@@ -74,6 +108,20 @@ function extractEmailVerificationToken(verificationUrl) {
 }
 
 async function isEmailJobDeliverable(job, message) {
+  if (job.entity_type === 'recurring_invoice') {
+    const [[invoice]] = await pool.query(
+      `SELECT f.id, c.email AS client_email
+       FROM factures f
+       JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
+       WHERE f.id = ? AND f.user_id = ? AND f.type = 'facture'
+       LIMIT 1`,
+      [job.entity_id, job.owner_user_id]
+    );
+    const queuedRecipient = String(message?.to || '').trim().toLowerCase();
+    const currentRecipient = String(invoice?.client_email || '').trim().toLowerCase();
+    return Boolean(invoice && queuedRecipient && queuedRecipient === currentRecipient);
+  }
+
   if (job.entity_type === 'team_invitation') {
     const [[invitation]] = await pool.query(
       "SELECT id FROM pro_team_invitations WHERE id = ? AND statut = 'envoyee' AND expire_at > NOW() LIMIT 1",
@@ -183,24 +231,75 @@ async function markEmailFailure(job, error) {
  *
  * sender est injectable pour permettre des tests sans serveur SMTP réel.
  */
-async function dispatchPendingEmails({ sender = sendMail, batchSize = DEFAULT_BATCH_SIZE } = {}) {
+async function prepareDeliveryMessage(job, message) {
+  if (message.invoice_pdf_id === undefined || message.invoice_pdf_id === null) return message;
+  const invoiceId = Number(message.invoice_pdf_id);
+  if (job.entity_type !== 'recurring_invoice' ||
+      !Number.isSafeInteger(invoiceId) ||
+      invoiceId <= 0 ||
+      invoiceId !== Number(job.entity_id)) {
+    throw new Error('Référence de pièce jointe email invalide.');
+  }
+
+  const [[invoice]] = await pool.query(
+    `SELECT f.numero, u.email AS user_email, u.nom AS user_nom, u.role AS user_role
+     FROM factures f
+     JOIN users u ON u.id = f.user_id
+     WHERE f.id = ? AND f.user_id = ? AND f.type = 'facture'
+     LIMIT 1`,
+    [invoiceId, job.owner_user_id]
+  );
+  if (!invoice) throw new Error('Facture à joindre introuvable.');
+
+  try {
+    const { genererPdfFacture } = require('./utils/pdf');
+    const pdfBuffer = await genererPdfFacture(invoiceId, {
+      id: job.owner_user_id,
+      email: invoice.user_email,
+      role: invoice.user_role,
+      nom: invoice.user_nom
+    });
+    message.attachments = [{
+      filename: 'facture-' + invoice.numero + '.pdf',
+      content: pdfBuffer,
+      contentType: 'application/pdf'
+    }];
+  } catch (_) {
+    // Comme l'envoi manuel, un incident PDF ne doit pas bloquer la notification.
+    console.warn('PDF joint à un email récurrent indisponible ; email conservé sans pièce jointe.');
+  }
+
+  delete message.invoice_pdf_id;
+  return message;
+}
+
+async function dispatchPendingEmails({
+  sender = sendMail,
+  batchSize = DEFAULT_BATCH_SIZE,
+  entityTypes = null
+} = {}) {
   if (typeof sender !== 'function') throw new TypeError('sender doit être une fonction.');
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100) {
     throw new RangeError('batchSize doit être compris entre 1 et 100.');
   }
+  if (entityTypes !== null && (!Array.isArray(entityTypes) || entityTypes.length === 0 ||
+      entityTypes.some(type => typeof type !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(type)))) {
+    throw new TypeError('entityTypes doit être une liste non vide de types valides.');
+  }
 
-  const jobs = await claimPendingEmails(batchSize);
+  const jobs = await claimPendingEmails(batchSize, entityTypes);
   const summary = { claimed: jobs.length, sent: 0, retried: 0, failed: 0, cancelled: 0 };
 
   for (const job of jobs) {
     try {
       // Déchiffre d'abord les preuves afin de lier la tâche à la version courante du jeton.
       // Un ancien email repris après une demande de renvoi ne doit pas livrer un lien déjà remplacé.
-      const needsVerificationPayload = [
+      const needsPayloadPreflight = [
         'company_group_invitation_verification',
-        'team_invitation_verification'
+        'team_invitation_verification',
+        'recurring_invoice'
       ].includes(job.entity_type);
-      const message = needsVerificationPayload ? decryptEmailPayload(job.payload_enc) : null;
+      const message = needsPayloadPreflight ? decryptEmailPayload(job.payload_enc) : null;
       if (!await isEmailJobDeliverable(job, message)) {
         await markEmailCancelled(job);
         summary.cancelled += 1;
@@ -218,7 +317,7 @@ async function dispatchPendingEmails({ sender = sendMail, batchSize = DEFAULT_BA
         console.warn('Email outbox #' + job.id + ' abandonné : ' + exhausted.code);
         continue;
       }
-      const deliveryMessage = message || decryptEmailPayload(job.payload_enc);
+      const deliveryMessage = await prepareDeliveryMessage(job, message || decryptEmailPayload(job.payload_enc));
       const result = await sender(deliveryMessage);
       if (!result || result.sent !== true) {
         const error = new Error('Email delivery was not confirmed.');
@@ -287,6 +386,7 @@ function startEmailOutboxWorker({
 }
 
 module.exports = {
+  enqueueEmail,
   MAX_ATTEMPTS,
   RETRY_DELAYS_SECONDS,
   retryDelaySeconds,
