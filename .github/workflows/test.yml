@@ -19,9 +19,9 @@ jobs:
         image: mysql:8.0
         # Pull the official image with a Docker Hub read-only access token.
         # Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in repository Actions secrets.
-        credentials:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+        # No secret configured: pass an empty credentials map and let the runner pull anonymously.
+        # Both secrets configured: authenticate before the service image is pulled.
+        credentials: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' && fromJSON(format('{{"username":"{0}","password":"{1}"}}', secrets.DOCKERHUB_USERNAME, secrets.DOCKERHUB_TOKEN)) || fromJSON('{}') }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: samafacture_test
