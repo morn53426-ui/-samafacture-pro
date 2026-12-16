@@ -1940,3 +1940,51 @@ body.enterprise-console-shell .enterprise-console-topbar .app-topbar-localizatio
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Navigation native details/summary dans le rail spécial Groupe & sociétés.
+   Le rail de cette page est toujours compact sur ordinateur : garder les catégories
+   actionnables au lieu de transformer leurs résumés en séparateurs décoratifs. */
+@media (min-width: 901px) {
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-section > .nav-group-label {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    min-height: 42px;
+    height: 42px;
+    margin: 3px auto;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 11px;
+    background: transparent !important;
+    color: transparent !important;
+    font-size: 0;
+    line-height: 0;
+    letter-spacing: 0;
+  }
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-group-icon {
+    display: flex !important;
+    width: 35px;
+    height: 35px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: #f0f3f7;
+    color: #526982;
+  }
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-section[open] > .nav-group-label,
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-section > .nav-group-label:hover,
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-section > .nav-group-label:focus-visible {
+    background: #edf6f2 !important;
+  }
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-section[open] .nav-group-icon {
+    background: #dff2e9;
+    color: #087a57;
+  }
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-group-name,
+  body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-group-chevron {
+    display: none !important;
+  }
+}
+
