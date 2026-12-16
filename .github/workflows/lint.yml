@@ -2,7 +2,7 @@ name: ESLint — JavaScript modifié
 
 on:
   pull_request:
-    branches: [main, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/ohada-professional-pages-20261215', 'fix/standalone-module-permission-guards-20261216']
+    branches: [main, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/ohada-professional-pages-20261215', 'fix/standalone-module-permission-guards-20261216', 'fix/pro-workspace-permission-first-load-20261216']
     paths:
       - 'eslint.config.mjs'
       - 'public/js/sidebar.js'
