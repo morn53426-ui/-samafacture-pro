@@ -122,7 +122,7 @@ La première intégration du menu global est isolée dans la branche `ux/shared-
 
 ### Comportement d’interface
 
-Les groupes sont construits avec les éléments natifs `details/summary`, donc restent utilisables au clavier. Seul le groupe qui contient la route courante est ouvert au chargement ; les autres restent repliés pour limiter la hauteur du menu. Dans le rail compact, chaque groupe conserve une icône cible cliquable.
+Les groupes sont construits avec les éléments natifs `details/summary`, donc restent utilisables au clavier. Seul le groupe qui contient la route courante est ouvert au chargement ; les autres restent repliés pour limiter la hauteur du menu. Dans le rail compact, chaque groupe conserve une icône cible cliquable. Le rail spécial Groupe & sociétés reçoit le même traitement : ses anciennes règles visuelles de séparateur sont neutralisées pour garder les catégories accessibles.
 
 La résolution de l’élément actif donne priorité à une route exacte avec sa query string avant de retomber sur une destination parent à correspondance large. Cela évite que `professionnel.html?view=users` soit simultanément présenté comme la vue d’ensemble. Les pages OHADA et les sous-vues non listées restent rattachées à leur espace parent.
 
