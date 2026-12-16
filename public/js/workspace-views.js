@@ -75,22 +75,16 @@
       account:['Compte & abonnement','Consultez votre formule et accédez aux opérations sensibles sur les données.']
     };
     const requested=params.get('view')||'company';
-    const legacyAllSettings=requested==='parameters';
     const aliases={subscription:'account',reset:'account',parameters:'billing'};
     const view=Object.prototype.hasOwnProperty.call(views,requested)
       ? requested
       : (aliases[requested]||'company');
     document.querySelectorAll('[data-settings-panel]').forEach(el=>{
-      const panel=el.dataset.settingsPanel;
-      const visible=legacyAllSettings
-        ? ['billing','documents','appearance'].includes(panel)
-        : panel===view;
-      el.hidden=!visible;
+      el.hidden=el.dataset.settingsPanel!==view;
     });
     const nav=document.querySelector('.settings-section-nav');
     if(nav)nav.hidden=false;
-    active('[data-settings-view-link]','data-settings-view-link',
-      legacyAllSettings||requested==='parameters' ? 'billing' : view);
+    active('[data-settings-view-link]','data-settings-view-link',view);
     const formCard=document.querySelector('.settings-main-card');
     if(formCard)formCard.hidden=view==='preferences'||view==='account';
     const save=document.querySelector('[data-settings-save]');
