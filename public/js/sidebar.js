@@ -62,7 +62,9 @@ function renderSidebar(activePage) {
     const accountIndex = nav.findIndex(section => section.key === 'settings');
     if (accountIndex >= 0) {
       nav.splice(accountIndex, 0, {
-        group: 'Entreprise',
+        key: 'company-group',
+        short: 'G',
+        group: 'Groupe & sociétés',
         items: [{
           id: 'groupe-entreprise',
           icon: 'building-2',
