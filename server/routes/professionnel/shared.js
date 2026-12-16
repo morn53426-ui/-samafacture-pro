@@ -9,9 +9,9 @@ const owner = (req) => Number(req.tenantId);
 const actor = (req) => Number(req.actorId || req.user.id);
 const idOk = (value) => /^\d+$/.test(String(value || '')) && Number(value) > 0;
 const money = (value) => {
-  const amount = Number(value);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999) return null;
-  return Math.round((amount + Number.EPSILON) * 100) / 100;
+  const cents = accountingAmountToCents(value);
+  if (cents === null || cents <= 0n) return null;
+  return Number(cents) / 100;
 };
 
 function paymentTreasuryAccount(method) {
