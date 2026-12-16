@@ -257,4 +257,24 @@ describe('Navigation et structure des pages métier', () => {
     assert.equal([...launcher[1].matchAll(/class="ic pro-module-launcher-icon" data-icon=/g)].length, 9);
   });
 
+  test('les cinq contrôles CI couvrent la branche OHADA et sa PR dépendante', () => {
+    const workflowFiles = [
+      '.github/workflows/audit-statique.yml',
+      '.github/workflows/lint.yml',
+      '.github/workflows/package-source-zip.yml',
+      '.github/workflows/secret-scan.yml',
+      '.github/workflows/test.yml'
+    ];
+    for (const workflow of workflowFiles) {
+      const content = fs.readFileSync(path.resolve(__dirname, '../../', workflow), 'utf8');
+      const pullRequestBranches = content.split(/\r?\n/)
+        .find(line => /^\s*branches:/.test(line));
+      assert.ok(pullRequestBranches, workflow + ' doit déclarer les branches pull_request.');
+      assert.ok(pullRequestBranches.includes('ux/ohada-professional-pages-20261215'),
+        workflow + ' doit accepter la branche cible OHADA.');
+      assert.ok(pullRequestBranches.includes('fix/standalone-module-permission-guards-20261216'),
+        workflow + ' doit accepter la branche cible de la PR checkout dépendante.');
+    }
+  });
+
 });
