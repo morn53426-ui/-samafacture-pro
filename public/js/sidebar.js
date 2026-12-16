@@ -41,7 +41,8 @@ function renderSidebar(activePage) {
       { id: 'pro-documents', icon: 'file-text', label: 'Documents & impression', href: 'parametres.html?view=documents' },
       { id: 'pro-appearance', icon: 'palette', label: 'Apparence', href: 'parametres.html?view=appearance' },
       { id: 'pro-preferences', icon: 'globe', label: 'Préférences régionales', href: 'parametres.html?view=preferences' },
-      { id: 'pro-account', icon: 'gem', label: 'Compte & abonnement', href: 'parametres.html?view=account' }
+      { id: 'pro-account', icon: 'gem', label: 'Compte & abonnement', href: 'parametres.html?view=account' },
+      { id: 'abonnement', icon: 'gem', label: 'Gérer mon abonnement', href: 'abonnement.html' }
     ]},
     { group: 'Aide & ressources', icon: 'help-circle', items: [
       { id: 'aide', icon: 'help-circle', label: 'Centre d’aide', href: 'aide.html?from=workspace' },
@@ -103,10 +104,14 @@ function renderSidebar(activePage) {
 
   const itemIsCurrent = item => {
     const [targetFile] = item.href.split('?');
-    const routeMatch = !exactRouteItem && item.matchAnyQuery && currentFile === targetFile;
+    const routeMatch = !exactRouteItem && item.matchAnyQuery && currentFile === targetFile && !currentQuery;
+    const legacySettingsMatch = currentFile === 'parametres.html' && (
+      (currentQuery === 'view=parameters' && item.id === 'pro-settings') ||
+      ((currentQuery === 'view=subscription' || currentQuery === 'view=reset') && item.id === 'pro-account')
+    );
     const legacyMatch = !item.href.includes('?') && !currentQuery &&
       (activePage === item.id || (activePage === 'nouvelle-facture' && item.id === 'factures'));
-    return exactRouteItem === item || routeMatch || legacyMatch;
+    return exactRouteItem === item || routeMatch || legacySettingsMatch || legacyMatch;
   };
 
   const navHtml = nav.map(section => {
