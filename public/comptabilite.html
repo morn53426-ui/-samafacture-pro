@@ -171,27 +171,34 @@ function canAccounting(permission){
 function applyAccountingPermissions(){
   const canRead=canAccounting('accounting.read');
   const canWrite=canAccounting('accounting.write');
+  const nav=document.querySelector('.workspace-module-nav');
+  if(nav)nav.hidden=!canRead;
   document.querySelectorAll('.workspace-module-nav a[data-accounting-view-link]').forEach(link=>{link.hidden=!canRead;});
   document.querySelectorAll('#app-navigation a[href^="comptabilite.html"]').forEach(link=>{link.hidden=!canRead;});
   if(!canRead){
     document.querySelectorAll('[data-accounting-panel]').forEach(panel=>{panel.hidden=true;});
-    const nav=document.querySelector('.workspace-module-nav');
-    if(nav)nav.hidden=true;
-    const notice=document.createElement('section');
-    notice.className='card accounting-access-denied';
-    notice.setAttribute('role','alert');
-    const title=document.createElement('h2');
-    title.textContent='Accès restreint à la comptabilité';
-    const message=document.createElement('p');
-    message.textContent='Votre rôle ne dispose pas de la permission de consultation comptable. Contactez le propriétaire de l’entreprise pour demander un accès.';
-    notice.append(title,message);
-    document.querySelector('.main-content')?.appendChild(notice);
+    let notice=document.querySelector('.accounting-access-denied');
+    if(!notice){
+      notice=document.createElement('section');
+      notice.className='card accounting-access-denied';
+      notice.setAttribute('role','alert');
+      const title=document.createElement('h2');
+      title.textContent='Accès restreint à la comptabilité';
+      const message=document.createElement('p');
+      message.textContent='Votre rôle ne dispose pas de la permission de consultation comptable. Contactez le propriétaire de l’entreprise pour demander un accès.';
+      notice.append(title,message);
+      document.querySelector('.main-content')?.appendChild(notice);
+    }else{
+      notice.hidden=false;
+    }
     return false;
   }
+  document.querySelector('.accounting-access-denied')?.remove();
   ['account-form','mapping-form'].forEach(id=>{const form=$(id);if(form)form.hidden=!canWrite;});
   ['accounting-entry','accounting-guided'].forEach(id=>{const panel=$(id);if(panel)panel.hidden=!canWrite;});
   return true;
 }
+applyAccountingPermissions();
 async function initializeAccountingAccess(){
   const context=await Api.get('/pro/team/companies');
   activeAccountingPermissions=Array.isArray(context.permissions)?context.permissions:[];
