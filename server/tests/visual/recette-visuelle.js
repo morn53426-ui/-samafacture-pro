@@ -297,6 +297,12 @@ const CHART_STUB = [
 ].join('\n');
 
 function fixtureFor(pathname, fixtures, requestUrl) {
+  // L'utilisateur de la recette visuelle est le propriétaire de l'entreprise :
+  // simuler explicitement ses permissions évite de confondre un endpoint non mocké
+  // avec un utilisateur réellement privé de droits.
+  if (pathname === '/api/pro/team/companies') {
+    return { entreprises: [], entreprise_active: 1, permissions: ['*'] };
+  }
   if (pathname === '/api/pro/warehouses') return { entrepots: [
     { id: 1, code: 'PRINCIPAL', nom: 'Magasin principal', actif: 1, par_defaut: 1 },
     { id: 2, code: 'SECONDAIRE', nom: 'Dépôt secondaire', actif: 1, par_defaut: 0 }
@@ -1959,6 +1965,12 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
         page.click('.pro-module-launcher-grid a[data-professional-view-link="pro-integrations"]')
       ]);
+      // Le workspace masque volontairement les modules pendant la résolution des
+      // permissions. Attendre la fin de ce chargement avant d'évaluer leur visibilité.
+      await page.waitForFunction(
+        () => document.getElementById('pro-integrations')?.hidden === false,
+        { timeout: 10000 }
+      );
       const integrationView = await page.evaluate(() => ({
         view: new URLSearchParams(location.search).get('view'),
         visible: document.getElementById('pro-integrations')?.hidden === false
