@@ -38,3 +38,11 @@ test('les bases connues conservent leurs permissions habituelles', () => {
   assert.equal(run('/api/pro', '/accounting/entries', 'POST', ROLE_PERMISSIONS.commercial).allowed, false);
   assert.equal(run('/api/pro', '/chemin-inconnu', 'GET', ROLE_PERMISSIONS.manager).allowed, false);
 });
+
+test('la clôture comptable est réservée au propriétaire et à l’administrateur', () => {
+  for (const role of ['manager', 'comptable']) {
+    assert.deepEqual(run('/api/pro', '/accounting/close-period', 'POST', ROLE_PERMISSIONS[role]), { allowed: false, statusCode: 403 }, role);
+  }
+  assert.equal(run('/api/pro', '/accounting/close-period', 'POST', ROLE_PERMISSIONS.proprietaire).allowed, true);
+  assert.equal(run('/api/pro', '/accounting/entries/12/reverse', 'POST', ROLE_PERMISSIONS.comptable).allowed, true);
+});

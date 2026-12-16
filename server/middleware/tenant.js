@@ -119,6 +119,7 @@ function permissionForRequest(req) {
     if (path.startsWith('/automations')) return method === 'GET' ? 'automations.read' : 'automations.manage';
     if (path.startsWith('/crm')) return method === 'GET' ? 'crm.read' : 'crm.write';
     if (path.startsWith('/localization')) return method === 'GET' ? 'localization.read' : 'localization.write';
+    if (path.startsWith('/accounting/close-period')) return 'accounting.close';
     if (path.startsWith('/accounting')) return method === 'GET' ? 'accounting.read' : 'accounting.write';
     if (path.startsWith('/suppliers') || path.startsWith('/purchase-orders')) return method === 'GET' ? 'purchasing.read' : 'purchasing.write';
     if (path.startsWith('/warehouses') || path.startsWith('/inventory')) return method === 'GET' ? 'inventory.read' : 'inventory.write';

@@ -3,6 +3,7 @@ const { decryptSecret } = require('../../utils/pro-webhooks');
 const { isEnterprisePlan } = require('../../utils/plans');
 const { localDateString } = require('../../utils/local-date');
 const { pool } = require('../../config/db');
+const { allocateEntryNumber, firstOpenDate } = require('../../utils/accounting-integrity');
 const { optionalText, optionalIsoDate } = require('../../utils/optional-fields');
 
 const owner = (req) => Number(req.tenantId);
@@ -712,10 +713,11 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
     const debit = Number(debitCents) / 100;
     const credit = Number(creditCents) / 100;
 
-    const numero = randomRef('ECR');
+    const entryDate = await firstOpenDate(conn, uid, date);
+    const numero = await allocateEntryNumber(conn, uid, journal, entryDate);
     const [entry] = await conn.query(
       "INSERT INTO pro_compta_ecritures (user_id, journal_id, numero, date_ecriture, reference, libelle, source_type, source_id, statut, total_debit, total_credit, acteur_user_id, validee_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'validee', ?, ?, ?, NOW())",
-      [uid, journal, numero, date, String(sourceId), label.slice(0,255), sourceType, sourceId, debit, credit, actorId]
+      [uid, journal, numero, entryDate, String(sourceId), label.slice(0,255), sourceType, sourceId, debit, credit, actorId]
     );
     for (const line of normalizedLines) {
       const account = await accountId(uid, line.code, conn);
