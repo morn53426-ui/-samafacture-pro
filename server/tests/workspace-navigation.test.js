@@ -154,6 +154,14 @@ describe('Navigation et structure des pages métier', () => {
       assert.ok(html.includes('data-accounting-panel="' + view + '"'),
         'La vue ' + view + ' doit disposer d’un panneau dédié.');
     }
+    assert.ok(html.includes("Api.get('/pro/team/companies')"),
+      'La page doit récupérer les permissions du tenant avant de charger la comptabilité.');
+    assert.ok(html.includes('function applyAccountingPermissions()'),
+      'La page doit masquer les vues comptables sans droit de consultation.');
+    assert.ok(html.includes("canAccounting('accounting.write')"),
+      'La page doit distinguer les droits de consultation et de modification.');
+    assert.ok(html.includes("canWriteAccounting?Api.get('/pro/payments')"),
+      'Les API annexes de paiement ne doivent être chargées que pour un rôle autorisé à modifier la comptabilité.');
   });
   test('l’espace professionnel relie les domaines aux modules OHADA et Achats existants', () => {
     const html = readPage('professionnel.html');
