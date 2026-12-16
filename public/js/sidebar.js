@@ -23,7 +23,7 @@ function renderSidebar(activePage) {
       { id: 'depenses', icon: 'receipt', label: 'Dépenses', href: 'depenses.html' },
       { id: 'rapports', icon: 'bar-chart', label: 'Rapports financiers', href: 'rapports.html' }
     ]},
-    { key: 'ohada', short: 'O', group: 'Comptabilité OHADA', items: [
+    { key: 'ohada', short: 'OH', group: 'Comptabilité OHADA', items: [
       { id: 'comptabilite', icon: 'landmark', label: 'Centre comptable OHADA', href: 'comptabilite.html?view=overview' }
     ]},
     { key: 'enterprise', short: 'E', group: 'Espace entreprise', items: [
