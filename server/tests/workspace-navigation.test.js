@@ -105,6 +105,11 @@ describe('Navigation et structure des pages métier', () => {
     assert.match(sidebarStyles, /\.nav-group-items\[hidden\]/);
   });
 
+  test('Paramètres reste actif sur son URL historique sans paramètre de vue', () => {
+    assert.match(sidebarScript,
+      /targetFile === 'parametres\.html' && item\.id === 'pro-settings'[\s\S]*activePage === 'parametres' && !targetQuery/);
+  });
+
   test('la navigation ne plante pas quand le stockage local ou le point de montage manque', () => {
     assert.match(sidebarScript, /try\s*\{\s*return localStorage\.getItem\('sf_company_group_member'\) === 'true';\s*\}\s*catch\s*\{\s*return false;/);
     assert.match(sidebarScript, /const sidebarRoot = document\.getElementById\('sidebar-root'\);\s*if \(sidebarRoot\) sidebarRoot\.outerHTML = html;/);
