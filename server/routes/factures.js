@@ -53,13 +53,13 @@ function decimalToCents(value) {
     : (typeof value === 'string' ? value.trim() : '');
   if (!raw || raw.length > 80) return null;
 
-  const match = /^\\+?(\\d+)(?:\\.(\\d*))?(?:[eE]([+-]?\\d+))?$/.exec(raw);
+  const match = /^\+?(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw);
   if (!match) return null;
   const exponent = Number(match[3] || 0);
   if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 100) return null;
 
   const fraction = match[2] || '';
-  const digits = BigInt((match[1] + fraction).replace(/^0+(?=\\d)/, '') || '0');
+  const digits = BigInt((match[1] + fraction).replace(/^0+(?=\d)/, '') || '0');
   const shift = fraction.length - exponent - 2;
   let cents;
 
