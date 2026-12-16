@@ -40,7 +40,7 @@ function renderSidebar(activePage) {
     { key: 'settings', short: 'P', group: 'Paramètres & compte', items: [
       { id: 'pro-company', icon: 'building', label: 'Informations entreprise', href: 'parametres.html?view=company' },
       { id: 'pro-settings', icon: 'settings', label: 'Paramètres généraux', href: 'parametres.html?view=parameters' },
-      { id: 'pro-preferences', icon: 'sliders-horizontal', label: 'Pays, langue & devise', href: 'internationalisation.html' },
+      { id: 'pro-preferences', icon: 'sliders-horizontal', label: 'Préférences', href: 'internationalisation.html' },
       { id: 'abonnement', icon: 'gem', label: 'Abonnement', href: 'abonnement.html' }
     ]},
     { key: 'help', short: '?', group: 'Aide & assistance', items: [
