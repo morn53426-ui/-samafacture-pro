@@ -29,12 +29,17 @@ const sidebarScript = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'sidebar.js'),
 const sidebarStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'style.css'), 'utf8');
 const enterpriseStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'enterprise-workspace.css'), 'utf8');
 const iconCatalogue = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'icons.js'), 'utf8');
+const visualRecipeSource = fs.readFileSync(path.join(__dirname, 'visual', 'recette-visuelle.js'), 'utf8');
 
 function readPage(file) {
   return fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
 }
 
 describe('Navigation et structure des pages métier', () => {
+  test('la recette visuelle simule les permissions du propriétaire pour l’espace professionnel', () => {
+    assert.match(visualRecipeSource, /pathname === '\/api\/pro\/team\/companies'[\s\S]*?permissions: \['\\*'\]/,
+      'La fixture propriétaire doit fournir les permissions réelles attendues par les vues professionnelles et OHADA.');
+  });
   for (const file of pages) {
     test(file + ' expose le même point d’accès au contenu principal', () => {
       const html = readPage(file);
