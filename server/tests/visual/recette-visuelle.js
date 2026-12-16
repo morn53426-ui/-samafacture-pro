@@ -3252,8 +3252,19 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   await settingsPage.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
   await settingsPage.evaluate(() => localStorage.setItem('sf_theme', 'light'));
   await settingsPage.goto(baseUrl + '/parametres.html?view=documents', { waitUntil: 'domcontentloaded' });
-  await settingsPage.waitForSelector('[data-open-template-preview="nova"]', { timeout: 15000 });
-  await settingsPage.click('[data-open-template-preview="nova"]');
+  const novaPreviewSelector = '[data-open-template-preview="nova"]';
+  await settingsPage.waitForFunction((selector) => {
+    const trigger = document.querySelector(selector);
+    if (!trigger || trigger.closest('[hidden]')) return false;
+    const rect = trigger.getBoundingClientRect();
+    const style = getComputedStyle(trigger);
+    if (style.display === 'none' || style.visibility === 'hidden' || rect.width < 40 || rect.height < 40) {
+      return false;
+    }
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return hit === trigger || trigger.contains(hit);
+  }, { timeout: 15000 }, novaPreviewSelector);
+  await settingsPage.locator(novaPreviewSelector).click({ timeout: 15000 });
   await settingsPage.waitForFunction(() =>
     getComputedStyle(document.getElementById('invoice-template-preview-modal')).display !== 'none'
   );
