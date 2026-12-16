@@ -137,3 +137,37 @@ Le test `server/tests/workspace-navigation.test.js` vérifie désormais la liste
 ### Limite de cette livraison
 
 Le présent lot intègre uniquement la navigation partagée. Le découpage de `parametres.html` en six panneaux réellement distincts, la séparation des pages Achats/Stocks et la refonte des longues pages restent des lots ultérieurs, chacun avec ses propres tests.
+
+## 10. Lot C — centre de paramètres en six vues
+
+La branche `ux/settings-views-20261216` applique le découpage au fichier existant sans réécrire les traitements métier.
+
+| URL | Contenu affiché | Traitement conservé |
+|---|---|---|
+| `parametres.html?view=company` | Logo, signature, identité juridique et coordonnées | Les identifiants et le chargement de profil existants |
+| `parametres.html?view=billing` | Devise par défaut et conditions de règlement | Les champs `devise` et `entreprise_conditions_reglement` dans le même payload |
+| `parametres.html?view=documents` | Galerie de modèles et mentions/pied de page | La galerie de modèles, la sélection et le champ `entreprise_mentions_legales` |
+| `parametres.html?view=appearance` | Couleurs, taille du logo, police et lisibilité | Le payload `facture_personnalisation` et ses contrôles existants |
+| `parametres.html?view=preferences` | Carte de synthèse avec lien vers les préférences régionales | Les réglages pays/langue/fuseau restent dans `internationalisation.html` |
+| `parametres.html?view=account` | Résumé d’abonnement et zone de réinitialisation | Le lien vers la gestion d’abonnement et les fonctions de confirmation de réinitialisation |
+
+### Compatibilité des anciennes URL
+
+- `?view=parameters` affiche encore ensemble Facturation, Documents et Apparence pour les anciens liens.
+- `?view=subscription` et `?view=reset` renvoient vers la vue Compte.
+- Sans paramètre `view`, l’écran ouvre directement la rubrique Entreprise.
+- Les routes sont conservées dans l’URL ; chaque onglet du centre est partageable et rechargeable.
+
+### Garde-fous techniques
+
+- Un seul formulaire `entreprise-form` reste utilisé pour la sauvegarde ; aucun identifiant de champ n’a été renommé.
+- Le payload existant `Api.put('/auth/entreprise', ...)` reste le point d’enregistrement.
+- Les panneaux inactifs sont masqués sans supprimer leurs contrôles du DOM ; la sauvegarde garde l’ensemble des champs du formulaire.
+- La section Préférences ne duplique pas les commandes du module d’internationalisation et ne simule pas de paramètres qui n’existent pas.
+- La zone de réinitialisation reste dans la vue Compte et conserve sa confirmation explicite.
+- Le menu global expose les six routes et conserve un accès direct à la page d’abonnement déjà existante.
+
+### Tests ajoutés ou adaptés
+
+`server/tests/parametres-accessibility.test.js` contrôle les six liens, les panneaux, la présence des champs dans leur rubrique, les associations de labels et les alias d’anciennes URL. La suite `server/tests/workspace-navigation.test.js` continue de contrôler la navigation globale et ses icônes. Les contrôles CI et la recette visuelle restent requis avant une intégration sur `main`.
+
