@@ -18,7 +18,7 @@ Les deux secrets sont facultatifs pour la validité du workflow. Ils doivent êt
 
 Le service `mysql` utilise ces secrets via la propriété native `services.mysql.credentials` de GitHub Actions. La même image `mysql:8.0` est ensuite réutilisée par l'étape qui lit la clé publique RSA MySQL ; elle doit donc déjà être présente dans le cache Docker du runner.
 
-Si l'un des secrets manque ou est invalide, le service MySQL ne pourra pas démarrer. Après leur création, relancer le workflow échoué de la PR concernée et vérifier que le job atteint les étapes de checkout, d'installation, de tests et de recette visuelle.
+Si les deux secrets sont absents ou si un seul est renseigné, le pull est tenté sans authentification. Si les deux sont renseignés mais que le jeton est invalide ou expiré, le pull authentifié échoue. Après avoir créé ou corrigé les secrets, relancer le workflow échoué de la PR concernée et vérifier que le job atteint les étapes de checkout, d'installation, de tests et de recette visuelle.
 
 ## Sécurité
 
