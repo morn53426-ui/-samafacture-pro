@@ -163,6 +163,12 @@ describe('Navigation et structure des pages métier', () => {
     }
     assert.ok(html.includes("Api.get('/pro/team/companies')"),
       'La page doit récupérer les permissions du tenant avant de charger la comptabilité.');
+    assert.match(html, /applyAccountingPermissions\(\);\s*async function initializeAccountingAccess\(\)/,
+      'La page doit masquer les panneaux immédiatement avant la lecture asynchrone des permissions.');
+    assert.ok(html.indexOf('applyAccountingPermissions();') < html.indexOf("Api.get('/pro/team/companies')"),
+      'Aucune vue comptable ne doit rester affichée pendant la résolution des droits.');
+    assert.ok(html.includes("document.querySelector('.accounting-access-denied')?.remove()"),
+      'Le message d’accès restreint doit disparaître lorsque la lecture comptable est autorisée.');
     assert.ok(html.includes('function applyAccountingPermissions()'),
       'La page doit masquer les vues comptables sans droit de consultation.');
     assert.ok(html.includes("canAccounting('accounting.write')"),
