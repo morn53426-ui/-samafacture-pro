@@ -11,8 +11,8 @@ const { verifierFacturesRecurrentes } = require('../config/scheduler');
 const { dispatchPendingEmails } = require('../email-outbox');
 const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
 
-// L'envoi automatique par email d'une facture récurrente générée est opt-in par modèle
-// (envoi_auto_email, désactivé par défaut) — fonctionnalité absente à l'origine (les
+// L'envoi email est opt-in par modèle (envoi_auto_email, désactivé par défaut).
+// Les notifications automatiques passent par l'outbox chiffrée et sont testées sans SMTP réel.
 // factures récurrentes étaient générées mais jamais notifiées au client).
 describe('Envoi automatique optionnel des factures récurrentes', () => {
   let userId, token, clientId;
@@ -94,7 +94,7 @@ describe('Envoi automatique optionnel des factures récurrentes', () => {
     assert.ok(queued, 'une notification doit être créée dans la même transaction que la facture');
     assert.equal(queued.statut, 'queued');
     assert.equal(Number(queued.tentatives), 0);
-    assert.doesNotMatch(queued.payload_enc, /client-recurrent@exemple-test\\.com/i);
+    assert.equal(queued.payload_enc.includes('client-recurrent@exemple-test.com'), false);
 
     const payload = decryptEmailPayload(queued.payload_enc);
     assert.equal(payload.to, 'client-recurrent@exemple-test.com');
