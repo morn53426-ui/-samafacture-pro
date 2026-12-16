@@ -296,6 +296,28 @@ router.get('/accounting/trial-balance', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+router.get('/accounting/evolution', async (req, res, next) => {
+  try {
+    const from = optionalIsoDate(req.query.from), to = optionalIsoDate(req.query.to);
+    if (from === undefined || to === undefined || !from || !to || from > to) {
+      return res.status(400).json({ error: 'Période invalide.' });
+    }
+    const [rows] = await pool.query(
+      `SELECT DATE_FORMAT(e.date_ecriture, '%Y-%m') AS periode,
+        ROUND(COALESCE(SUM(e.total_debit), 0), 2) AS total_debit,
+        ROUND(COALESCE(SUM(e.total_credit), 0), 2) AS total_credit,
+        COUNT(*) AS nombre_ecritures
+       FROM pro_compta_ecritures e
+       WHERE e.user_id = ? AND e.statut = 'validee'
+         AND e.date_ecriture >= ? AND e.date_ecriture <= ?
+       GROUP BY DATE_FORMAT(e.date_ecriture, '%Y-%m')
+       ORDER BY DATE_FORMAT(e.date_ecriture, '%Y-%m')`,
+      [owner(req), from, to]
+    );
+    res.json({ evolution: rows, periode: { from, to } });
+  } catch (err) { next(err); }
+});
+
 router.get('/accounting/ledger', async (req, res, next) => {
   try {
     const accountIdValue = Number(req.query.compte_id);
