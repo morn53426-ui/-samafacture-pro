@@ -840,8 +840,8 @@ router.put('/:id/statut', async (req, res, next) => {
       return res.status(404).json({ error: 'Facture introuvable.' });
     }
 
-    const { statut } = req.body;
-    if (statut === 'annulee') {
+    const { statut: statutDemande } = req.body;
+    if (statutDemande === 'annulee') {
       const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
       if (activeCheckout) {
         await conn.rollback();
@@ -852,14 +852,14 @@ router.put('/:id/statut', async (req, res, next) => {
       }
     }
     const valides = ['en_attente', 'payee', 'en_retard', 'annulee'];
-    if (!valides.includes(statut)) {
+    if (!valides.includes(statutDemande)) {
       await conn.rollback();
       return res.status(400).json({ error: 'Statut invalide.' });
     }
 
     const existingPaidCents = decimalToCents(existing.montant_paye);
     const existingTotalCents = decimalToCents(existing.total);
-    if (statut === 'payee' &&
+    if (statutDemande === 'payee' &&
         (existing.type !== 'facture' ||
          existingPaidCents === null || existingTotalCents === null ||
          existingPaidCents < existingTotalCents)) {
@@ -869,6 +869,17 @@ router.put('/:id/statut', async (req, res, next) => {
         code: 'PAIEMENT_INCOMPLET'
       });
     }
+
+    // Le statut financier prime sur un statut manuel contradictoire :
+    // une facture dont le total est déjà encaissé reste payée, y compris après réactivation.
+    const factureEntierementReglee =
+      existing.type === 'facture' &&
+      existingPaidCents !== null &&
+      existingTotalCents !== null &&
+      existingPaidCents >= existingTotalCents;
+    const statut = factureEntierementReglee && statutDemande !== 'annulee'
+      ? 'payee'
+      : statutDemande;
 
     await conn.query(
       'UPDATE factures SET statut = ? WHERE id = ? AND user_id = ?',
