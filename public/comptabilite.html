@@ -193,6 +193,8 @@ function applyAccountingPermissions(){
     }
     return false;
   }
+  const activeView=document.querySelector('.workspace-module-nav a[data-accounting-view-link][aria-current="page"]')?.dataset.accountingViewLink||'overview';
+  document.querySelectorAll('[data-accounting-panel]').forEach(panel=>{panel.hidden=panel.dataset.accountingPanel!==activeView;});
   document.querySelector('.accounting-access-denied')?.remove();
   ['account-form','mapping-form'].forEach(id=>{const form=$(id);if(form)form.hidden=!canWrite;});
   ['accounting-entry','accounting-guided'].forEach(id=>{const panel=$(id);if(panel)panel.hidden=!canWrite;});
