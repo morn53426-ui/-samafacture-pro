@@ -116,7 +116,7 @@ function renderSidebar(activePage) {
       // Paramètres est une page historique sans query : son entrée par défaut
       // correspond au panneau général lorsque l'URL ne précise aucune vue.
       (targetFile === 'parametres.html' && item.id === 'pro-settings' &&
-        activePage === 'parametres' && !targetQuery)
+        activePage === 'parametres')
     );
     return routeMatch || legacyMatch;
   };
