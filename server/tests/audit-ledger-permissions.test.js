@@ -52,3 +52,15 @@ test('la réception fournisseur exige les droits achats et inventaire', () => {
   assert.equal(checkPermission('/purchase-orders/123', ['purchasing.read']).allowed, true);
   assert.equal(checkPermission('/purchase-orders/123/cancel', ['purchasing.write'], 'POST').allowed, true);
 });
+
+test('le suivi du statut checkout respecte la permission de lecture des paiements', () => {
+  const statusPath = '/checkouts/' + 'a'.repeat(64) + '/status';
+  assert.equal(checkPermission(statusPath, ROLE_PERMISSIONS.lecture_seule).allowed, true);
+  assert.equal(checkPermission(statusPath, ['payments.write']).allowed, true);
+  assert.deepEqual(checkPermission(statusPath, ['clients.read']), {
+    allowed: false, statusCode: 403
+  });
+  assert.deepEqual(checkPermission(statusPath, ['payments.read'], 'POST'), {
+    allowed: false, statusCode: 403
+  });
+});
