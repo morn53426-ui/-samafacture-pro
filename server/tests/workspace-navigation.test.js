@@ -82,6 +82,24 @@ describe('Navigation et structure des pages métier', () => {
     }
   });
 
+  test('la navigation principale regroupe les destinations en neuf domaines repliables sans doublons OHADA', () => {
+    const groups = [...sidebarScript.matchAll(/key: '([^']+)'[^\n]*group: '([^']+)'/g)];
+    assert.equal(groups.length, 9, 'Neuf domaines principaux doivent être disponibles.');
+    const ids = [...sidebarScript.matchAll(/\{ id: '([^']+)'/g)].map(match => match[1]);
+    assert.equal(new Set(ids).size, ids.length, 'Chaque destination possède un identifiant unique.');
+    assert.match(sidebarScript, /nav-group-toggle/);
+    assert.match(sidebarScript, /aria-controls/);
+    assert.match(sidebarScript, /button\.addEventListener\('click'/);
+    assert.match(sidebarScript, /comptabilite\.html\?view=overview/);
+    for (const view of ['accounts','journals','entries','ledger','balance','statements','reports']) {
+      assert.ok(!sidebarScript.includes('comptabilite.html?view=' + view),
+        'La vue OHADA ' + view + ' doit rester dans la navigation interne du module.');
+    }
+    assert.match(sidebarStyles, /\.nav-group-toggle/);
+    assert.match(sidebarStyles, /\.sidebar\.is-collapsed \.nav-group-short/);
+    assert.match(sidebarStyles, /\.nav-group-items\[hidden\]/);
+  });
+
   test('la navigation ne plante pas quand le stockage local ou le point de montage manque', () => {
     assert.match(sidebarScript, /try\s*\{\s*return localStorage\.getItem\('sf_company_group_member'\) === 'true';\s*\}\s*catch\s*\{\s*return false;/);
     assert.match(sidebarScript, /const sidebarRoot = document\.getElementById\('sidebar-root'\);\s*if \(sidebarRoot\) sidebarRoot\.outerHTML = html;/);
