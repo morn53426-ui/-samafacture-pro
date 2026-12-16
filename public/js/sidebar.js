@@ -108,8 +108,16 @@ function renderSidebar(activePage) {
         ? currentQuery === targetQuery || (targetQuery === 'view=overview' && !currentQuery)
         : !currentQuery)
     );
-    const legacyMatch = !targetQuery && !currentQuery &&
-      (activePage === item.id || (activePage === 'nouvelle-facture' && item.id === 'factures'));
+    const legacyMatch = !currentQuery && (
+      (!targetQuery && (
+        activePage === item.id ||
+        (activePage === 'nouvelle-facture' && item.id === 'factures')
+      )) ||
+      // Paramètres est une page historique sans query : son entrée par défaut
+      // correspond au panneau général lorsque l'URL ne précise aucune vue.
+      (targetFile === 'parametres.html' && item.id === 'pro-settings' &&
+        activePage === 'parametres' && !targetQuery)
+    );
     return routeMatch || legacyMatch;
   };
   const navHtml = nav.map(section => {
