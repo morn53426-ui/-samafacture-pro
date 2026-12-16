@@ -242,12 +242,13 @@ async function loadAll(){
 }
 $('supplier-form').addEventListener('submit',async e=>{
   e.preventDefault();
+  if(!can('purchasing.write'))return;
   try{await Api.post('/pro/suppliers',{nom:$('supplier-name').value,email:$('supplier-email').value,telephone:$('supplier-phone').value,adresse:$('supplier-address').value,ninea:$('supplier-ninea').value,notes:$('supplier-notes').value});e.target.reset();await loadAll();showToast('Fournisseur ajouté.','success');}
   catch(err){showToast(err.message,'error');}
 });
 $('purchase-orders').addEventListener('click',async event=>{
   const button=event.target.closest('[data-cancel-purchase-order]');
-  if(!button)return;
+  if(!button||!can('purchasing.write'))return;
   const id=Number(button.dataset.cancelPurchaseOrder);
   if(!Number.isSafeInteger(id)||id<=0){showToast('Commande invalide.','error');return;}
   const numero=button.dataset.orderNumber||String(id);
@@ -265,12 +266,14 @@ $('purchase-orders').addEventListener('click',async event=>{
 $('add-purchase-line').addEventListener('click',()=>addPurchaseLine());
 $('purchase-form').addEventListener('submit',async e=>{
   e.preventDefault();
+  if(!can('purchasing.write'))return;
   const lignes=purchaseLines.map(l=>({produit_id:l.productId?Number(l.productId):null,designation:l.designation,quantite:Number(l.qty),prix_unitaire:Number(l.price),tva:Number(l.tax)}));
   try{const r=await Api.post('/pro/purchase-orders',{fournisseur_id:Number($('purchase-supplier').value),date_commande:$('purchase-date').value,date_livraison_prevue:$('purchase-due').value||null,notes:$('purchase-notes').value,lignes});showToast('Commande '+r.numero+' créée.','success');e.target.reset();purchaseLines=[];renderPurchaseLines();await loadAll();}
   catch(err){showToast(err.message,'error');}
 });
 $('warehouse-form').addEventListener('submit',async e=>{
-  e.preventDefault();try{await Api.post('/pro/warehouses',{code:$('warehouse-code').value,nom:$('warehouse-name').value,adresse:$('warehouse-address').value});e.target.reset();await loadAll();showToast('Entrepôt créé.','success');}catch(err){showToast(err.message,'error');}
+  e.preventDefault();
+  if(!can('inventory.write'))return;try{await Api.post('/pro/warehouses',{code:$('warehouse-code').value,nom:$('warehouse-name').value,adresse:$('warehouse-address').value});e.target.reset();await loadAll();showToast('Entrepôt créé.','success');}catch(err){showToast(err.message,'error');}
 });
 function createReceiptOperationId(){
   const bytes=new Uint8Array(16);
@@ -285,10 +288,10 @@ function renderReceiptLines(){
   $('receipt-lines').innerHTML='<div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:760px"><thead><tr><th>Produit / Désignation</th><th>Commandé</th><th>Déjà reçu</th><th>Reste</th><th>À réceptionner</th></tr></thead><tbody>'+lines.map(l=>{
     const remaining=Math.max(0,Number(l.quantite)-Number(l.quantite_recue));
     const canAssociate=!l.produit_id&&Number(l.quantite_recue)<=0;
-    const association=canAssociate?'<div class="receipt-product-association"><select class="receipt-product" aria-label="Produit catalogue pour '+escapeHtml(l.designation)+'"><option value="">Sélectionner un produit</option>'+products.map(p=>opt(p.id,p.nom+' · '+(p.reference||'sans réf.'))).join('')+'</select><button type="button" class="btn btn-outline btn-sm" data-associate-purchase-line="'+Number(l.id)+'" aria-label="Associer un produit à '+escapeHtml(l.designation)+'">Associer</button></div>':(!l.produit_id?'<span class="pro-note">Produit non associé ; ligne déjà réceptionnée, association verrouillée.</span>':'');
-    return '<tr data-line="'+Number(l.id)+'"><td><div>'+escapeHtml(l.designation)+association+'</div></td><td>'+Number(l.quantite)+'</td><td>'+Number(l.quantite_recue)+'</td><td>'+remaining+'</td><td><input class="receive-qty" type="number" min="0" max="'+remaining+'" step="0.001" value="0" '+(l.produit_id&&remaining>0?'':'disabled')+'></td></tr>';
+    const association=canAssociate&&can('purchasing.write')?'<div class="receipt-product-association"><select class="receipt-product" aria-label="Produit catalogue pour '+escapeHtml(l.designation)+'"><option value="">Sélectionner un produit</option>'+products.map(p=>opt(p.id,p.nom+' · '+(p.reference||'sans réf.'))).join('')+'</select><button type="button" class="btn btn-outline btn-sm" data-associate-purchase-line="'+Number(l.id)+'" aria-label="Associer un produit à '+escapeHtml(l.designation)+'">Associer</button></div>':(!l.produit_id?'<span class="pro-note">Produit non associé ; ligne déjà réceptionnée, association verrouillée.</span>':'');
+    return '<tr data-line="'+Number(l.id)+'"><td><div>'+escapeHtml(l.designation)+association+'</div></td><td>'+Number(l.quantite)+'</td><td>'+Number(l.quantite_recue)+'</td><td>'+remaining+'</td><td><input class="receive-qty" type="number" min="0" max="'+remaining+'" step="0.001" value="0" '+(can('purchasing.write')&&l.produit_id&&remaining>0?'':'disabled')+'></td></tr>';
   }).join('')+'</tbody></table></div>';
-  $('submit-receipt').hidden=!lines.some(line=>Number(line.produit_id)>0&&Number(line.quantite)-Number(line.quantite_recue)>0);
+  $('submit-receipt').hidden=!can('purchasing.write')||!lines.some(line=>Number(line.produit_id)>0&&Number(line.quantite)-Number(line.quantite_recue)>0);
 }
 
 $('load-receipt-lines').addEventListener('click',async()=>{
@@ -300,7 +303,7 @@ $('load-receipt-lines').addEventListener('click',async()=>{
 });
 $('receipt-lines').addEventListener('click',async event=>{
   const button=event.target.closest('[data-associate-purchase-line]');
-  if(!button||!activeReceipt||activeReceipt.submitting)return;
+  if(!button||!can('purchasing.write')||!activeReceipt||activeReceipt.submitting)return;
   const row=button.closest('tr[data-line]');
   const productId=Number(row?.querySelector('.receipt-product')?.value);
   const lineId=Number(button.dataset.associatePurchaseLine);
@@ -316,7 +319,7 @@ $('receipt-lines').addEventListener('click',async event=>{
   }catch(err){button.disabled=false;showToast(err.message,'error');}
 });
 $('submit-receipt').addEventListener('click',async()=>{
-  if(!activeReceipt||activeReceipt.submitting)return;
+  if(!can('purchasing.write')||!activeReceipt||activeReceipt.submitting)return;
   const lignes=[...$('receipt-lines').querySelectorAll('tr[data-line]')].map(row=>({ligne_id:Number(row.dataset.line),quantite:Number(row.querySelector('.receive-qty').value)})).filter(l=>l.quantite>0);
   if(!lignes.length){showToast('Saisissez au moins une quantité à réceptionner.','error');return;}
   activeReceipt.submitting=true;$('submit-receipt').disabled=true;
@@ -324,10 +327,10 @@ $('submit-receipt').addEventListener('click',async()=>{
   catch(err){if(activeReceipt)activeReceipt.submitting=false;$('submit-receipt').disabled=false;showToast(err.message,'error');}
 });
 $('adjustment-form').addEventListener('submit',async e=>{
-  e.preventDefault();try{await Api.post('/pro/inventory/adjustments',{produit_id:Number($('adjust-product').value),entrepot_id:Number($('adjust-warehouse').value),quantite:Number($('adjust-qty').value),motif:$('adjust-reason').value});e.target.reset();await loadAll();showToast('Ajustement enregistré.','success');}catch(err){showToast(err.message,'error');}
+  e.preventDefault();if(!can('inventory.write'))return;try{await Api.post('/pro/inventory/adjustments',{produit_id:Number($('adjust-product').value),entrepot_id:Number($('adjust-warehouse').value),quantite:Number($('adjust-qty').value),motif:$('adjust-reason').value});e.target.reset();await loadAll();showToast('Ajustement enregistré.','success');}catch(err){showToast(err.message,'error');}
 });
 $('transfer-form').addEventListener('submit',async e=>{
-  e.preventDefault();try{const r=await Api.post('/pro/inventory/transfers',{produit_id:Number($('transfer-product').value),entrepot_source_id:Number($('transfer-from').value),entrepot_destination_id:Number($('transfer-to').value),quantite:Number($('transfer-qty').value)});e.target.reset();await loadAll();showToast('Transfert '+r.reference+' enregistré.','success');}catch(err){showToast(err.message,'error');}
+  e.preventDefault();if(!can('inventory.write'))return;try{const r=await Api.post('/pro/inventory/transfers',{produit_id:Number($('transfer-product').value),entrepot_source_id:Number($('transfer-from').value),entrepot_destination_id:Number($('transfer-to').value),quantite:Number($('transfer-qty').value)});e.target.reset();await loadAll();showToast('Transfert '+r.reference+' enregistré.','success');}catch(err){showToast(err.message,'error');}
 });
 $('refresh-buying').addEventListener('click',()=>loadAll().catch(err=>showFatalError(err.message)));
 const today=dateCivileAujourdhui();$('purchase-date').value=today;$('receipt-date').value=today;
