@@ -135,6 +135,44 @@ describe('Navigation et structure des pages métier', () => {
       'Le compteur de modèles doit refléter les 31 modèles réellement définis.');
   });
 
+  test('la galerie des modèles prend en charge la recherche et les filtres sans contourner les formules', () => {
+    const html = readPage('parametres.html');
+    assert.ok(html.includes('id="invoice-template-search"'),
+      'Un champ de recherche dédié doit être disponible.');
+    assert.ok(html.includes('id="invoice-template-filter-status"'),
+      'Le nombre de résultats doit être annoncé aux technologies d’assistance.');
+    assert.ok(html.includes('id="invoice-template-empty"'),
+      'Un état vide doit être affiché quand aucun modèle ne correspond.');
+
+    const filters = [...html.matchAll(/data-template-filter="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(filters, ['all', 'all-plans', 'pro', 'enterprise']);
+    for (const filter of filters) {
+      assert.ok(html.includes('data-template-filter-count="' + filter + '"'),
+        'Le compteur du filtre ' + filter + ' doit être présent.');
+    }
+
+    const metaStart = html.indexOf('const INVOICE_TEMPLATE_META = [');
+    const metaEnd = html.indexOf('\\n  ];', metaStart);
+    assert.ok(metaStart >= 0 && metaEnd > metaStart, 'Le catalogue des modèles doit être lisible.');
+    const metadata = html.slice(metaStart, metaEnd);
+    const entries = [...metadata.matchAll(/\\{ id: '([^']+)', name: '([^']+)', description: '([^']+)', tier: '([^']+)' \\}/g)];
+    assert.equal(entries.length, 31, 'Le catalogue doit contenir 31 modèles.');
+    assert.equal(entries.filter(entry => entry[4] === 'all').length, 13, 'Treize modèles sont inclus dans tous les plans.');
+    assert.equal(entries.filter(entry => entry[4] === 'pro').length, 6, 'Six modèles sont réservés au plan Pro.');
+    assert.equal(entries.filter(entry => entry[4] === 'enterprise').length, 12, 'Douze modèles sont réservés au plan Entreprise.');
+
+    assert.ok(html.includes('function normalizeInvoiceTemplateSearch(value)'),
+      'La recherche doit normaliser les accents et la casse.');
+    assert.ok(html.includes('function matchesInvoiceTemplateFilter(meta, filter)'),
+      'Le filtrage doit distinguer les modèles inclus, Pro et Entreprise.');
+    assert.ok(html.includes('card.hidden = !matches;'),
+      'Le filtre doit masquer uniquement les cartes qui ne correspondent pas.');
+    assert.ok(html.includes('const allowed = canUseInvoiceTemplate(plan, meta.id)'),
+      'La recherche ne doit pas remplacer le contrôle d’accès par formule.');
+    assert.ok(html.includes('openInvoiceTemplatePreview(button.dataset.openTemplatePreview, button)'),
+      'L’aperçu A4 doit rester accessible après filtrage.');
+  });
+
   test('l’espace professionnel relie les six domaines aux modules OHADA et Achats existants', () => {
     const html = readPage('professionnel.html');
     const navStart = html.indexOf('<nav class="pro-workspace-guide"');
