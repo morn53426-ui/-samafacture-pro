@@ -13,7 +13,6 @@ const { decryptEmailPayload } = require('../utils/email-outbox-crypto');
 
 // L'envoi email est opt-in par modèle (envoi_auto_email, désactivé par défaut).
 // Les notifications automatiques passent par l'outbox chiffrée et sont testées sans SMTP réel.
-// factures récurrentes étaient générées mais jamais notifiées au client).
 describe('Envoi automatique optionnel des factures récurrentes', () => {
   let userId, token, clientId;
 
