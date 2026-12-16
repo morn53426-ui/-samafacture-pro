@@ -826,7 +826,7 @@
                 Tous <span class="invoice-template-filter-count" data-template-filter-count="all">31</span>
               </button>
               <button type="button" class="invoice-template-filter" data-template-filter="all-plans" aria-pressed="false" aria-controls="invoice-template-gallery">
-                Inclus <span class="invoice-template-filter-count" data-template-filter-count="all-plans">13</span>
+                Tous les plans <span class="invoice-template-filter-count" data-template-filter-count="all-plans">13</span>
               </button>
               <button type="button" class="invoice-template-filter" data-template-filter="pro" aria-pressed="false" aria-controls="invoice-template-gallery">
                 Pro <span class="invoice-template-filter-count" data-template-filter-count="pro">6</span>
@@ -1128,7 +1128,7 @@
       if (!card) return;
       const searchable = normalizeInvoiceTemplateSearch([
         meta.id, meta.name, meta.description,
-        meta.tier === 'all' ? 'inclus tous les plans' : meta.tier
+        meta.tier === 'all' ? 'tous les plans inclus' : meta.tier === 'enterprise' ? 'entreprise' : 'pro'
       ].join(' '));
       const matches = matchesInvoiceTemplateFilter(meta, filter) && (!query || searchable.includes(query));
       card.hidden = !matches;
@@ -1306,6 +1306,7 @@
         button.textContent = selected ? 'Modèle sélectionné' : 'Choisir ce modèle';
       }
     });
+    applyInvoiceTemplateFilters();
   }
 
   function updateInvoiceTemplatePreviewScales() {
