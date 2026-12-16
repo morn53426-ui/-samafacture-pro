@@ -289,9 +289,9 @@ function renderReceiptLines(){
     const remaining=Math.max(0,Number(l.quantite)-Number(l.quantite_recue));
     const canAssociate=!l.produit_id&&Number(l.quantite_recue)<=0;
     const association=canAssociate&&can('purchasing.write')&&can('products.read')?'<div class="receipt-product-association"><select class="receipt-product" aria-label="Produit catalogue pour '+escapeHtml(l.designation)+'"><option value="">Sélectionner un produit</option>'+products.map(p=>opt(p.id,p.nom+' · '+(p.reference||'sans réf.'))).join('')+'</select><button type="button" class="btn btn-outline btn-sm" data-associate-purchase-line="'+Number(l.id)+'" aria-label="Associer un produit à '+escapeHtml(l.designation)+'">Associer</button></div>':(!l.produit_id?'<span class="pro-note">Produit non associé ; l’association exige la lecture du catalogue et le droit de modification des achats.</span>':'');
-    return '<tr data-line="'+Number(l.id)+'"><td><div>'+escapeHtml(l.designation)+association+'</div></td><td>'+Number(l.quantite)+'</td><td>'+Number(l.quantite_recue)+'</td><td>'+remaining+'</td><td><input class="receive-qty" type="number" min="0" max="'+remaining+'" step="0.001" value="0" '+(can('purchasing.write')&&l.produit_id&&remaining>0?'':'disabled')+'></td></tr>';
+    return '<tr data-line="'+Number(l.id)+'"><td><div>'+escapeHtml(l.designation)+association+'</div></td><td>'+Number(l.quantite)+'</td><td>'+Number(l.quantite_recue)+'</td><td>'+remaining+'</td><td><input class="receive-qty" type="number" min="0" max="'+remaining+'" step="0.001" value="0" '+(can('purchasing.write')&&can('inventory.write')&&l.produit_id&&remaining>0?'':'disabled')+'></td></tr>';
   }).join('')+'</tbody></table></div>';
-  $('submit-receipt').hidden=!can('purchasing.write')||!lines.some(line=>Number(line.produit_id)>0&&Number(line.quantite)-Number(line.quantite_recue)>0);
+  $('submit-receipt').hidden=!can('purchasing.write')||!can('inventory.write')||!lines.some(line=>Number(line.produit_id)>0&&Number(line.quantite)-Number(line.quantite_recue)>0);
 }
 
 $('load-receipt-lines').addEventListener('click',async()=>{
@@ -319,7 +319,7 @@ $('receipt-lines').addEventListener('click',async event=>{
   }catch(err){button.disabled=false;showToast(err.message,'error');}
 });
 $('submit-receipt').addEventListener('click',async()=>{
-  if(!can('purchasing.write')||!activeReceipt||activeReceipt.submitting)return;
+  if(!can('purchasing.write')||!can('inventory.write')||!activeReceipt||activeReceipt.submitting)return;
   const lignes=[...$('receipt-lines').querySelectorAll('tr[data-line]')].map(row=>({ligne_id:Number(row.dataset.line),quantite:Number(row.querySelector('.receive-qty').value)})).filter(l=>l.quantite>0);
   if(!lignes.length){showToast('Saisissez au moins une quantité à réceptionner.','error');return;}
   activeReceipt.submitting=true;$('submit-receipt').disabled=true;
