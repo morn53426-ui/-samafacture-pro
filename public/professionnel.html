@@ -549,6 +549,12 @@ function applyModulePermissions() {
   if (!can('payments.write')) document.querySelectorAll('#payments-list button, #refunds-list button, #deposits-list button').forEach(button => { button.hidden = true; });
   if (!can('team.manage')) document.querySelectorAll('#team-list button').forEach(button => { button.hidden = true; });
   if (!can('integrations.manage')) document.querySelectorAll('#api-keys-list button, #webhooks-list button').forEach(button => { button.hidden = true; });
+  if (!can('automations.manage')) {
+    document.querySelectorAll('#automations-list .pro-switch, #automations-list button').forEach(control => {
+      control.hidden = true;
+      if ('disabled' in control) control.disabled = true;
+    });
+  }
 }
 
 el('audit-filters').addEventListener('submit', event => {
@@ -647,6 +653,9 @@ async function loadWorkspace() {
     setList('automations-list', (automations.automatisations || []).map(a => '<div class="pro-list-row"><div><strong>' + escapeHtml(a.nom) + '</strong><small>' + escapeHtml(a.type) + ' · prochaine exécution ' + formatDate(a.prochaine_execution) + '</small></div><label class="pro-switch"><input type="checkbox" ' + (a.actif ? 'checked' : '') + ' onchange="toggleAutomation(' + a.id + ',this.checked)" /> Actif</label></div>').join(''));
     setList('api-keys-list', (keys.cles || []).map(k => '<div class="pro-list-row"><div><strong>' + escapeHtml(k.nom) + '</strong><small>' + escapeHtml((k.scopes || []).join(', ')) + ' · ' + formatDate(k.created_at) + '</small></div>' + statusPill(k.revoked_at ? 'Révoquée' : 'Active') + (!k.revoked_at ? '<button class="btn btn-sm btn-outline" onclick="revokeKey(' + k.id + ')">Révoquer</button>' : '') + '</div>').join(''));
     setList('webhooks-list', (webhooks.webhooks || []).map(w => '<div class="pro-list-row"><div><strong>' + escapeHtml(w.url) + '</strong><small>' + escapeHtml((w.evenements || []).join(', ')) + '</small></div><button class="btn btn-sm btn-outline" onclick="testWebhook(' + w.id + ')">Tester</button><button class="btn btn-sm btn-outline" onclick="deleteWebhook(' + w.id + ')">Supprimer</button></div>').join(''));
+    // Les listes ci-dessus viennent d'être reconstruites : réappliquer les droits
+    // pour masquer aussi les boutons et commutateurs créés dynamiquement.
+    applyModulePermissions();
     if (can('audit.read')) await loadAuditEvents(1);
 
     const select = el('company-select');
