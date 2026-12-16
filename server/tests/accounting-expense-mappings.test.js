@@ -321,3 +321,57 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
     'Une entreprise ne doit jamais voir les mouvements comptables d’une autre.');
 });
 
+test('les écritures manuelles arrondissent les demi-centimes exactement et refusent les montants hors plafond', async () => {
+  const [[journal]] = await pool.query(
+    'SELECT id FROM pro_compta_journaux WHERE user_id = ? AND code = ? AND actif = 1',
+    [userId, 'OD']
+  );
+  assert.ok(journal, 'Le journal des opérations diverses doit être initialisé.');
+
+  const created = await request(app)
+    .post('/api/pro/accounting/entries')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      journal_id: journal.id,
+      date_ecriture: '2027-03-15',
+      libelle: 'Test arrondi décimal exact',
+      lignes: [
+        { compte_id: accountIds['411'], libelle: 'Débit arrondi', debit: 1.005, credit: 0 },
+        { compte_id: accountIds['701'], libelle: 'Crédit arrondi', debit: 0, credit: 1.005 }
+      ]
+    });
+  assert.equal(created.status, 201, created.text);
+
+  const [[entry]] = await pool.query(
+    'SELECT total_debit, total_credit FROM pro_compta_ecritures WHERE id = ? AND user_id = ?',
+    [created.body.id, userId]
+  );
+  assert.equal(Number(entry.total_debit), 1.01);
+  assert.equal(Number(entry.total_credit), 1.01);
+
+  const [lines] = await pool.query(
+    'SELECT debit, credit FROM pro_compta_lignes WHERE ecriture_id = ? AND user_id = ? ORDER BY id',
+    [created.body.id, userId]
+  );
+  assert.deepEqual(lines.map(line => ({
+    debit: Number(line.debit),
+    credit: Number(line.credit)
+  })), [
+    { debit: 1.01, credit: 0 },
+    { debit: 0, credit: 1.01 }
+  ]);
+
+  const oversized = await request(app)
+    .post('/api/pro/accounting/entries')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      journal_id: journal.id,
+      date_ecriture: '2027-03-16',
+      libelle: 'Test plafond comptable',
+      lignes: [
+        { compte_id: accountIds['411'], debit: 1000000000000, credit: 0 },
+        { compte_id: accountIds['701'], debit: 0, credit: 1000000000000 }
+      ]
+    });
+  assert.equal(oversized.status, 400, oversized.text);
+});
