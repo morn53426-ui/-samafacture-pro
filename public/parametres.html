@@ -527,6 +527,11 @@
 
   /* Navigation détaillée des paramètres : les champs restent dans le formulaire unique. */
   .settings-section-nav { margin: 4px 0 18px; }
+  .settings-section-nav a[aria-current="page"] {
+    background: var(--emerald-light);
+    color: var(--emerald);
+    font-weight: 800;
+  }
   .settings-section-title {
     margin: 28px 0 14px;
     padding-bottom: 9px;
@@ -565,11 +570,12 @@
     </div>
 
     <nav class="workspace-section-nav settings-section-nav" aria-label="Navigation des paramètres">
-      <a href="#settings-company">Entreprise</a>
-      <a href="#settings-invoicing">Facturation</a>
-      <a href="#settings-appearance">Personnalisation</a>
-      <a href="#settings-subscription">Abonnement</a>
-      <a href="#settings-reset">Données &amp; réinitialisation</a>
+      <a href="parametres.html?view=company" data-settings-view-link="company">Entreprise</a>
+      <a href="parametres.html?view=invoicing" data-settings-view-link="invoicing">Facturation</a>
+      <a href="parametres.html?view=documents" data-settings-view-link="documents">Documents &amp; impression</a>
+      <a href="parametres.html?view=appearance" data-settings-view-link="appearance">Personnalisation</a>
+      <a href="parametres.html?view=subscription" data-settings-view-link="subscription">Abonnement</a>
+      <a href="parametres.html?view=reset" data-settings-view-link="reset">Données &amp; réinitialisation</a>
     </nav>
 
     <div class="card settings-main-card" style="max-width:none;">
@@ -655,33 +661,53 @@
         <div class="field"><label for="entreprise_ninea">NINEA</label><input type="text" id="entreprise_ninea" maxlength="60" /></div>
         <div class="field"><label for="entreprise_rccm">RCCM</label><input type="text" id="entreprise_rccm" maxlength="80" placeholder="Numéro du registre de commerce" /></div>
         <div class="field"><label for="entreprise_site_web">Site web</label><input type="url" id="entreprise_site_web" maxlength="190" placeholder="https://www.votre-entreprise.com" /></div>
-        <div class="field"><label for="entreprise_banque">Banque de règlement</label><input type="text" id="entreprise_banque" maxlength="120" placeholder="Nom de la banque" /></div>
-        <div class="field settings-field-wide"><label for="entreprise_rib">RIB / IBAN / compte de règlement</label><input type="text" id="entreprise_rib" maxlength="100" /></div>
         </div>
-        <div class="field"><label for="entreprise_conditions_reglement">Conditions de règlement par défaut</label><textarea id="entreprise_conditions_reglement" rows="3" maxlength="5000" placeholder="Ex. Paiement à 30 jours. Acompte de 50 % à la commande."></textarea><div class="helper">Ces conditions apparaissent sur les factures et devis, sauf si vous les remplacez sur un document.</div></div>
-        <div class="field"><label for="entreprise_mentions_legales">Mentions légales / pied de page</label><textarea id="entreprise_mentions_legales" rows="3" maxlength="2000" placeholder="Informations légales ou commerciales à afficher en bas des documents."></textarea></div>
         </section>
 
-        <section class="settings-section" id="settings-documents" data-settings-panel="parameters" aria-labelledby="settings-invoicing">
+        <section class="settings-section" id="settings-invoicing-panel" data-settings-panel="invoicing" aria-labelledby="settings-invoicing">
           <div class="settings-section-heading">
-            <h2 id="settings-invoicing" tabindex="-1">Facturation et documents</h2>
-            <p>Devise par défaut, modèle de facture et présentation des documents imprimés.</p>
+            <h2 id="settings-invoicing" tabindex="-1">Facturation</h2>
+            <p>Devise par défaut, coordonnées bancaires et conditions de règlement.</p>
           </div>
-        <div class="field">
-          <label for="devise">Devise</label>
-          <select id="devise">
-            <option value="FCFA">FCFA</option>
-            <option value="EUR">EUR</option>
-            <option value="USD">USD</option>
-          </select>
-        </div>
+          <div class="field">
+            <label for="devise">Devise par défaut</label>
+            <select id="devise">
+              <option value="FCFA">FCFA</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="entreprise_banque">Banque de règlement</label>
+            <input type="text" id="entreprise_banque" maxlength="120" placeholder="Nom de la banque" />
+          </div>
+          <div class="field">
+            <label for="entreprise_rib">RIB / IBAN / compte de règlement</label>
+            <input type="text" id="entreprise_rib" maxlength="100" />
+          </div>
+          <div class="field">
+            <label for="entreprise_conditions_reglement">Conditions de règlement par défaut</label>
+            <textarea id="entreprise_conditions_reglement" rows="3" maxlength="5000" placeholder="Ex. Paiement à 30 jours. Acompte de 50 % à la commande."></textarea>
+            <div class="helper">Ces conditions apparaissent sur les factures et devis, sauf si vous les remplacez sur un document.</div>
+          </div>
+        </section>
+
+        <section class="settings-section" id="settings-documents" data-settings-panel="documents" aria-labelledby="settings-documents-title">
+          <div class="settings-section-heading">
+            <h2 id="settings-documents-title" tabindex="-1">Documents &amp; impression</h2>
+            <p>Modèles de facture et de devis, mentions légales et aperçu avant impression.</p>
+          </div>
+          <div class="field">
+            <label for="entreprise_mentions_legales">Mentions légales / pied de page</label>
+            <textarea id="entreprise_mentions_legales" rows="3" maxlength="2000" placeholder="Informations légales ou commerciales à afficher en bas des documents."></textarea>
+          </div>
         <div class="field invoice-template-field">
           <div class="invoice-template-heading">
             <div>
               <label id="invoice-template-title">Choisissez le modèle de vos factures</label>
               <p>Visualisez chaque présentation avant de la sélectionner. L’aperçu utilise l’identité de votre entreprise et des données fictives.</p>
             </div>
-            <span class="invoice-template-count"><i class="ic" data-icon="file-stack" aria-hidden="true"></i> 24 modèles</span>
+            <span class="invoice-template-count"><i class="ic" data-icon="file-stack" aria-hidden="true"></i> 31 modèles</span>
           </div>
           <div id="invoice-template-gallery" class="invoice-template-gallery"
                role="group" aria-labelledby="invoice-template-title" aria-describedby="invoice-template-help"></div>
@@ -720,9 +746,14 @@
           </select>
           <div id="invoice-template-help" class="helper invoice-template-help">Le modèle choisi s’applique à toutes vos factures et à vos devis imprimés. Les modèles Pro et Entreprise restent visibles pour vous permettre de les comparer ; leur activation dépend de votre formule.</div>
         </div>
+        </section>
 
-        <h2 class="settings-section-title" id="settings-appearance" data-settings-panel="parameters" tabindex="-1">Personnalisation et lisibilité</h2>
-        <div class="perso-section" data-settings-panel="parameters">
+        <section class="settings-section" id="settings-appearance-panel" data-settings-panel="appearance" aria-labelledby="settings-appearance">
+          <div class="settings-section-heading">
+            <h2 class="settings-section-title" id="settings-appearance" tabindex="-1">Personnalisation et lisibilité</h2>
+            <p>Couleurs, typographie, taille du logo et lisibilité des documents imprimés.</p>
+          </div>
+          <div class="perso-section">
           <div class="perso-title">Personnalisation du modèle</div>
           <div class="helper">Facultatif — laissez chaque option désactivée pour garder l'apparence d'origine du modèle choisi ci-dessus.</div>
           <div class="perso-grid">
