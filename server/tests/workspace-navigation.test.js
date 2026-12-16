@@ -37,8 +37,10 @@ function readPage(file) {
 
 describe('Navigation et structure des pages métier', () => {
   test('la recette visuelle simule les permissions du propriétaire pour l’espace professionnel', () => {
-    assert.match(visualRecipeSource, /pathname === '\/api\/pro\/team\/companies'[\s\S]*?permissions: \['\\*'\]/,
-      'La fixture propriétaire doit fournir les permissions réelles attendues par les vues professionnelles et OHADA.');
+    assert.ok(visualRecipeSource.includes("if (pathname === '/api/pro/team/companies')"),
+      'La fixture doit simuler l’endpoint qui renvoie les permissions du tenant.');
+    assert.ok(visualRecipeSource.includes("permissions: ['*']"),
+      'La fixture propriétaire doit fournir tous les droits attendus par les vues professionnelles et OHADA.');
   });
   for (const file of pages) {
     test(file + ' expose le même point d’accès au contenu principal', () => {
