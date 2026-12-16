@@ -2,7 +2,7 @@ const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
-const { genererFactureDepuisModele } = require('../routes/factures-recurrentes');
+const { genererFactureDepuisModele, addInterval } = require('../routes/factures-recurrentes');
 const { localDateString } = require('../utils/local-date');
 
 // Vérifie que la génération automatique d'une facture récurrente calcule exactement les
@@ -365,6 +365,97 @@ describe('Factures récurrentes : cohérence des calculs avec la création manue
 
     assert.equal(invalid.status, 400);
     assert.match(invalid.body.error, /envoi_auto_email doit être un booléen/);
+  });
+
+  test('une modification concurrente ne réinitialise pas une échéance avancée par le planificateur', async () => {
+    const [[account]] = await pool.query(
+      'SELECT fuseau_horaire FROM users WHERE id = ?',
+      [userId]
+    );
+    const dueDate = localDateString(account.fuseau_horaire || 'Africa/Dakar');
+    const modele = await request(app)
+      .post('/api/factures-recurrentes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        libelle: 'Échéance protégée contre les mises à jour concurrentes',
+        frequence: 'mensuelle',
+        prochaine_date: dueDate,
+        lignes: [{ designation: 'Service', quantite: 1, prix_unitaire: 5000, tva: 18 }]
+      });
+    assert.equal(modele.status, 201, modele.text);
+
+    const modeleId = Number(modele.body.recurrente.id);
+    const blocker = await pool.getConnection();
+    let generationPromise;
+    let updatePromise;
+    let accountLockObserved = false;
+    let lockProbeError = null;
+
+    try {
+      await blocker.beginTransaction();
+      await blocker.query(
+        'SELECT id FROM factures_recurrentes WHERE id = ? AND user_id = ? FOR UPDATE',
+        [modeleId, userId]
+      );
+
+      // Le générateur verrouille d'abord le compte, puis attend le verrou du modèle.
+      // On démarre ensuite le PUT pendant cette attente pour reproduire l'ancien scénario :
+      // le PUT lisait l'échéance avant le scheduler et pouvait la réécrire après lui.
+      generationPromise = genererFactureDepuisModele(modeleId, userId, { onlyIfDue: true });
+
+      for (let attempt = 0; attempt < 100 && !accountLockObserved; attempt += 1) {
+        const probe = await pool.getConnection();
+        try {
+          await probe.beginTransaction();
+          await probe.query('SELECT id FROM users WHERE id = ? FOR UPDATE NOWAIT', [userId]);
+          await probe.rollback();
+        } catch (lockError) {
+          await probe.rollback().catch(() => {});
+          if (lockError.code === 'ER_LOCK_NOWAIT' || Number(lockError.errno) === 3572) {
+            accountLockObserved = true;
+          } else {
+            lockProbeError = lockError;
+          }
+        } finally {
+          probe.release();
+        }
+        if (!accountLockObserved && !lockProbeError) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        if (lockProbeError) break;
+      }
+
+      if (accountLockObserved) {
+        updatePromise = request(app)
+          .put(`/api/factures-recurrentes/${modeleId}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ commentaires: 'Modification concurrente pendant la génération' });
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    } finally {
+      await blocker.commit().catch(async () => blocker.rollback().catch(() => {}));
+      blocker.release();
+    }
+
+    const factureGeneree = generationPromise ? await generationPromise : null;
+    const miseAJour = updatePromise ? await updatePromise : null;
+
+    if (lockProbeError) throw lockProbeError;
+    assert.ok(accountLockObserved, 'le générateur doit détenir le verrou du compte avant le PUT concurrent');
+    assert.ok(factureGeneree, 'le scheduler doit générer la facture arrivée à échéance');
+    assert.ok(miseAJour, 'le PUT concurrent doit se terminer');
+    assert.equal(miseAJour.status, 200, miseAJour.text);
+
+    const [[updatedModel]] = await pool.query(
+      'SELECT prochaine_date FROM factures_recurrentes WHERE id = ? AND user_id = ?',
+      [modeleId, userId]
+    );
+    assert.equal(
+      String(updatedModel.prochaine_date).slice(0, 10),
+      addInterval(dueDate, 'mensuelle', Number(dueDate.slice(-2))),
+      'la modification concurrente ne doit pas restaurer l’échéance déjà traitée'
+    );
   });
 
   test('générer une facture récurrente inexistante renvoie 404', async () => {

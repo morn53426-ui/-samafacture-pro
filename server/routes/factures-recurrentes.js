@@ -247,10 +247,33 @@ router.post('/', async (req, res, next) => {
  *       404: { description: "Introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.put('/:id', async (req, res, next) => {
+  let conn;
+  let transactionOpen = false;
   try {
-    const [existingRows] = await pool.query('SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?', [req.params.id, req.tenantId]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    transactionOpen = true;
+
+    // Même ordre de verrouillage que le générateur : compte, puis modèle récurrent.
+    // Sans ces verrous, un PUT qui lit l'ancienne échéance avant une génération peut
+    // réécrire cette date après le scheduler et provoquer une seconde facture.
+    const [[company]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.tenantId]);
+    if (!company) {
+      await conn.rollback();
+      transactionOpen = false;
+      return res.status(404).json({ error: 'Entreprise introuvable.' });
+    }
+
+    const [existingRows] = await conn.query(
+      'SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, req.tenantId]
+    );
     const existing = existingRows[0];
-    if (!existing) return res.status(404).json({ error: 'Facture récurrente introuvable.' });
+    if (!existing) {
+      await conn.rollback();
+      transactionOpen = false;
+      return res.status(404).json({ error: 'Facture récurrente introuvable.' });
+    }
 
     const { libelle, frequence, prochaine_date, remise, frais_livraison, mode_paiement, commentaires, actif, envoi_auto_email } = req.body;
 
@@ -264,6 +287,8 @@ router.put('/:id', async (req, res, next) => {
         Number(existing.envoi_auto_email) === 1
       );
     } catch (booleanErr) {
+      await conn.rollback();
+      transactionOpen = false;
       return res.status(400).json({ error: booleanErr.message });
     }
     const freqValides = ['hebdomadaire', 'mensuelle', 'annuelle'];
@@ -271,9 +296,13 @@ router.put('/:id', async (req, res, next) => {
     // même incohérence que celle déjà trouvée sur clients/produits/dépenses (une chaîne vide
     // explicite n'était pas rejetée par `libelle ?? existing.libelle`).
     if (libelle !== undefined && !libelle) {
+      await conn.rollback();
+      transactionOpen = false;
       return res.status(400).json({ error: 'Le libellé est obligatoire.' });
     }
     if (frequence !== undefined && !freqValides.includes(frequence)) {
+      await conn.rollback();
+      transactionOpen = false;
       return res.status(400).json({ error: 'Fréquence de facturation invalide.' });
     }
 
@@ -283,13 +312,15 @@ router.put('/:id', async (req, res, next) => {
         ? parseDateOnly(prochaine_date).iso
         : parseDateOnly(existing.prochaine_date).iso;
     } catch (dateErr) {
+      await conn.rollback();
+      transactionOpen = false;
       return res.status(400).json({ error: dateErr.message });
     }
     const jourAncre = prochaine_date !== undefined
       ? parseDateOnly(prochaineDate).day
       : (Number(existing.jour_ancre) || parseDateOnly(prochaineDate).day);
 
-    await pool.query(
+    await conn.query(
       `UPDATE factures_recurrentes SET libelle=?, frequence=?, prochaine_date=?, jour_ancre=?, remise=?, frais_livraison=?, mode_paiement=?, commentaires=?, actif=?, envoi_auto_email=?
        WHERE id = ? AND user_id = ?`,
       [
@@ -307,9 +338,19 @@ router.put('/:id', async (req, res, next) => {
       ]
     );
 
-    const [rows] = await pool.query('SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    const [rows] = await conn.query(
+      'SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?',
+      [existing.id, req.tenantId]
+    );
+    await conn.commit();
+    transactionOpen = false;
     res.json({ recurrente: { ...rows[0], lignes: JSON.parse(rows[0].lignes_json) } });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn && transactionOpen) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 /**
