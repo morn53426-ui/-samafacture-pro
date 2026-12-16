@@ -17,6 +17,11 @@ jobs:
     services:
       mysql:
         image: mysql:8.0
+        # Pull the official image with a Docker Hub read-only access token.
+        # Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in repository Actions secrets.
+        credentials:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: samafacture_test
