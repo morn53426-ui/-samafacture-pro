@@ -153,10 +153,10 @@ La branche `ux/settings-views-20261216` applique le découpage au fichier exista
 
 ### Compatibilité des anciennes URL
 
-- `?view=parameters` affiche encore ensemble Facturation, Documents et Apparence pour les anciens liens.
+- `?view=parameters` reste reconnu, mais ouvre uniquement Facturation afin de ne pas réintroduire une page longue ; Documents et Apparence disposent de leurs propres vues.
 - `?view=subscription` et `?view=reset` renvoient vers la vue Compte.
 - Sans paramètre `view`, l’écran ouvre directement la rubrique Entreprise.
-- Les routes sont conservées dans l’URL ; chaque onglet du centre est partageable et rechargeable.
+- Les routes sont conservées dans l’URL ; chaque onglet du centre est partageable et rechargeable. Les anciennes routes `subscription` et `reset` ouvrent la vue Compte.
 
 ### Garde-fous techniques
 
