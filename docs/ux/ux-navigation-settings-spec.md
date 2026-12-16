@@ -103,3 +103,37 @@ La maquette est volontairement autonome et ne fait aucun appel API. Au moment de
 ## 8. Limites de cette maquette
 
 Le fichier `public/ux-prototype/navigation-settings.html` est une démonstration statique et autonome. Les valeurs affichées sont fictives ; la sauvegarde est simulée par un message, et aucune API n’est appelée. Ce n’est ni une modification de la navigation active ni une migration des paramètres existants. La validation fonctionnelle et l’intégration réelle doivent faire l’objet de lots distincts.
+
+## 9. Lot B — intégration de la navigation partagée
+
+La première intégration du menu global est isolée dans la branche `ux/shared-navigation-20261216`, empilée sur la branche du prototype. Elle ne remplace encore aucune page métier.
+
+### Rubriques livrées dans le menu
+
+- Tableau de bord — accès direct.
+- Ventes & clients — factures, devis, clients, CRM, facturation récurrente et création assistée par IA.
+- Catalogue — produits et services.
+- Achats & stocks — entrée vers l’espace achats.
+- Gestion financière — trésorerie/encaissements, paiements en ligne, dépenses et rapports financiers.
+- Comptabilité OHADA — entrée unique vers l’espace, les huit vues restent dans son rail de navigation interne.
+- Espace entreprise — vue d’ensemble, utilisateurs, rôles, configurations, automatisations et assistant IA. L’entrée Groupe & sociétés reste injectée uniquement si les droits déjà en place le permettent.
+- Paramètres — centre de paramètres, informations de l’entreprise, facturation/réglages, préférences régionales et abonnement.
+- Aide & ressources — centre d’aide, support, confidentialité et conditions.
+
+### Comportement d’interface
+
+Les groupes sont construits avec les éléments natifs `details/summary`, donc restent utilisables au clavier. Seul le groupe qui contient la route courante est ouvert au chargement ; les autres restent repliés pour limiter la hauteur du menu. Dans le rail compact, chaque groupe conserve une icône cible cliquable.
+
+La résolution de l’élément actif donne priorité à une route exacte avec sa query string avant de retomber sur une destination parent à correspondance large. Cela évite que `professionnel.html?view=users` soit simultanément présenté comme la vue d’ensemble. Les pages OHADA et les sous-vues non listées restent rattachées à leur espace parent.
+
+### Préservation des routes et des droits
+
+Les destinations existantes sont conservées ; seuls les libellés et leur regroupement changent. Les pages autonomes de l’assistant, des automatisations, de l’internationalisation et de l’abonnement restent accessibles. Le contrôle d’accès multi-sociétés demeure côté application et n’est pas remplacé par le simple masquage d’un lien.
+
+### Tests ajoutés
+
+Le test `server/tests/workspace-navigation.test.js` vérifie désormais la liste des huit domaines, l’unicité du point d’entrée OHADA, l’organisation du centre de paramètres, le repli natif et la priorité des routes exactes. La CI doit confirmer ces tests ainsi que la non-régression du reste du dépôt avant toute fusion.
+
+### Limite de cette livraison
+
+Le présent lot intègre uniquement la navigation partagée. Le découpage de `parametres.html` en six panneaux réellement distincts, la séparation des pages Achats/Stocks et la refonte des longues pages restent des lots ultérieurs, chacun avec ses propres tests.
