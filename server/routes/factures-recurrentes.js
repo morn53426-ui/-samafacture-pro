@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('node:crypto');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
@@ -7,6 +8,9 @@ const { computeTotals, insererLignesFacture, ajusterStockFacture, resoudreEntrep
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
+const { enqueueEmail } = require('../email-outbox');
+const { escapeHtmlEmail, sanitizeEmailHeader } = require('../utils/email-escape');
+const { formatAmountWithCurrency } = require('../utils/money-format');
 
 const router = express.Router();
 function parseBooleanInput(value, fieldName, fallback) {
@@ -370,6 +374,62 @@ router.post('/:id/generer', async (req, res, next) => {
  * logique de numérotation atomique que la création manuelle. Exportée pour être appelée
  * aussi bien depuis la route "générer maintenant" que depuis le vérificateur périodique.
  */
+async function mettreEnFileEmailFactureRecurrente(conn, factureId, userId) {
+  const [rows] = await conn.query(
+    `SELECT f.id, f.numero, f.total, f.devise, f.verification_code,
+            c.nom AS client_nom, c.email AS client_email,
+            u.entreprise_nom, u.nom AS user_nom
+     FROM factures f
+     JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
+     JOIN users u ON u.id = f.user_id
+     WHERE f.id = ? AND f.user_id = ? AND f.type = 'facture'
+     FOR UPDATE`,
+    [factureId, userId]
+  );
+  const facture = rows[0];
+  if (!facture || !facture.client_email) return false;
+
+  let verificationCode = facture.verification_code;
+  if (!verificationCode) {
+    verificationCode = crypto.randomBytes(5).toString('hex');
+    await conn.query(
+      'UPDATE factures SET verification_code = ? WHERE id = ? AND user_id = ?',
+      [verificationCode, factureId, userId]
+    );
+  }
+
+  const baseUrl = (process.env.APP_URL || 'http://localhost:4000').replace(/\\/$/, '');
+  const consultUrl = baseUrl + '/consulter.html?id=' + facture.id + '&code=' + verificationCode;
+  const emetteur = facture.entreprise_nom || facture.user_nom;
+  const safeClientNom = escapeHtmlEmail(facture.client_nom);
+  const safeEmetteur = escapeHtmlEmail(emetteur);
+  const safeNumero = escapeHtmlEmail(facture.numero);
+  const safeConsultUrl = escapeHtmlEmail(consultUrl);
+  const montantFormate = formatAmountWithCurrency(facture.total, facture.devise);
+  const safeMontantFormate = escapeHtmlEmail(montantFormate);
+  const payload = {
+    to: facture.client_email,
+    subject: sanitizeEmailHeader(emetteur + ' vous a envoyé une facture — ' + facture.numero),
+    text: 'Bonjour ' + facture.client_nom + ',\\n\\n' + emetteur +
+      ' vous a envoyé une facture d\'un montant de ' + montantFormate +
+      '.\\n\\nConsultez-la en ligne : ' + consultUrl + '\\n\\nMerci de votre confiance.',
+    html: '<p>Bonjour ' + safeClientNom + ',</p><p><strong>' + safeEmetteur +
+      '</strong> vous a envoyé une facture (' + safeNumero + ') d\'un montant de <strong>' +
+      safeMontantFormate + '</strong>.</p><p><a href="' + safeConsultUrl +
+      '" style="display:inline-block;padding:10px 18px;background:#0FA980;color:#fff;border-radius:8px;text-decoration:none;">Consulter la facture</a></p><p>Ou copiez ce lien : ' +
+      safeConsultUrl + '</p>',
+    // Le PDF est régénéré par le worker au moment de l'envoi : on évite de stocker
+    // un gros binaire dans l'outbox et on conserve un payload JSON chiffré.
+    invoice_pdf_id: Number(factureId)
+  };
+  return enqueueEmail(conn, {
+    ownerUserId: userId,
+    entityType: 'recurring_invoice',
+    entityId: factureId,
+    payload
+  });
+}
+
 async function genererFactureDepuisModele(id, userId, { onlyIfDue = false } = {}) {
   const conn = await pool.getConnection();
   let transactionCommitted = false;
@@ -472,6 +532,14 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false } = {}
     // afin que les annulations et suppressions restituent au bon endroit.
     await ajusterStockFacture(conn, factureId, userId, -1, invoiceWarehouse.id);
 
+    // Le mail est ajouté à l'outbox dans la même transaction que la facture et
+    // l'avancement du modèle. Une panne SMTP n'annule pas la facture ; une panne
+    // MySQL pendant l'enqueue annule tout et permet au scheduler de réessayer proprement.
+    const emailAutoRequested = Number(modele.envoi_auto_email) === 1;
+    const emailEnqueued = emailAutoRequested
+      ? await mettreEnFileEmailFactureRecurrente(conn, factureId, userId)
+      : false;
+
     if (scheduledDateDue) {
       const nextDate = addInterval(modele.prochaine_date, modele.frequence, modele.jour_ancre);
       await conn.query(
@@ -489,8 +557,8 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false } = {}
 
     await conn.commit();
     transactionCommitted = true;
-    const [factureRows] = await pool.query('SELECT * FROM factures WHERE id = ?', [factureId]);
-    return factureRows[0];
+    const [factureRows] = await pool.query('SELECT * FROM factures WHERE id = ? AND user_id = ?', [factureId, userId]);
+    return { ...factureRows[0], email_auto_requested: emailAutoRequested, email_enqueued: emailEnqueued };
   } catch (err) {
     if (!transactionCommitted) await conn.rollback();
     throw err;
