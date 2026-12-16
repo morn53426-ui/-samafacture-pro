@@ -5,6 +5,7 @@ const { pool } = require('../../config/db');
 const { appendAuditEvent } = require('../../utils/audit-ledger');
 const {
   ACCOUNTING_SALE_MAPPING_KEYS,
+  accountingAmountToCents,
   actor,
   audit,
   buildInvoiceAccountingLines,
@@ -202,18 +203,35 @@ router.post('/accounting/entries', async (req, res, next) => {
     const label = String(req.body.libelle || '').trim().slice(0,255);
     const date = optionalIsoDate(req.body.date_ecriture);
     if (!idOk(req.body.journal_id) || !label || date === undefined || !date || lines.length < 2 || lines.length > 100) return res.status(400).json({ error: 'Journal, date, libellé et au moins deux lignes sont obligatoires.' });
-    let debit = 0, credit = 0;
+    let debitCents = 0n, creditCents = 0n;
     const clean = [];
     for (const line of lines) {
       const account = Number(line.compte_id);
-      const d = Math.round(Number(line.debit || 0) * 100) / 100;
-      const c = Math.round(Number(line.credit || 0) * 100) / 100;
-      if (!idOk(account) || !Number.isFinite(d) || !Number.isFinite(c) || d < 0 || c < 0 || (d > 0 && c > 0) || (d === 0 && c === 0)) return res.status(400).json({ error: 'Chaque ligne doit avoir un compte et un seul montant débit ou crédit positif (au centime).' });
-      debit += d; credit += c;
-      clean.push({ account, d, c, label: String(line.libelle || label).slice(0,255), tiers: optionalText(line.tiers,190) });
+      const debitLineCents = accountingAmountToCents(line.debit ?? 0);
+      const creditLineCents = accountingAmountToCents(line.credit ?? 0);
+      if (!idOk(account) || debitLineCents === null || creditLineCents === null ||
+          (debitLineCents > 0n && creditLineCents > 0n) ||
+          (debitLineCents === 0n && creditLineCents === 0n)) {
+        return res.status(400).json({ error: 'Chaque ligne doit avoir un compte et un seul montant débit ou crédit positif, valide et au centime.' });
+      }
+      debitCents += debitLineCents;
+      creditCents += creditLineCents;
+      clean.push({
+        account,
+        d: Number(debitLineCents) / 100,
+        c: Number(creditLineCents) / 100,
+        label: String(line.libelle || label).slice(0,255),
+        tiers: optionalText(line.tiers,190)
+      });
     }
-    debit = Math.round(debit * 100) / 100; credit = Math.round(credit * 100) / 100;
-    if (Math.abs(debit - credit) > 0.01) return res.status(400).json({ error: 'Écriture déséquilibrée : total débit et crédit doivent être identiques.' });
+    if (debitCents > 99999999999900n || creditCents > 99999999999900n) {
+      return res.status(400).json({ error: 'Le total de l’écriture dépasse le plafond comptable autorisé.' });
+    }
+    if (debitCents !== creditCents) {
+      return res.status(400).json({ error: 'Écriture déséquilibrée : total débit et crédit doivent être identiques.' });
+    }
+    const debit = Number(debitCents) / 100;
+    const credit = Number(creditCents) / 100;
     conn = await pool.getConnection();
     await conn.beginTransaction();
     // Les écritures manuelles sont elles aussi un historique qui fige la devise.
