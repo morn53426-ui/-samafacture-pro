@@ -106,8 +106,8 @@ describe('Navigation et structure des pages métier', () => {
   });
 
   test('Paramètres reste actif sur son URL historique sans paramètre de vue', () => {
-    assert.ok(sidebarScript.includes(
-      "(targetFile === 'parametres.html' && item.id === 'pro-settings' &&\\n        activePage === 'parametres')"),
+    assert.match(sidebarScript,
+      /\\(targetFile === 'parametres\\.html' && item\\.id === 'pro-settings' &&\\s*activePage === 'parametres'\\)/,
       'Le panneau général doit rester actif même lorsque l’URL historique ne contient aucune query string.');
   });
 
