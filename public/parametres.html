@@ -261,6 +261,101 @@
     font-size: .72rem; font-weight: 750;
   }
   .invoice-template-count svg { width: 17px; height: 17px; color: var(--emerald); }
+  .invoice-template-browser {
+    display: grid;
+    grid-template-columns: minmax(220px, .8fr) minmax(0, 1.7fr);
+    gap: 12px 16px;
+    align-items: end;
+    margin: 14px 0 16px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    background: var(--surface-muted);
+  }
+  .invoice-template-search { min-width: 0; }
+  .invoice-template-search label {
+    display: block;
+    margin: 0 0 6px;
+    color: var(--ink);
+    font-size: .74rem;
+    font-weight: 800;
+  }
+  .invoice-template-search input {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 8px 11px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    font-size: .78rem;
+  }
+  .invoice-template-search input:focus-visible,
+  .invoice-template-filter:focus-visible {
+    outline: 2px solid var(--emerald);
+    outline-offset: 2px;
+  }
+  .invoice-template-filter-list {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .invoice-template-filter {
+    display: inline-flex;
+    min-height: 36px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--ink-soft);
+    font-size: .68rem;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  .invoice-template-filter[aria-pressed="true"] {
+    border-color: var(--emerald);
+    background: var(--emerald-light);
+    color: var(--emerald);
+  }
+  .invoice-template-filter-count {
+    display: inline-grid;
+    min-width: 19px;
+    min-height: 19px;
+    place-items: center;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    font-size: .6rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .invoice-template-filter[aria-pressed="true"] .invoice-template-filter-count {
+    background: var(--paper);
+  }
+  .invoice-template-filter-status {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--ink-soft);
+    font-size: .68rem;
+    line-height: 1.45;
+  }
+  .invoice-template-empty {
+    margin: 0 0 14px;
+    padding: 18px;
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+    color: var(--ink-soft);
+    background: var(--surface-muted);
+    font-size: .78rem;
+    text-align: center;
+  }
+  .invoice-template-card[hidden] { display: none !important; }
   .invoice-template-native-select {
     position: absolute !important; width: 1px !important; height: 1px !important;
     padding: 0 !important; margin: -1px !important; overflow: hidden !important;
@@ -414,9 +509,14 @@
   @media (max-width: 900px) {
     .page-parametres .settings-main-card { width: 100%; padding: 22px; }
   }
+  @media (max-width: 760px) {
+    .invoice-template-browser { grid-template-columns: minmax(0, 1fr); }
+  }
   @media (max-width: 560px) {
     .page-parametres .settings-main-card { padding: 16px; }
     .invoice-template-heading { align-items: flex-start; flex-direction: column; }
+    .invoice-template-filter-list { flex-wrap: nowrap; overflow-x: auto; padding: 2px 2px 6px; }
+    .invoice-template-filter { flex: 0 0 auto; }
     .invoice-template-gallery { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .invoice-template-card { padding: 12px; }
     .invoice-template-card.is-selected { padding: 11px; }
@@ -709,6 +809,35 @@
             </div>
             <span class="invoice-template-count"><i class="ic" data-icon="file-stack" aria-hidden="true"></i> 31 modèles</span>
           </div>
+          <div class="invoice-template-browser" id="invoice-template-browser">
+            <div class="invoice-template-search">
+              <label for="invoice-template-search">Rechercher un modèle</label>
+              <input
+                type="search"
+                id="invoice-template-search"
+                placeholder="Nom, style ou mot-clé…"
+                autocomplete="off"
+                aria-describedby="invoice-template-search-help"
+              />
+              <span class="sr-only" id="invoice-template-search-help">La recherche porte sur le nom et la description des modèles.</span>
+            </div>
+            <div class="invoice-template-filter-list" role="group" aria-label="Filtrer les modèles par formule">
+              <button type="button" class="invoice-template-filter" data-template-filter="all" aria-pressed="true" aria-controls="invoice-template-gallery">
+                Tous <span class="invoice-template-filter-count" data-template-filter-count="all">31</span>
+              </button>
+              <button type="button" class="invoice-template-filter" data-template-filter="all-plans" aria-pressed="false" aria-controls="invoice-template-gallery">
+                Tous les plans <span class="invoice-template-filter-count" data-template-filter-count="all-plans">13</span>
+              </button>
+              <button type="button" class="invoice-template-filter" data-template-filter="pro" aria-pressed="false" aria-controls="invoice-template-gallery">
+                Pro <span class="invoice-template-filter-count" data-template-filter-count="pro">6</span>
+              </button>
+              <button type="button" class="invoice-template-filter" data-template-filter="enterprise" aria-pressed="false" aria-controls="invoice-template-gallery">
+                Entreprise <span class="invoice-template-filter-count" data-template-filter-count="enterprise">12</span>
+              </button>
+            </div>
+            <p class="invoice-template-filter-status" id="invoice-template-filter-status" role="status" aria-live="polite">31 modèles disponibles. Utilisez la recherche ou les filtres pour affiner la sélection.</p>
+          </div>
+          <p class="invoice-template-empty" id="invoice-template-empty" hidden>Aucun modèle ne correspond à votre recherche. Modifiez le mot-clé ou choisissez un autre filtre.</p>
           <div id="invoice-template-gallery" class="invoice-template-gallery"
                role="group" aria-labelledby="invoice-template-title" aria-describedby="invoice-template-help"></div>
           <select id="facture_template" class="invoice-template-native-select" aria-label="Modèle de facture sélectionné">
@@ -927,6 +1056,7 @@
 
   // Déclarée avant toute fonction d'initialisation qui l'utilise.
   const PERSO_COULEURS = ['couleur_principale', 'couleur_secondaire', 'couleur_texte'];
+  const invoiceTemplateFilterState = { query: '', tier: 'all' };
 
   // --- Galerie visuelle des 31 modèles ----------------------------------------------
   const INVOICE_TEMPLATE_META = [
@@ -969,6 +1099,84 @@
     if (ENTERPRISE_TEMPLATE_IDS.has(templateId)) return plan === 'entreprise';
     if (PRO_TEMPLATE_IDS.has(templateId)) return plan === 'pro' || plan === 'entreprise';
     return true;
+  }
+
+  function normalizeInvoiceTemplateSearch(value) {
+    return String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function matchesInvoiceTemplateFilter(meta, filter) {
+    if (filter === 'all') return true;
+    if (filter === 'all-plans') return meta.tier === 'all';
+    return meta.tier === filter;
+  }
+
+  function applyInvoiceTemplateFilters() {
+    const gallery = document.getElementById('invoice-template-gallery');
+    if (!gallery) return;
+
+    const query = normalizeInvoiceTemplateSearch(invoiceTemplateFilterState.query);
+    const filter = invoiceTemplateFilterState.tier;
+    let visibleCount = 0;
+
+    INVOICE_TEMPLATE_META.forEach(meta => {
+      const card = gallery.querySelector('[data-template-card="' + meta.id + '"]');
+      if (!card) return;
+      const searchable = normalizeInvoiceTemplateSearch([
+        meta.id, meta.name, meta.description,
+        meta.tier === 'all' ? 'tous les plans inclus' : meta.tier === 'enterprise' ? 'entreprise' : 'pro'
+      ].join(' '));
+      const matches = matchesInvoiceTemplateFilter(meta, filter) && (!query || searchable.includes(query));
+      card.hidden = !matches;
+      if (matches) visibleCount += 1;
+    });
+
+    document.querySelectorAll('[data-template-filter]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.templateFilter === filter));
+    });
+    document.querySelectorAll('[data-template-filter-count]').forEach(counter => {
+      const tier = counter.dataset.templateFilterCount;
+      const count = tier === 'all'
+        ? INVOICE_TEMPLATE_META.length
+        : INVOICE_TEMPLATE_META.filter(meta => matchesInvoiceTemplateFilter(meta, tier)).length;
+      counter.textContent = String(count);
+    });
+
+    const total = INVOICE_TEMPLATE_META.length;
+    const status = document.getElementById('invoice-template-filter-status');
+    if (status) {
+      const selectedId = document.getElementById('facture_template')?.value;
+      const selectedMeta = INVOICE_TEMPLATE_META.find(meta => meta.id === selectedId);
+      const current = selectedMeta ? ' Modèle actuel : ' + selectedMeta.name + '.' : '';
+      status.textContent = visibleCount + ' modèle(s) affiché(s) sur ' + total + '.' + current;
+    }
+    const empty = document.getElementById('invoice-template-empty');
+    if (empty) empty.hidden = visibleCount > 0;
+  }
+
+  function initializeInvoiceTemplateFilters() {
+    const search = document.getElementById('invoice-template-search');
+    const filterList = document.querySelector('.invoice-template-filter-list');
+    if (search && search.dataset.filterBound !== 'true') {
+      search.dataset.filterBound = 'true';
+      search.addEventListener('input', () => {
+        invoiceTemplateFilterState.query = search.value;
+        applyInvoiceTemplateFilters();
+      });
+    }
+    if (filterList && filterList.dataset.filterBound !== 'true') {
+      filterList.dataset.filterBound = 'true';
+      filterList.addEventListener('click', event => {
+        const button = event.target.closest('[data-template-filter]');
+        if (!button || !filterList.contains(button)) return;
+        invoiceTemplateFilterState.tier = button.dataset.templateFilter;
+        applyInvoiceTemplateFilters();
+      });
+    }
   }
 
   function renderInvoiceTemplateGallery(user, selectedTemplate) {
@@ -1081,6 +1289,8 @@
       button.addEventListener('click', () =>
         openInvoiceTemplatePreview(button.dataset.openTemplatePreview, button));
     });
+    initializeInvoiceTemplateFilters();
+    applyInvoiceTemplateFilters();
   }
 
   function updateInvoiceTemplateSelection() {
@@ -1096,6 +1306,7 @@
         button.textContent = selected ? 'Modèle sélectionné' : 'Choisir ce modèle';
       }
     });
+    applyInvoiceTemplateFilters();
   }
 
   function updateInvoiceTemplatePreviewScales() {
