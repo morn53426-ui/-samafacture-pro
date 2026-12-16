@@ -106,27 +106,27 @@ describe('Navigation et structure des pages métier', () => {
     assert.ok(navStart >= 0 && navEnd > navStart, 'Le guide des domaines doit être présent.');
     const navHtml = html.slice(navStart, navEnd);
     const groups = [...navHtml.matchAll(/class="pro-workspace-guide-group"/g)];
-    assert.equal(groups.length, 6, 'Les six domaines de gestion doivent être visibles.');
+    assert.equal(groups.length, 6, 'Les six espaces professionnels doivent être visibles.');
     const links = [...navHtml.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
-    assert.equal(links.length, 11, 'Les onze accès directs doivent être présents.');
-    for (const destination of ['comptabilite.html', 'achats.html']) {
+    assert.equal(links.length, 6, 'Les six accès professionnels doivent être présents.');
+    for (const destination of [
+      'parametres.html?view=company','parametres.html?view=parameters',
+      'professionnel.html?view=users','professionnel.html?view=roles',
+      'internationalisation.html','professionnel.html?view=configurations'
+    ]) {
       assert.ok(links.includes(destination), 'La destination ' + destination + ' doit être accessible.');
-      assert.ok(fs.existsSync(path.join(PUBLIC_DIR, destination)), 'La page ' + destination + ' doit exister.');
-    }
-    for (const destination of links.filter(value => value.startsWith('#'))) {
-      assert.ok(html.includes('id="' + destination.slice(1) + '"'),
-        'Le raccourci ' + destination + ' doit pointer vers un module existant.');
+      assert.ok(fs.existsSync(path.join(PUBLIC_DIR, destination.split('?')[0])), 'La page ' + destination + ' doit exister.');
     }
   });
 
   test('la navigation des domaines professionnels est défilable au clavier sur mobile', () => {
     const html = readPage('professionnel.html');
-    const grid = html.match(/<div class="pro-workspace-guide-grid"([^>]*)>/);
+    const grid = html.match(/<div class="pro-workspace-guide-grid(?: [^"]*)?"([^>]*)>/);
     assert.ok(grid, 'Le rail des domaines professionnels doit être présent.');
     assert.match(grid[1], /role="region"/);
     assert.match(grid[1], /tabindex="0"/);
     assert.match(grid[1], /aria-label=/);
-    assert.match(html, /Sur mobile, faites défiler les domaines horizontalement/);
+    assert.match(html, /défilement horizontal sur mobile/);
     assert.ok(enterpriseStyles.includes('@media (max-width: 560px)'));
     assert.ok(enterpriseStyles.includes('grid-auto-flow: column'));
     assert.ok(enterpriseStyles.includes('grid-auto-columns: min(84vw, 300px)'));
@@ -144,15 +144,15 @@ describe('Navigation et structure des pages métier', () => {
     assert.match(html, /plan préchargé est un socle de démarrage simplifié/i);
   });
 
-  test('Comptabilité OHADA permet de rejoindre chaque zone comptable', () => {
+  test('Comptabilité OHADA expose huit vues accessibles par URL', () => {
     const html = readPage('comptabilite.html');
-    const nav = html.match(/<nav class="workspace-section-nav"[^>]*>([\s\S]*?)<\/nav>/);
-    assert.ok(nav, 'La navigation rapide OHADA doit être présente.');
-    const links = [...nav[1].matchAll(/href="#([^"]+)"/g)].map(match => match[1]);
-    assert.equal(links.length, 5, 'Les cinq zones comptables doivent être accessibles.');
-    for (const id of links) {
-      assert.match(html, new RegExp('\\bid="' + id + '"'),
-        'Le raccourci #' + id + ' doit cibler une section existante.');
+    const nav = html.match(/<nav class="workspace-module-nav"[^>]*>([\s\S]*?)<\/nav>/);
+    assert.ok(nav, 'La navigation par pages OHADA doit être présente.');
+    const links = [...nav[1].matchAll(/href="comptabilite\.html\?view=([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(links, ['overview','accounts','journals','entries','ledger','balance','statements','reports']);
+    for (const view of links) {
+      assert.ok(html.includes('data-accounting-panel="' + view + '"'),
+        'La vue ' + view + ' doit disposer d’un panneau dédié.');
     }
   });
   test('l’espace professionnel relie les domaines aux modules OHADA et Achats existants', () => {
@@ -162,17 +162,46 @@ describe('Navigation et structure des pages métier', () => {
     assert.ok(navStart >= 0 && navEnd > navStart, 'Le guide des domaines doit être présent.');
     const navHtml = html.slice(navStart, navEnd);
     const groups = [...navHtml.matchAll(/class="pro-workspace-guide-group"/g)];
-    assert.equal(groups.length, 6, 'Les six domaines de gestion doivent être visibles.');
+    assert.equal(groups.length, 6, 'Les six espaces professionnels doivent être visibles.');
     const links = [...navHtml.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
-    assert.equal(links.length, 11, 'Les onze accès directs doivent être présents.');
-    for (const destination of ['comptabilite.html', 'achats.html']) {
+    assert.equal(links.length, 6, 'Les six accès professionnels doivent être présents.');
+    for (const destination of [
+      'parametres.html?view=company','parametres.html?view=parameters',
+      'professionnel.html?view=users','professionnel.html?view=roles',
+      'internationalisation.html','professionnel.html?view=configurations'
+    ]) {
       assert.ok(links.includes(destination), 'La destination ' + destination + ' doit être accessible.');
-      assert.ok(fs.existsSync(path.join(PUBLIC_DIR, destination)), 'La page ' + destination + ' doit exister.');
+      assert.ok(fs.existsSync(path.join(PUBLIC_DIR, destination.split('?')[0])), 'La page ' + destination + ' doit exister.');
     }
-    for (const destination of links.filter(value => value.startsWith('#'))) {
-      assert.ok(html.includes('id="' + destination.slice(1) + '"'),
-        'Le raccourci ' + destination + ' doit pointer vers un module existant.');
+  });
+  test('tous les modules professionnels historiques restent accessibles depuis la vue d’ensemble', () => {
+    const html = readPage('professionnel.html');
+    const launcher = html.match(/<section class="pro-module-launcher"[^>]*>([\s\S]*?)<\/section>/);
+    assert.ok(launcher, 'La vue d’ensemble doit proposer un accès aux modules opérationnels.');
+    const links = [...launcher[1].matchAll(/href="professionnel\.html\?view=([^"]+)"/g)].map(match => match[1]);
+    for (const id of [
+      'pro-sales','pro-clients','pro-payments','pro-management','pro-documents',
+      'pro-reports','pro-automation','pro-integrations','pro-audit'
+    ]) {
+      assert.ok(links.includes(id), 'Le module ' + id + ' doit rester accessible.');
+      assert.ok(html.includes('data-professional-panel="' + id + '"'), 'Le panneau ' + id + ' doit être conservé.');
     }
+  });
+
+  test('la synthèse OHADA affiche une évolution mensuelle issue des écritures réelles', () => {
+    const html = readPage('comptabilite.html');
+    assert.match(html, /id="accounting-evolution-chart"/);
+    assert.match(html, /async function loadAccountingEvolution\(\)/);
+    assert.match(html, /Api\.get\('\/pro\/accounting\/evolution\?from='/);
+    assert.match(html, /renderEvolutionChart\(evolution\)/);
+    assert.match(html, /data-icon="trending-up"/);
+  });
+
+  test('les neuf modules professionnels affichent une icône SVG cohérente', () => {
+    const html = readPage('professionnel.html');
+    const launcher = html.match(/<section class="pro-module-launcher"[^>]*>([\s\S]*?)<\/section>/);
+    assert.ok(launcher);
+    assert.equal([...launcher[1].matchAll(/class="ic pro-module-launcher-icon" data-icon=/g)].length, 9);
   });
 
 });

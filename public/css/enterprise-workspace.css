@@ -1882,11 +1882,15 @@ body.enterprise-console-shell .enterprise-console-topbar .app-topbar-localizatio
 }
 
 
-/* Contraste WCAG AA du badge de résumé dans l'espace professionnel. */
-.pro-workspace-guide-head .pro-status { color: #066144; }
-:root[data-theme="dark"] .pro-workspace-guide-head .pro-status { color: #9DE7BC; }
+/* Contraste WCAG AA des badges de résumé dans l'espace professionnel
+   (domaines et modules opérationnels). */
+.pro-workspace-guide-head .pro-status,
+.pro-module-launcher-heading .pro-status { color: #066144; }
+:root[data-theme="dark"] .pro-workspace-guide-head .pro-status,
+:root[data-theme="dark"] .pro-module-launcher-heading .pro-status { color: #9DE7BC; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="dark"]) .pro-workspace-guide-head .pro-status {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) .pro-workspace-guide-head .pro-status,
+  :root:not([data-theme="light"]):not([data-theme="dark"]) .pro-module-launcher-heading .pro-status {
     color: #9DE7BC;
   }
 }
