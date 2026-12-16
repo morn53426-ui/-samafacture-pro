@@ -3270,7 +3270,11 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
     const hit = document.elementFromPoint(x, y);
     return hit === trigger || trigger.contains(hit);
   }, { timeout: 15000 }, novaPreviewSelector);
-  await settingsPage.locator(novaPreviewSelector).click({ timeout: 15000 });
+  const novaPreviewPoint = await settingsPage.$eval(novaPreviewSelector, trigger => {
+    const rect = trigger.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  });
+  await settingsPage.mouse.click(novaPreviewPoint.x, novaPreviewPoint.y);
   await settingsPage.waitForFunction(() =>
     getComputedStyle(document.getElementById('invoice-template-preview-modal')).display !== 'none'
   );
