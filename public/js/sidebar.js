@@ -36,11 +36,12 @@ function renderSidebar(activePage) {
       { id: 'assistant-ia', icon: 'sparkles', label: 'Assistant IA', href: 'assistant-ia.html' }
     ]},
     { group: 'Paramètres', icon: 'settings', items: [
-      { id: 'parametres', icon: 'settings', label: 'Centre de paramètres', href: 'parametres.html', matchAnyQuery: true },
-      { id: 'pro-company', icon: 'building', label: 'Informations de l’entreprise', href: 'parametres.html?view=company' },
-      { id: 'pro-settings', icon: 'sliders-horizontal', label: 'Facturation & réglages', href: 'parametres.html?view=parameters' },
-      { id: 'pro-preferences', icon: 'globe', label: 'Pays, langue & devise', href: 'internationalisation.html' },
-      { id: 'abonnement', icon: 'gem', label: 'Abonnement', href: 'abonnement.html' }
+      { id: 'pro-company', icon: 'building', label: 'Entreprise', href: 'parametres.html?view=company', matchAnyQuery: true },
+      { id: 'pro-settings', icon: 'sliders-horizontal', label: 'Facturation', href: 'parametres.html?view=billing' },
+      { id: 'pro-documents', icon: 'file-text', label: 'Documents & impression', href: 'parametres.html?view=documents' },
+      { id: 'pro-appearance', icon: 'palette', label: 'Apparence', href: 'parametres.html?view=appearance' },
+      { id: 'pro-preferences', icon: 'globe', label: 'Préférences régionales', href: 'parametres.html?view=preferences' },
+      { id: 'pro-account', icon: 'gem', label: 'Compte & abonnement', href: 'parametres.html?view=account' }
     ]},
     { group: 'Aide & ressources', icon: 'help-circle', items: [
       { id: 'aide', icon: 'help-circle', label: 'Centre d’aide', href: 'aide.html?from=workspace' },
