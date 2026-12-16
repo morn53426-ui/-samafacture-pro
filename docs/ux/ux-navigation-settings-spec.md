@@ -165,7 +165,7 @@ La branche `ux/settings-views-20261216` applique le découpage au fichier exista
 - Les panneaux inactifs sont masqués sans supprimer leurs contrôles du DOM ; la sauvegarde garde l’ensemble des champs du formulaire.
 - La section Préférences ne duplique pas les commandes du module d’internationalisation et ne simule pas de paramètres qui n’existent pas.
 - La zone de réinitialisation reste dans la vue Compte et conserve sa confirmation explicite.
-- Le menu global expose les six routes et conserve un accès direct à la page d’abonnement déjà existante.
+- Le menu global ouvre directement les vues Entreprise, Facturation, Documents, Apparence et Compte ; l’entrée « Préférences » conserve son accès direct à `internationalisation.html`, tandis que la vue Préférences du centre de paramètres propose ce même point d’accès sans dupliquer ses champs.
 
 ### Tests ajoutés ou adaptés
 
