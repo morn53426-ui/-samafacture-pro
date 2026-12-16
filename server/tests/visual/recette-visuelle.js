@@ -1965,6 +1965,12 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
         page.click('.pro-module-launcher-grid a[data-professional-view-link="pro-integrations"]')
       ]);
+      // Le workspace masque volontairement les modules pendant la résolution des
+      // permissions. Attendre la fin de ce chargement avant d'évaluer leur visibilité.
+      await page.waitForFunction(
+        () => document.getElementById('pro-integrations')?.hidden === false,
+        { timeout: 10000 }
+      );
       const integrationView = await page.evaluate(() => ({
         view: new URLSearchParams(location.search).get('view'),
         visible: document.getElementById('pro-integrations')?.hidden === false
