@@ -53,20 +53,23 @@ async function enqueueEmail(conn, { ownerUserId, entityType, entityId, payload }
   return Number(result.affectedRows) === 1;
 }
 
-async function claimPendingEmails(batchSize = DEFAULT_BATCH_SIZE) {
+async function claimPendingEmails(batchSize = DEFAULT_BATCH_SIZE, entityTypes = null) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const entityFilter = entityTypes
+      ? ` AND entity_type IN (${entityTypes.map(() => '?').join(', ')})`
+      : '';
     const [rows] = await conn.query(
       `SELECT id, owner_user_id, entity_type, entity_id, payload_enc, tentatives
        FROM email_outbox
        WHERE
          ((statut IN ('queued', 'retry') AND prochaine_tentative <= NOW())
-          OR (statut = 'processing' AND (verrouille_le IS NULL OR verrouille_le < DATE_SUB(NOW(), INTERVAL 5 MINUTE))))
+          OR (statut = 'processing' AND (verrouille_le IS NULL OR verrouille_le < DATE_SUB(NOW(), INTERVAL 5 MINUTE))))${entityFilter}
        ORDER BY id ASC
        LIMIT ?
        FOR UPDATE SKIP LOCKED`,
-      [batchSize]
+      [...(entityTypes || []), batchSize]
     );
 
     const claimed = [];
