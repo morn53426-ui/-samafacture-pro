@@ -85,6 +85,9 @@ describe('Navigation et structure des pages métier', () => {
   test('la navigation principale regroupe les destinations en neuf domaines repliables sans doublons OHADA', () => {
     const groups = [...sidebarScript.matchAll(/key: '([^']+)'[^\n]*group: '([^']+)'/g)];
     assert.equal(groups.length, 9, 'Neuf domaines principaux doivent être disponibles.');
+    const compactLabels = [...sidebarScript.matchAll(/short: '([^']+)'/g)].map(match => match[1]);
+    assert.equal(new Set(compactLabels).size, compactLabels.length,
+      'Chaque domaine doit avoir un repère unique dans le rail compact.');
     const ids = [...sidebarScript.matchAll(/\{ id: '([^']+)'/g)].map(match => match[1]);
     assert.equal(new Set(ids).size, ids.length, 'Chaque destination possède un identifiant unique.');
     assert.match(sidebarScript, /nav-group-toggle/);
