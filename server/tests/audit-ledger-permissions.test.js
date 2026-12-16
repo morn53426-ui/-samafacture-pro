@@ -36,3 +36,12 @@ test('seule la permission explicite audit.export ou le rôle propriétaire/admin
   assert.equal(checkPermission('/audit-events/export.csv', ['audit.export']).allowed, true);
   assert.equal(checkPermission('/audit-events/export.pdf', ROLE_PERMISSIONS.proprietaire).allowed, true);
 });
+
+test('le suivi du statut checkout respecte la permission de lecture des paiements', () => {
+  const statusPath = '/checkouts/' + 'a'.repeat(64) + '/status';
+  assert.equal(checkPermission(statusPath, ROLE_PERMISSIONS.lecture_seule).allowed, true);
+  assert.equal(checkPermission(statusPath, ['payments.write']).allowed, true);
+  assert.deepEqual(checkPermission(statusPath, ['clients.read']), {
+    allowed: false, statusCode: 403
+  });
+});
