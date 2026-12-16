@@ -247,6 +247,8 @@ describe('Navigation et structure des pages métier', () => {
     assert.ok(sidebarStyles.includes('#app-sidebar .nav-section > .nav-group-label'));
     assert.ok(sidebarStyles.includes('.nav-group-label:focus-visible'));
     assert.ok(sidebarStyles.includes('body #app-sidebar.sidebar.is-collapsed .nav-group-icon'));
+    assert.ok(enterpriseStyles.includes('body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-section > .nav-group-label'));
+    assert.ok(enterpriseStyles.includes('body.enterprise-console-shell #app-sidebar.sidebar.is-collapsed .nav-group-icon'));
   });
 
   test('une vue interne active sa destination exacte avant la destination parente', () => {
