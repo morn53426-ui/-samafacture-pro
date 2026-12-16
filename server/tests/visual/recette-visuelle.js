@@ -3253,6 +3253,10 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   await settingsPage.evaluate(() => localStorage.setItem('sf_theme', 'light'));
   await settingsPage.goto(baseUrl + '/parametres.html?view=documents', { waitUntil: 'domcontentloaded' });
   const novaPreviewSelector = '[data-open-template-preview="nova"]';
+  await settingsPage.waitForSelector(novaPreviewSelector, { visible: true, timeout: 15000 });
+  await settingsPage.$eval(novaPreviewSelector, trigger => {
+    trigger.scrollIntoView({ block: 'center', inline: 'center' });
+  });
   await settingsPage.waitForFunction((selector) => {
     const trigger = document.querySelector(selector);
     if (!trigger || trigger.closest('[hidden]')) return false;
@@ -3261,7 +3265,9 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
     if (style.display === 'none' || style.visibility === 'hidden' || rect.width < 40 || rect.height < 40) {
       return false;
     }
-    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const x = Math.max(0, Math.min(window.innerWidth - 1, rect.left + rect.width / 2));
+    const y = Math.max(0, Math.min(window.innerHeight - 1, rect.top + rect.height / 2));
+    const hit = document.elementFromPoint(x, y);
     return hit === trigger || trigger.contains(hit);
   }, { timeout: 15000 }, novaPreviewSelector);
   await settingsPage.locator(novaPreviewSelector).click({ timeout: 15000 });
