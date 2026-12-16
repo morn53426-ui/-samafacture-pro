@@ -7,6 +7,7 @@ const { computeTotals, insererLignesFacture, ajusterStockFacture, resoudreEntrep
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
+const { queueRecurringInvoiceEmail } = require('../services/recurring-invoice-email');
 
 const router = express.Router();
 function parseBooleanInput(value, fieldName, fallback) {
@@ -471,6 +472,17 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false } = {}
     // Le magasin utilisé est mémorisé sur la facture et dans le journal de stock,
     // afin que les annulations et suppressions restituent au bon endroit.
     await ajusterStockFacture(conn, factureId, userId, -1, invoiceWarehouse.id);
+
+    // L'envoi automatique est opt-in et l'email est enregistré dans la même transaction
+    // que la facture et l'avancement d'échéance. Un arrêt après COMMIT ne perd donc pas
+    // le message ; le worker outbox gère les erreurs SMTP avec des tentatives différées.
+    if (onlyIfDue && Number(modele.envoi_auto_email) === 1) {
+      const baseUrl = (process.env.APP_URL || 'http://localhost:4000').replace(/\/$/, '');
+      const emailQueue = await queueRecurringInvoiceEmail(conn, { invoiceId: factureId, userId, baseUrl });
+      if (!emailQueue.queued) {
+        console.warn('Email automatique de facture récurrente non mis en file : adresse client absente.');
+      }
+    }
 
     if (scheduledDateDue) {
       const nextDate = addInterval(modele.prochaine_date, modele.frequence, modele.jour_ancre);
