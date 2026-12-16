@@ -67,18 +67,34 @@
   }
   if(file==='parametres.html'){
     const views={
-      company:['Informations de l’entreprise','Identité, coordonnées professionnelles et informations légales.'],
-      parameters:['Paramètres','Facturation, documents, personnalisation et lisibilité.'],
-      subscription:['Abonnement et formule','Consultez le plan actuellement associé à votre compte.'],
-      reset:['Données et réinitialisation','Zone sensible : vérifiez attentivement les conséquences avant toute action.']
+      company:['Entreprise','Identité juridique, coordonnées et logo de votre organisation.'],
+      billing:['Facturation','Devise par défaut et conditions de règlement appliquées à vos documents.'],
+      documents:['Documents & impression','Modèles de factures et devis, mentions affichées et présentation des documents.'],
+      appearance:['Apparence & lisibilité','Personnalisation des couleurs, du logo et de la typographie des documents.'],
+      preferences:['Préférences régionales','Langue, pays, fuseau horaire et formats régionaux.'],
+      account:['Compte & abonnement','Consultez votre formule et accédez aux opérations sensibles sur les données.']
     };
-    const req=params.get('view');
-    if(req&&Object.prototype.hasOwnProperty.call(views,req)){
-      document.querySelectorAll('[data-settings-panel]').forEach(el=>el.hidden=el.dataset.settingsPanel!==req);
-      const nav=document.querySelector('.settings-section-nav');if(nav)nav.hidden=true;
-      const save=document.querySelector('[data-settings-save]');if(save)save.hidden=req!=='company'&&req!=='parameters';
-      const formCard=document.querySelector('.settings-main-card');if(formCard)formCard.hidden=req==='subscription'||req==='reset';
-      heading(...views[req]);
-    }
+    const requested=params.get('view')||'company';
+    const legacyAllSettings=requested==='parameters';
+    const aliases={subscription:'account',reset:'account',parameters:'billing'};
+    const view=Object.prototype.hasOwnProperty.call(views,requested)
+      ? requested
+      : (aliases[requested]||'company');
+    document.querySelectorAll('[data-settings-panel]').forEach(el=>{
+      const panel=el.dataset.settingsPanel;
+      const visible=legacyAllSettings
+        ? ['billing','documents','appearance'].includes(panel)
+        : panel===view;
+      el.hidden=!visible;
+    });
+    const nav=document.querySelector('.settings-section-nav');
+    if(nav)nav.hidden=false;
+    active('[data-settings-view-link]','data-settings-view-link',
+      legacyAllSettings||requested==='parameters' ? 'billing' : view);
+    const formCard=document.querySelector('.settings-main-card');
+    if(formCard)formCard.hidden=view==='preferences'||view==='account';
+    const save=document.querySelector('[data-settings-save]');
+    if(save)save.hidden=view==='preferences'||view==='account';
+    heading(...views[view]);
   }
 })();
