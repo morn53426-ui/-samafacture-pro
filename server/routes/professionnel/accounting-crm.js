@@ -314,11 +314,18 @@ router.get('/accounting/trial-balance', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+const MAX_EVOLUTION_MONTHS = 24;
+
 router.get('/accounting/evolution', async (req, res, next) => {
   try {
     const from = optionalIsoDate(req.query.from), to = optionalIsoDate(req.query.to);
     if (from === undefined || to === undefined || !from || !to || from > to) {
       return res.status(400).json({ error: 'Période invalide.' });
+    }
+    const monthSpan = (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+      Number(to.slice(5, 7)) - Number(from.slice(5, 7)) + 1;
+    if (monthSpan > MAX_EVOLUTION_MONTHS) {
+      return res.status(400).json({ error: 'Période trop longue : ' + MAX_EVOLUTION_MONTHS + ' mois maximum.' });
     }
     const [rows] = await pool.query(
       `SELECT DATE_FORMAT(e.date_ecriture, '%Y-%m') AS periode,
