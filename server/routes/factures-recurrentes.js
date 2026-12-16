@@ -398,7 +398,7 @@ async function mettreEnFileEmailFactureRecurrente(conn, factureId, userId) {
     );
   }
 
-  const baseUrl = (process.env.APP_URL || 'http://localhost:4000').replace(/\\/$/, '');
+  const baseUrl = (process.env.APP_URL || 'http://localhost:4000').replace(/\/$/, '');
   const consultUrl = baseUrl + '/consulter.html?id=' + facture.id + '&code=' + verificationCode;
   const emetteur = facture.entreprise_nom || facture.user_nom;
   const safeClientNom = escapeHtmlEmail(facture.client_nom);
@@ -410,9 +410,9 @@ async function mettreEnFileEmailFactureRecurrente(conn, factureId, userId) {
   const payload = {
     to: facture.client_email,
     subject: sanitizeEmailHeader(emetteur + ' vous a envoyé une facture — ' + facture.numero),
-    text: 'Bonjour ' + facture.client_nom + ',\\n\\n' + emetteur +
+    text: 'Bonjour ' + facture.client_nom + ',\n\n' + emetteur +
       ' vous a envoyé une facture d\'un montant de ' + montantFormate +
-      '.\\n\\nConsultez-la en ligne : ' + consultUrl + '\\n\\nMerci de votre confiance.',
+      '.\n\nConsultez-la en ligne : ' + consultUrl + '\n\nMerci de votre confiance.',
     html: '<p>Bonjour ' + safeClientNom + ',</p><p><strong>' + safeEmetteur +
       '</strong> vous a envoyé une facture (' + safeNumero + ') d\'un montant de <strong>' +
       safeMontantFormate + '</strong>.</p><p><a href="' + safeConsultUrl +
