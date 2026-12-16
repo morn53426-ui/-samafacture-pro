@@ -152,10 +152,10 @@ describe('Navigation et structure des pages métier', () => {
     }
 
     const metaStart = html.indexOf('const INVOICE_TEMPLATE_META = [');
-    const metaEnd = html.indexOf('\\n  ];', metaStart);
+    const metaEnd = html.indexOf('\n  ];', metaStart);
     assert.ok(metaStart >= 0 && metaEnd > metaStart, 'Le catalogue des modèles doit être lisible.');
     const metadata = html.slice(metaStart, metaEnd);
-    const entries = [...metadata.matchAll(/\\{ id: '([^']+)', name: '([^']+)', description: '([^']+)', tier: '([^']+)' \\}/g)];
+    const entries = [...metadata.matchAll(/\{ id: '([^']+)', name: '([^']+)', description: '([^']+)', tier: '([^']+)' \}/g)];
     assert.equal(entries.length, 31, 'Le catalogue doit contenir 31 modèles.');
     assert.equal(entries.filter(entry => entry[4] === 'all').length, 13, 'Treize modèles sont inclus dans tous les plans.');
     assert.equal(entries.filter(entry => entry[4] === 'pro').length, 6, 'Six modèles sont réservés au plan Pro.');
