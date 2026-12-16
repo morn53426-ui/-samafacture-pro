@@ -11,8 +11,8 @@
 <body>
 <a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a>
 <div class="app-shell"><div id="sidebar-root"></div><main class="main-content workspace-page page-paiements-pro" id="main-content" tabindex="-1">
-  <div class="page-header workspace-page-header"><div><div class="pro-eyebrow">ENCAISSEMENTS PROFESSIONNELS</div><h1>Paiements en ligne</h1><p>Connectez les comptes marchands de votre entreprise et envoyez un lien de règlement sécurisé avec chaque facture.</p></div></div>
-  <section class="card" style="margin-bottom:20px">
+  <div class="page-header workspace-page-header"><div><div class="pro-eyebrow">ENCAISSEMENTS PROFESSIONNELS</div><h1>Paiements en ligne</h1><p>Connectez les comptes marchands de votre entreprise et envoyez un lien de règlement sécurisé avec chaque facture.</p></div></div><section id="payments-access-denied" class="card" role="alert" hidden><h2>Accès restreint</h2><p>Votre rôle ne dispose pas des permissions nécessaires pour gérer les paiements en ligne.</p></section>
+  <section id="payment-gateway-section" class="card" style="margin-bottom:20px" hidden>
     <h2 style="margin-top:0">1. Connecter votre compte marchand</h2>
     <p class="pro-note">Les clés sont chiffrées avant stockage. Chaque entreprise doit renseigner ses propres identifiants Wave ou PayDunya. Les clés d’abonnement Sunupilot ne sont jamais utilisées pour encaisser vos clients.</p>
     <form id="gateway-form" class="form-grid">
@@ -29,7 +29,7 @@
     </form>
     <div id="gateway-status" class="pro-list" aria-live="polite"></div>
   </section>
-  <section class="card">
+  <section id="payment-checkout-section" class="card" hidden>
     <h2 style="margin-top:0">2. Créer un lien de paiement pour une facture</h2>
     <p class="pro-note">Le client est redirigé vers le prestataire marchand de votre entreprise. La facture n’est déclarée payée qu’après confirmation serveur-à-serveur du prestataire.</p>
     <form id="checkout-form" class="form-grid">
@@ -46,6 +46,22 @@ requireAuthPage();
 renderSidebar('paiements-pro');
 const $ = id => document.getElementById(id);
 let gatewayData = [];
+let activePermissions=[];
+function can(permission){
+  const implied={'invoices.read':'invoices.write','integrations.read':'integrations.manage','payments.read':'payments.write'};
+  return activePermissions.includes('*')||activePermissions.includes(permission)||
+    Boolean(implied[permission]&&activePermissions.includes(implied[permission]));
+}
+function applyPaymentPermissions(){
+  const canGateway=can('integrations.read')||can('integrations.manage');
+  const canCheckout=can('invoices.read')&&can('payments.write');
+  $('payment-gateway-section').hidden=!canGateway;
+  $('gateway-form').hidden=!can('integrations.manage');
+  $('payment-checkout-section').hidden=!canCheckout;
+  $('payments-access-denied').hidden=canGateway||canCheckout;
+}
+activePermissions=[];
+applyPaymentPermissions();
 function showGatewayFields() {
   const wave = $('gateway-provider').value === 'wave';
   $('wave-fields').hidden = !wave;
@@ -55,6 +71,7 @@ function showGatewayFields() {
 $('gateway-provider').addEventListener('change', showGatewayFields);
 showGatewayFields();
 async function loadGateways() {
+  if(!can('integrations.read')&&!can('integrations.manage'))return;
   const data = await Api.get('/pro/payment-gateways');
   gatewayData = data.gateways || [];
   $('gateway-status').innerHTML = gatewayData.length
@@ -64,6 +81,7 @@ async function loadGateways() {
 }
 $('gateway-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if(!can('integrations.manage'))return;
   const provider = $('gateway-provider').value;
   const payload = provider === 'wave'
     ? { api_key: $('wave-key').value, signing_secret: $('wave-secret').value }
@@ -75,6 +93,7 @@ $('gateway-form').addEventListener('submit', async event => {
   } catch (err) { showToast(err.message, 'error'); }
 });
 async function loadInvoices() {
+  if(!can('invoices.read')||!can('payments.write'))return;
   const data = await Api.get('/factures?type=facture');
   const invoices = (data.factures || []).filter(f => f.statut !== 'annulee' && Number(f.total) > Number(f.montant_paye));
   $('checkout-invoice').innerHTML = '<option value="">Sélectionner une facture</option>' + invoices.map(f =>
@@ -83,6 +102,7 @@ async function loadInvoices() {
 }
 $('checkout-form').addEventListener('submit', async event => {
   event.preventDefault();
+  if(!can('payments.write')||!can('invoices.read'))return;
   const invoiceId = Number($('checkout-invoice').value);
   if (!invoiceId) return;
   try {
@@ -90,6 +110,12 @@ $('checkout-form').addEventListener('submit', async event => {
     $('checkout-result').innerHTML = '<div class="pro-list-row"><div><strong>Lien de paiement créé</strong><small>' + escapeHtml(result.fournisseur.toUpperCase()) + ' · ' + formatMontant(result.montant, result.devise) + ' · expire après ' + Number(result.expires_in_minutes) + ' min</small></div><a class="btn btn-primary" href="' + escapeHtml(result.checkout_url) + '" target="_blank" rel="noopener noreferrer">Ouvrir le paiement</a></div><p class="pro-note">La redirection de retour ne confirme pas le paiement. Le statut est mis à jour uniquement après webhook signé et vérification auprès du prestataire.</p>';
   } catch (err) { showToast(err.message, 'error'); }
 });
-Promise.all([loadGateways(),loadInvoices()]).catch(err => showFatalError(err.message));
+async function initializePaymentWorkspace(){
+  const companies=await Api.get('/pro/team/companies');
+  activePermissions=Array.isArray(companies.permissions)?companies.permissions:[];
+  applyPaymentPermissions();
+  await Promise.all([loadGateways(),loadInvoices()]);
+}
+initializePaymentWorkspace().catch(err => showFatalError(err.message));
 </script>
 </body></html>
