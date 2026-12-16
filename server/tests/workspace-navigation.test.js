@@ -203,6 +203,28 @@ describe('Navigation et structure des pages métier', () => {
     }
   });
 
+
+  test('l’espace professionnel résout les permissions avant les lectures métier', () => {
+    const html = readPage('professionnel.html');
+    const start = html.indexOf('async function loadWorkspace()');
+    const end = html.indexOf('async function copyPaymentLink()', start);
+    assert.ok(start >= 0 && end > start, 'Le chargement de l’espace professionnel doit être présent.');
+    const loader = html.slice(start, end);
+    const permissionLookup = loader.indexOf("Api.get('/pro/team/companies')");
+    const businessRequests = loader.indexOf('const results = await Promise.all');
+    assert.ok(permissionLookup >= 0 && permissionLookup < businessRequests,
+      'Les permissions doivent être résolues avant les requêtes métier.');
+    assert.match(loader, /activePermissions = Array\.isArray\(companies\.permissions\) \? companies\.permissions : \[\]/,
+      'Une réponse sans permissions valides doit rester fermée par défaut.');
+    for (const permission of [
+      'sales.read', 'payments.read', 'team.read', 'cash.read', 'documents.read',
+      'automations.read', 'integrations.read', 'clients.read', 'invoices.read'
+    ]) {
+      assert.ok(loader.includes("getIfAllowed('" + permission + "'"),
+        'Les chargements doivent être conditionnés par ' + permission + '.');
+    }
+  });
+
   test('la synthèse OHADA affiche une évolution mensuelle issue des écritures réelles', () => {
     const html = readPage('comptabilite.html');
     assert.match(html, /id="accounting-evolution-chart"/);
