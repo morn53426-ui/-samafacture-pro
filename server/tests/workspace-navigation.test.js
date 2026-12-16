@@ -204,4 +204,57 @@ describe('Navigation et structure des pages métier', () => {
     assert.equal([...launcher[1].matchAll(/class="ic pro-module-launcher-icon" data-icon=/g)].length, 9);
   });
 
+
+  test('la barre latérale regroupe les destinations en neuf domaines de premier niveau au maximum', () => {
+    const navConfig = sidebarScript.match(/const nav = \[([\s\S]*?)\n  \];/);
+    assert.ok(navConfig, 'La configuration principale doit être déclarée en un seul endroit.');
+    const groups = [...navConfig[1].matchAll(/\{ group: '([^']+)'/g)].map(match => match[1]);
+    assert.deepEqual(groups, [
+      'Ventes & clients',
+      'Catalogue',
+      'Achats & stocks',
+      'Gestion financière',
+      'Comptabilité OHADA',
+      'Espace entreprise',
+      'Paramètres',
+      'Aide & ressources'
+    ]);
+    assert.match(navConfig[1], /group: null, items: \[\s*\{ id: 'dashboard'/);
+    const destinations = [...navConfig[1].matchAll(/href: '([^']+)'/g)].map(match => match[1]);
+    for (const href of destinations) {
+      const file = href.split('?')[0];
+      assert.ok(fs.existsSync(path.join(PUBLIC_DIR, file)), 'La destination ' + href + ' doit exister.');
+    }
+  });
+
+  test('OHADA et paramètres ne sont plus dupliqués dans la navigation latérale', () => {
+    const navConfig = sidebarScript.match(/const nav = \[([\s\S]*?)\n  \];/)[1];
+    const ohadaLinks = [...navConfig.matchAll(/href: 'comptabilite\.html\?view=/g)];
+    assert.equal(ohadaLinks.length, 1, 'Une seule entrée latérale doit ouvrir l’espace OHADA.');
+    assert.match(navConfig, /matchAnyQuery: true/);
+    assert.match(navConfig, /href: 'comptabilite\.html\?view=overview'/);
+    assert.equal([...navConfig.matchAll(/label: 'Centre de paramètres'/g)].length, 1);
+    assert.equal([...navConfig.matchAll(/group: 'Paramètres'/g)].length, 1);
+    assert.match(navConfig, /href: 'parametres\.html\?view=company'/);
+    assert.match(navConfig, /href: 'parametres\.html\?view=parameters'/);
+    assert.doesNotMatch(navConfig, /label: 'Paramètres'/);
+  });
+
+  test('les sous-rubriques de navigation sont repliables et accessibles au clavier', () => {
+    assert.match(sidebarScript, /<details class="nav-section"/);
+    assert.match(sidebarScript, /<summary class="nav-group-label"/);
+    assert.match(sidebarScript, /const sectionIsActive = section\.items\.some\(itemIsCurrent\)/);
+    assert.ok(sidebarStyles.includes('#app-sidebar .nav-section > .nav-group-label'));
+    assert.ok(sidebarStyles.includes('.nav-group-label:focus-visible'));
+    assert.ok(sidebarStyles.includes('body #app-sidebar.sidebar.is-collapsed .nav-group-icon'));
+  });
+
+  test('une vue interne active sa destination exacte avant la destination parente', () => {
+    assert.match(sidebarScript, /const exactRouteItem = allNavItems\.find/);
+    assert.match(sidebarScript, /return exactRouteItem === item \|\| routeMatch \|\| legacyMatch/);
+    assert.match(sidebarScript, /href: 'professionnel\.html\?view=users'/);
+    assert.match(sidebarScript, /href: 'professionnel\.html\?view=roles'/);
+    assert.match(sidebarScript, /href: 'professionnel\.html\?view=configurations'/);
+  });
+
 });
