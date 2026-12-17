@@ -386,7 +386,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             entityType: 'subscription_trial',
             entityId: result.user.id,
             outcome: 'success',
-            metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+            metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
           });
         }
         return events;
