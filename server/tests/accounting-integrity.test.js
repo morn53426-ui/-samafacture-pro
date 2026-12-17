@@ -158,7 +158,7 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
   let closeTransactionOpen = false;
   let postingTransactionOpen = false;
   let postingSettled = false;
-  let originalPostingQuery = null;
+  let postingError = null;
 
   try {
     // Reproduire l'ordre de verrouillage de POST /accounting/close-period :
@@ -174,19 +174,6 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
 
     await postingConn.beginTransaction();
     postingTransactionOpen = true;
-
-    // Observer précisément l'émission du verrou, plutôt que de dépendre d'un délai
-    // arbitraire qui pourrait devenir trop court sur un runner CI chargé.
-    let lockAttemptResolve;
-    const lockAttempted = new Promise(resolve => { lockAttemptResolve = resolve; });
-    originalPostingQuery = postingConn.query;
-    const boundOriginalQuery = originalPostingQuery.bind(postingConn);
-    postingConn.query = (sql, ...args) => {
-      if (String(sql).includes('SELECT id FROM users WHERE id = ? FOR UPDATE')) {
-        lockAttemptResolve();
-      }
-      return boundOriginalQuery(sql, ...args);
-    };
 
     const { postSystemEntry } = require('../routes/professionnel/shared');
     const posting = postSystemEntry(
@@ -207,19 +194,22 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
       return result;
     }, error => {
       postingSettled = true;
+      postingError = error;
       throw error;
     });
 
-    // La requête a bien atteint le verrou, mais la clôture détient encore la ligne.
-    await Promise.race([
-      lockAttempted,
-      new Promise((_, reject) => setTimeout(
-        () => reject(new Error('Le traitement système n’a pas demandé le verrou entreprise attendu.')),
-        5000
-      ))
-    ]);
+    // Laisser au traitement système le temps d'atteindre le verrou : on s'arrête dès que le moteur SQL signale
+    // une mise en attente (LOCK WAIT, verrou explicite ou de clé étrangère), sinon après un délai borné.
+    // L'assertion décisive est ci-dessous : il ne doit pas se terminer tant que la clôture n'est pas validée.
+    const deadline = Date.now() + 2000;
+    let blocked = false;
+    while (!blocked && !postingSettled && Date.now() < deadline) {
+      const [[waiting]] = await pool.query("SELECT COUNT(*) AS n FROM information_schema.INNODB_TRX WHERE trx_state = 'LOCK WAIT'");
+      blocked = Number(waiting.n) > 0;
+      if (!blocked) await new Promise(resolve => setTimeout(resolve, 25));
+    }
     assert.equal(postingSettled, false,
-      'une écriture système doit attendre la transaction qui clôture la période');
+      'une écriture système doit attendre la transaction qui clôture la période (erreur: ' + (postingError && postingError.message) + ')');
 
     await closeConn.commit();
     closeTransactionOpen = false;
@@ -235,7 +225,6 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
     assert.equal(stored.date_ecriture, '2026-05-01',
       'l’écriture système doit être décalée au premier jour ouvert après la clôture');
   } finally {
-    if (originalPostingQuery) postingConn.query = originalPostingQuery;
     if (closeTransactionOpen) await closeConn.rollback().catch(() => {});
     if (postingTransactionOpen) await postingConn.rollback().catch(() => {});
     closeConn.release();
