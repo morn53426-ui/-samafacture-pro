@@ -43,7 +43,7 @@ Aucune preuve actuelle n'a été produite dans ce relevé pour :
 - Le rendu PDF A4/Safari et les marges d'impression sur les navigateurs cibles.
 - La mise en page responsive et l'accessibilité clavier/lecteur d'écran.
 - Le cycle réel des abonnements Standard, Pro et Entreprise.
-- L'essai gratuit de 7 jours, l'expiration, le renouvellement et les scénarios d'horloge.
+- L'essai gratuit de 15 jours, l'expiration, le renouvellement et les scénarios d'horloge.
 - L'isolation multi-tenant des exports, webhooks et événements d'audit.
 - La restauration complète d'une sauvegarde chiffrée.
 - Le comportement opérationnel de MySQL, Redis, Nginx et PDF Worker dans le Compose courant.
