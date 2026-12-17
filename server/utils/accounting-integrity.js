@@ -68,4 +68,4 @@ async function allocateEntryNumber(conn, userId, journalId, date) {
   return code + '-' + year + '-' + String(seq.n).padStart(6, '0');
 }
 
-module.exports = { allocateEntryNumber, assertNotFuture, assertPeriodOpen, firstOpenDate, getClosedThrough, periodClosedError };
+module.exports = { isoDay, allocateEntryNumber, assertNotFuture, assertPeriodOpen, firstOpenDate, getClosedThrough, periodClosedError };
