@@ -13,7 +13,7 @@ const importLog = path.join(tempRoot, 'mysql-import.log');
 const envKeys = [
   'MYSQL_PATH', 'DB_NAME', 'DB_HOST', 'DB_PORT', 'DB_USER',
   'DB_PASSWORD', 'RESTORE_ALLOW_NON_EMPTY', 'RESTORE_TABLE_COUNT',
-  'RESTORE_IMPORT_LOG'
+  'RESTORE_IMPORT_LOG', 'NODE_ENV'
 ];
 const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
 // Le faux binaire mysql est un script /bin/sh : il n'est pas exécutable nativement
@@ -102,5 +102,24 @@ describe('Protection de la restauration', () => {
 
     assert.equal(await fs.promises.readFile(importLog, 'utf8'), 'import\n');
     delete process.env.RESTORE_ALLOW_NON_EMPTY;
+  });
+
+  test('refuse la dérogation RESTORE_ALLOW_NON_EMPTY en production', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.RESTORE_ALLOW_NON_EMPTY = 'true';
+    process.env.RESTORE_TABLE_COUNT = '8';
+    await fs.promises.unlink(importLog).catch(() => {});
+
+    try {
+      await assert.rejects(
+        restaurer(archivePath),
+        /RESTORE_ALLOW_NON_EMPTY=true est interdit en production/
+      );
+      assert.equal(fs.existsSync(importLog), false,
+        'aucune commande d’import ne doit être lancée en production avec la dérogation');
+    } finally {
+      delete process.env.NODE_ENV;
+      delete process.env.RESTORE_ALLOW_NON_EMPTY;
+    }
   });
 });

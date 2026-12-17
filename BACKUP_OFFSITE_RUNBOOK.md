@@ -105,7 +105,7 @@ Configurez un fichier d'environnement de test avec une base MySQL dédiée et la
 npm run restore -- /tmp/samafacture-restore-test/samafacture-ARCHIVE.sql.gz.enc
 ```
 
-Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO). N'utilisez pas `RESTORE_ALLOW_NON_EMPTY=true` pour ce test.
+Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO). N'utilisez pas `RESTORE_ALLOW_NON_EMPTY=true` pour ce test : cette dérogation est de toute façon refusée lorsque `NODE_ENV=production`. Toute bascule vers la base de production doit être manuelle, contrôlée et précédée d'une vérification de la base isolée.
 
 ## 7. Critère de sortie
 
