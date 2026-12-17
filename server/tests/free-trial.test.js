@@ -74,7 +74,7 @@ test('les inscriptions email et Google attribuent exactement sept jours aux nouv
   assert.equal(googleRegistration.split(sevenDayInterval).length - 1, 1,
     'Une création de compte Google avec formule doit attribuer sept jours.');
 
-  const getTrialIntervals = source => [...source.matchAll(/DATE_ADD\\(UTC_TIMESTAMP\\(\\), INTERVAL (\\d+) DAY\\)/g)]
+  const getTrialIntervals = source => [...source.matchAll(/DATE_ADD\(UTC_TIMESTAMP\(\), INTERVAL (\d+) DAY\)/g)]
     .map(match => Number(match[1]));
   assert.deepEqual(getTrialIntervals(emailRegistration), [7],
     'Le parcours email doit utiliser exclusivement la durée officielle de sept jours.');
