@@ -4475,7 +4475,9 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
           .filter(element => {
             if (element.matches('input[type="date"]') ||
                 element.tabIndex < 0 || element.matches(':disabled') ||
-                element.closest('[inert]') || !isVisible(element)) return false;
+                element.closest('[inert]') ||
+                element.closest('details:not([open])') ||
+                !isVisible(element)) return false;
 
             // HTML place une seule radio d'un même groupe dans l'ordre Tab :
             // la radio cochée, ou la première activée si aucune n'est cochée.
