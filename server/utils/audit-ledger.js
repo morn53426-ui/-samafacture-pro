@@ -7,6 +7,24 @@ const GENESIS_HASH = '0'.repeat(64);
 const SENSITIVE_KEY = /(password|passwd|pwd|passphrase|secret|token|authorization|cookie|api.?key|private.?key|cvv|cvc|card.?number|otp|one.?time|verification.?code|reset.?token|signature|email|e.?mail|phone|telephone|mobile|iban|rib|bank.?account|account.?number|identity.?number|document.?number|ninea|rccm|birth|address)/i;
 const BEARER_VALUE = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const CARD_VALUE = /\b(?:\d[ -]*?){13,19}\b/g;
+
+function isLuhnCardNumber(value) {
+  const digits = String(value).replace(/\D/g, '');
+  if (digits.length < 13 || digits.length > 19) return false;
+
+  let sum = 0;
+  let doubleDigit = false;
+  for (let index = digits.length - 1; index >= 0; index -= 1) {
+    let digit = Number(digits[index]);
+    if (doubleDigit) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    doubleDigit = !doubleDigit;
+  }
+  return sum % 10 === 0;
+}
 const SEVERITIES = new Set(['info', 'low', 'medium', 'high', 'critical']);
 const OUTCOMES = new Set(['success', 'failure', 'denied', 'blocked', 'pending', 'error']);
 
@@ -23,7 +41,9 @@ function sortedValue(value, depth = 0) {
   if (value === null || typeof value === 'boolean' || typeof value === 'number') return value;
   if (typeof value === 'string') {
     return value.replace(BEARER_VALUE, 'Bearer [REDACTED]')
-      .replace(CARD_VALUE, '[REDACTED_CARD_NUMBER]')
+      .replace(CARD_VALUE, candidate => (
+        isLuhnCardNumber(candidate) ? '[REDACTED_CARD_NUMBER]' : candidate
+      ))
       .slice(0, 1000);
   }
   if (Array.isArray(value)) return value.slice(0, 50).map(item => sortedValue(item, depth + 1));

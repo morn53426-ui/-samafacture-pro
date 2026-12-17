@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" href="images/icon-192.png" />
 <link rel="apple-touch-icon" href="images/icon-192.png" />
 <style>
-  body { background: #EDEAE2; position: relative; overflow-x: hidden; }
+  body { background: var(--cream); position: relative; overflow-x: hidden; }
   body::before {
     content: '';
     position: absolute; top: -180px; left: 50%; transform: translateX(-50%);
@@ -29,8 +29,8 @@
   .wrap { max-width: 800px; margin: 30px auto; padding: 0 16px; position: relative; }
   .toolbar {
     display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:16px;
-    background: rgba(255,255,255,0.7); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    border: 1px solid rgba(255,255,255,0.8);
+    background: var(--paper);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     padding: 10px 16px;
   }
@@ -48,7 +48,7 @@
     background: linear-gradient(90deg, var(--emerald), var(--gold));
   }
   @media print {
-    body { background: #fff; }
+    html, body { background: #fff !important; }
     body::before { display: none; }
     .toolbar { display: none; }
     .wrap { margin: 0; max-width: none; }

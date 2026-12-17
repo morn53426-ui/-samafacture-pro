@@ -2,7 +2,7 @@ name: Audit statique — code inutilisé
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'fix/quarantine-legacy-subscription-confirmations-20261213']
     paths:
       - 'server/**'
       - 'mobile/**'

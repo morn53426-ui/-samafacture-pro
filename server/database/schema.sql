@@ -254,12 +254,15 @@ CREATE TABLE IF NOT EXISTS abonnement_paiements (
   fournisseur VARCHAR(20) NOT NULL, -- wave | paydunya
   reference VARCHAR(190) NOT NULL, -- identifiant de session Wave, ou jeton de facture PayDunya (utilisé par les webhooks)
   internal_reference VARCHAR(64) NOT NULL, -- référence générée par SamaFacture Pro à la création, stable et utilisée par la page de retour (`reference` ci-dessus est écrasée par la valeur du fournisseur une fois la session créée, donc inutilisable pour retrouver le paiement depuis l'URL de retour)
-  statut VARCHAR(20) NOT NULL DEFAULT 'en_attente', -- en_attente | payee | echouee | expiree
+  saas_payment_attempt_id BIGINT UNSIGNED NULL, -- lien optionnel vers une tentative du moteur SaaS, NULL pour tout historique legacy
+  statut VARCHAR(20) NOT NULL DEFAULT 'en_attente', -- en_attente | payee | echouee | expiree | a_rapprocher
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   paid_at DATETIME,
   KEY idx_abonnement_paiements_user (user_id),
   KEY idx_abonnement_paiements_reference (reference),
   KEY idx_abonnement_paiements_internal_reference (internal_reference),
+  KEY idx_abonnement_paiements_status_id (statut, id),
+  UNIQUE KEY uk_abonnement_paiements_saas_attempt (saas_payment_attempt_id),
   CONSTRAINT fk_abonnement_paiements_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

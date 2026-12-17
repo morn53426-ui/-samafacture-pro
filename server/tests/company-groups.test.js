@@ -88,7 +88,7 @@ function runMigrationInNewProcess() {
     cwd: path.join(__dirname, '..'),
     env: { ...process.env, NODE_ENV: 'test' },
     encoding: 'utf8',
-    // Les migrations v8 → v26 créent de nombreuses tables. Sur Windows, MySQL/WAMP
+    // Les migrations v8 → v28 créent de nombreuses tables. Sur Windows, MySQL/WAMP
     // synchronise chaque écriture sur disque et peut dépasser plusieurs minutes ; la CI
     // Linux reste bien en dessous. Garder une borne explicite évite un blocage silencieux.
     timeout: 300000
@@ -128,7 +128,7 @@ before(async () => {
   subsidiaryClientId = client.body.client.id;
 });
 
-test('une base v8 reçoit les migrations v9 à v26 sans perdre les données existantes', async () => {
+test('une base v8 reçoit les migrations v9 à v28 sans perdre les données existantes', async () => {
   // Simule strictement une base v8 : schéma v8 sans les migrations v9-v22
   // (échéances récurrentes, multi-sociétés, outbox, preuves email, abonnements, catalogue, entrepôts, comptabilité et essai).
   const [[trialRows]] = await pool.query("SELECT COUNT(*) AS total FROM users WHERE trial_status = 'trialing' OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL");
@@ -151,6 +151,46 @@ test('une base v8 reçoit les migrations v9 à v26 sans perdre les données exis
   await pool.query('DROP TABLE IF EXISTS pro_company_group_invitations');
   await pool.query('DROP TABLE IF EXISTS pro_company_group_companies');
   await pool.query('DROP TABLE IF EXISTS pro_company_groups');
+
+  // Simule réellement un schéma v8 : les versions v27/v28 avaient ajouté
+  // une FK, une colonne de rattachement et deux index sur la table legacy.
+  // Retirer ces objets AVANT les tables SaaS évite qu'une FK entrante
+  // empêche MySQL de supprimer saas_subscription_payment_attempts.
+  const [legacyPaymentForeignKeys] = await pool.query(
+    `SELECT CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+       AND CONSTRAINT_NAME = 'fk_abonnement_paiements_saas_attempt'`
+  );
+  if (legacyPaymentForeignKeys.length) {
+    await pool.query(
+      'ALTER TABLE abonnement_paiements DROP FOREIGN KEY fk_abonnement_paiements_saas_attempt'
+    );
+  }
+
+  for (const indexName of [
+    'uk_abonnement_paiements_saas_attempt',
+    'idx_abonnement_paiements_status_id'
+  ]) {
+    const [legacyPaymentIndexes] = await pool.query(
+      `SELECT INDEX_NAME FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+         AND INDEX_NAME = ? LIMIT 1`,
+      [indexName]
+    );
+    if (legacyPaymentIndexes.length) {
+      await pool.query('ALTER TABLE abonnement_paiements DROP INDEX `' + indexName + '`');
+    }
+  }
+
+  const [legacyPaymentAttemptColumn] = await pool.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+       AND COLUMN_NAME = 'saas_payment_attempt_id'`
+  );
+  if (legacyPaymentAttemptColumn.length) {
+    await pool.query('ALTER TABLE abonnement_paiements DROP COLUMN saas_payment_attempt_id');
+  }
+
   await pool.query('DROP TABLE IF EXISTS saas_subscription_audit_events');
   await pool.query('DROP TABLE IF EXISTS saas_subscription_webhook_events');
   await pool.query('DROP TABLE IF EXISTS saas_subscription_payment_attempts');
@@ -201,10 +241,10 @@ test('une base v8 reçoit les migrations v9 à v26 sans perdre les données exis
 
   const child = runMigrationInNewProcess();
   assert.equal(child.error, undefined, child.error?.message);
-  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v8 → v26 a échoué.');
+  assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v8 → v28 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 26, 'la version doit inclure les migrations v19 à v26 après le socle v18.');
+  assert.equal(Number(meta.version), 28, 'la version doit inclure les migrations v19 à v28 après le socle v18.');
 
   const [[afterUser]] = await pool.query(
     'SELECT id, email FROM users WHERE id = ? LIMIT 1',

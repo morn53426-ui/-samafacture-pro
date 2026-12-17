@@ -682,7 +682,24 @@ router.post('/mot-de-passe-oublie', resetLimiter, async (req, res, next) => {
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const expires = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
 
-      await pool.query('UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?', [tokenHash, expires, user.id]);
+      await avecAuditAuthAtomique(req, async conn => {
+        const [updated] = await conn.query(
+          'UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?',
+          [tokenHash, expires, user.id]
+        );
+        return { updated: updated.affectedRows === 1 };
+      }, result => result.updated ? ({
+        tenantId: Number(user.id),
+        actorUserId: null,
+        actorKind: 'anonymous',
+        eventType: 'auth.password_reset.requested',
+        category: 'security',
+        severity: 'medium',
+        entityType: 'account',
+        entityId: user.id,
+        outcome: 'pending',
+        metadata: { auth_method: 'reset_token', lifetime_minutes: 30 }
+      }) : null);
 
       const resetUrl = `${process.env.APP_URL || 'http://localhost:4000'}/reinitialiser-mot-de-passe.html?token=${rawToken}`;
       await sendMail({
@@ -725,24 +742,42 @@ router.post('/reinitialiser-mot-de-passe', async (req, res, next) => {
     if (password.length < 8) return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
 
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const [rows] = await pool.query(
-      'SELECT * FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW()',
-      [tokenHash]
-    );
-    const user = rows[0];
-    if (!user) return res.status(400).json({ error: 'Ce lien de réinitialisation est invalide ou a expiré.' });
+    const resetResult = await avecAuditAuthAtomique(req, async conn => {
+      // Lecture non verrouillante, puis UPDATE conditionnel : MySQL sérialise les
+      // consommateurs concurrents sur la ligne et la condition reset_token_hash ne
+      // laisse gagner qu'une requête. Éviter de prendre un verrou SELECT avant le
+      // verrou de chaîne HMAC réduit les risques d'inversion d'ordre/deadlock.
+      const [rows] = await conn.query(
+        'SELECT id FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW() LIMIT 1',
+        [tokenHash]
+      );
+      const user = rows[0];
+      if (!user) return null;
 
-    const hash = await bcrypt.hash(password, 10);
-    // Consommation atomique : si deux demandes utilisent le même lien en parallèle,
-    // une seule peut mettre à jour le compte et incrémenter la version de session.
-    const [updated] = await pool.query(
-      'UPDATE users SET password_hash = ?, token_version = token_version + 1, reset_token_hash = NULL, reset_token_expires = NULL WHERE id = ? AND reset_token_hash = ? AND reset_token_expires > NOW()',
-      [hash, user.id, tokenHash]
-    );
-    if (updated.affectedRows !== 1) {
+      const passwordHash = await bcrypt.hash(password, 10);
+      const [updated] = await conn.query(
+        'UPDATE users SET password_hash = ?, token_version = token_version + 1, reset_token_hash = NULL, reset_token_expires = NULL WHERE id = ? AND reset_token_hash = ? AND reset_token_expires > NOW()',
+        [passwordHash, user.id, tokenHash]
+      );
+      if (updated.affectedRows !== 1) return null;
+      return { userId: Number(user.id) };
+    }, result => result ? ({
+      tenantId: result.userId,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.password_reset.completed',
+      category: 'security',
+      severity: 'high',
+      entityType: 'account',
+      entityId: result.userId,
+      outcome: 'success',
+      metadata: { auth_method: 'reset_token', sessions_revoked: true }
+    }) : null);
+
+    if (!resetResult) {
       return res.status(400).json({ error: 'Ce lien de réinitialisation est invalide ou a expiré.' });
     }
-    invaliderCacheVersion(user.id);
+    invaliderCacheVersion(resetResult.userId);
 
     res.json({ message: 'Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.' });
   } catch (err) { next(err); }

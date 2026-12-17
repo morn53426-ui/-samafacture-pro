@@ -110,6 +110,82 @@ router.use(noStore, adminLimiter, requireAuth, requirePlatformAdmin);
 
 router.get('/access', (req, res) => res.json({ authorized: true }));
 
+/**
+ * @openapi
+ * /admin/payment-reconciliation:
+ *   get:
+ *     summary: Liste les paiements legacy confirmés à rapprocher
+ *     description: Lecture seule, réservée à la liste blanche des administrateurs plateforme. Aucun forfait n'est activé ou modifié.
+ *     tags: [Administration]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+ *       - in: query
+ *         name: before_id
+ *         schema: { type: integer, minimum: 1 }
+ *     responses:
+ *       200: { description: Page de paiements en rapprochement, triée du plus récent au plus ancien. }
+ *       400: { description: Pagination invalide. }
+ *       403: { description: Accès administrateur refusé. }
+ */
+router.get('/payment-reconciliation', async (req, res, next) => {
+  try {
+    const rawLimit = req.query.limit === undefined ? '50' : req.query.limit;
+    const rawBeforeId = req.query.before_id;
+    if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) {
+      return res.status(400).json({ error: 'Limite invalide.', code: 'INVALID_LIMIT' });
+    }
+    const limit = Number(rawLimit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      return res.status(400).json({ error: 'La limite doit être comprise entre 1 et 100.', code: 'INVALID_LIMIT' });
+    }
+
+    let beforeId = null;
+    if (rawBeforeId !== undefined) {
+      if (typeof rawBeforeId !== 'string' || !/^\d+$/.test(rawBeforeId)) {
+        return res.status(400).json({ error: 'Curseur invalide.', code: 'INVALID_CURSOR' });
+      }
+      beforeId = Number(rawBeforeId);
+      if (!Number.isSafeInteger(beforeId) || beforeId < 1) {
+        return res.status(400).json({ error: 'Curseur invalide.', code: 'INVALID_CURSOR' });
+      }
+    }
+
+    const result = await withReadSnapshot(async conn => {
+      const [[countRow]] = await conn.query(
+        "SELECT COUNT(*) AS total FROM abonnement_paiements WHERE statut = 'a_rapprocher'"
+      );
+      const pageSql = beforeId === null
+        ? "SELECT id AS payment_id, user_id, internal_reference AS reference, fournisseur AS provider, " +
+          "plan, montant AS amount, devise AS currency, saas_payment_attempt_id, created_at, paid_at " +
+          "FROM abonnement_paiements WHERE statut = 'a_rapprocher' ORDER BY id DESC LIMIT ?"
+        : "SELECT id AS payment_id, user_id, internal_reference AS reference, fournisseur AS provider, " +
+          "plan, montant AS amount, devise AS currency, saas_payment_attempt_id, created_at, paid_at " +
+          "FROM abonnement_paiements WHERE statut = 'a_rapprocher' AND id < ? ORDER BY id DESC LIMIT ?";
+      const pageValues = beforeId === null ? [limit + 1] : [beforeId, limit + 1];
+      const [rows] = await conn.query(pageSql, pageValues);
+      const hasMore = rows.length > limit;
+      const items = rows.slice(0, limit);
+      return {
+        total: Number(countRow.total || 0),
+        items,
+        has_more: hasMore,
+        next_before_id: hasMore && items.length ? Number(items[items.length - 1].payment_id) : null
+      };
+    });
+
+    auditAdmin('payment_reconciliation_queue_read', req, {
+      returned: result.items.length,
+      total: result.total,
+      limit
+    });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/overview', async (req, res, next) => {
   try {
     const period = resolvePeriod(req.query || {});
