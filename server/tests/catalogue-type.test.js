@@ -103,7 +103,7 @@ describe('Catalogue — distinction produit/service', () => {
   });
 
   test('les services ne sont pas proposés dans les achats ou mouvements de stock physiques', () => {
-    assert.match(purchasesPage, /products=\(results\[1\]\.produits\|\|\[\]\)\.filter\(p=>p\.type_catalogue !== 'service'\)/);
+    assert.match(purchasesPage, /products=\(results\[1\]\.produits\|\|\[\]\)\.filter\(p=>p\.type_catalogue\s*!==\s*'service'\)/);
     assert.match(professional, /COALESCE\(p\.type_catalogue, 'non_classe'\) <> 'service'/);
   });
 

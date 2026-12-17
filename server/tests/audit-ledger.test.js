@@ -29,7 +29,7 @@ const createdUsers = [];
 
 async function createAccount(prefix) {
   // Fixtures neutres : les tests de migration vérifient l'absence d'essais
-  // rétroactifs dans toute la base. Ne pas créer ici d'essai public de 15 jours.
+  // rétroactifs dans toute la base. Ne pas attribuer d'essai à ces comptes de test.
   const email = emailDeTest(prefix);
   const passwordHash = await bcrypt.hash('motdepasse123', 10);
   const [insert] = await pool.query(
