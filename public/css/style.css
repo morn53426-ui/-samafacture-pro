@@ -8952,13 +8952,31 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   .nav-group-toggle:hover { background: rgba(255,255,255,.055); color: #fff; }
 }
 .nav-group-toggle:active { background: rgba(255,255,255,.085); color: #fff; }
+.nav-group-heading {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
+}
+.nav-group-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: currentColor;
+  opacity: .9;
+}
+.nav-group-icon .icon { width: 16px; height: 16px; }
 .nav-group-toggle .nav-group-label {
+  min-width: 0;
   margin: 0;
   color: inherit;
   font-size: .66rem;
   font-weight: 800;
   letter-spacing: .095em;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 .nav-group-short { display: none; }
 .nav-group-chevron { display: inline-flex; transition: transform .18s ease; }
@@ -8971,6 +8989,7 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   padding: 5px;
 }
 .sidebar.is-collapsed .nav-group-toggle .nav-group-label,
+.sidebar.is-collapsed .nav-group-icon,
 .sidebar.is-collapsed .nav-group-chevron { display: none !important; }
 .sidebar.is-collapsed .nav-group-short {
   display: inline-flex;
@@ -8984,6 +9003,7 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   font-size: .75rem;
   font-weight: 800;
 }
+.sidebar.is-collapsed .nav-group-short .icon { width: 18px; height: 18px; }
 .sidebar.is-collapsed .nav-group-toggle:focus-visible .nav-group-short { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 900px) {
   .nav-group-toggle { min-height: 44px; }
