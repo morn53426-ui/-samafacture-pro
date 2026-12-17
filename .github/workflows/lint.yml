@@ -159,7 +159,6 @@ jobs:
           server/tests/accounting-expense-mappings.test.js
           server/utils/accounting-integrity.js
           server/tests/accounting-integrity.test.js
-          server/tests/accounting-integrity-date.test.js
           server/tests/workspace-modal-accessibility.test.js
           server/app.js
           server/config/monitoring.js
@@ -232,3 +231,8 @@ jobs:
           server/tests/mobile-config.test.js
           server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js
+      - name: Linter le test de dates comptables enfant lorsqu’il est présent
+        run: |
+          if [ -f server/tests/accounting-integrity-date.test.js ]; then
+            npx --yes --package=eslint@10.15.0 eslint server/tests/accounting-integrity-date.test.js
+          fi
