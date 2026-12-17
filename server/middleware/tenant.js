@@ -139,7 +139,9 @@ function permissionForRequest(req) {
     if (path.startsWith('/orders') || path.startsWith('/delivery-notes')) return method === 'GET' ? 'sales.read' : 'sales.write';
     return 'admin.only';
   }
-  return null;
+  // Refus par défaut : un nouveau routeur monté derrière ce middleware ne doit jamais
+  // devenir accessible à tous les membres par oubli d'une règle explicite.
+  return 'admin.only';
 }
 
 function requirePermission(req, res, next) {

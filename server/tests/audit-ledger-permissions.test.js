@@ -4,10 +4,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { requirePermission, ROLE_PERMISSIONS } = require('../middleware/tenant');
 
-function checkPermission(path, permissions, method = 'GET') {
+function checkPermission(path, permissions, method = 'GET', baseUrl = '/api/pro') {
   let allowed = false;
   let statusCode = null;
-  const req = { baseUrl: '/api/pro', path, method, permissions };
+  const req = { baseUrl, path, method, permissions };
   const res = {
     status(code) { statusCode = code; return this; },
     json() { return this; }
@@ -35,6 +35,14 @@ test('manager et comptable peuvent consulter le registre sans exporter', () => {
 test('seule la permission explicite audit.export ou le rôle propriétaire/admin autorise un export', () => {
   assert.equal(checkPermission('/audit-events/export.csv', ['audit.export']).allowed, true);
   assert.equal(checkPermission('/audit-events/export.pdf', ROLE_PERMISSIONS.proprietaire).allowed, true);
+});
+
+
+test('une base de routeur inconnue est refusée par défaut', () => {
+  assert.deepEqual(checkPermission('/', ['clients.read'], 'GET', '/api/unknown-module'), {
+    allowed: false, statusCode: 403
+  });
+  assert.equal(checkPermission('/', ['*'], 'GET', '/api/unknown-module').allowed, true);
 });
 
 test('la réception fournisseur exige les droits achats et inventaire', () => {
