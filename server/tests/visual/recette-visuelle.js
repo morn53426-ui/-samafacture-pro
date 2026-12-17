@@ -37,7 +37,7 @@ const PAGES = [
   { name: 'rapports', file: 'rapports.html', ready: '#table-body tr', charts: ['chart-ventes'], responsiveTable: '#table-body' },
   { name: 'comptabilite', file: 'comptabilite.html', ready: '#accounting-evolution-chart' },
   { name: 'finances', file: 'finances.html', ready: '#stat-prevision', charts: ['chart-finances'] },
-  { name: 'parametres', file: 'parametres.html', ready: '[data-template-card="classique"]' },
+  { name: 'parametres', file: 'parametres.html?view=documents', ready: '[data-template-card="classique"]' },
   { name: 'professionnel', file: 'professionnel.html', ready: '#pro-sales' },
   { name: 'confidentialite-info', file: 'confidentialite.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
   { name: 'support-info', file: 'support.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
