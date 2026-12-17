@@ -12,7 +12,7 @@ const { isValidImageDataUrl } = require('../utils/validation');
 const { isProPlan, isEnterprisePlan, PRO_TEMPLATES, ENTERPRISE_TEMPLATES } = require('../utils/plans');
 const { sendMail } = require('../config/mailer');
 const { incrementerTokenVersion, invaliderCacheVersion } = require('../utils/session');
-const { normalizeTrialPlan } = require('../utils/free-trial');
+const { TRIAL_DAYS, normalizeTrialPlan } = require('../utils/free-trial');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
@@ -140,7 +140,7 @@ async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null,
         entityType: 'subscription_trial',
         entityId: result.user.id,
         outcome: 'success',
-        metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+        metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
       });
     }
     return events;
