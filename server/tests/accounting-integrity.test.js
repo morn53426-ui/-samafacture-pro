@@ -150,3 +150,73 @@ test('une écriture système datée dans une période clôturée est comptabilis
   assert.equal(row.d, '2026-02-01');
   assert.match(row.numero, /^OD-2026-\d{6}$/);
 });
+
+
+test('une clôture concurrente est sérialisée avec les écritures système', async () => {
+  const closeConn = await pool.getConnection();
+  const postingConn = await pool.getConnection();
+  let closeTransactionOpen = false;
+  let postingTransactionOpen = false;
+  let postingSettled = false;
+
+  try {
+    // Reproduire l'ordre de verrouillage de POST /accounting/close-period :
+    // verrou entreprise, puis enregistrement de la date de clôture.
+    await closeConn.beginTransaction();
+    closeTransactionOpen = true;
+    await closeConn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+    await closeConn.query(
+      'INSERT INTO pro_compta_periodes (user_id, cloture_jusqu_au, acteur_user_id) VALUES (?, ?, ?) ' +
+      'ON DUPLICATE KEY UPDATE cloture_jusqu_au = VALUES(cloture_jusqu_au), acteur_user_id = VALUES(acteur_user_id)',
+      [userId, '2026-04-30', userId]
+    );
+
+    await postingConn.beginTransaction();
+    postingTransactionOpen = true;
+    const { postSystemEntry } = require('../routes/professionnel/shared');
+    const posting = postSystemEntry(
+      userId,
+      userId,
+      'ajustement_concurrent',
+      Math.floor(Date.now() / 10),
+      '2026-04-15',
+      'Écriture système pendant clôture concurrente',
+      'OD',
+      [
+        { code: '411', debit: 40, credit: 0, libelle: 'Client' },
+        { code: '701', debit: 0, credit: 40, libelle: 'Vente' }
+      ],
+      postingConn
+    ).then(result => {
+      postingSettled = true;
+      return result;
+    }, error => {
+      postingSettled = true;
+      throw error;
+    });
+
+    // La comptabilisation ne doit pas franchir le verrou détenu par la clôture.
+    await new Promise(resolve => setTimeout(resolve, 300));
+    assert.equal(postingSettled, false,
+      'une écriture système doit attendre la transaction qui clôture la période');
+
+    await closeConn.commit();
+    closeTransactionOpen = false;
+
+    const result = await posting;
+    await postingConn.commit();
+    postingTransactionOpen = false;
+
+    const [[stored]] = await pool.query(
+      "SELECT DATE_FORMAT(date_ecriture, '%Y-%m-%d') AS date_ecriture FROM pro_compta_ecritures WHERE id = ? AND user_id = ?",
+      [result.id, userId]
+    );
+    assert.equal(stored.date_ecriture, '2026-05-01',
+      'l’écriture système doit être décalée au premier jour ouvert après la clôture');
+  } finally {
+    if (closeTransactionOpen) await closeConn.rollback().catch(() => {});
+    if (postingTransactionOpen) await postingConn.rollback().catch(() => {});
+    closeConn.release();
+    postingConn.release();
+  }
+});
