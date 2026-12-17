@@ -88,9 +88,24 @@ describe('Navigation et structure des pages métier', () => {
     const compactLabels = [...sidebarScript.matchAll(/short: '([^']+)'/g)].map(match => match[1]);
     assert.equal(new Set(compactLabels).size, compactLabels.length,
       'Chaque domaine doit avoir un repère unique dans le rail compact.');
+    const groupIcons = [...sidebarScript.matchAll(/key: '[^']+', icon: '([^']+)'/g)].map(match => match[1]);
+    assert.equal(groupIcons.length, 9, 'Chaque domaine doit avoir une icône dédiée.');
+    const iconDefinitions = new Set(
+      [...iconCatalogue.matchAll(/^\s*(?:['"]([^'"]+)['"]|([A-Za-z][\w-]*))\s*:/gm)]
+        .map(match => match[1] || match[2])
+    );
+    for (const icon of groupIcons) {
+      assert.ok(iconDefinitions.has(icon), 'Icône de domaine manquante dans icons.js : ' + icon);
+    }
     const ids = [...sidebarScript.matchAll(/\{ id: '([^']+)'/g)].map(match => match[1]);
     assert.equal(new Set(ids).size, ids.length, 'Chaque destination possède un identifiant unique.');
     assert.match(sidebarScript, /nav-group-toggle/);
+    assert.match(sidebarScript, /nav-group-icon/);
+    assert.match(sidebarScript, /nav-group-short[^<]*\$\{Icon/);
+    assert.match(sidebarScript, /const sidebarNav = document\.getElementById\('app-navigation'\);\s*if \(sidebarNav\) sidebarNav\.scrollTop = 0/,
+      'Le menu doit revenir en haut après son rendu pour ne pas couper le premier domaine.');
+    assert.match(sidebarStyles, /text-overflow: ellipsis/);
+    assert.match(sidebarStyles, /white-space: nowrap/);
     assert.match(sidebarScript, /aria-controls/);
     assert.match(sidebarScript, /button\.addEventListener\('click'/);
     assert.match(sidebarScript, /comptabilite\.html\?view=overview/);

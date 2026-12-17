@@ -4,46 +4,46 @@ function renderSidebar(activePage) {
     { group: null, items: [
       { id: 'dashboard', icon: 'home', label: 'Tableau de bord', href: 'dashboard.html' }
     ]},
-    { key: 'sales', short: 'V', group: 'Ventes & clients', items: [
+    { key: 'sales', icon: 'file-stack', short: 'V', group: 'Ventes & clients', items: [
       { id: 'factures', icon: 'file-text', label: 'Factures', href: 'factures.html' },
       { id: 'devis', icon: 'file-check', label: 'Devis', href: 'devis.html' },
       { id: 'clients', icon: 'users', label: 'Clients', href: 'clients.html' },
       { id: 'crm', icon: 'contact-round', label: 'CRM & suivi client', href: 'crm.html' },
       { id: 'factures-recurrentes', icon: 'repeat', label: 'Factures récurrentes', href: 'factures-recurrentes.html' }
     ]},
-    { key: 'catalogue', short: 'C', group: 'Catalogue', items: [
+    { key: 'catalogue', icon: 'package', short: 'C', group: 'Catalogue', items: [
       { id: 'produits', icon: 'package', label: 'Produits & services', href: 'produits.html' }
     ]},
-    { key: 'purchases', short: 'A', group: 'Achats & stocks', items: [
+    { key: 'purchases', icon: 'truck', short: 'A', group: 'Achats & stocks', items: [
       { id: 'achats', icon: 'truck', label: 'Approvisionnements & stocks', href: 'achats.html' }
     ]},
-    { key: 'finance', short: 'F', group: 'Gestion financière', items: [
+    { key: 'finance', icon: 'hand-coins', short: 'F', group: 'Gestion financière', items: [
       { id: 'finances', icon: 'hand-coins', label: 'Trésorerie & encaissements', href: 'finances.html' },
       { id: 'paiements-pro', icon: 'credit-card', label: 'Paiements en ligne', href: 'paiements-professionnels.html' },
       { id: 'depenses', icon: 'receipt', label: 'Dépenses', href: 'depenses.html' },
       { id: 'rapports', icon: 'bar-chart', label: 'Rapports financiers', href: 'rapports.html' }
     ]},
-    { key: 'ohada', short: 'OH', group: 'Comptabilité OHADA', items: [
+    { key: 'ohada', icon: 'landmark', short: 'OH', group: 'Comptabilité OHADA', items: [
       { id: 'comptabilite', icon: 'landmark', label: 'Centre comptable OHADA', href: 'comptabilite.html?view=overview' }
     ]},
-    { key: 'enterprise', short: 'E', group: 'Espace entreprise', items: [
+    { key: 'enterprise', icon: 'briefcase-business', short: 'E', group: 'Espace entreprise', items: [
       { id: 'professionnel', icon: 'briefcase-business', label: 'Vue d’ensemble', href: 'professionnel.html' },
       { id: 'pro-users', icon: 'users', label: 'Utilisateurs', href: 'professionnel.html?view=users' },
       { id: 'pro-roles', icon: 'file-check', label: 'Rôles et permissions', href: 'professionnel.html?view=roles' },
       { id: 'pro-configurations', icon: 'globe', label: 'Configurations', href: 'professionnel.html?view=configurations' }
     ]},
-    { key: 'tools', short: 'O', group: 'Outils & automatisations', items: [
+    { key: 'tools', icon: 'workflow', short: 'O', group: 'Outils & automatisations', items: [
       { id: 'assistant-ia', icon: 'sparkles', label: 'Assistant IA', href: 'assistant-ia.html' },
       { id: 'automatisations', icon: 'workflow', label: 'Automatisations', href: 'automatisations.html' },
       { id: 'facture-ia', icon: 'wand', label: 'Facture par IA', href: 'facture-ia.html' }
     ]},
-    { key: 'settings', short: 'P', group: 'Paramètres & compte', items: [
+    { key: 'settings', icon: 'settings', short: 'P', group: 'Paramètres & compte', items: [
       { id: 'pro-company', icon: 'building', label: 'Informations entreprise', href: 'parametres.html?view=company' },
       { id: 'pro-settings', icon: 'settings', label: 'Paramètres généraux', href: 'parametres.html?view=parameters' },
       { id: 'pro-preferences', icon: 'sliders-horizontal', label: 'Préférences', href: 'internationalisation.html' },
       { id: 'abonnement', icon: 'gem', label: 'Abonnement', href: 'abonnement.html' }
     ]},
-    { key: 'help', short: '?', group: 'Aide & assistance', items: [
+    { key: 'help', icon: 'help-circle', short: '?', group: 'Aide & assistance', items: [
       { id: 'aide', icon: 'help-circle', label: 'Centre d’aide', href: 'aide.html?from=workspace' },
       { id: 'support', icon: 'message-square', label: 'Support technique', href: 'support.html?from=workspace' },
       { id: 'confidentialite', icon: 'shield-check', label: 'Confidentialité', href: 'confidentialite.html?from=workspace' },
@@ -134,8 +134,11 @@ function renderSidebar(activePage) {
     return `
       <section class="nav-group${expanded ? ' is-open' : ''}" data-nav-group="${section.key}">
         <button type="button" class="nav-group-toggle" aria-expanded="${String(expanded)}" aria-controls="${groupId}" aria-label="${section.group}" title="${section.group}" data-short="${section.short || section.group.charAt(0)}">
-          <span class="nav-group-label">${section.group}</span>
-          <span class="nav-group-short" aria-hidden="true">${section.short || section.group.charAt(0)}</span>
+          <span class="nav-group-heading">
+            <span class="nav-group-icon" aria-hidden="true">${Icon(section.icon || 'file-stack')}</span>
+            <span class="nav-group-label">${section.group}</span>
+          </span>
+          <span class="nav-group-short" aria-hidden="true">${Icon(section.icon || 'file-stack')}</span>
           <span class="nav-group-chevron" aria-hidden="true">${Icon('chevron-down')}</span>
         </button>
         <div class="nav-group-items" id="${groupId}" ${expanded ? '' : 'hidden'}>
@@ -174,6 +177,8 @@ function renderSidebar(activePage) {
   `;
   const sidebarRoot = document.getElementById('sidebar-root');
   if (sidebarRoot) sidebarRoot.outerHTML = html;
+  const sidebarNav = document.getElementById('app-navigation');
+  if (sidebarNav) sidebarNav.scrollTop = 0;
   document.querySelectorAll('.nav-group-toggle').forEach(button => {
     button.addEventListener('click', () => {
       const expanded = button.getAttribute('aria-expanded') === 'true';
