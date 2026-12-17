@@ -11,9 +11,10 @@ function periodClosedError(closedThrough) {
   return err;
 }
 
-async function getClosedThrough(conn, userId) {
+async function getClosedThrough(conn, userId, forUpdate = false) {
   const [rows] = await conn.query(
-    "SELECT DATE_FORMAT(cloture_jusqu_au, '%Y-%m-%d') AS d FROM pro_compta_periodes WHERE user_id = ? LIMIT 1",
+    "SELECT DATE_FORMAT(cloture_jusqu_au, '%Y-%m-%d') AS d FROM pro_compta_periodes WHERE user_id = ? LIMIT 1" +
+      (forUpdate ? ' FOR UPDATE' : ''),
     [userId]
   );
   return rows.length ? rows[0].d : null;
@@ -25,14 +26,14 @@ function isoDay(value) {
 }
 
 async function assertPeriodOpen(conn, userId, date) {
-  const closed = await getClosedThrough(conn, userId);
+  const closed = await getClosedThrough(conn, userId, true);
   if (closed && isoDay(date) <= closed) throw periodClosedError(closed);
 }
 
 // Écritures générées par le système (factures, paiements, dépenses) : une opération métier ne doit
 // pas échouer parce que sa date tombe dans une période clôturée ; elle est comptabilisée le premier jour ouvert.
 async function firstOpenDate(conn, userId, date) {
-  const closed = await getClosedThrough(conn, userId);
+  const closed = await getClosedThrough(conn, userId, true);
   const day = isoDay(date);
   if (!closed || day > closed) return day;
   const [[row]] = await conn.query("SELECT DATE_FORMAT(DATE_ADD(?, INTERVAL 1 DAY), '%Y-%m-%d') AS d", [closed]);
