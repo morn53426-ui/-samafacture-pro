@@ -3251,7 +3251,7 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   const settingsPage = await preparePage(browser, baseUrl, fixtures, false);
   await settingsPage.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
   await settingsPage.evaluate(() => localStorage.setItem('sf_theme', 'light'));
-  await settingsPage.goto(baseUrl + '/parametres.html', { waitUntil: 'domcontentloaded' });
+  await settingsPage.goto(baseUrl + '/parametres.html?view=documents', { waitUntil: 'domcontentloaded' });
   await settingsPage.waitForSelector('[data-open-template-preview="nova"]', { timeout: 15000 });
   await settingsPage.click('[data-open-template-preview="nova"]');
   await settingsPage.waitForFunction(() =>
