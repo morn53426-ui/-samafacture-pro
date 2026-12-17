@@ -538,6 +538,40 @@ test('les espaces entreprise isolent les clients, les factures et les permission
   assert.equal(Number(ownerTopClient.nb_factures), 1,
     'le tableau de bord A ne doit pas compter la facture B anormalement liée à son client');
 
+  // Les droits comptables sont contrôlés côté API indépendamment de l’interface.
+  const accountingOwnerHeader = { 'X-SF-Company-Owner': String(ownerId) };
+  const accountingReadDenied = await request(app)
+    .get('/api/pro/accounting/config')
+    .set('Authorization', 'Bearer ' + memberToken)
+    .set(accountingOwnerHeader);
+  assert.equal(accountingReadDenied.status, 403,
+    'un rôle sans accounting.read ne doit pas consulter la comptabilité');
+
+  await pool.query(
+    'UPDATE pro_team_members SET permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ?',
+    [JSON.stringify(['accounting.read']), ownerId, memberId]
+  );
+  try {
+    const accountingReadAllowed = await request(app)
+      .get('/api/pro/accounting/config')
+      .set('Authorization', 'Bearer ' + memberToken)
+      .set(accountingOwnerHeader);
+    assert.equal(accountingReadAllowed.status, 200, accountingReadAllowed.text);
+
+    const accountingWriteDenied = await request(app)
+      .post('/api/pro/accounting/accounts')
+      .set('Authorization', 'Bearer ' + memberToken)
+      .set(accountingOwnerHeader)
+      .send({ code: '4999', libelle: 'Ecriture interdite test', classe: 4, nature: 'debit' });
+    assert.equal(accountingWriteDenied.status, 403,
+      'accounting.read ne doit pas permettre de créer un compte comptable');
+  } finally {
+    await pool.query(
+      'UPDATE pro_team_members SET permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ?',
+      [JSON.stringify(['clients.read']), ownerId, memberId]
+    );
+  }
+
   // Le rôle lecture seule possède clients.read et invoices.read, mais pas clients.write.
   const forbiddenWrite = await request(app)
     .post('/api/clients')
