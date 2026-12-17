@@ -35,6 +35,15 @@ services:
       ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
       SUNUPILOT_ANALYTICS_HASH_SECRET: "${SUNUPILOT_ANALYTICS_HASH_SECRET:-}"
       SUNUPILOT_ADMIN_USER_IDS: "${SUNUPILOT_ADMIN_USER_IDS:-}"
+      SUNUPILOT_ANALYTICS_PURGE_ENABLED: "${SUNUPILOT_ANALYTICS_PURGE_ENABLED:-false}"
+      SUNUPILOT_ANALYTICS_RETENTION_DAYS: "${SUNUPILOT_ANALYTICS_RETENTION_DAYS:-395}"
+      # Ne jamais hériter de la clé d'audit de production via server/.env :
+      # vide, l'application utilise DATA_ENCRYPTION_KEY (propre au staging).
+      AUDIT_LOG_HMAC_KEY: "${AUDIT_LOG_HMAC_KEY:-}"
+      AUDIT_LOG_HMAC_KEY_VERSION: "${AUDIT_LOG_HMAC_KEY_VERSION:-1}"
+      AUDIT_LOG_HMAC_KEYRING: "${AUDIT_LOG_HMAC_KEYRING:-}"
+      # Aucune restauration ne doit écraser une base non vide en staging.
+      RESTORE_ALLOW_NON_EMPTY: "false"
       SENTRY_DSN: "${SENTRY_DSN:-}"
       # Pas de sauvegarde automatique en staging : conserver les volumes et faire une sauvegarde dédiée avant toute restauration.
       BACKUP_ENABLED: "false"
@@ -53,6 +62,11 @@ services:
   pdf-worker:
     environment:
       NODE_ENV: production
+      # Le worker signe le jeton temporaire des pages PDF avec JWT_SECRET :
+      # il doit impérativement utiliser la même clé que l'application staging,
+      # et non celle héritée de server/.env (production ou développement).
+      JWT_SECRET: ${JWT_SECRET:?Définissez JWT_SECRET dans .env.staging}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?Définissez DATA_ENCRYPTION_KEY dans .env.staging}
 
   mailhog:
     image: mailhog/mailhog:v1.0.1

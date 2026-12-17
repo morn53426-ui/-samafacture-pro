@@ -29,18 +29,22 @@ services:
       mysql:
         condition: service_healthy
     entrypoint: ["/bin/sh", "-ec"]
-    command: |
-      attempts=0
-      until [ -s /mysql-data/public_key.pem ]; do
-        attempts=$((attempts + 1))
-        if [ "$attempts" -ge 30 ]; then
-          echo "La clé RSA publique MySQL n'est pas disponible." >&2
-          exit 1
-        fi
-        sleep 1
-      done
-      cp /mysql-data/public_key.pem /mysql-public-key/public_key.pem
-      chmod 0444 /mysql-public-key/public_key.pem
+    # Liste à un seul élément : une commande chaîne multi-ligne serait découpée
+    # en arguments par Compose et le script ne s'exécuterait pas. Les variables
+    # shell sont échappées ($$) pour ne pas être interpolées par Compose.
+    command:
+      - |
+        attempts=0
+        until [ -s /mysql-data/public_key.pem ]; do
+          attempts=$$((attempts + 1))
+          if [ "$$attempts" -ge 30 ]; then
+            echo "La clé RSA publique MySQL n'est pas disponible." >&2
+            exit 1
+          fi
+          sleep 1
+        done
+        cp /mysql-data/public_key.pem /mysql-public-key/public_key.pem
+        chmod 0444 /mysql-public-key/public_key.pem
     volumes:
       - mysql_data:/mysql-data:ro
       - mysql_public_key:/mysql-public-key

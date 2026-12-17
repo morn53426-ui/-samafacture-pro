@@ -148,6 +148,26 @@ describe('Options de sécurité MySQL pour mysql2 3.26.0', () => {
     }
   });
 
+  test('le script d’export de la clé MySQL reste exécutable par Docker Compose', () => {
+    const fs = require('node:fs');
+    const compose = fs.readFileSync(path.resolve(__dirname, '../../docker-compose.yml'), 'utf8');
+    const start = compose.indexOf('  mysql-auth-key-exporter:\n');
+    const end = compose.indexOf('\n  redis:\n', start);
+    assert.notEqual(start, -1);
+    assert.notEqual(end, -1);
+    const exporter = compose.slice(start, end);
+
+    // Une commande chaîne multi-ligne est découpée en arguments par Compose :
+    // le script doit être un unique élément de liste.
+    assert.match(exporter, /command:\s*\n\s*-\s*\|/);
+    assert.doesNotMatch(exporter, /\n\s*command:\s*\|/);
+    assert.match(exporter, /\$\$\(\(attempts \+ 1\)\)/);
+    assert.match(exporter, /"\$\$attempts" -ge 30/);
+    assert.doesNotMatch(exporter, /(^|[^$])\$attempts/m);
+    assert.match(exporter, /until \[ -s \/mysql-data\/public_key\.pem \]/);
+    assert.match(exporter, /cp \/mysql-data\/public_key\.pem \/mysql-public-key\/public_key\.pem/);
+  });
+
   test('la CI épingle la clé RSA du service MySQL avant les tests', () => {
     const fs = require('node:fs');
     const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/test.yml'), 'utf8');
