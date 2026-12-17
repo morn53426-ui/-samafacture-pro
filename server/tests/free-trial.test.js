@@ -90,7 +90,7 @@ test('la fin d’essai est exclusive et l’évaluation utilise une date UTC exp
   assert.equal(isTrialActive({ ...trial, trial_ends_at: null }, '2026-11-22T11:00:00Z'), false);
 });
 
-test('une inscription avec chaque formule démarre un seul essai de exactement 15 jours', async () => {
+test('une inscription avec chaque formule démarre un seul essai de exactement 7 jours', async () => {
   for (const [selected, canonical] of [
     ['standard', 'starter'],
     ['pro', 'pro'],
