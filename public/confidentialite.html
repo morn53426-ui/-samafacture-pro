@@ -29,7 +29,7 @@
 
 <main class="lp-content">
   <h1>Politique de confidentialité</h1>
-  <p style="color:var(--ink-soft);">Dernière mise à jour : à compléter lors de la mise en production</p>
+  <p style="color:var(--ink-soft);">Dernière mise à jour : [À FOURNIR — M-06 date de publication]</p>
 
   <div class="card" style="margin:18px 0; border-color:var(--gold); background:var(--gold-light);">
     <strong style="color:var(--gold-text); display:inline-flex; align-items:center; gap:6px;"><i class="ic" data-icon="alert-triangle"></i> Modèle à valider avant publication</strong>
@@ -37,37 +37,56 @@
       Ce texte est un modèle générique fourni à titre indicatif, pas un avis juridique. Avant de le publier
       pour de vrais utilisateurs, faites-le valider par un professionnel du droit, en particulier pour la
       conformité avec la loi sénégalaise sur les données personnelles (et la CDP — Commission de protection
-      des données personnelles) ainsi qu'avec le RGPD si vous avez des clients dans l'Union européenne.
+      des données personnelles) ainsi qu'avec le RGPD si vous avez des clients dans l'Union européenne. Les
+      mentions « [À FOURNIR] » doivent être remplacées ou supprimées avant publication.
     </p>
   </div>
 
   <div class="card">
-    <h3>1. Données que nous collectons</h3>
+    <h3>1. Responsable du traitement</h3>
+    <p style="color:var(--ink-soft);">
+      Le responsable du traitement des données décrites dans la présente politique est
+      [À FOURNIR — L-01 dénomination sociale], [À FOURNIR — L-02 forme juridique], dont le siège est situé
+      [À FOURNIR — L-04 adresse du siège], [À FOURNIR — L-03 pays d'établissement]. Contact pour toute
+      question relative à vos données personnelles : [À FOURNIR — L-06 contact confidentialité].
+      [À FOURNIR — L-07 responsable de traitement / délégué éventuel].
+    </p>
+
+    <h3>2. Données que nous collectons</h3>
     <p style="color:var(--ink-soft);">
       Pour faire fonctionner votre compte Sunupilot, nous conservons : vos informations de compte
       (nom, email, mot de passe chiffré), les informations de votre entreprise (nom, adresse, téléphone,
       NINEA), ainsi que les données que vous saisissez vous-même : clients, produits, factures, devis,
-      paiements et dépenses.
+      paiements et dépenses. Nous pouvons également traiter des données techniques liées à la sécurité du
+      compte (jetons de session révocables, journal d'audit signé) et, le cas échéant, des données de
+      facturation ou de transaction fournies par le prestataire de paiement. Les catégories exactes de
+      données et de journaux conservés restent à confirmer : [À FOURNIR — inventaire des traitements et
+      journaux activés].
     </p>
 
-    <h3>2. Comment vos données sont stockées</h3>
+    <h3>3. Comment vos données sont stockées</h3>
     <p style="color:var(--ink-soft);">
       Les mots de passe sont stockés sous forme de hachage bcrypt et ne sont pas conservés en clair.
       L'accès au compte utilise un jeton de session (JWT) et, selon le parcours, un cookie HttpOnly.
       Dans l'offre hébergée, l'infrastructure est administrée par l'exploitant du service ; dans une
-      installation auto-hébergée, elle dépend de l'administrateur de cette installation. Le lieu exact
-      d'hébergement, les prestataires et les durées de conservation doivent être indiqués dans la version
-      définitive de cette politique.
+      installation auto-hébergée, elle dépend de l'administrateur de cette installation. Le lieu
+      d'hébergement, les prestataires et les durées de conservation sont les suivants :
+      [À FOURNIR — H-01 hébergeur et pays d'hébergement de l'API, MySQL, Redis, sauvegardes et PDF],
+      [À FOURNIR — H-02 sous-traitants et prestataires réellement activés],
+      [À FOURNIR — H-03 transferts hors du pays et garanties applicables].
     </p>
 
-    <h3>3. Utilisation des données</h3>
+    <h3>4. Utilisation des données</h3>
     <p style="color:var(--ink-soft);">
-      Vos données servent uniquement à faire fonctionner l'application (génération de vos factures,
-      tableau de bord, rapports). Nous ne vendons ni ne partageons vos données avec des tiers à des fins
-      commerciales.
+      Vos données servent à faire fonctionner l'application (génération de vos factures, tableau de bord,
+      rapports), à gérer votre compte et vos paiements, à assurer la sécurité du service et à répondre à
+      vos demandes. Nous ne vendons ni ne partageons vos données avec des tiers à des fins commerciales.
+      Les bases légales applicables à chaque traitement restent à préciser avec le juriste :
+      [À FOURNIR — bases légales par traitement : exécution du contrat, obligation légale, intérêt
+      légitime, consentement].
     </p>
 
-    <h3>4. Partage avec des tiers</h3>
+    <h3>5. Partage avec des tiers</h3>
     <p style="color:var(--ink-soft);">
       Pour le paiement en ligne des formules, les données nécessaires à la transaction sont transmises
       au prestataire effectivement choisi et configuré (Wave ou PayDunya). PayDunya peut proposer Orange Money
@@ -75,18 +94,67 @@
       l'application (par exemple espèces, virement ou paiement mobile) sont enregistrés dans le compte de
       l'entreprise. À la date de cette version, aucun checkout Stripe n'est intégré.
     </p>
-
-    <h3>5. Vos droits</h3>
     <p style="color:var(--ink-soft);">
-      Vous pouvez à tout moment modifier vos informations depuis « Paramètres », ou supprimer l'ensemble
-      de vos données transactionnelles via la fonction de réinitialisation. Pour toute demande de
-      suppression complète de votre compte, contactez le <a href="support.html" style="color:var(--emerald); font-weight:600;">support technique</a>.
+      D'autres prestataires peuvent intervenir selon la configuration retenue : [À FOURNIR — H-02 liste
+      des prestataires activés : SMTP, Google OAuth, Sentry, CDN de polices, etc.]. Les catégories de
+      destinataires et les transferts éventuels vers d'autres pays sont à préciser :
+      [À FOURNIR — H-03 transferts et garanties].
     </p>
 
-    <h3>6. Cookies et stockage local</h3>
+    <h3>6. Durées de conservation</h3>
+    <p style="color:var(--ink-soft);">
+      Les durées définitives de conservation doivent être fixées selon le droit applicable et validées
+      avant publication. Les éléments techniques actuellement constatés sont indiqués à titre indicatif :
+    </p>
+    <ul style="color:var(--ink-soft);">
+      <li>Factures et écritures comptables : [À FOURNIR — C-01 durée légale de conservation applicable].</li>
+      <li>Compte fermé : [À FOURNIR — C-02 durée de conservation et sort des données].</li>
+      <li>Journaux serveur et erreurs : [À FOURNIR — C-03 durée de conservation].</li>
+      <li>Sauvegardes : [À FOURNIR — C-04 durée et lieu ; rétention technique par défaut actuelle : 14 jours].</li>
+      <li>File PDF et fichiers PDF temporaires : [À FOURNIR — C-05 durée de purge].</li>
+      <li>Jetons de réinitialisation du mot de passe : expiration technique actuelle après 30 minutes ;
+        autres jetons : [À FOURNIR — C-06 durées].</li>
+      <li>Données de paiement : [À FOURNIR — C-07 durée de conservation].</li>
+      <li>Mesure d'audience analytique : [À FOURNIR — C-08 durée retenue ; valeur technique par défaut
+        actuelle : 395 jours].</li>
+    </ul>
+
+    <h3>7. Vos droits</h3>
+    <p style="color:var(--ink-soft);">
+      Conformément au droit applicable [À FOURNIR — D-01 droit applicable], vous disposez de droits sur
+      vos données personnelles, notamment d'accès, de rectification, d'effacement, de limitation,
+      d'opposition et de portabilité lorsque ces droits s'appliquent. Vous pouvez à tout moment modifier
+      vos informations depuis « Paramètres », ou supprimer les données métier non protégées via la
+      fonction de réinitialisation ; celle-ci ne supprime pas votre compte et peut être refusée lorsque
+      des factures émises ou des écritures comptables doivent être conservées. Pour exercer vos droits ou
+      demander la clôture de votre compte, contactez [À FOURNIR — L-06 contact confidentialité] ou le
+      <a href="support.html" style="color:var(--emerald); font-weight:600;">support technique</a>. Délai de
+      réponse aux demandes : [À FOURNIR — D-02 délai]. Modalités de clôture, de suppression définitive et
+      sort des sauvegardes : [À FOURNIR — D-03 procédure].
+    </p>
+
+    <h3>8. Cookies et stockage local</h3>
     <p style="color:var(--ink-soft); margin-bottom:0;">
       L'application utilise le stockage local du navigateur pour conserver des informations de session et de profil. Le serveur peut également déposer un cookie de session HttpOnly, inaccessible aux scripts de la page. La version installable (PWA) peut mettre en cache certaines ressources nécessaires à son fonctionnement hors ligne.
-      Pour mesurer la fréquentation du service, certaines pages transmettent un identifiant aléatoire limité à l'onglet courant (sessionStorage) et le chemin de la page consultée, sans les paramètres d'URL. Le serveur transforme cet identifiant en empreinte HMAC avant stockage ; l'identifiant brut, l'adresse IP, l'adresse email et l'agent utilisateur ne sont pas enregistrés dans cette table analytique. Les sessions sont des estimations par onglet et non un décompte certifié de personnes physiques. La page d'administration est exclue de cette mesure. Cette collecte doit être validée au regard des obligations applicables et de la durée de conservation retenue avant mise en production.
+      Pour mesurer la fréquentation du service, certaines pages transmettent un identifiant aléatoire limité à l'onglet courant (sessionStorage) et le chemin de la page consultée, sans les paramètres d'URL. Le serveur transforme cet identifiant en empreinte HMAC avant stockage ; l'identifiant brut, l'adresse IP, l'adresse email et l'agent utilisateur ne sont pas enregistrés dans cette table analytique. Les sessions sont des estimations par onglet et non un décompte certifié de personnes physiques. La page d'administration est exclue de cette mesure. Cette collecte doit être validée au regard des obligations applicables et de la durée de conservation retenue avant mise en production : [À FOURNIR — base légale de la mesure d'audience] et [À FOURNIR — C-08 durée retenue]. L'inventaire complet des cookies, du stockage local, du service worker et des prestataires activés reste à confirmer : [À FOURNIR — inventaire des traceurs].
+    </p>
+
+    <h3>9. Sécurité</h3>
+    <p style="color:var(--ink-soft);">
+      Sunupilot met en œuvre des mesures techniques destinées à protéger vos données, notamment le
+      hachage des mots de passe, des jetons de session révocables, un cookie de session HttpOnly lorsque
+      le parcours l'utilise et un journal d'audit signé pour les événements sensibles. Ces mesures ne
+      constituent pas une garantie absolue de sécurité. Mesures complémentaires et durées des journaux de
+      sécurité : [À FOURNIR — C-03].
+    </p>
+
+    <h3>10. Modifications de la politique</h3>
+    <p style="color:var(--ink-soft); margin-bottom:0;">
+      Cette politique peut être mise à jour pour refléter l'évolution du service ou des obligations
+      applicables. La date de dernière mise à jour et la version applicables figurent en tête de cette
+      page : [À FOURNIR — M-06 date] et [À FOURNIR — M-07 version]. Toute modification substantielle
+      devra être portée à la connaissance des utilisateurs selon les modalités à valider :
+      [À FOURNIR — validation juridique : modalités d'information et de ré-acceptation éventuelle].
     </p>
   </div>
 </main>
