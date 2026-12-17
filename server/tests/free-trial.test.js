@@ -73,9 +73,9 @@ test('les inscriptions email et Google attribuent exactement quinze jours aux no
     'Une inscription email avec formule doit attribuer quinze jours.');
   assert.equal(googleRegistration.split(fifteenDayInterval).length - 1, 1,
     'Une création de compte Google avec formule doit attribuer quinze jours.');
-  assert.doesNotMatch(emailRegistration, /INTERVAL 15 DAY/,
+  assert.doesNotMatch(emailRegistration, /INTERVAL 7 DAY/,
     'L’inscription email ne doit plus réintroduire quinze jours.');
-  assert.doesNotMatch(googleRegistration, /INTERVAL 15 DAY/,
+  assert.doesNotMatch(googleRegistration, /INTERVAL 7 DAY/,
     'La création de compte Google ne doit plus réintroduire quinze jours.');
 });
 
