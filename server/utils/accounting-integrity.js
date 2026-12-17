@@ -35,8 +35,8 @@ function isoDay(value) {
 }
 
 // Une écriture reflète une opération réalisée : pas de date postérieure au jour courant (fuseau de l'entreprise).
-function assertNotFuture(date, timezone) {
-  if (isoDay(date) > localDateString(timezone || 'Africa/Dakar')) throw futureDateError();
+function assertNotFuture(date, timezone, now = new Date()) {
+  if (isoDay(date) > localDateString(timezone || 'Africa/Dakar', now)) throw futureDateError();
 }
 
 async function assertPeriodOpen(conn, userId, date) {
