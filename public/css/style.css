@@ -8941,9 +8941,17 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   text-align: left;
   font: inherit;
 }
-.nav-group-toggle:hover,
+.nav-group-toggle {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
 .nav-group-toggle:focus-visible { background: rgba(255,255,255,.055); color: #fff; }
 .nav-group-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Le survol n'existe pas au tactile : sans cette condition l'état reste collé après un appui. */
+@media (hover: hover) and (pointer: fine) {
+  .nav-group-toggle:hover { background: rgba(255,255,255,.055); color: #fff; }
+}
+.nav-group-toggle:active { background: rgba(255,255,255,.085); color: #fff; }
 .nav-group-toggle .nav-group-label {
   margin: 0;
   color: inherit;
@@ -8978,7 +8986,7 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
 }
 .sidebar.is-collapsed .nav-group-toggle:focus-visible .nav-group-short { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 900px) {
-  .nav-group-toggle { min-height: 42px; }
+  .nav-group-toggle { min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nav-group-chevron { transition: none; }
