@@ -37,7 +37,7 @@ La migration v26 ajoute seulement les tables et les triggers du registre. Elle n
 
 La migration v26 crée les tables du registre et les triggers d'immutabilité. Les routes HMAC et leurs tests couvrent actuellement les domaines suivants :
 
-- **Authentification et essais** : `auth.account.registered`, `auth.login.succeeded`, `auth.login.failed`, `auth.logout`, `subscription.trial_started` et `subscription.trial_expired` (essais Standard/Pro/Entreprise de 7 jours).
+- **Authentification et essais** : `auth.account.registered`, `auth.login.succeeded`, `auth.login.failed`, `auth.logout`, `subscription.trial_started` et `subscription.trial_expired` (essais Standard/Pro/Entreprise de 15 jours).
 - **Clients** : `client.created`, `client.updated`, `client.deleted`.
 - **Factures et encaissements** : `invoice.created` pour les factures émises (pas les devis) et `payment.received` pour les règlements reçus.
 - **Ventes et finances professionnelles** : `credit_note.created`, `credit_note.status_changed`, `deposit.created`, `deposit.received`, `refund.requested`, `refund.status_changed`, `payment_link.created`, `cash_register.created`, `cash_operation.created`.
