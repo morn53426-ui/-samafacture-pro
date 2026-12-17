@@ -158,6 +158,7 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
   let closeTransactionOpen = false;
   let postingTransactionOpen = false;
   let postingSettled = false;
+  let originalPostingQuery = null;
 
   try {
     // Reproduire l'ordre de verrouillage de POST /accounting/close-period :
@@ -173,6 +174,20 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
 
     await postingConn.beginTransaction();
     postingTransactionOpen = true;
+
+    // Observer précisément l'émission du verrou, plutôt que de dépendre d'un délai
+    // arbitraire qui pourrait devenir trop court sur un runner CI chargé.
+    let lockAttemptResolve;
+    const lockAttempted = new Promise(resolve => { lockAttemptResolve = resolve; });
+    originalPostingQuery = postingConn.query;
+    const boundOriginalQuery = originalPostingQuery.bind(postingConn);
+    postingConn.query = (sql, ...args) => {
+      if (String(sql).includes('SELECT id FROM users WHERE id = ? FOR UPDATE')) {
+        lockAttemptResolve();
+      }
+      return boundOriginalQuery(sql, ...args);
+    };
+
     const { postSystemEntry } = require('../routes/professionnel/shared');
     const posting = postSystemEntry(
       userId,
@@ -195,8 +210,14 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
       throw error;
     });
 
-    // La comptabilisation ne doit pas franchir le verrou détenu par la clôture.
-    await new Promise(resolve => setTimeout(resolve, 300));
+    // La requête a bien atteint le verrou, mais la clôture détient encore la ligne.
+    await Promise.race([
+      lockAttempted,
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error('Le traitement système n’a pas demandé le verrou entreprise attendu.')),
+        5000
+      ))
+    ]);
     assert.equal(postingSettled, false,
       'une écriture système doit attendre la transaction qui clôture la période');
 
@@ -214,6 +235,7 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
     assert.equal(stored.date_ecriture, '2026-05-01',
       'l’écriture système doit être décalée au premier jour ouvert après la clôture');
   } finally {
+    if (originalPostingQuery) postingConn.query = originalPostingQuery;
     if (closeTransactionOpen) await closeConn.rollback().catch(() => {});
     if (postingTransactionOpen) await postingConn.rollback().catch(() => {});
     closeConn.release();
