@@ -7,6 +7,11 @@ function round2(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
+function toCents(value) {
+  const amount = Number(value || 0);
+  return Number.isFinite(amount) ? Math.round((amount + Number.EPSILON) * 100) : NaN;
+}
+
 /**
  * Contre-passe la dernière écriture de cycle de vie d'une facture.
  * L'appelant doit déjà verrouiller la ligne facture avec SELECT ... FOR UPDATE
@@ -78,9 +83,12 @@ async function recordInvoiceAccountingTransition(conn, {
     throw new Error('La dernière écriture comptable ne contient pas assez de lignes pour être contre-passée.');
   }
 
-  const previousDebit = round2(lines.reduce((sum, line) => sum + Number(line.debit || 0), 0));
-  const previousCredit = round2(lines.reduce((sum, line) => sum + Number(line.credit || 0), 0));
-  if (Math.abs(previousDebit - previousCredit) > 0.01) {
+  // Les montants comptables sont stockés au centime : un écart d'un seul centime
+  // rend l'écriture non équilibrée et interdit sa contrepassation.
+  const previousDebitCents = lines.reduce((sum, line) => sum + toCents(line.debit), 0);
+  const previousCreditCents = lines.reduce((sum, line) => sum + toCents(line.credit), 0);
+  if (!Number.isSafeInteger(previousDebitCents) || !Number.isSafeInteger(previousCreditCents) ||
+      previousDebitCents !== previousCreditCents) {
     throw new Error('La dernière écriture comptable de la facture est déséquilibrée ; contrepassation refusée.');
   }
 
@@ -95,7 +103,7 @@ async function recordInvoiceAccountingTransition(conn, {
   }));
   const totalDebit = round2(reversalLines.reduce((sum, line) => sum + line.debit, 0));
   const totalCredit = round2(reversalLines.reduce((sum, line) => sum + line.credit, 0));
-  if (Math.abs(totalDebit - totalCredit) > 0.01) {
+  if (toCents(totalDebit) !== toCents(totalCredit)) {
     throw new Error('La contrepassation générée est déséquilibrée.');
   }
 

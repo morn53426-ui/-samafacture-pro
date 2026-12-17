@@ -297,6 +297,16 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
     .set('Authorization', 'Bearer ' + token);
   assert.equal(invalidPeriod.status, 400, invalidPeriod.text);
 
+  const invalidBalancePeriod = await request(app)
+    .get('/api/pro/accounting/trial-balance?from=2027-02-28&to=2027-01-01')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(invalidBalancePeriod.status, 400, invalidBalancePeriod.text);
+
+  const invalidLedgerPeriod = await request(app)
+    .get('/api/pro/accounting/ledger?compte_id=' + accountIds['411'] + '&from=2027-02-28&to=2027-01-01')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(invalidLedgerPeriod.status, 400, invalidLedgerPeriod.text);
+
   const other = await request(app)
     .post('/api/auth/register')
     .send({

@@ -170,7 +170,6 @@ async function postRefundAccountingEntry(conn, uid, actorId, payment, invoice, r
      ORDER BY l.id`,
     [uid, paymentEntry.id]
   );
-  const expectedAmount = Math.round(Number(payment.montant) * 100) / 100;
   const treasuryLine = originalLines.find(line =>
     ['521', '571'].includes(String(line.code)) &&
     Number(line.debit) > 0 && Number(line.credit) === 0
@@ -179,9 +178,12 @@ async function postRefundAccountingEntry(conn, uid, actorId, payment, invoice, r
     String(line.code) === '411' &&
     Number(line.credit) > 0 && Number(line.debit) === 0
   );
+  const expectedCents = accountingAmountToCents(payment.montant);
+  const treasuryCents = accountingAmountToCents(treasuryLine && treasuryLine.debit);
+  const customerCents = accountingAmountToCents(customerLine && customerLine.credit);
   if (originalLines.length !== 2 || !treasuryLine || !customerLine ||
-      Math.abs(Number(treasuryLine.debit) - expectedAmount) > 0.01 ||
-      Math.abs(Number(customerLine.credit) - expectedAmount) > 0.01 ||
+      expectedCents === null || expectedCents <= 0n ||
+      treasuryCents !== expectedCents || customerCents !== expectedCents ||
       !['BQ', 'CA'].includes(paymentEntry.journal_code)) {
     const error = new Error('L’écriture d’origine ne présente pas les deux lignes attendues (trésorerie et client). Le remboursement est bloqué pour éviter une contrepassation incorrecte.');
     error.status = 409;
@@ -189,13 +191,14 @@ async function postRefundAccountingEntry(conn, uid, actorId, payment, invoice, r
     throw error;
   }
 
-  const refundAmount = Math.round(Number(refund.montant) * 100) / 100;
-  if (!Number.isFinite(refundAmount) || refundAmount <= 0 || refundAmount > expectedAmount + 0.001) {
+  const refundCents = accountingAmountToCents(refund.montant);
+  if (refundCents === null || refundCents <= 0n || refundCents > expectedCents) {
     const error = new Error('Le montant du remboursement ne correspond pas à un montant valide du paiement d’origine.');
     error.status = 409;
     error.code = 'MONTANT_REMBOURSEMENT_INVALIDE';
     throw error;
   }
+  const refundAmount = Number(refundCents) / 100;
 
   return postSystemEntry(
     uid,
@@ -634,8 +637,8 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
   const ownsConnection = !existingConnection;
   const conn = existingConnection || await pool.getConnection();
   try {
-    await ensureAccountingDefaults(uid, conn);
     if (ownsConnection) await conn.beginTransaction();
+    await ensureAccountingDefaults(uid, conn);
 
     if (sourceType === 'facture') {
       // Verrou commun avec DELETE /factures/:id : aucun posting ne peut se créer
@@ -662,12 +665,23 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
         err.code = 'DEPENSE_NON_COMPTABILISABLE';
         throw err;
       }
-      const expectedAmount = Number(expense.montant);
-      const debitAmount = lines.reduce((sum, line) => sum + Number(line.debit || 0), 0);
-      const creditAmount = lines.reduce((sum, line) => sum + Number(line.credit || 0), 0);
+      const expectedCents = accountingAmountToCents(expense.montant);
+      let debitCents = 0n;
+      let creditCents = 0n;
+      let lineAmountsValid = true;
+      for (const line of lines) {
+        const lineDebit = accountingAmountToCents(line.debit || 0);
+        const lineCredit = accountingAmountToCents(line.credit || 0);
+        if (lineDebit === null || lineCredit === null) {
+          lineAmountsValid = false;
+          break;
+        }
+        debitCents += lineDebit;
+        creditCents += lineCredit;
+      }
       const expectedLabel = expense.categorie || expense.libelle;
-      if (Math.abs(debitAmount - expectedAmount) > 0.01 ||
-          Math.abs(creditAmount - expectedAmount) > 0.01 ||
+      if (!lineAmountsValid || expectedCents === null ||
+          debitCents !== expectedCents || creditCents !== expectedCents ||
           String(date).slice(0, 10) !== String(expense.date_depense).slice(0, 10) ||
           label !== 'Dépense ' + expense.libelle ||
           lines[0]?.libelle !== expectedLabel) {

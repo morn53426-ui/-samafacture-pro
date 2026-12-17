@@ -294,6 +294,7 @@ router.get('/accounting/trial-balance', async (req, res, next) => {
     await ensureAccountingDefaults(owner(req));
     const from = optionalIsoDate(req.query.from), to = optionalIsoDate(req.query.to);
     if (from === undefined || to === undefined) return res.status(400).json({ error: 'Période invalide.' });
+    if (from && to && from > to) return res.status(400).json({ error: 'Période invalide.' });
     let filters = ' AND e.statut = ?'; const params = [owner(req), 'validee'];
     if (from) { filters += ' AND e.date_ecriture >= ?'; params.push(from); }
     if (to) { filters += ' AND e.date_ecriture <= ?'; params.push(to); }
@@ -310,7 +311,7 @@ router.get('/accounting/trial-balance', async (req, res, next) => {
     );
     const totalDebit = rows.reduce((sum,row)=>sum+Number(row.total_debit),0);
     const totalCredit = rows.reduce((sum,row)=>sum+Number(row.total_credit),0);
-    res.json({ balance: rows, total_debit: totalDebit, total_credit: totalCredit, equilibree: Math.abs(totalDebit-totalCredit) <= 0.01, periode: { from: from || null, to: to || null } });
+    res.json({ balance: rows, total_debit: totalDebit, total_credit: totalCredit, equilibree: Math.round(totalDebit * 100) === Math.round(totalCredit * 100), periode: { from: from || null, to: to || null } });
   } catch (err) { next(err); }
 });
 
@@ -344,6 +345,7 @@ router.get('/accounting/ledger', async (req, res, next) => {
     if (!accountRows.length) return res.status(404).json({ error: 'Compte introuvable.' });
     const from = optionalIsoDate(req.query.from), to = optionalIsoDate(req.query.to);
     if (from === undefined || to === undefined) return res.status(400).json({ error: 'Période invalide.' });
+    if (from && to && from > to) return res.status(400).json({ error: 'Période invalide.' });
     const filters = [], params = [owner(req), accountIdValue];
     if (from) { filters.push('e.date_ecriture >= ?'); params.push(from); }
     if (to) { filters.push('e.date_ecriture <= ?'); params.push(to); }
