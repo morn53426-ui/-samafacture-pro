@@ -19,10 +19,24 @@ const {
   STREAM_KEY
 } = require('../pdf-queue');
 const { processPdfQueueEntry } = require('../pdf-worker-job');
+const {
+  resolveHeartbeatFile,
+  writeHeartbeat,
+  removeHeartbeat
+} = require('../pdf-worker-health');
 
 let stopping = false;
 let cleaning = false;
 const consumerName = os.hostname() + '-' + process.pid + '-' + crypto.randomUUID();
+const heartbeatFile = resolveHeartbeatFile();
+
+async function markAlive() {
+  try {
+    await writeHeartbeat(heartbeatFile);
+  } catch (err) {
+    console.warn('Battement de cœur du worker PDF non enregistré :', err.message);
+  }
+}
 
 async function nettoyerFichiersPdfExpires() {
   const result = await cleanupExpiredPdfFiles();
@@ -52,6 +66,7 @@ async function processJob(entry, redis) {
 async function cleanup(exitCode = 0) {
   if (cleaning) return;
   cleaning = true;
+  await removeHeartbeat(heartbeatFile).catch(() => {});
   await closeBrowser().catch(() => {});
   await closeRedis().catch(() => {});
   await pool.end().catch(() => {});
@@ -59,6 +74,9 @@ async function cleanup(exitCode = 0) {
 }
 
 async function main() {
+  // Un battement de cœur laissé par une exécution précédente ne doit pas faire
+  // passer ce nouveau processus pour sain avant sa véritable initialisation.
+  await removeHeartbeat(heartbeatFile).catch(() => {});
   // L'application initialise le schéma avant d'être déclarée healthy par Compose.
   // Le worker PDF vérifie uniquement MySQL et ne lance pas les migrations en concurrence.
   await waitForDatabase(pool, {
@@ -87,10 +105,18 @@ async function main() {
   }, 15 * 60 * 1000);
   pdfCleanupTimer.unref();
   console.log('Worker PDF prêt — stream=' + STREAM_KEY + ', consumer=' + consumerName);
+  await markAlive();
 
   while (!stopping) {
     const entry = await claimNextPdfJob(redis, consumerName);
-    if (entry) await processJob(entry, redis);
+    if (entry) {
+      // Le traitement d'un PDF peut durer plusieurs dizaines de secondes : le
+      // battement est rafraîchi avant et après pour distinguer un travail long
+      // d'un worker bloqué sur Redis ou sur le navigateur.
+      await markAlive();
+      await processJob(entry, redis);
+    }
+    await markAlive();
   }
 }
 
