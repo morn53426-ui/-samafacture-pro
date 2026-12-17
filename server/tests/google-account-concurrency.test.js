@@ -180,7 +180,7 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     const startMetadata = typeof started[0].metadata_json === 'string'
       ? JSON.parse(started[0].metadata_json)
       : started[0].metadata_json;
-    assert.equal(startMetadata.duration_days, 7);
+    assert.equal(startMetadata.duration_days, 15);
     assert.equal(startMetadata.trial_plan, 'pro');
 
     await pool.query(
