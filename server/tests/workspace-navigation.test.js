@@ -216,6 +216,9 @@ describe('Navigation et structure des pages métier', () => {
 
   test('l’espace professionnel résout les permissions avant les lectures métier', () => {
     const html = readPage('professionnel.html');
+    assert.match(html, /let activePermissions = \[\];/,
+      'Aucune permission ne doit être accordée avant la résolution du tenant actif.');
+    const html = readPage('professionnel.html');
     const start = html.indexOf('async function loadWorkspace()');
     const end = html.indexOf('async function copyPaymentLink()', start);
     assert.ok(start >= 0 && end > start, 'Le chargement de l’espace professionnel doit être présent.');
