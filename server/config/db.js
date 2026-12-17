@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 28;
+const CURRENT_SCHEMA_VERSION = 29;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -594,6 +594,28 @@ async function runMigrations(conn) {
     .map(statement => statement.trim())
     .filter(Boolean);
   for (const statement of auditLedgerStatements) {
+    const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
+    if (triggerMatch) {
+      const [existingTriggers] = await conn.query(
+        'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1',
+        [triggerMatch[1]]
+      );
+      if (existingTriggers.length) continue;
+    }
+    await conn.query(statement);
+  }
+
+  // v29 : intégrité comptable (numérotation continue, clôture, contrepassation, immutabilité SQL). Additive.
+  const accountingIntegrityPath = path.join(__dirname, '..', 'database', 'migrations', '016_compta_integrite.sql');
+  const accountingIntegritySql = fs.readFileSync(accountingIntegrityPath, 'utf8');
+  const accountingIntegrityStatements = accountingIntegritySql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of accountingIntegrityStatements) {
     const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
     if (triggerMatch) {
       const [existingTriggers] = await conn.query(
