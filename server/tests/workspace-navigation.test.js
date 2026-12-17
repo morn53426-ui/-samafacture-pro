@@ -163,6 +163,16 @@ describe('Navigation et structure des pages métier', () => {
     }
     assert.ok(html.includes("Api.get('/pro/team/companies')"),
       'La page doit récupérer les permissions du tenant avant de charger la comptabilité.');
+    assert.match(html, /applyAccountingPermissions\(\);\s*async function initializeAccountingAccess\(\)/,
+      'La page doit masquer les panneaux immédiatement avant la lecture asynchrone des permissions.');
+    assert.ok(html.indexOf('applyAccountingPermissions();') < html.indexOf("Api.get('/pro/team/companies')"),
+      'Aucune vue comptable ne doit rester affichée pendant la résolution des droits.');
+    assert.ok(html.includes("document.querySelector('.accounting-access-denied')?.remove()"),
+      'Le message d’accès restreint doit disparaître lorsque la lecture comptable est autorisée.');
+    assert.ok(html.includes("const activeView=document.querySelector('.workspace-module-nav a[data-accounting-view-link][aria-current=\"page\"]')?.dataset.accountingViewLink||'overview'"),
+      'La vue précédemment sélectionnée doit être restaurée après validation des droits.');
+    assert.ok(html.includes("panel.hidden=panel.dataset.accountingPanel!==activeView"),
+      'La restauration doit conserver une seule vue comptable visible.');
     assert.ok(html.includes('function applyAccountingPermissions()'),
       'La page doit masquer les vues comptables sans droit de consultation.');
     assert.ok(html.includes("canAccounting('accounting.write')"),
@@ -201,6 +211,52 @@ describe('Navigation et structure des pages métier', () => {
       assert.ok(links.includes(id), 'Le module ' + id + ' doit rester accessible.');
       assert.ok(html.includes('data-professional-panel="' + id + '"'), 'Le panneau ' + id + ' doit être conservé.');
     }
+  });
+
+
+  test('l’espace professionnel résout les permissions avant les lectures métier', () => {
+    const html = readPage('professionnel.html');
+    assert.match(html, /let activePermissions = \[\];/,
+      'Aucune permission ne doit être accordée avant la résolution du tenant actif.');
+    const start = html.indexOf('async function loadWorkspace()');
+    const end = html.indexOf('async function copyPaymentLink()', start);
+    assert.ok(start >= 0 && end > start, 'Le chargement de l’espace professionnel doit être présent.');
+    const loader = html.slice(start, end);
+    const failClosed = loader.indexOf('activePermissions = [];');
+    const firstPermissionApply = loader.indexOf('applyModulePermissions();');
+    const permissionLookup = loader.indexOf("Api.get('/pro/team/companies')");
+    const businessRequests = loader.indexOf('const results = await Promise.all');
+    assert.ok(failClosed >= 0 && firstPermissionApply > failClosed && firstPermissionApply < permissionLookup,
+      'L’interface doit masquer les actions avant de récupérer les permissions.');
+    assert.ok(permissionLookup >= 0 && permissionLookup < businessRequests,
+      'Les permissions doivent être résolues avant les requêtes métier.');
+    assert.match(loader, /activePermissions = Array\.isArray\(companies\.permissions\) \? companies\.permissions : \[\]/,
+      'Une réponse sans permissions valides doit rester fermée par défaut.');
+    for (const permission of [
+      'sales.read', 'payments.read', 'team.read', 'cash.read', 'documents.read',
+      'automations.read', 'integrations.read', 'clients.read', 'invoices.read'
+    ]) {
+      assert.ok(loader.includes("getIfAllowed('" + permission + "'"),
+        'Les chargements doivent être conditionnés par ' + permission + '.');
+    }
+    const dynamicListsRendered = loader.indexOf("setList('webhooks-list'");
+    const permissionsReapplied = loader.lastIndexOf('applyModulePermissions();');
+    assert.ok(dynamicListsRendered >= 0 && permissionsReapplied > dynamicListsRendered,
+      'Les permissions doivent être réappliquées après le rendu des listes d’actions dynamiques.');
+  });
+
+  test('les commutateurs d’automatisation sont réservés aux rôles avec automations.manage', () => {
+    const html = readPage('professionnel.html');
+    const start = html.indexOf('function applyModulePermissions()');
+    const end = html.indexOf("el('audit-filters')", start);
+    assert.ok(start >= 0 && end > start, 'Le contrôle des permissions des modules doit être présent.');
+    const permissions = html.slice(start, end);
+    assert.match(permissions, /if \(!can\('automations\.manage'\)\)/,
+      'La liste des automatisations doit distinguer lecture et modification.');
+    assert.match(permissions, /#automations-list \.pro-switch, #automations-list button/,
+      'Les commutateurs et boutons générés doivent être masqués sans droit de gestion.');
+    assert.match(permissions, /control\.disabled = true/,
+      'Les contrôles dynamiques sans permission doivent également être désactivés.');
   });
 
   test('la synthèse OHADA affiche une évolution mensuelle issue des écritures réelles', () => {
