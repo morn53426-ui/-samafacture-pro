@@ -112,6 +112,22 @@ describe('Navigation et structure des pages métier', () => {
     assert.match(sidebarStyles, /\.nav-group-items\[hidden\]/);
   });
 
+  test('les groupes de navigation respectent le tactile : survol conditionné, retour d’appui, cible de 44 px', () => {
+    // Aucune règle :hover nue sur le bouton de groupe, sinon l'état reste collé après un appui tactile.
+    const bareHover = sidebarStyles.split('\n').filter(line =>
+      /^\.nav-group-toggle:hover/.test(line));
+    assert.deepEqual(bareHover, [], 'Le survol des groupes doit être dans (hover: hover) and (pointer: fine).');
+    assert.match(sidebarStyles,
+      /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.nav-group-toggle:hover/);
+    assert.match(sidebarStyles, /\.nav-group-toggle:active/);
+    assert.match(sidebarStyles, /\.nav-group-toggle\s*\{[^}]*-webkit-tap-highlight-color: transparent/);
+    assert.match(sidebarStyles,
+      /@media \(max-width: 900px\)\s*\{\s*\.nav-group-toggle\s*\{\s*min-height: 44px/);
+    assert.match(sidebarStyles, /\.nav-group-toggle:focus-visible/);
+    assert.match(sidebarStyles,
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.nav-group-chevron\s*\{\s*transition: none/);
+  });
+
   test('Paramètres reste actif sur son URL historique sans paramètre de vue', () => {
     assert.ok(sidebarScript.includes("targetFile === 'parametres.html' && item.id === 'pro-settings'"),
       'Le lien Paramètres généraux doit être la cible de compatibilité.');
