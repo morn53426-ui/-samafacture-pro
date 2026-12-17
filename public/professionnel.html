@@ -494,7 +494,8 @@ async function downloadAuditExport(format) {
   }
 }
 
-let activePermissions = ['*'];
+// État initial fermé : aucune permission n'est accordée avant lecture du tenant actif.
+let activePermissions = [];
 function can(permission) {
   const implied = {
     'clients.read':'clients.write', 'products.read':'products.write',
