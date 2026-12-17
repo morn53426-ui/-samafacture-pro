@@ -231,3 +231,17 @@ test('une clôture concurrente est sérialisée avec les écritures système', a
     postingConn.release();
   }
 });
+
+test('une écriture manuelle ou une contrepassation datée dans le futur est refusée, la date du jour est acceptée', async () => {
+  const tomorrow = new Date(Date.now() + 36 * 3600 * 1000).toISOString().slice(0, 10);
+  const future = await post('/accounting/entries', entryBody(tomorrow));
+  assert.equal(future.status, 400, future.text);
+  assert.equal(future.body.code, 'DATE_FUTURE');
+
+  const today = await post('/accounting/entries', entryBody(new Date().toISOString().slice(0, 10)));
+  assert.equal(today.status, 201, today.text);
+
+  const reverseFuture = await post('/accounting/entries/' + today.body.id + '/reverse', { motif: 'Test date future', date_ecriture: tomorrow });
+  assert.equal(reverseFuture.status, 400, reverseFuture.text);
+  assert.equal(reverseFuture.body.code, 'DATE_FUTURE');
+});

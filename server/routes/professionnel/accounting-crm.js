@@ -4,7 +4,7 @@ const { isSmtpConfigured, sendMail } = require('../../config/mailer');
 const { pool } = require('../../config/db');
 const { appendAuditEvent } = require('../../utils/audit-ledger');
 const { localDateString } = require('../../utils/local-date');
-const { allocateEntryNumber, assertPeriodOpen, getClosedThrough } = require('../../utils/accounting-integrity');
+const { allocateEntryNumber, assertNotFuture, assertPeriodOpen, getClosedThrough } = require('../../utils/accounting-integrity');
 const {
   ACCOUNTING_SALE_MAPPING_KEYS,
   accountingAmountToCents,
@@ -237,13 +237,14 @@ router.post('/accounting/entries', async (req, res, next) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
     // Les écritures manuelles sont elles aussi un historique qui fige la devise.
-    const [[account]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [uid]);
+    const [[account]] = await conn.query('SELECT id, fuseau_horaire FROM users WHERE id = ? FOR UPDATE', [uid]);
     if (!account) { await conn.rollback(); return res.status(404).json({ error: 'Entreprise introuvable.' }); }
     const [journalRows] = await conn.query('SELECT id, code FROM pro_compta_journaux WHERE id = ? AND user_id = ? AND actif = 1', [req.body.journal_id, uid]);
     if (!journalRows.length) { await conn.rollback(); return res.status(400).json({ error: 'Journal invalide.' }); }
     const ids = [...new Set(clean.map(line => line.account))];
     const [accounts] = await conn.query(`SELECT id FROM pro_compta_comptes WHERE user_id = ? AND actif = 1 AND id IN (${ids.map(() => '?').join(',')})`, [uid, ...ids]);
     if (accounts.length !== ids.length) { await conn.rollback(); return res.status(400).json({ error: 'Un compte comptable ne appartient pas à cette entreprise ou est inactif.' }); }
+    assertNotFuture(date, account.fuseau_horaire);
     await assertPeriodOpen(conn, uid, date);
     const numero = await allocateEntryNumber(conn, uid, req.body.journal_id, date);
     const [entry] = await conn.query(
@@ -279,6 +280,7 @@ router.post('/accounting/entries', async (req, res, next) => {
   } catch (err) {
     if (conn) await conn.rollback();
     if (err.code === 'PERIODE_CLOTUREE') return res.status(409).json({ error: err.message, code: err.code });
+    if (err.code === 'DATE_FUTURE') return res.status(400).json({ error: err.message, code: err.code });
     next(err);
   } finally { if (conn) conn.release(); }
 });
@@ -364,6 +366,7 @@ router.post('/accounting/entries/:id/reverse', async (req, res, next) => {
       ? localDateString(account.fuseau_horaire || 'Africa/Dakar')
       : optionalIsoDate(req.body.date_ecriture);
     if (!requestedDate) { await conn.rollback(); return res.status(400).json({ error: 'Date de contrepassation invalide.' }); }
+    assertNotFuture(requestedDate, account.fuseau_horaire);
     await assertPeriodOpen(conn, uid, requestedDate);
     const numero = await allocateEntryNumber(conn, uid, original.journal_id, requestedDate);
     const label = ('Contrepassation de ' + original.numero + ' — ' + motif).slice(0, 255);
@@ -392,6 +395,7 @@ router.post('/accounting/entries/:id/reverse', async (req, res, next) => {
   } catch (err) {
     if (conn) await conn.rollback();
     if (err.code === 'PERIODE_CLOTUREE') return res.status(409).json({ error: err.message, code: err.code });
+    if (err.code === 'DATE_FUTURE') return res.status(400).json({ error: err.message, code: err.code });
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Cette écriture est déjà contrepassée.', code: 'DEJA_CONTREPASSEE' });
     next(err);
   } finally { if (conn) conn.release(); }
