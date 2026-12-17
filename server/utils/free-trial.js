@@ -1,7 +1,7 @@
 'use strict';
 
 // Durée unique de tout nouvel essai gratuit Standard, Pro et Enterprise : 7 jours.
-const TRIAL_DAYS = 7;
+const TRIAL_DAYS = 15;
 const TRIAL_DURATION_MS = TRIAL_DAYS * 24 * 60 * 60 * 1000;
 const TRIAL_PLANS = Object.freeze(['starter', 'pro', 'entreprise']);
 
