@@ -179,6 +179,15 @@ describe('Navigation et structure des pages métier', () => {
       'La page doit distinguer les droits de consultation et de modification.');
     assert.ok(html.includes("canWriteAccounting?Api.get('/pro/payments')"),
       'Les API annexes de paiement ne doivent être chargées que pour un rôle autorisé à modifier la comptabilité.');
+    assert.ok(html.includes('id="accounting-period-panel"'), 'La vue d’ensemble doit afficher la période comptable.');
+    assert.ok(html.includes("Api.get('/pro/accounting/period')"), 'La dernière date clôturée doit être chargée depuis l’API.');
+    assert.ok(html.includes("Api.post('/pro/accounting/close-period'"), 'La clôture doit appeler l’API métier dédiée.');
+    assert.match(html, /const canClose=canAccounting\('accounting\.close'\)/,
+      'La clôture doit utiliser une permission distincte de accounting.write.');
+    assert.match(html, /closeForm\.hidden=!canClose/,
+      'Le formulaire de clôture doit rester masqué sans permission explicite.');
+    assert.match(html, /if\(!canAccounting\('accounting\.close'\)\)/,
+      'Le gestionnaire de formulaire doit refuser une action sans accounting.close.');
   });
   test('l’espace professionnel relie les domaines aux modules OHADA et Achats existants', () => {
     const html = readPage('professionnel.html');
