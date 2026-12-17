@@ -2,6 +2,7 @@
 
 const crypto = require('crypto');
 const { localDateString } = require('../utils/local-date');
+const { allocateEntryNumber, firstOpenDate } = require('../utils/accounting-integrity');
 
 function round2(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
@@ -103,7 +104,7 @@ async function recordInvoiceAccountingTransition(conn, {
     'SELECT fuseau_horaire FROM users WHERE id = ? LIMIT 1',
     [userId]
   );
-  const date = localDateString(account?.fuseau_horaire || 'Africa/Dakar');
+  const date = await firstOpenDate(conn, userId, localDateString(account?.fuseau_horaire || 'Africa/Dakar'));
   const eventLabel = transition === 'annulation'
     ? 'Contrepassation annulation facture '
     : 'Contrepassation réactivation facture ';
@@ -116,8 +117,7 @@ async function recordInvoiceAccountingTransition(conn, {
     [userId, invoice.id, transition, previousEntry.id]
   );
   const eventId = eventResult.insertId;
-  const numero = 'ECR-' + new Date().getFullYear() + '-' +
-    crypto.randomBytes(4).toString('hex').toUpperCase();
+  const numero = await allocateEntryNumber(conn, userId, previousEntry.journal_id, date);
 
   const [entryResult] = await conn.query(
     "INSERT INTO pro_compta_ecritures (user_id, journal_id, numero, date_ecriture, reference, libelle, source_type, source_id, statut, total_debit, total_credit, acteur_user_id, validee_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'validee', ?, ?, ?, NOW())",

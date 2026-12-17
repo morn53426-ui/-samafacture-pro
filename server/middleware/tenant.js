@@ -120,6 +120,7 @@ function permissionForRequest(req) {
     if (path.startsWith('/automations')) return method === 'GET' ? 'automations.read' : 'automations.manage';
     if (path.startsWith('/crm')) return method === 'GET' ? 'crm.read' : 'crm.write';
     if (path.startsWith('/localization')) return method === 'GET' ? 'localization.read' : 'localization.write';
+    if (path.startsWith('/accounting/close-period')) return 'accounting.close';
     if (path.startsWith('/accounting')) return method === 'GET' ? 'accounting.read' : 'accounting.write';
     if (path.startsWith('/suppliers')) return method === 'GET' ? 'purchasing.read' : 'purchasing.write';
     if (path.startsWith('/purchase-orders')) {
@@ -173,4 +174,4 @@ function requirePermission(req, res, next) {
   return res.status(403).json({ error: 'Cette action n’est pas autorisée pour votre rôle.' });
 }
 
-module.exports = { resolveTenant, requirePermission, ROLE_PERMISSIONS };
+module.exports = { resolveTenant, requirePermission, permissionForRequest, ROLE_PERMISSIONS };
