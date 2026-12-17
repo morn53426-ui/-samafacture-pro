@@ -105,8 +105,8 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
       [checkout.user_id, checkout.facture_id]
     );
     await conn.query(
-      "UPDATE pro_invoice_checkouts SET statut = 'payee', paiement_id = ?, paid_at = NOW(), updated_at = NOW() WHERE id = ?",
-      [paymentRows[0].id, checkout.id]
+      "UPDATE pro_invoice_checkouts SET statut = 'payee', paiement_id = ?, paid_at = NOW(), updated_at = NOW() WHERE id = ? AND user_id = ?",
+      [paymentRows[0].id, checkout.id, checkout.user_id]
     );
     if (eventId) {
       await conn.query(
