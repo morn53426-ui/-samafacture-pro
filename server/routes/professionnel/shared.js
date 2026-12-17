@@ -638,6 +638,15 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
     await ensureAccountingDefaults(uid, conn);
     if (ownsConnection) await conn.beginTransaction();
 
+    // Sérialiser les écritures système avec la clôture de période : la route de
+    // clôture verrouille la même ligne users. Sans ce verrou, une écriture pouvait
+    // lire l'ancienne période pendant qu'une clôture concurrente était validée.
+    const [tenantRows] = await conn.query(
+      'SELECT id FROM users WHERE id = ? FOR UPDATE',
+      [uid]
+    );
+    if (!tenantRows.length) throw new Error('Entreprise introuvable pour la comptabilisation.');
+
     if (sourceType === 'facture') {
       // Verrou commun avec DELETE /factures/:id : aucun posting ne peut se créer
       // après une vérification d'absence d'historique suivie d'une suppression.
