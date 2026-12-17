@@ -12,15 +12,40 @@ const ROLE_PERMISSIONS = {
   lecture_seule: ['dashboard.read', 'clients.read', 'products.read', 'invoices.read', 'payments.read', 'expenses.read', 'reports.read', 'documents.read', 'sales.read', 'cash.read', 'team.read']
 };
 
+// Liste blanche des permissions réellement contrôlées par l'API. Toute valeur
+// inconnue, mal formée ou non textuelle est écartée (fail-closed).
+const ALLOWED_PERMISSIONS = new Set([
+  'dashboard.read', 'clients.read', 'clients.write', 'products.read', 'products.write',
+  'invoices.read', 'invoices.write', 'payments.read', 'payments.write',
+  'expenses.read', 'expenses.write', 'reports.read', 'documents.read', 'documents.write',
+  'sales.read', 'sales.write', 'cash.read', 'cash.write', 'team.read', 'team.manage',
+  'integrations.read', 'integrations.manage', 'automations.read', 'automations.manage',
+  'purchasing.read', 'purchasing.write', 'inventory.read', 'inventory.write',
+  'accounting.read', 'accounting.write', 'crm.read', 'crm.write',
+  'localization.read', 'localization.write', 'audit.read', 'audit.export'
+]);
+
+function sanitizePermissionList(list) {
+  return [...new Set(list.filter(p => typeof p === 'string' && ALLOWED_PERMISSIONS.has(p)))];
+}
+
 function parsePermissions(value, role) {
-  if (Array.isArray(value)) return value;
+  // Aucune permission explicite enregistrée : on applique les droits par défaut
+  // du rôle uniquement si ce rôle est connu. Un rôle inconnu n'obtient rien.
+  if (value === null || value === undefined || value === '') {
+    const rolePermissions = typeof role === 'string' ? ROLE_PERMISSIONS[role] : null;
+    return Array.isArray(rolePermissions) ? [...rolePermissions] : [];
+  }
+  let parsed = value;
   if (typeof value === 'string') {
     try {
-      const parsed = JSON.parse(value);
-      if (Array.isArray(parsed)) return parsed;
-    } catch (_) {}
+      parsed = JSON.parse(value);
+    } catch (_) {
+      return [];
+    }
   }
-  return ROLE_PERMISSIONS[role] || ROLE_PERMISSIONS.lecture_seule;
+  if (!Array.isArray(parsed)) return [];
+  return sanitizePermissionList(parsed);
 }
 
 async function resolveTenant(req, res, next) {
@@ -165,12 +190,17 @@ function requirePermission(req, res, next) {
     'localization.read': 'localization.write'
   };
   const requiredPermissions = Array.isArray(permission) ? permission : [permission];
-  const allowed = requiredPermissions.every(required => (
-    !required || req.permissions.includes('*') || req.permissions.includes(required) ||
-    (writeImpliesRead[required] && req.permissions.includes(writeImpliesRead[required]))
-  ));
+  const grantedPermissions = Array.isArray(req.permissions)
+    ? req.permissions.filter(p => typeof p === 'string')
+    : [];
+  const allowed = requiredPermissions.every(required => {
+    if (required === null) return true;
+    if (typeof required !== 'string' || !required) return false;
+    return grantedPermissions.includes('*') || grantedPermissions.includes(required) ||
+      (writeImpliesRead[required] && grantedPermissions.includes(writeImpliesRead[required]));
+  });
   if (allowed) return next();
   return res.status(403).json({ error: 'Cette action n’est pas autorisée pour votre rôle.' });
 }
 
-module.exports = { resolveTenant, requirePermission, ROLE_PERMISSIONS };
+module.exports = { resolveTenant, requirePermission, ROLE_PERMISSIONS, parsePermissions };
