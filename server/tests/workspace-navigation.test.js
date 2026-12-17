@@ -260,6 +260,59 @@ describe('Navigation et structure des pages métier', () => {
       'Les contrôles dynamiques sans permission doivent également être désactivés.');
   });
 
+
+  test('Achats & stocks charge chaque domaine après résolution de ses permissions', () => {
+    const html = readPage('achats.html');
+    const start = html.indexOf('async function loadAll()');
+    const end = html.indexOf("$('supplier-form').addEventListener", start);
+    assert.ok(start >= 0 && end > start, 'Le chargement des achats doit être présent.');
+    const loader = html.slice(start, end);
+    const permissions = loader.indexOf("Api.get('/pro/team/companies')");
+    const reads = loader.indexOf('const results=await Promise.all');
+    assert.ok(permissions >= 0 && reads > permissions,
+      'Les permissions du tenant doivent précéder les lectures d’achats et de stocks.');
+    for (const permission of ['purchasing.read', 'products.read', 'inventory.read']) {
+      assert.ok(loader.includes("getIfAllowed('" + permission + "'"),
+        'Les lectures doivent être filtrées par ' + permission + '.');
+    }
+    assert.match(html, /setHidden\('supplier-form',!can\('purchasing\.write'\)\)/);
+    assert.match(html, /setHidden\('adjustment-form',!can\('inventory\.write'\)\)/);
+    assert.match(html, /setHidden\('buying-adjustments',!can\('inventory\.write'\)\|\|!can\('products\.read'\)\)/);
+    assert.match(html, /can\('purchasing\.write'\)&&can\('products\.read'\)/);
+    assert.match(html, /if\(!can\('purchasing\.write'\)\)return/);
+    assert.match(html, /if\(!can\('inventory\.write'\)\)return/);
+  });
+
+  test('Automatisations distingue consultation et gestion des règles', () => {
+    const html = readPage('automatisations.html');
+    const start = html.indexOf('async function load()');
+    const end = html.indexOf("$('automation-form').addEventListener", start);
+    assert.ok(start >= 0 && end > start, 'Le chargement des automatisations doit être présent.');
+    const loader = html.slice(start, end);
+    const permissionLookup = loader.indexOf("Api.get('/pro/team/companies')");
+    const automationRead = loader.indexOf("Api.get('/pro/automations')");
+    assert.ok(permissionLookup >= 0 && automationRead > permissionLookup,
+      'Les permissions doivent être récupérées avant le registre des automatisations.');
+    assert.match(html, /\$\('automation-create-section'\)\.hidden=!canManage/);
+    assert.match(html, /if\(!can\('automations\.manage'\)\)return/);
+    assert.match(html, /can\('automations\.manage'\)\?/,
+      'Les actions d’activation et de suppression doivent être réservées à la gestion.');
+  });
+
+  test('Paiements professionnels sépare les droits de configuration marchand et de checkout', () => {
+    const html = readPage('paiements-professionnels.html');
+    const start = html.indexOf('async function initializePaymentWorkspace()');
+    const end = html.indexOf('initializePaymentWorkspace().catch', start);
+    assert.ok(start >= 0 && end > start, 'L’initialisation des paiements doit être présente.');
+    const init = html.slice(start, end);
+    assert.ok(init.indexOf("Api.get('/pro/team/companies')") < init.indexOf('Promise.all'),
+      'Les permissions doivent précéder le chargement des comptes marchands et des factures.');
+    assert.match(html, /can\('integrations\.manage'\)/);
+    assert.match(html, /canCheckout=can\('invoices\.read'\)&&can\('payments\.write'\)/);
+    assert.match(html, /if\(!can\('integrations\.manage'\)\)return/);
+    assert.match(html, /if\(!can\('payments\.write'\)\|\|!can\('invoices\.read'\)\)return/);
+  });
+
   test('la synthèse OHADA affiche une évolution mensuelle issue des écritures réelles', () => {
     const html = readPage('comptabilite.html');
     assert.match(html, /id="accounting-evolution-chart"/);
@@ -274,6 +327,26 @@ describe('Navigation et structure des pages métier', () => {
     const launcher = html.match(/<section class="pro-module-launcher"[^>]*>([\s\S]*?)<\/section>/);
     assert.ok(launcher);
     assert.equal([...launcher[1].matchAll(/class="ic pro-module-launcher-icon" data-icon=/g)].length, 9);
+  });
+
+  test('les cinq contrôles CI couvrent la branche OHADA et sa PR dépendante', () => {
+    const workflowFiles = [
+      '.github/workflows/audit-statique.yml',
+      '.github/workflows/lint.yml',
+      '.github/workflows/package-source-zip.yml',
+      '.github/workflows/secret-scan.yml',
+      '.github/workflows/test.yml'
+    ];
+    for (const workflow of workflowFiles) {
+      const content = fs.readFileSync(path.resolve(__dirname, '../../', workflow), 'utf8');
+      const pullRequestBranches = content.split(/\r?\n/)
+        .find(line => /^\s*branches:/.test(line));
+      assert.ok(pullRequestBranches, workflow + ' doit déclarer les branches pull_request.');
+      assert.ok(pullRequestBranches.includes('ux/ohada-professional-pages-20261215'),
+        workflow + ' doit accepter la branche cible OHADA.');
+      assert.ok(pullRequestBranches.includes('fix/standalone-module-permission-guards-20261216'),
+        workflow + ' doit accepter la branche cible de la PR checkout dépendante.');
+    }
   });
 
 });

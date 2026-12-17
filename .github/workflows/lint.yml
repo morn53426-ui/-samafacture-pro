@@ -2,7 +2,7 @@ name: ESLint — JavaScript modifié
 
 on:
   pull_request:
-    branches: [main, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/ohada-professional-pages-20261215', 'fix/standalone-module-permission-guards-20261216', 'fix/accounting-workspace-permission-guard-20261216']
+    branches: [main, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/ohada-professional-pages-20261215', 'fix/standalone-module-permission-guards-20261216', 'fix/pro-workspace-permission-first-load-20261216']
     paths:
       - 'eslint.config.mjs'
       - 'public/js/sidebar.js'
@@ -32,6 +32,7 @@ on:
       - 'server/utils/log-sanitizer.js'
       - 'server/utils/audit-ledger.js'
       - 'server/tests/audit-ledger.test.js'
+      - 'server/tests/audit-ledger-permissions.test.js'
       - 'server/tests/log-sanitizer.test.js'
       - 'server/config/db.js'
       - 'server/email-outbox.js'
@@ -42,6 +43,7 @@ on:
       - 'server/tests/catalogue-type.test.js'
       - 'server/tests/dashboard-regression.test.js'
       - 'server/tests/professional-reports-timezone.test.js'
+      - 'server/middleware/tenant.js'
       - 'server/routes/payment-webhooks.js'
       - 'server/config/payments.js'
       - 'server/services/invoice-checkout-lifecycle.js'
