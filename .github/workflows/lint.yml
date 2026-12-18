@@ -67,6 +67,9 @@ on:
       - 'server/routes/produits.js'
       - 'server/routes/public-api.js'
       - 'server/tests/auth-currency.test.js'
+      - 'server/tests/money-format.test.js'
+      - 'server/tests/public-api-currency.test.js'
+      - 'server/tests/tenant-currency-ui.test.js'
       - 'server/tests/currency-lock-concurrency.test.js'
       - 'server/tests/setup.js'
       - 'server/tests/company-group-ui.test.js'
@@ -206,6 +209,9 @@ jobs:
           server/routes/produits.js
           server/routes/public-api.js
           server/tests/auth-currency.test.js
+          server/tests/money-format.test.js
+          server/tests/public-api-currency.test.js
+          server/tests/tenant-currency-ui.test.js
           server/tests/currency-lock-concurrency.test.js
           server/tests/setup.js
           server/tests/company-group-ui.test.js
