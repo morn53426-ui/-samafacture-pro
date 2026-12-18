@@ -105,10 +105,10 @@ test('une base v19 conservant un essai actif migre vers v28 sans perdre ses date
 
   const migration = runMigrationInNewProcess();
   assert.equal(migration.error, undefined, migration.error?.message);
-  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v29 a échoué.');
+  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v30 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 29);
+  assert.equal(Number(meta.version), 30);
 
   const [[account]] = await pool.query(
     'SELECT plan, trial_plan, trial_started_at, trial_ends_at, trial_status FROM users WHERE id = ?',
@@ -128,7 +128,7 @@ test('une base v19 conservant un essai actif migre vers v28 sans perdre ses date
       trial_status: account.trial_status
     },
     trialBefore,
-    'La migration v19 → v29 ne doit ni redémarrer ni raccourcir l’essai actif.'
+    'La migration v19 → v30 ne doit ni redémarrer ni raccourcir l’essai actif.'
   );
 
   const [[expense]] = await pool.query(
@@ -178,10 +178,10 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
 
   const migration = runMigrationInNewProcess();
   assert.equal(migration.error, undefined, migration.error?.message);
-  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v20 → v29 a échoué.');
+  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v20 → v30 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 29);
+  assert.equal(Number(meta.version), 30);
 
   const [[account]] = await pool.query(
     'SELECT trial_plan, trial_started_at, trial_ends_at, trial_status FROM users WHERE id = ?',
@@ -212,9 +212,9 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
   const repeatedMigration = runMigrationInNewProcess();
   assert.equal(repeatedMigration.error, undefined, repeatedMigration.error?.message);
   assert.equal(repeatedMigration.status, 0,
-    repeatedMigration.stderr || repeatedMigration.stdout || 'La migration répétée v20 → v29 a échoué.');
+    repeatedMigration.stderr || repeatedMigration.stdout || 'La migration répétée v20 → v30 a échoué.');
   const [[repeatedMeta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(repeatedMeta.version), 29);
+  assert.equal(Number(repeatedMeta.version), 30);
   const [[repeatedExpense]] = await pool.query(
     'SELECT mode_reglement FROM depenses WHERE user_id = ? AND libelle = ?',
     [userId, 'Dépense banque conservée pendant upgrade v20']
@@ -272,10 +272,10 @@ test('une base v21 protège les événements comptables contre la suppression en
 
     const migration = runMigrationInNewProcess();
     assert.equal(migration.error, undefined, migration.error?.message);
-    assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v21 → v29 a échoué.');
+    assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v21 → v30 a échoué.');
 
     const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-    assert.equal(Number(meta.version), 29);
+    assert.equal(Number(meta.version), 30);
     const [[mappingTable]] = await pool.query(
       "SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_compta_correspondances'"
     );
@@ -311,9 +311,9 @@ test('une base v21 protège les événements comptables contre la suppression en
     await pool.query('UPDATE _samafacture_schema_meta SET version = 21 WHERE id = 1');
     const repeated = runMigrationInNewProcess();
     assert.equal(repeated.error, undefined, repeated.error?.message);
-    assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout || 'La migration v21 → v29 rejouée a échoué.');
+    assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout || 'La migration v21 → v30 rejouée a échoué.');
     const [[repeatMeta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-    assert.equal(Number(repeatMeta.version), 29);
+    assert.equal(Number(repeatMeta.version), 30);
     const [[repeatEvent]] = await pool.query(
       'SELECT id, facture_id, transition FROM pro_compta_facture_events WHERE user_id = ? AND facture_id = ?',
       [userId, invoiceId]
@@ -412,11 +412,11 @@ test('une base v26 conserve ses paiements legacy lors de la migration v28, y com
   assert.equal(
     migration.status,
     0,
-    migration.stderr || migration.stdout || 'La migration v26 → v29 a échoué.'
+    migration.stderr || migration.stdout || 'La migration v26 → v30 a échoué.'
   );
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 29);
+  assert.equal(Number(meta.version), 30);
 
   const [[paymentAfter]] = await pool.query(
     'SELECT ' + preservedColumns.join(', ') + ', saas_payment_attempt_id ' +
@@ -427,7 +427,7 @@ test('une base v26 conserve ses paiements legacy lors de la migration v28, y com
   assert.deepEqual(
     preservedAfter,
     paymentBefore,
-    'La migration v26 → v29 doit préserver toutes les valeurs du paiement legacy.'
+    'La migration v26 → v30 doit préserver toutes les valeurs du paiement legacy.'
   );
   assert.equal(
     linkedAttemptId,
@@ -443,7 +443,7 @@ test('une base v26 conserve ses paiements legacy lors de la migration v28, y com
   assert.equal(
     repeatedMigration.status,
     0,
-    repeatedMigration.stderr || repeatedMigration.stdout || 'Le rejeu de migration v26 → v29 a échoué.'
+    repeatedMigration.stderr || repeatedMigration.stdout || 'Le rejeu de migration v26 → v30 a échoué.'
   );
 
   const [[paymentAfterReplay]] = await pool.query(
@@ -455,7 +455,7 @@ test('une base v26 conserve ses paiements legacy lors de la migration v28, y com
   assert.deepEqual(
     preservedAfterReplay,
     paymentBefore,
-    'Le rejeu v26 → v29 ne doit ni supprimer ni modifier le paiement legacy.'
+    'Le rejeu v26 → v30 ne doit ni supprimer ni modifier le paiement legacy.'
   );
   assert.equal(replayedAttemptId, null);
   await removeTestUser(userId);

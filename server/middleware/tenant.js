@@ -45,7 +45,8 @@ async function resolveTenant(req, res, next) {
         req.permissions = ROLE_PERMISSIONS.proprietaire;
       } else {
         const [rows] = await pool.query(
-          'SELECT owner_user_id, role, permissions_json FROM pro_team_members WHERE member_user_id = ? AND owner_user_id = ? AND active = 1 LIMIT 1',
+          'SELECT m.owner_user_id, m.role, m.permissions_json FROM pro_team_members m JOIN users o ON o.id = m.owner_user_id ' +
+          'WHERE m.member_user_id = ? AND m.owner_user_id = ? AND m.active = 1 AND o.closed_at IS NULL LIMIT 1',
           [req.actorId, selectedOwner]
         );
         if (rows.length) {
@@ -64,6 +65,7 @@ async function resolveTenant(req, res, next) {
              FROM pro_company_group_companies gc
              JOIN pro_company_groups g ON g.id = gc.group_id
              JOIN users group_owner ON group_owner.id = g.owner_user_id
+             JOIN users company ON company.id = gc.company_owner_id AND company.closed_at IS NULL
              WHERE g.owner_user_id = ? AND gc.company_owner_id = ?
                AND (group_owner.trial_status <> 'trialing'
                     OR (group_owner.trial_ends_at IS NOT NULL AND group_owner.trial_ends_at > UTC_TIMESTAMP()))
