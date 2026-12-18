@@ -29,7 +29,7 @@ const createdUsers = [];
 
 async function createAccount(prefix) {
   // Fixtures neutres : les tests de migration vérifient l'absence d'essais
-  // rétroactifs dans toute la base. Ne pas créer ici d'essai public de 15 jours.
+  // rétroactifs dans toute la base. Ne pas attribuer d'essai à ces comptes de test.
   const email = emailDeTest(prefix);
   const passwordHash = await bcrypt.hash('motdepasse123', 10);
   const [insert] = await pool.query(
@@ -128,7 +128,8 @@ test('journal signé : redaction des secrets, concurrence et intégrité de la c
       email: 'personne@example.test',
       iban: 'SN00TEST123456789',
       bearer_note: 'Bearer secret-value-ne-doit-pas-etre-stocke',
-      reference: 'opération de test'
+      invoice_number: 'API-2026-1705760701',
+      reference: 'opération de test — carte de test 4111 1111 1111 1111'
     }
   });
   firstEventId = first.id;
@@ -157,6 +158,10 @@ test('journal signé : redaction des secrets, concurrence et intégrité de la c
   assert.equal(metadata.email, '[REDACTED]');
   assert.equal(metadata.iban, '[REDACTED]');
   assert.equal(metadata.bearer_note, 'Bearer [REDACTED]');
+  assert.equal(metadata.invoice_number, 'API-2026-1705760701',
+    'un identifiant de facture numérique ne doit pas être masqué comme un numéro de carte');
+  assert.equal(metadata.reference, 'opération de test — carte de test [REDACTED_CARD_NUMBER]',
+    'un numéro de carte de test valide Luhn doit rester masqué');
   assert.equal(metadata.invoice_id, 42);
 
   const integrity = await verifyAuditChain(ownerA);
