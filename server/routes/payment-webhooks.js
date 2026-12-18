@@ -10,6 +10,7 @@ const { notifierUtilisateur } = require('../realtime');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { confirmedTerminalCheckoutStatus } = require('../services/invoice-checkout-lifecycle');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 
@@ -113,6 +114,30 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
         "UPDATE pro_payment_webhook_events SET statut = 'traite', processed_at = NOW() WHERE fournisseur = ? AND event_id = ?",
         [checkout.fournisseur, String(eventId).slice(0, 190)]
       );
+    }
+    if (insertPayment.affectedRows === 1) {
+      await appendAuditEvent({
+        tenantId: Number(checkout.user_id),
+        actorUserId: null,
+        actorKind: 'system',
+        eventType: 'payment.received',
+        category: 'billing',
+        severity: 'info',
+        entityType: 'payment',
+        entityId: String(paymentRows[0].id),
+        outcome: 'success',
+        metadata: {
+          source: 'payment_webhook',
+          provider: checkout.fournisseur,
+          invoice_id: Number(checkout.facture_id),
+          invoice_number: String(invoice.numero || '').slice(0, 100),
+          checkout_id: Number(checkout.id),
+          amount: paidAmount,
+          currency: checkout.devise,
+          method,
+          invoice_status: newStatus
+        }
+      }, conn);
     }
     await conn.commit();
     emitted = { userId: checkout.user_id, invoiceId: checkout.facture_id, paymentId: paymentRows[0].id, amount: paidAmount, method, fullyPaid: newStatus === 'payee' };
@@ -380,6 +405,7 @@ router.post('/paydunya', async (req, res) => {
   }
 });
 
+router.applySuccessfulCheckoutForTests = applySuccessfulCheckout;
 router.reconcileInvoiceCheckoutsForInvoice = reconcileInvoiceCheckoutsForInvoice;
 router.reconcileCheckoutByReference = reconcileCheckoutByReference;
 

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { appendAuditEvent } = require('../../utils/audit-ledger');
 const { decryptEmailPayload, encryptEmailPayload } = require('../../utils/email-outbox-crypto');
 const { isEnterprisePlan } = require('../../utils/plans');
 const { localDateString } = require('../../utils/local-date');
@@ -12,6 +13,23 @@ const {
   owner,
   parseCompanyGroupPagination
 } = require('./shared');
+
+function buildCompanyGroupAuditEvent(req, fields) {
+  return {
+    tenantId: fields.tenantId == null ? actor(req) : Number(fields.tenantId),
+    actorUserId: fields.actorUserId == null ? actor(req) : Number(fields.actorUserId),
+    eventType: fields.eventType,
+    category: 'company_group',
+    severity: fields.severity || 'info',
+    entityType: fields.entityType || null,
+    entityId: fields.entityId == null ? null : String(fields.entityId),
+    outcome: fields.outcome || 'success',
+    ipAddress: req.ip || null,
+    userAgent: req.get('user-agent') || null,
+    requestId: req.requestId || null,
+    metadata: fields.metadata || {}
+  };
+}
 
 module.exports = function registerCompanyGroupRoutes(router) {
 /* ---------------------- GROUPE MULTI-SOCIÉTÉS (ENTREPRISE) ------------- */
@@ -126,6 +144,12 @@ router.post('/company-group', async (req, res, next) => {
       'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [actor(req), actor(req), 'groupe.societes.cree', 'groupe_societes', String(groupResult.insertId), JSON.stringify({ nom }), req.ip || null]
     );
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      eventType: 'company_group.created',
+      entityType: 'company_group',
+      entityId: groupResult.insertId,
+      metadata: { primary_company_linked: true }
+    }), conn);
     await conn.commit();
     res.status(201).json({ id: groupResult.insertId, nom, societe_principale_id: actor(req) });
   } catch (err) {
@@ -209,6 +233,12 @@ router.post('/company-group/invitations', async (req, res, next) => {
        VALUES (?, 'company_group_invitation', ?, ?, ?, 'queued', NOW())`,
       [actor(req), result.insertId, idempotencyKey, payloadEnc]
     );
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      eventType: 'company_group.invitation.created',
+      entityType: 'company_group_invitation',
+      entityId: result.insertId,
+      metadata: { notification_queued: true, invitation_ttl_days: 7 }
+    }), conn);
     await conn.commit();
 
     await audit(req, 'groupe.societes.invitation_creee', 'invitation_groupe', result.insertId, { email });
@@ -297,6 +327,13 @@ router.get('/company-group/invitations/:invitationId/link', async (req, res, nex
     await audit(req, 'groupe.societes.lien_invitation_recupere', 'invitation_groupe', invitation.id, {
       email: invitation.invited_email
     });
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      eventType: 'company_group.invitation.link_retrieved',
+      severity: 'medium',
+      entityType: 'company_group_invitation',
+      entityId: invitation.id,
+      metadata: { invitation_link_retrieved: true }
+    }));
     // Le lien contient un jeton d'acceptation : désactive explicitement tout cache HTTP.
     res.set('Cache-Control', 'no-store, private');
     res.set('Pragma', 'no-cache');
@@ -359,6 +396,13 @@ router.post('/company-group/invitations/:invitationId/retry-email', async (req, 
       await conn.rollback();
       return res.status(409).json({ error: 'Cet email ne peut plus être relancé.' });
     }
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      eventType: 'company_group.invitation.notification_requeued',
+      severity: 'low',
+      entityType: 'company_group_invitation',
+      entityId: invitation.id,
+      metadata: { notification_requeued: true, previous_delivery_state: 'failed' }
+    }), conn);
     await conn.commit();
     await audit(req, 'groupe.societes.email_invitation_relance', 'invitation_groupe', invitation.id, {
       email: invitation.invited_email
@@ -486,6 +530,14 @@ router.post('/company-group/invitations/accept', async (req, res, next) => {
       "prochaine_tentative = NOW(), verrouille_le = NULL, lock_token = NULL, dernier_code_erreur = NULL, envoye_le = NULL, updated_at = NOW()",
       [invite.owner_user_id, proof.id, idempotencyKey, payloadEnc]
     );
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      tenantId: invite.owner_user_id,
+      eventType: 'company_group.invitation.verification_requested',
+      severity: 'info',
+      entityType: 'company_group_invitation',
+      entityId: invite.id,
+      metadata: { verification_window_minutes: 20, notification_queued: true }
+    }), conn);
     await conn.commit();
 
     await audit(req, 'groupe.societes.verification_email_demandee', 'invitation_groupe', invite.id, {
@@ -609,6 +661,14 @@ router.post('/company-group/invitations/accept/verify', async (req, res, next) =
       'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [invite.owner_user_id, actor(req), 'groupe.societe.invitation_acceptee', 'societe', String(actor(req)), JSON.stringify({ group_id: invite.group_id, group_name: invite.group_name, email_verified: true }), req.ip || null]
     );
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      tenantId: invite.owner_user_id,
+      eventType: 'company_group.invitation.accepted',
+      severity: 'medium',
+      entityType: 'company_group_invitation',
+      entityId: invite.id,
+      metadata: { group_id: Number(invite.group_id), membership_created: true, invitation_verified: true, is_primary: false }
+    }), conn);
     await conn.commit();
 
     res.set('Cache-Control', 'no-store, private');
@@ -630,58 +690,104 @@ router.post('/company-group/invitations/accept/verify', async (req, res, next) =
 });
 
 router.delete('/company-group/companies/:companyOwnerId', async (req, res, next) => {
+  let conn;
   try {
     if (!await assertEnterpriseGroupOwner(req, res)) return;
     if (!idOk(req.params.companyOwnerId)) return res.status(400).json({ error: 'Identifiant de société invalide.' });
     const companyOwnerId = Number(req.params.companyOwnerId);
     if (companyOwnerId === actor(req)) return res.status(400).json({ error: 'La société principale ne peut pas être retirée du groupe.' });
-    const [[group]] = await pool.query(
-      'SELECT id FROM pro_company_groups WHERE owner_user_id = ? LIMIT 1',
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [[group]] = await conn.query(
+      'SELECT id FROM pro_company_groups WHERE owner_user_id = ? LIMIT 1 FOR UPDATE',
       [actor(req)]
     );
-    if (!group) return res.status(404).json({ error: 'Groupe de sociétés introuvable.' });
-    const [result] = await pool.query(
+    if (!group) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Groupe de sociétés introuvable.' });
+    }
+    const [result] = await conn.query(
       'DELETE FROM pro_company_group_companies WHERE group_id = ? AND company_owner_id = ? AND is_primary = 0',
       [group.id, companyOwnerId]
     );
-    if (!result.affectedRows) return res.status(404).json({ error: 'Société rattachée introuvable.' });
-    await pool.query(
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Société rattachée introuvable.' });
+    }
+    await conn.query(
       'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [actor(req), actor(req), 'groupe.societe.retiree', 'societe', String(companyOwnerId), JSON.stringify({ group_id: group.id }), req.ip || null]
     );
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      eventType: 'company_group.company.removed',
+      severity: 'medium',
+      entityType: 'company_group_company',
+      entityId: companyOwnerId,
+      metadata: { group_id: Number(group.id), is_primary: false, removed_by_group_owner: true }
+    }), conn);
+    await conn.commit();
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 
 router.delete('/company-group/leave', async (req, res, next) => {
+  let conn;
   try {
     // Cette action est exécutée par le propriétaire de la société qui avait accepté
     // l'invitation ; elle retire uniquement cette société non principale de son groupe.
     if (actor(req) !== Number(req.user.id)) return res.status(403).json({ error: 'Compte propriétaire requis.' });
-    const [[link]] = await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [[link]] = await conn.query(
       `SELECT gc.id, gc.group_id, gc.is_primary, g.owner_user_id
        FROM pro_company_group_companies gc
        JOIN pro_company_groups g ON g.id = gc.group_id
        WHERE gc.company_owner_id = ?
-       LIMIT 1`,
+       LIMIT 1 FOR UPDATE`,
       [actor(req)]
     );
-    if (!link) return res.status(404).json({ error: 'Cette société ne fait partie d’aucun groupe.' });
+    if (!link) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Cette société ne fait partie d’aucun groupe.' });
+    }
     if (Number(link.is_primary) === 1 || Number(link.owner_user_id) === actor(req)) {
+      await conn.rollback();
       return res.status(409).json({ error: 'La société principale ne peut pas quitter son propre groupe. Supprimez le groupe depuis sa gestion.' });
     }
-    const [result] = await pool.query(
+    const [result] = await conn.query(
       'DELETE FROM pro_company_group_companies WHERE id = ? AND company_owner_id = ? AND is_primary = 0',
       [link.id, actor(req)]
     );
-    if (!result.affectedRows) return res.status(404).json({ error: 'Rattachement introuvable.' });
-    await pool.query(
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Rattachement introuvable.' });
+    }
+    await conn.query(
       'INSERT INTO pro_audit_logs (user_id, acteur_user_id, action, entite, entite_id, details_json, adresse_ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [link.owner_user_id, actor(req), 'groupe.societe.quitte', 'societe', String(actor(req)), JSON.stringify({ group_id: link.group_id }), req.ip || null]
     );
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      tenantId: link.owner_user_id,
+      eventType: 'company_group.company.left',
+      severity: 'medium',
+      entityType: 'company_group_company',
+      entityId: actor(req),
+      metadata: { group_id: Number(link.group_id), is_primary: false, left_voluntarily: true }
+    }), conn);
+    await conn.commit();
     res.json({ success: true, message: 'Votre société a quitté le groupe. Ses données restent dans son compte indépendant.' });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.delete('/company-group/invitations/:invitationId', async (req, res, next) => {
@@ -723,6 +829,17 @@ router.delete('/company-group/invitations/:invitationId', async (req, res, next)
       "SELECT statut FROM email_outbox WHERE entity_type = 'company_group_invitation' AND entity_id = ? LIMIT 1",
       [invitation.id]
     );
+    await appendAuditEvent(buildCompanyGroupAuditEvent(req, {
+      eventType: 'company_group.invitation.revoked',
+      severity: 'medium',
+      entityType: 'company_group_invitation',
+      entityId: invitation.id,
+      metadata: {
+        invitation_revoked: true,
+        notification_cancelled: Number(cancelled.affectedRows) > 0,
+        notification_state: emailState?.statut || 'unknown'
+      }
+    }), conn);
     await conn.commit();
     res.json({
       success: true,

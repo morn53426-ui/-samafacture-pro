@@ -35,8 +35,9 @@ const PAGES = [
   { name: 'devis', file: 'devis.html', ready: '#devis-body tr', responsiveTable: '#devis-body' },
   { name: 'depenses', file: 'depenses.html', ready: '#depenses-body tr', responsiveTable: '#depenses-body' },
   { name: 'rapports', file: 'rapports.html', ready: '#table-body tr', charts: ['chart-ventes'], responsiveTable: '#table-body' },
+  { name: 'comptabilite', file: 'comptabilite.html', ready: '#accounting-evolution-chart' },
   { name: 'finances', file: 'finances.html', ready: '#stat-prevision', charts: ['chart-finances'] },
-  { name: 'parametres', file: 'parametres.html', ready: '[data-template-card="classique"]' },
+  { name: 'parametres', file: 'parametres.html?view=documents', ready: '[data-template-card="classique"]' },
   { name: 'professionnel', file: 'professionnel.html', ready: '#pro-sales' },
   { name: 'confidentialite-info', file: 'confidentialite.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
   { name: 'support-info', file: 'support.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
@@ -295,7 +296,13 @@ const CHART_STUB = [
   '})();'
 ].join('\n');
 
-function fixtureFor(pathname, fixtures) {
+function fixtureFor(pathname, fixtures, requestUrl) {
+  // L'utilisateur de la recette visuelle est le propriétaire de l'entreprise :
+  // simuler explicitement ses permissions évite de confondre un endpoint non mocké
+  // avec un utilisateur réellement privé de droits.
+  if (pathname === '/api/pro/team/companies') {
+    return { entreprises: [], entreprise_active: 1, permissions: ['*'] };
+  }
   if (pathname === '/api/pro/warehouses') return { entrepots: [
     { id: 1, code: 'PRINCIPAL', nom: 'Magasin principal', actif: 1, par_defaut: 1 },
     { id: 2, code: 'SECONDAIRE', nom: 'Dépôt secondaire', actif: 1, par_defaut: 0 }
@@ -381,6 +388,56 @@ function fixtureFor(pathname, fixtures) {
       tva_collectee: DATASET === 'empty' ? 0 : (DATASET === 'normal' ? 36000 : 777777777777.77)
     };
   }
+  if (pathname === '/api/pro/accounting/config') return {
+    comptes: [
+      { id: 1, code: '411', libelle: 'Clients', classe: 4, nature: 'debit', lettrable: true, actif: 1 },
+      { id: 2, code: '701', libelle: 'Ventes de marchandises', classe: 7, nature: 'credit', lettrable: false, actif: 1 },
+      { id: 3, code: '521', libelle: 'Banques locales', classe: 5, nature: 'debit', lettrable: true, actif: 1 }
+    ],
+    journaux: [
+      { id: 1, code: 'VE', libelle: 'Journal des ventes', actif: 1 },
+      { id: 2, code: 'BQ', libelle: 'Journal de banque', actif: 1 }
+    ]
+  };
+  if (pathname === '/api/pro/accounting/evolution') {
+    const from = requestUrl?.searchParams.get('from') || null;
+    const to = requestUrl?.searchParams.get('to') || null;
+    if (!from || !to || DATASET === 'empty') return { evolution: [] };
+    const first = new Date(from.slice(0, 7) + '-01T00:00:00');
+    const last = new Date(to.slice(0, 7) + '-01T00:00:00');
+    const evolution = [];
+    for (const month = new Date(first); month <= last; month.setMonth(month.getMonth() + 1)) {
+      const monthNumber = month.getMonth() + 1;
+      const scale = 1 + (monthNumber % 6) / 10;
+      const base = DATASET === 'normal' ? 250000 : 99999999999;
+      const total = Number((base * scale).toFixed(2));
+      evolution.push({
+        periode: month.getFullYear() + '-' + String(monthNumber).padStart(2, '0'),
+        total_debit: total,
+        total_credit: total,
+        nombre_ecritures: 1
+      });
+    }
+    return { evolution, periode: { from, to } };
+  }
+  if (pathname === '/api/pro/accounting/trial-balance') {
+    const from = requestUrl?.searchParams.get('from') || null;
+    const to = requestUrl?.searchParams.get('to') || null;
+    const month = from ? Number(from.slice(5, 7)) || 1 : 1;
+    const scale = 1 + (month % 6) / 10;
+    const base = DATASET === 'empty' ? 0 : (DATASET === 'normal' ? 250000 : 99999999999);
+    const total = Number((base * scale).toFixed(2));
+    return {
+      balance: [],
+      total_debit: total,
+      total_credit: total,
+      equilibree: true,
+      periode: { from, to }
+    };
+  }
+  if (pathname === '/api/pro/accounting/entries') return { ecritures: [] };
+  if (pathname === '/api/pro/accounting/mappings') return { correspondances: [], categories_depenses: [] };
+  if (pathname === '/api/pro/payments') return { paiements: [] };
   if (pathname === '/api/pro/company-group') return {
     groupe: { id: 1, nom: 'Groupe de démonstration', actif: true },
     societes: [
@@ -575,7 +632,7 @@ async function preparePage(browser, baseUrl, fixtures, reduceMotion, apiFailures
         if (request.method() === 'POST' && requestUrl.pathname === '/api/factures') {
           response = { facture: { id: 987, numero: 'FAC-VISUAL-0987' } };
         } else {
-          response = fixtureFor(requestUrl.pathname, fixtures);
+          response = fixtureFor(requestUrl.pathname, fixtures, requestUrl);
         }
         if (requestUrl.pathname === '/api/auth/me' && response.user) {
           // Permet à la recette d'exercer explicitement chaque modèle sans modifier
@@ -1168,10 +1225,10 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
   }
   if (pageDefinition.name === 'professionnel') {
     const workspaceUi = await page.evaluate(() => {
-      const links = [...document.querySelectorAll('#pro-sections a[href^="#"]')];
+      const links = [...document.querySelectorAll('.pro-module-launcher-grid a[data-professional-view-link^="pro-"]')];
       return {
         linkCount: links.length,
-        targets: links.map(link => Boolean(document.querySelector(link.getAttribute('href')))),
+        targets: links.map(link => Boolean(document.getElementById(link.dataset.professionalViewLink))),
         mainLandmark: Boolean(document.querySelector('main#main-content')),
         skipLink: Boolean(document.querySelector('.workspace-skip-link[href="#main-content"]')),
         moduleRegion: Boolean(document.querySelector('#pro-modules[role="region"][aria-label]'))
@@ -1517,6 +1574,39 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
   }
 
 
+  if (pageDefinition.name === 'comptabilite') {
+    const chartSelector = DATASET === 'empty'
+      ? '#accounting-evolution-chart .accounting-chart-empty'
+      : '#accounting-evolution-chart svg.accounting-evolution-svg';
+    await page.waitForSelector(chartSelector, { timeout: 15000 });
+    const chart = await page.evaluate(() => {
+      const card = document.querySelector('.accounting-evolution-card');
+      const svg = card?.querySelector('svg.accounting-evolution-svg');
+      const rect = svg?.getBoundingClientRect();
+      return {
+        visible: Boolean(card && rect && rect.width > 0 && rect.height > 0),
+        bars: svg ? svg.querySelectorAll('rect.accounting-chart-bar').length : 0,
+        legendItems: card?.querySelectorAll('.accounting-chart-legend > span').length || 0,
+        cardWidth: card?.getBoundingClientRect().width || 0,
+        chartWidth: rect?.width || 0,
+        viewportWidth: window.innerWidth,
+        bodyWidth: document.documentElement.scrollWidth
+      };
+    });
+    if (DATASET === 'empty') {
+      assert.ok(await page.$('#accounting-evolution-chart .accounting-chart-empty'),
+        'Un jeu de données vide ne doit pas fabriquer de graphique.');
+    } else {
+      assert.equal(chart.visible, true, 'Le graphique comptable doit être rendu et visible.');
+      assert.equal(chart.bars, 12, 'Le graphique doit afficher deux séries pour chacun des six mois.');
+      assert.equal(chart.legendItems, 2, 'La légende doit distinguer les débits et les crédits.');
+      assert.ok(chart.chartWidth <= chart.cardWidth + 1,
+        'Le graphique doit rester dans sa carte sur chaque largeur : ' + JSON.stringify(chart));
+      assert.ok(chart.bodyWidth <= chart.viewportWidth + 1,
+        'Le graphique ne doit pas créer de débordement horizontal : ' + JSON.stringify(chart));
+    }
+  }
+
   if (pageDefinition.name === 'groupe-entreprise' && viewport.width >= 901 && viewport.width <= 1100) {
     const toolbar = navigationGeometry.enterpriseToolbar;
     assert.ok(toolbar, 'Le centre Entreprise doit exposer son bandeau supérieur.');
@@ -1725,18 +1815,18 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         ? (() => {
             const guide = document.querySelector('.pro-workspace-guide');
             const rect = guide?.getBoundingClientRect();
-            const links = Array.from(document.querySelectorAll('.pro-workspace-guide a[href^="#"]'));
+            const links = Array.from(document.querySelectorAll('.pro-module-launcher-grid a[data-professional-view-link^="pro-"]'));
+            const domainLinks = Array.from(document.querySelectorAll('.pro-workspace-guide a[href]'));
             return {
               found: Boolean(guide),
               left: rect ? rect.left : -1,
               right: rect ? rect.right : window.innerWidth + 1,
               width: rect ? rect.width : 0,
               linkCount: links.length,
-              totalLinkCount: document.querySelectorAll('.pro-workspace-guide a').length,
-              directPageLinkCount: Array.from(document.querySelectorAll('.pro-workspace-guide a'))
-                .filter(link => !link.getAttribute('href').startsWith('#')).length,
-              missingTargets: links.filter(link => !document.getElementById(link.getAttribute('href').slice(1)))
-                .map(link => link.getAttribute('href')),
+              totalLinkCount: links.length + domainLinks.length,
+              directPageLinkCount: domainLinks.length,
+              missingTargets: links.filter(link => !document.getElementById(link.dataset.professionalViewLink))
+                .map(link => link.dataset.professionalViewLink),
               groupCount: document.querySelectorAll('.pro-workspace-guide-group').length
             };
           })()
@@ -1819,8 +1909,8 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     assert.equal(nav?.found, true, 'L’espace professionnel doit présenter une navigation par activité.');
     assert.equal(nav.groupCount, 6, 'Les outils professionnels doivent être rangés en six domaines.');
     assert.equal(nav.linkCount, 9, 'Les neuf raccourcis internes doivent rester accessibles depuis la navigation.');
-    assert.equal(nav.totalLinkCount, 11, 'Les onze accès directs, dont OHADA et Achats, doivent être présents.');
-    assert.equal(nav.directPageLinkCount, 2, 'Les liens vers les pages OHADA et Achats doivent être conservés.');
+    assert.equal(nav.totalLinkCount, 15, 'Les quinze accès directs des six domaines et des neuf modules doivent être présents.');
+    assert.equal(nav.directPageLinkCount, 6, 'Les six domaines professionnels doivent conserver leurs destinations dédiées.');
     assert.deepEqual(nav.missingTargets, [], 'Chaque accès rapide doit pointer vers un module existant.');
     assert.ok(nav.left >= -1 && nav.right <= metrics.viewport + 1,
       'La navigation professionnelle ne doit pas sortir de l’écran : ' + JSON.stringify(nav));
@@ -1871,9 +1961,24 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         'Les domaines doivent passer sur deux colonnes sur tablette : ' + gridColumns);
     }
     if (viewport.width === 1440) {
-      await page.click('.pro-workspace-guide a[href="#pro-integrations"]');
-      assert.equal(await page.evaluate(() => location.hash), '#pro-integrations',
-        'Les accès rapides doivent naviguer jusqu’au module choisi.');
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+        page.click('.pro-module-launcher-grid a[data-professional-view-link="pro-integrations"]')
+      ]);
+      // Le workspace masque volontairement les modules pendant la résolution des
+      // permissions. Attendre la fin de ce chargement avant d'évaluer leur visibilité.
+      await page.waitForFunction(
+        () => document.getElementById('pro-integrations')?.hidden === false,
+        { timeout: 10000 }
+      );
+      const integrationView = await page.evaluate(() => ({
+        view: new URLSearchParams(location.search).get('view'),
+        visible: document.getElementById('pro-integrations')?.hidden === false
+      }));
+      assert.equal(integrationView.view, 'pro-integrations',
+        'Le raccourci API et intégrations doit ouvrir sa vue dédiée.');
+      assert.equal(integrationView.visible, true,
+        'La vue API et intégrations doit être visible après navigation.');
     }
   }
   if (pageDefinition.name === 'parametres') {
@@ -2566,7 +2671,11 @@ async function verifyWorkspaceShell(browser, baseUrl, fixtures) {
         return Boolean(style && style.position === 'absolute' && style.width === '1px' && style.height === '1px');
       })(),
       themeInSidebar: Boolean(document.querySelector('.sidebar-theme-control .theme-toggle-btn')),
-      localizationInSidebar: Boolean(document.querySelector('#app-navigation a[href="internationalisation.html"]'))
+      // L’espace professionnel expose volontairement cette page via l’entrée
+      // « Préférences » de la barre latérale. Le raccourci « Pays, langue et
+      // devise » reste, lui, réservé à la barre supérieure : aucun doublon.
+      localizationSidebarLabels: Array.from(document.querySelectorAll('#app-navigation a[href="internationalisation.html"]'))
+        .map(link => link.getAttribute('aria-label'))
     };
   });
   assert.deepEqual(topbarControls, {
@@ -2578,8 +2687,8 @@ async function verifyWorkspaceShell(browser, baseUrl, fixtures) {
     localizationTooltip: 'Pays, langue et devise',
     localizationTextVisuallyHidden: true,
     themeInSidebar: false,
-    localizationInSidebar: false
-  }, 'Le bouton Système et l’accès Pays, langue & devise doivent être placés entre Notifications et Déconnexion dans la barre supérieure.');
+    localizationSidebarLabels: ['Préférences']
+  }, 'Le bouton Système et l’accès Pays, langue & devise doivent être placés entre Notifications et Déconnexion dans la barre supérieure, sans doublon dans la barre latérale hors de l’entrée « Préférences ».');
   await page.click('#workspace-notification-toggle');
   assert.equal(await page.$eval('#workspace-notification-panel', element => !element.hidden), true,
     'La cloche doit ouvrir le panneau de notifications.');
@@ -2817,6 +2926,104 @@ async function verifyWorkspaceShell(browser, baseUrl, fixtures) {
   await mobile.close();
 
   return { globalSearch: 'ok', mobileNavigation: 'ok', notifications: 'ok' };
+}
+
+async function verifyDashboardInvoiceOverflow(browser, baseUrl, fixtures) {
+  const invoices = fixtures.dashboard?.dernieres_factures || [];
+  if (!invoices.length) {
+    return { skipped: true, reason: 'Aucune facture dans le jeu de données.', screenshots: 0 };
+  }
+
+  const page = await preparePage(browser, baseUrl, fixtures, false);
+  const viewportWidths = [1024, 1440];
+  const results = [];
+
+  try {
+    for (const width of viewportWidths) {
+      await page.setViewport({ width, height: 1000, deviceScaleFactor: 1 });
+      await page.goto(baseUrl + '/dashboard.html', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#dernieres-factures-body tr:not(.row-skeleton)', { timeout: 15000 });
+
+      const metrics = await page.evaluate(() => {
+        const row = document.querySelector('#dernieres-factures-body tr:not(.row-skeleton)');
+        const cells = Array.from(row?.querySelectorAll('td') || []);
+        const invoiceCell = cells[0];
+        const clientCell = cells[1];
+
+        const measureText = (element) => {
+          if (!element) return [];
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return Array.from(range.getClientRects()).map(rect => ({
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom
+          })).filter(rect => rect.right > rect.left && rect.bottom > rect.top);
+        };
+        const containedInCell = (rects, cell) => {
+          if (!cell || !rects.length) return false;
+          const bounds = cell.getBoundingClientRect();
+          return rects.every(rect =>
+            rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+          );
+        };
+        const invoiceRects = measureText(invoiceCell);
+        const clientRects = measureText(clientCell);
+        const textOverlaps = invoiceRects.some(invoiceRect =>
+          clientRects.some(clientRect =>
+            Math.min(invoiceRect.right, clientRect.right) -
+              Math.max(invoiceRect.left, clientRect.left) > 1 &&
+            Math.min(invoiceRect.bottom, clientRect.bottom) -
+              Math.max(invoiceRect.top, clientRect.top) > 1
+          )
+        );
+
+        return {
+          viewportWidth: window.innerWidth,
+          invoiceLength: invoiceCell?.textContent.trim().length || 0,
+          invoiceWhiteSpace: invoiceCell ? getComputedStyle(invoiceCell).whiteSpace : '',
+          invoiceOverflowWrap: invoiceCell ? getComputedStyle(invoiceCell).overflowWrap : '',
+          invoiceTextContained: containedInCell(invoiceRects, invoiceCell),
+          clientTextContained: containedInCell(clientRects, clientCell),
+          invoiceClientTextOverlaps: textOverlaps,
+          invoiceFragments: invoiceRects.length
+        };
+      });
+
+      assert.ok(metrics.invoiceLength > 0,
+        'La première ligne doit contenir un numéro de facture : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceWhiteSpace, 'normal',
+        'Le numéro de facture doit pouvoir revenir à la ligne à ' + width + ' px : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceOverflowWrap, 'anywhere',
+        'Une référence sans séparateur doit pouvoir se couper si nécessaire : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceTextContained, true,
+        'Le numéro de facture doit rester dans sa propre cellule : ' + JSON.stringify(metrics));
+      assert.equal(metrics.clientTextContained, true,
+        'Le nom du client doit rester dans sa propre cellule : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceClientTextOverlaps, false,
+        'Le numéro de facture ne doit jamais chevaucher le nom du client : ' + JSON.stringify(metrics));
+
+      if (DATASET === 'worst') {
+        assert.ok(metrics.invoiceLength >= 40,
+          'Le test doit bien utiliser la référence longue du jeu de données extrêmes.');
+        assert.ok(metrics.invoiceFragments > 1,
+          'La référence longue doit effectivement revenir sur plusieurs lignes : ' + JSON.stringify(metrics));
+      }
+
+      const table = await page.$('.dashboard-table-wrap');
+      if (table) {
+        await table.screenshot({
+          path: path.join(OUTPUT_DIR, 'dashboard-invoice-table-' + width + '-' + DATASET + '.png')
+        });
+      }
+      results.push(metrics);
+    }
+
+    return { viewports: results, screenshots: results.length };
+  } finally {
+    await page.close();
+  }
 }
 
 async function verifyCompactSidebar(browser, baseUrl, fixtures) {
@@ -3154,7 +3361,7 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   const settingsPage = await preparePage(browser, baseUrl, fixtures, false);
   await settingsPage.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
   await settingsPage.evaluate(() => localStorage.setItem('sf_theme', 'light'));
-  await settingsPage.goto(baseUrl + '/parametres.html', { waitUntil: 'domcontentloaded' });
+  await settingsPage.goto(baseUrl + '/parametres.html?view=documents', { waitUntil: 'domcontentloaded' });
   await settingsPage.waitForSelector('[data-open-template-preview="nova"]', { timeout: 15000 });
   await settingsPage.click('[data-open-template-preview="nova"]');
   await settingsPage.waitForFunction(() =>
@@ -5990,6 +6197,7 @@ async function main() {
       }
     }
     const publicPages = await capturePublicPages(browser, baseUrl, fixtures, OUTPUT_DIR);
+    const dashboardInvoiceOverflow = await verifyDashboardInvoiceOverflow(browser, baseUrl, fixtures);
     const compactSidebar = await verifyCompactSidebar(browser, baseUrl, fixtures);
     const shell = await verifyWorkspaceShell(browser, baseUrl, fixtures);
     const motion = await verifyMotion(browser, baseUrl, fixtures);
@@ -6011,6 +6219,7 @@ async function main() {
       publicPages,
       motion,
       compactSidebar,
+      dashboardInvoiceOverflow,
       workspaceShell: shell,
       themeConsistency,
       themeAndZoom,
@@ -6027,7 +6236,7 @@ async function main() {
       recurringInvoiceModalBottomScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-bottom-' + viewport.name + '-' + DATASET + '.png'),
       invoiceNumericInputScreenshots: VIEWPORTS.map(viewport => 'nouvelle-facture-numeric-values-' + viewport.name + '-' + DATASET + '.png'),
       invoiceNumericTouchScreenshot: 'nouvelle-facture-numeric-values-mobile-touch-dpr3-' + DATASET + '.png',
-      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.length + 1 + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
+      screenshots: results.length + 2 + dashboardInvoiceOverflow.screenshots + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.length + 1 + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
       note: 'Captures du navigateur avec réponses API fictives injectées ; aucune donnée réelle n’est utilisée.'
     };
     fs.writeFileSync(path.join(OUTPUT_DIR, 'rapport-recette-visuelle.json'), JSON.stringify(report, null, 2));
