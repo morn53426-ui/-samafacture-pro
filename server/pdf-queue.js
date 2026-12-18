@@ -108,7 +108,11 @@ async function claimNextPdfJob(redis, consumer, {
     if (result && Array.isArray(result.deletedMessages) && result.deletedMessages.length) {
       console.error('Entrées PDF absentes du stream mais référencées dans la PEL :', result.deletedMessages);
     }
-    if (messages.length) return messages[0];
+    const claimedMessage = messages.find(message => message && typeof message.id === 'string');
+    if (claimedMessage) return claimedMessage;
+    if (messages.some(message => message === null)) {
+      console.warn('XAUTOCLAIM a ignoré des entrées supprimées dans la PEL (Redis < 7).');
+    }
     if (pendingCursor === '0-0') break;
   }
 

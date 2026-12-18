@@ -12,6 +12,8 @@ const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
 const { Writable } = require('stream');
 
+const { buildMysqlCliSecurityArgs } = require('./config/mysql-security-options');
+
 const MAGIC = Buffer.from('SFBK1');
 
 async function preparerFluxGzip(sourcePath) {
@@ -138,6 +140,7 @@ async function restaurer(sourcePath) {
   const mysqlBin = process.env.MYSQL_PATH || 'mysql';
   const databaseName = process.env.DB_NAME || 'samafacture';
   const connectionArgs = [
+    ...buildMysqlCliSecurityArgs(),
     `--host=${process.env.DB_HOST || 'localhost'}`,
     `--port=${process.env.DB_PORT || 3306}`,
     `--user=${process.env.DB_USER || 'root'}`

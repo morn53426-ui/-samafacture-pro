@@ -128,7 +128,11 @@ async function genererPdfFacture(factureId, user) {
     // Ne pas attendre networkidle0 : le document émet une mesure analytique asynchrone.
     // Le signal __docReady ci-dessous, puis le décodage explicite des polices et images,
     // constituent les vrais critères de disponibilité du PDF.
-    await page.goto(`${baseUrl}/facture-detail.html?id=${factureId}`, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    // Le premier rendu peut démarrer Chromium et charger les polices : sur une
+    // machine froide, 20 s est insuffisant alors que les rendus suivants passent.
+    // Garder un délai borné, sans attendre networkidle (les analytics restent
+    // volontairement asynchrones).
+    await page.goto(`${baseUrl}/facture-detail.html?id=${factureId}`, { waitUntil: 'domcontentloaded', timeout: 45000 });
 
     // La facture est chargée en JS après la navigation (appel à /api/factures/:id) :
     // on attend le signal explicite window.__docReady plutôt qu'un délai fixe ou un
@@ -192,6 +196,52 @@ async function genererPdfFacture(factureId, user) {
   }
 }
 
+
+function urlPdfHtmlAutorisee(url) {
+  return typeof url === 'string' && (
+    url === 'about:blank' ||
+    url.startsWith('blob:') ||
+    /^data:(?:image\/|font\/|application\/font-woff)/i.test(url)
+  );
+}
+
+// Render an internal report without a session token or network access.
+async function genererPdfDepuisHtml(html) {
+  if (typeof html !== 'string' || !html.trim()) throw new TypeError('Le contenu HTML du PDF est obligatoire.');
+  if (Buffer.byteLength(html, 'utf8') > 5 * 1024 * 1024) {
+    throw new RangeError('Le document HTML dépasse la limite de 5 Mo.');
+  }
+
+  await acquireSlot();
+  let page;
+  try {
+    const browser = await getBrowser();
+    page = await browser.newPage();
+    await page.setJavaScriptEnabled(false);
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+      if (urlPdfHtmlAutorisee(request.url())) request.continue();
+      else request.abort('blockedbyclient');
+    });
+    await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.emulateMediaType('print');
+    // Le HTML du registre ne contient que du CSS et des données déjà échappées.
+    // Aucune évaluation de script n'est nécessaire : Chromium garde JavaScript désactivé.
+    const pdfData = await page.pdf({
+      format: 'A4',
+      landscape: true,
+      preferCSSPageSize: true,
+      printBackground: true,
+      waitForFonts: false,
+      scale: 1
+    });
+    return Buffer.from(pdfData);
+  } finally {
+    if (page) await page.close().catch(() => {});
+    releaseSlot();
+  }
+}
+
 // Ferme proprement le navigateur Chromium partagé (s'il a été lancé). À appeler lors de
 // l'arrêt propre du serveur/worker, et dans le teardown des tests : sans cet appel, le
 // process Chromium reste ouvert indéfiniment (aucun `browser.close()` n'existait avant),
@@ -209,4 +259,4 @@ async function closeBrowser() {
   }
 }
 
-module.exports = { genererPdfFacture, closeBrowser, urlPdfAutorisee };
+module.exports = { genererPdfFacture, genererPdfDepuisHtml, closeBrowser, urlPdfAutorisee, urlPdfHtmlAutorisee };

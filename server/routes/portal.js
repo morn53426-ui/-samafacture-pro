@@ -1,6 +1,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { pool } = require('../config/db');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 
@@ -107,6 +108,7 @@ router.get('/', async (req, res, next) => {
 });
 
 router.post('/quotes/:invoiceId/decision', async (req, res, next) => {
+  let conn;
   try {
     const access = await accessForToken(req.get('X-SF-Portal-Token'));
     if (!access) return res.status(404).json({ error: 'Ce lien client est invalide, expiré ou révoqué.' });
@@ -114,28 +116,52 @@ router.post('/quotes/:invoiceId/decision', async (req, res, next) => {
     const commentaire = String(req.body.commentaire || '').trim().slice(0, 1000);
     if (!['accepte', 'refuse'].includes(decision)) return res.status(400).json({ error: 'Décision invalide.' });
 
-    const [quotes] = await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    // Revalider et verrouiller l'accès dans la transaction : un lien révoqué entre
+    // accessForToken() et l'écriture ne doit pas pouvoir enregistrer une décision.
+    const [activeAccessRows] = await conn.query(
+      'SELECT id FROM pro_customer_portal_access WHERE id = ? AND user_id = ? AND client_id = ? AND revoked_at IS NULL AND expires_at > NOW() FOR UPDATE',
+      [access.access_id, access.user_id, access.client_id]
+    );
+    if (!activeAccessRows.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Ce lien client est invalide, expiré ou révoqué.' });
+    }
+
+    const [quotes] = await conn.query(
       `SELECT id, numero, statut, date_validite FROM factures
-       WHERE id = ? AND user_id = ? AND client_id = ? AND type = 'devis' LIMIT 1`,
+       WHERE id = ? AND user_id = ? AND client_id = ? AND type = 'devis' LIMIT 1 FOR UPDATE`,
       [req.params.invoiceId, access.user_id, access.client_id]
     );
     const quote = quotes[0];
-    if (!quote) return res.status(404).json({ error: 'Devis introuvable.' });
-    if (quote.statut !== 'en_attente') return res.status(409).json({ error: 'Ce devis n’est plus disponible pour une décision en ligne.' });
+    if (!quote) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Devis introuvable.' });
+    }
+    if (quote.statut !== 'en_attente') {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Ce devis n’est plus disponible pour une décision en ligne.' });
+    }
     if (quote.date_validite && new Date(quote.date_validite + 'T23:59:59Z').getTime() < Date.now()) {
+      await conn.rollback();
       return res.status(409).json({ error: 'La validité de ce devis est expirée. Contactez l’entreprise.' });
     }
-    const [existing] = await pool.query(
-      'SELECT id, decision, decided_at FROM pro_portal_quote_decisions WHERE user_id = ? AND facture_id = ? LIMIT 1',
+    const [existing] = await conn.query(
+      'SELECT id, decision, decided_at FROM pro_portal_quote_decisions WHERE user_id = ? AND facture_id = ? LIMIT 1 FOR UPDATE',
       [access.user_id, quote.id]
     );
-    if (existing.length) return res.status(409).json({ error: 'Une décision a déjà été enregistrée pour ce devis.', decision: existing[0].decision });
-    await pool.query(
+    if (existing.length) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Une décision a déjà été enregistrée pour ce devis.', decision: existing[0].decision });
+    }
+    await conn.query(
       'INSERT INTO pro_portal_quote_decisions (user_id, client_id, facture_id, portal_access_id, decision, commentaire) VALUES (?, ?, ?, ?, ?, ?)',
       [access.user_id, access.client_id, quote.id, access.access_id, decision, commentaire || null]
     );
     // Rendre la décision visible dans l'historique CRM de l'entreprise.
-    await pool.query(
+    await conn.query(
       "INSERT INTO pro_crm_activities (user_id, client_id, acteur_user_id, type, titre, description, statut, completed_at) VALUES (?, ?, NULL, 'note', ?, ?, 'terminee', NOW())",
       [
         access.user_id, access.client_id,
@@ -143,10 +169,33 @@ router.post('/quotes/:invoiceId/decision', async (req, res, next) => {
         (decision === 'accepte' ? 'Devis accepté' : 'Devis refusé') + (commentaire ? ' — ' + commentaire : '')
       ]
     );
+    await appendAuditEvent({
+      tenantId: Number(access.user_id),
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'quote.portal_decision.recorded',
+      category: 'billing',
+      entityType: 'quote',
+      entityId: quote.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        decision,
+        portal_access_id: Number(access.access_id),
+        crm_activity_recorded: true
+      }
+    }, conn);
+
+    await conn.commit();
     res.status(201).json({ success: true, numero: quote.numero, decision, message: decision === 'accepte' ? 'Votre acceptation a été transmise à l’entreprise.' : 'Votre réponse a été transmise à l’entreprise.' });
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Une décision a déjà été enregistrée pour ce devis.' });
     next(err);
+  } finally {
+    if (conn) conn.release();
   }
 });
 
