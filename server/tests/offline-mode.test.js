@@ -418,8 +418,12 @@ describe('Mode hors ligne — création en ligne et coupure pendant l’envoi', 
     h.fetchImpl = async () => jsonResponse(201, { client: { id: 12, nom: 'Awa' } });
     const result = await h.Api.post('/clients', { nom: 'Awa' });
     assert.deepEqual(result, { client: { id: 12, nom: 'Awa' } });
-    const key = h.fetchCalls[0].options.headers['Idempotency-Key'];
+    const headers = h.fetchCalls[0].options.headers;
+    const key = headers['Idempotency-Key'];
     assert.ok(key && key.length >= 8 && key.length <= 100);
+    // Baseline de migration : le client web/PWA utilise encore le Bearer local.
+    assert.equal(headers.Authorization, 'Bearer jeton-test');
+    assert.equal(headers['X-Requested-With'], 'SamaFacturePro');
     assert.equal(h.Offline.state.pending, 0);
   });
 
@@ -471,6 +475,11 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.ok(h.fetchCalls[1].url.endsWith('/factures'));
     assert.equal(JSON.parse(h.fetchCalls[1].options.body).client_id, 42);
     assert.deepEqual([h.fetchCalls[0].options.headers['Idempotency-Key'], h.fetchCalls[1].options.headers['Idempotency-Key']], queuedKeys);
+    // La file hors ligne doit garder le transport authentifié jusqu'à sa migration dédiée.
+    for (const call of h.fetchCalls) {
+      assert.equal(call.options.headers.Authorization, 'Bearer jeton-test');
+      assert.equal(call.options.headers['X-Requested-With'], 'SamaFacturePro');
+    }
     assert.equal(h.Offline.state.pending, 0);
     assert.match(h.toasts.at(-1).message, /2 éléments synchronisés/);
     assert.equal(h.events.at(-1).type, 'sf:offline-synced');
@@ -673,6 +682,16 @@ describe('Mode hors ligne — synchronisation', () => {
 
     assert.equal(h.fetchCalls.length, before + 1);
     assert.equal(JSON.parse(h.fetchCalls[before].options.body).client_id, 42, 'le client_id doit rester remplacé par le vrai identifiant');
+  });
+
+  test('la déconnexion transmet le Bearer au serveur avant de nettoyer la session locale', async () => {
+    h.Api.clearSession();
+    assert.equal(h.localStorage.getItem('sf_token'), null);
+    assert.equal(h.localStorage.getItem('sf_user'), null);
+    const logout = h.fetchCalls.find(call => call.url.endsWith('/auth/logout'));
+    assert.ok(logout, 'la route de déconnexion doit être appelée');
+    assert.equal(logout.options.headers.Authorization, 'Bearer jeton-test');
+    assert.equal(logout.options.headers['X-Requested-With'], 'SamaFacturePro');
   });
 
   test('une session expirée (401) met la synchronisation en pause sans rien supprimer', async () => {

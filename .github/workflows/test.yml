@@ -2,7 +2,7 @@ name: Tests automatisés
 
 on:
   pull_request:
-    branches: [main, feat/enterprise-multi-company-foundation-20261116, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/ohada-professional-pages-20261215']
+    branches: [main, feat/enterprise-multi-company-foundation-20261116, 'fix/invoice-pdf-continuation-identity-20261121', 'fix/accounting-invoice-cancellation-reversal-20261121', 'feat/accounting-expense-payment-mode-20261121', 'fix/audit-devise-relances-escape', 'fix/quarantine-legacy-subscription-confirmations-20261213', 'ux/ohada-professional-pages-20261215', 'feat/accounting-integrity-20261216']
   push:
     branches: [main]
 
@@ -17,6 +17,11 @@ jobs:
     services:
       mysql:
         image: mysql:8.0
+        # Pull the official image with a Docker Hub read-only access token.
+        # Configure DOCKERHUB_USERNAME and DOCKERHUB_TOKEN in repository Actions secrets.
+        # No secret configured: pass an empty credentials map and let the runner pull anonymously.
+        # Both secrets configured: authenticate before the service image is pulled.
+        credentials: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' && fromJSON(format('{{"username":"{0}","password":"{1}"}}', secrets.DOCKERHUB_USERNAME, secrets.DOCKERHUB_TOKEN)) || fromJSON('{}') }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: samafacture_test

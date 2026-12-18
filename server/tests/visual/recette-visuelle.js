@@ -37,7 +37,7 @@ const PAGES = [
   { name: 'rapports', file: 'rapports.html', ready: '#table-body tr', charts: ['chart-ventes'], responsiveTable: '#table-body' },
   { name: 'comptabilite', file: 'comptabilite.html', ready: '#accounting-evolution-chart' },
   { name: 'finances', file: 'finances.html', ready: '#stat-prevision', charts: ['chart-finances'] },
-  { name: 'parametres', file: 'parametres.html', ready: '[data-template-card="classique"]' },
+  { name: 'parametres', file: 'parametres.html?view=documents', ready: '[data-template-card="classique"]' },
   { name: 'professionnel', file: 'professionnel.html', ready: '#pro-sales' },
   { name: 'confidentialite-info', file: 'confidentialite.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
   { name: 'support-info', file: 'support.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
@@ -2928,6 +2928,104 @@ async function verifyWorkspaceShell(browser, baseUrl, fixtures) {
   return { globalSearch: 'ok', mobileNavigation: 'ok', notifications: 'ok' };
 }
 
+async function verifyDashboardInvoiceOverflow(browser, baseUrl, fixtures) {
+  const invoices = fixtures.dashboard?.dernieres_factures || [];
+  if (!invoices.length) {
+    return { skipped: true, reason: 'Aucune facture dans le jeu de données.', screenshots: 0 };
+  }
+
+  const page = await preparePage(browser, baseUrl, fixtures, false);
+  const viewportWidths = [1024, 1440];
+  const results = [];
+
+  try {
+    for (const width of viewportWidths) {
+      await page.setViewport({ width, height: 1000, deviceScaleFactor: 1 });
+      await page.goto(baseUrl + '/dashboard.html', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('#dernieres-factures-body tr:not(.row-skeleton)', { timeout: 15000 });
+
+      const metrics = await page.evaluate(() => {
+        const row = document.querySelector('#dernieres-factures-body tr:not(.row-skeleton)');
+        const cells = Array.from(row?.querySelectorAll('td') || []);
+        const invoiceCell = cells[0];
+        const clientCell = cells[1];
+
+        const measureText = (element) => {
+          if (!element) return [];
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return Array.from(range.getClientRects()).map(rect => ({
+            left: rect.left,
+            right: rect.right,
+            top: rect.top,
+            bottom: rect.bottom
+          })).filter(rect => rect.right > rect.left && rect.bottom > rect.top);
+        };
+        const containedInCell = (rects, cell) => {
+          if (!cell || !rects.length) return false;
+          const bounds = cell.getBoundingClientRect();
+          return rects.every(rect =>
+            rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+          );
+        };
+        const invoiceRects = measureText(invoiceCell);
+        const clientRects = measureText(clientCell);
+        const textOverlaps = invoiceRects.some(invoiceRect =>
+          clientRects.some(clientRect =>
+            Math.min(invoiceRect.right, clientRect.right) -
+              Math.max(invoiceRect.left, clientRect.left) > 1 &&
+            Math.min(invoiceRect.bottom, clientRect.bottom) -
+              Math.max(invoiceRect.top, clientRect.top) > 1
+          )
+        );
+
+        return {
+          viewportWidth: window.innerWidth,
+          invoiceLength: invoiceCell?.textContent.trim().length || 0,
+          invoiceWhiteSpace: invoiceCell ? getComputedStyle(invoiceCell).whiteSpace : '',
+          invoiceOverflowWrap: invoiceCell ? getComputedStyle(invoiceCell).overflowWrap : '',
+          invoiceTextContained: containedInCell(invoiceRects, invoiceCell),
+          clientTextContained: containedInCell(clientRects, clientCell),
+          invoiceClientTextOverlaps: textOverlaps,
+          invoiceFragments: invoiceRects.length
+        };
+      });
+
+      assert.ok(metrics.invoiceLength > 0,
+        'La première ligne doit contenir un numéro de facture : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceWhiteSpace, 'normal',
+        'Le numéro de facture doit pouvoir revenir à la ligne à ' + width + ' px : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceOverflowWrap, 'anywhere',
+        'Une référence sans séparateur doit pouvoir se couper si nécessaire : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceTextContained, true,
+        'Le numéro de facture doit rester dans sa propre cellule : ' + JSON.stringify(metrics));
+      assert.equal(metrics.clientTextContained, true,
+        'Le nom du client doit rester dans sa propre cellule : ' + JSON.stringify(metrics));
+      assert.equal(metrics.invoiceClientTextOverlaps, false,
+        'Le numéro de facture ne doit jamais chevaucher le nom du client : ' + JSON.stringify(metrics));
+
+      if (DATASET === 'worst') {
+        assert.ok(metrics.invoiceLength >= 40,
+          'Le test doit bien utiliser la référence longue du jeu de données extrêmes.');
+        assert.ok(metrics.invoiceFragments > 1,
+          'La référence longue doit effectivement revenir sur plusieurs lignes : ' + JSON.stringify(metrics));
+      }
+
+      const table = await page.$('.dashboard-table-wrap');
+      if (table) {
+        await table.screenshot({
+          path: path.join(OUTPUT_DIR, 'dashboard-invoice-table-' + width + '-' + DATASET + '.png')
+        });
+      }
+      results.push(metrics);
+    }
+
+    return { viewports: results, screenshots: results.length };
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyCompactSidebar(browser, baseUrl, fixtures) {
   const page = await preparePage(browser, baseUrl, fixtures, false);
   await page.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
@@ -3263,7 +3361,7 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   const settingsPage = await preparePage(browser, baseUrl, fixtures, false);
   await settingsPage.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
   await settingsPage.evaluate(() => localStorage.setItem('sf_theme', 'light'));
-  await settingsPage.goto(baseUrl + '/parametres.html', { waitUntil: 'domcontentloaded' });
+  await settingsPage.goto(baseUrl + '/parametres.html?view=documents', { waitUntil: 'domcontentloaded' });
   await settingsPage.waitForSelector('[data-open-template-preview="nova"]', { timeout: 15000 });
   await settingsPage.click('[data-open-template-preview="nova"]');
   await settingsPage.waitForFunction(() =>
@@ -6099,6 +6197,7 @@ async function main() {
       }
     }
     const publicPages = await capturePublicPages(browser, baseUrl, fixtures, OUTPUT_DIR);
+    const dashboardInvoiceOverflow = await verifyDashboardInvoiceOverflow(browser, baseUrl, fixtures);
     const compactSidebar = await verifyCompactSidebar(browser, baseUrl, fixtures);
     const shell = await verifyWorkspaceShell(browser, baseUrl, fixtures);
     const motion = await verifyMotion(browser, baseUrl, fixtures);
@@ -6120,6 +6219,7 @@ async function main() {
       publicPages,
       motion,
       compactSidebar,
+      dashboardInvoiceOverflow,
       workspaceShell: shell,
       themeConsistency,
       themeAndZoom,
@@ -6136,7 +6236,7 @@ async function main() {
       recurringInvoiceModalBottomScreenshots: VIEWPORTS.filter(viewport => viewport.width <= 640).map(viewport => 'factures-recurrentes-create-modal-bottom-' + viewport.name + '-' + DATASET + '.png'),
       invoiceNumericInputScreenshots: VIEWPORTS.map(viewport => 'nouvelle-facture-numeric-values-' + viewport.name + '-' + DATASET + '.png'),
       invoiceNumericTouchScreenshot: 'nouvelle-facture-numeric-values-mobile-touch-dpr3-' + DATASET + '.png',
-      screenshots: results.length + 2 + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.length + 1 + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
+      screenshots: results.length + 2 + dashboardInvoiceOverflow.screenshots + publicPages.length + themeConsistency.screenshots + businessDarkTheme.screenshots + businessLightThemeDesktop.screenshots + businessDarkThemeMobile.screenshots + businessLightThemeMobile.screenshots + businessPagesZoom200.screenshots + businessPagesDarkThemeZoom200.screenshots + accessibility.pageCount + (documentFlows.screenshots || 0) + VIEWPORTS.length + 1 + (2 * VIEWPORTS.filter(viewport => viewport.width <= 640).length),
       note: 'Captures du navigateur avec réponses API fictives injectées ; aucune donnée réelle n’est utilisée.'
     };
     fs.writeFileSync(path.join(OUTPUT_DIR, 'rapport-recette-visuelle.json'), JSON.stringify(report, null, 2));

@@ -26,6 +26,7 @@ const pages = [
 ];
 
 const sidebarScript = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'sidebar.js'), 'utf8');
+const workspaceViewsScript = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'workspace-views.js'), 'utf8');
 const sidebarStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'style.css'), 'utf8');
 const enterpriseStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'enterprise-workspace.css'), 'utf8');
 const iconCatalogue = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'icons.js'), 'utf8');
@@ -89,6 +90,67 @@ describe('Navigation et structure des pages métier', () => {
     }
   });
 
+  test('la navigation principale regroupe les destinations en neuf domaines repliables sans doublons OHADA', () => {
+    const groups = [...sidebarScript.matchAll(/key: '([^']+)'[^\n]*group: '([^']+)'/g)];
+    assert.equal(groups.length, 9, 'Neuf domaines principaux doivent être disponibles.');
+    const compactLabels = [...sidebarScript.matchAll(/short: '([^']+)'/g)].map(match => match[1]);
+    assert.equal(new Set(compactLabels).size, compactLabels.length,
+      'Chaque domaine doit avoir un repère unique dans le rail compact.');
+    const groupIcons = [...sidebarScript.matchAll(/key: '[^']+', icon: '([^']+)'/g)].map(match => match[1]);
+    assert.equal(groupIcons.length, 9, 'Chaque domaine doit avoir une icône dédiée.');
+    const iconDefinitions = new Set(
+      [...iconCatalogue.matchAll(/^\s*(?:['"]([^'"]+)['"]|([A-Za-z][\w-]*))\s*:/gm)]
+        .map(match => match[1] || match[2])
+    );
+    for (const icon of groupIcons) {
+      assert.ok(iconDefinitions.has(icon), 'Icône de domaine manquante dans icons.js : ' + icon);
+    }
+    const ids = [...sidebarScript.matchAll(/\{ id: '([^']+)'/g)].map(match => match[1]);
+    assert.equal(new Set(ids).size, ids.length, 'Chaque destination possède un identifiant unique.');
+    assert.match(sidebarScript, /nav-group-toggle/);
+    assert.match(sidebarScript, /nav-group-icon/);
+    assert.match(sidebarScript, /nav-group-short[^<]*\$\{Icon/);
+    assert.match(sidebarScript, /const sidebarNav = document\.getElementById\('app-navigation'\);\s*if \(sidebarNav\) sidebarNav\.scrollTop = 0/,
+      'Le menu doit revenir en haut après son rendu pour ne pas couper le premier domaine.');
+    assert.match(sidebarStyles, /text-overflow: ellipsis/);
+    assert.match(sidebarStyles, /white-space: nowrap/);
+    assert.match(sidebarScript, /aria-controls/);
+    assert.match(sidebarScript, /button\.addEventListener\('click'/);
+    assert.match(sidebarScript, /comptabilite\.html\?view=overview/);
+    assert.match(sidebarScript, /targetFile === 'comptabilite\\.html' \\|\\|/,
+      'Le lien OHADA doit rester actif pour toutes les sous-vues du module.');
+    for (const view of ['accounts','journals','entries','ledger','balance','statements','reports']) {
+      assert.ok(!sidebarScript.includes('comptabilite.html?view=' + view),
+        'La vue OHADA ' + view + ' doit rester dans la navigation interne du module.');
+    }
+    assert.match(sidebarStyles, /\.nav-group-toggle/);
+    assert.match(sidebarStyles, /\.sidebar\.is-collapsed \.nav-group-short/);
+    assert.match(sidebarStyles, /\.nav-group-items\[hidden\]/);
+  });
+
+  test('les groupes de navigation respectent le tactile : survol conditionné, retour d’appui, cible de 44 px', () => {
+    // Aucune règle :hover nue sur le bouton de groupe, sinon l'état reste collé après un appui tactile.
+    const bareHover = sidebarStyles.split('\n').filter(line =>
+      /^\.nav-group-toggle:hover/.test(line));
+    assert.deepEqual(bareHover, [], 'Le survol des groupes doit être dans (hover: hover) and (pointer: fine).');
+    assert.match(sidebarStyles,
+      /@media \(hover: hover\) and \(pointer: fine\)\s*\{\s*\.nav-group-toggle:hover/);
+    assert.match(sidebarStyles, /\.nav-group-toggle:active/);
+    assert.match(sidebarStyles, /\.nav-group-toggle\s*\{[^}]*-webkit-tap-highlight-color: transparent/);
+    assert.match(sidebarStyles,
+      /@media \(max-width: 900px\)\s*\{\s*\.nav-group-toggle\s*\{\s*min-height: 44px/);
+    assert.match(sidebarStyles, /\.nav-group-toggle:focus-visible/);
+    assert.match(sidebarStyles,
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.nav-group-chevron\s*\{\s*transition: none/);
+  });
+
+  test('Paramètres reste actif sur son URL historique sans paramètre de vue', () => {
+    assert.ok(sidebarScript.includes("targetFile === 'parametres.html' && item.id === 'pro-settings'"),
+      'Le lien Paramètres généraux doit être la cible de compatibilité.');
+    assert.ok(sidebarScript.includes("activePage === 'parametres'"),
+      'La page historique Paramètres doit rendre cette cible active.');
+  });
+
   test('la navigation ne plante pas quand le stockage local ou le point de montage manque', () => {
     assert.match(sidebarScript, /try\s*\{\s*return localStorage\.getItem\('sf_company_group_member'\) === 'true';\s*\}\s*catch\s*\{\s*return false;/);
     assert.match(sidebarScript, /const sidebarRoot = document\.getElementById\('sidebar-root'\);\s*if \(sidebarRoot\) sidebarRoot\.outerHTML = html;/);
@@ -104,6 +166,41 @@ describe('Navigation et structure des pages métier', () => {
       assert.match(html, new RegExp('\\bid="' + id + '"'),
         'Le raccourci #' + id + ' doit cibler une section existante.');
     }
+  });
+
+  test('le centre de paramètres expose six vues courtes accessibles et conserve le formulaire historique', () => {
+    const html = readPage('parametres.html');
+    const navStart = html.indexOf('<nav class="workspace-section-nav settings-section-nav"');
+    const navEnd = html.indexOf('</nav>', navStart);
+    assert.ok(navStart >= 0 && navEnd > navStart, 'La navigation locale des paramètres doit rester visible.');
+    const navHtml = html.slice(navStart, navEnd);
+    const links = [...navHtml.matchAll(/data-settings-view-link="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(links, ['company', 'invoicing', 'documents', 'appearance', 'subscription', 'reset']);
+
+    for (const view of links) {
+      assert.ok(html.includes('data-settings-panel="' + view + '"'),
+        'La vue ' + view + ' doit disposer d’un panneau dédié.');
+      assert.ok(workspaceViewsScript.includes(view + ':['),
+        'Le moteur de vues doit connaître la destination ' + view + '.');
+    }
+
+    assert.ok(workspaceViewsScript.includes("parameters:'invoicing'"),
+      'Les anciennes URL ?view=parameters doivent rester compatibles.');
+    assert.ok(workspaceViewsScript.includes('if(nav)nav.hidden=false;'),
+      'La navigation locale doit rester disponible dans chaque vue.');
+    assert.ok(html.includes('id="entreprise-form"'),
+      'Le formulaire d’enregistrement existant doit être conservé.');
+    assert.ok(html.includes("Api.put('/auth/entreprise', payload)"),
+      'La sauvegarde doit continuer à utiliser la même API.');
+    for (const id of [
+      'entreprise_nom', 'entreprise_ninea', 'entreprise_rccm', 'entreprise_banque',
+      'entreprise_rib', 'entreprise_conditions_reglement', 'entreprise_mentions_legales',
+      'devise', 'facture_template', 'perso_police'
+    ]) {
+      assert.ok(html.includes('id="' + id + '"'), 'Le champ ' + id + ' doit être préservé.');
+    }
+    assert.ok(html.includes('31 modèles'),
+      'Le compteur de modèles doit refléter les 31 modèles réellement définis.');
   });
 
   test('l’espace professionnel relie les six domaines aux modules OHADA et Achats existants', () => {
@@ -179,6 +276,15 @@ describe('Navigation et structure des pages métier', () => {
       'La page doit distinguer les droits de consultation et de modification.');
     assert.ok(html.includes("canWriteAccounting?Api.get('/pro/payments')"),
       'Les API annexes de paiement ne doivent être chargées que pour un rôle autorisé à modifier la comptabilité.');
+    assert.ok(html.includes('id="accounting-period-panel"'), 'La vue d’ensemble doit afficher la période comptable.');
+    assert.ok(html.includes("Api.get('/pro/accounting/period')"), 'La dernière date clôturée doit être chargée depuis l’API.');
+    assert.ok(html.includes("Api.post('/pro/accounting/close-period'"), 'La clôture doit appeler l’API métier dédiée.');
+    assert.match(html, /const canClose=canAccounting\('accounting\.close'\)/,
+      'La clôture doit utiliser une permission distincte de accounting.write.');
+    assert.match(html, /closeForm\.hidden=!canClose/,
+      'Le formulaire de clôture doit rester masqué sans permission explicite.');
+    assert.match(html, /if\(!canAccounting\('accounting\.close'\)\)/,
+      'Le gestionnaire de formulaire doit refuser une action sans accounting.close.');
   });
   test('l’espace professionnel relie les domaines aux modules OHADA et Achats existants', () => {
     const html = readPage('professionnel.html');

@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 28;
+const CURRENT_SCHEMA_VERSION = 32;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -181,13 +181,16 @@ async function runMigrations(conn) {
   // v18 : marqueur transactionnel pour reprendre une seule fois la ventilation des stocks historiques.
   // v19 : historique des contrepassations et réactivations comptables des factures.
   // v20 : mode de règlement des dépenses (caisse 571 / banque 521).
-  // v21 : état et dates UTC de l'essai gratuit ; les échéances historiques sont conservées sans recalcul ; les nouvelles inscriptions bénéficient de 7 jours.
+  // v21 : état et dates UTC de l'essai gratuit ; les échéances historiques sont conservées sans recalcul. La migration a initialement défini 7 jours ; la politique actuelle de 7 jours est centralisée dans utils/free-trial.js.
   // v22 : les événements comptables de facture ne doivent pas être supprimés en cascade par une suppression de facture.
   // v23 : correspondances comptables propres à chaque entreprise, pour ventes et catégories de dépenses.
   // v24 : statistiques de fréquentation pseudonymisées pour le centre administrateur Sunupilot.
   // v25 : reçus d'idempotence pour rejouer sans doublon les créations mises en file hors ligne.
   // v26 : registre d'audit HMAC append-only, avec une chaîne cryptographique par tenant.
   // v27 : lien nullable entre une tentative legacy et une tentative SaaS ; aucune donnée historique supprimée.
+  // v30 : date de fermeture de compte, nullable ; les comptes existants restent ouverts.
+  // v31 : vérification d'adresse email (date, empreinte et expiration du jeton), nullable ; aucun compte existant n'est bloqué.
+  // v32 : double authentification TOTP des administrateurs plateforme (secret chiffré), nullable ; aucun compte existant modifié.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -213,6 +216,13 @@ async function runMigrations(conn) {
     { table: 'users', column: 'trial_plan', definition: 'VARCHAR(20) NULL' },
     { table: 'users', column: 'trial_started_at', definition: 'DATETIME NULL' },
     { table: 'users', column: 'trial_ends_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'closed_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'email_verified_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'admin_totp_secret_enc', definition: 'VARCHAR(255) NULL' },
+    { table: 'users', column: 'admin_totp_enabled_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'admin_totp_last_step', definition: 'BIGINT NULL' },
+    { table: 'users', column: 'email_verify_token_hash', definition: 'CHAR(64) NULL' },
+    { table: 'users', column: 'email_verify_expires', definition: 'DATETIME NULL' },
     { table: 'users', column: 'trial_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'not_started'" },
     { table: 'users', column: 'pays_code', definition: "VARCHAR(2) NOT NULL DEFAULT 'SN'" },
     { table: 'users', column: 'langue', definition: "VARCHAR(5) NOT NULL DEFAULT 'fr'" },
@@ -594,6 +604,28 @@ async function runMigrations(conn) {
     .map(statement => statement.trim())
     .filter(Boolean);
   for (const statement of auditLedgerStatements) {
+    const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
+    if (triggerMatch) {
+      const [existingTriggers] = await conn.query(
+        'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1',
+        [triggerMatch[1]]
+      );
+      if (existingTriggers.length) continue;
+    }
+    await conn.query(statement);
+  }
+
+  // v29 : intégrité comptable (numérotation continue, clôture, contrepassation, immutabilité SQL). Additive.
+  const accountingIntegrityPath = path.join(__dirname, '..', 'database', 'migrations', '016_compta_integrite.sql');
+  const accountingIntegritySql = fs.readFileSync(accountingIntegrityPath, 'utf8');
+  const accountingIntegrityStatements = accountingIntegritySql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of accountingIntegrityStatements) {
     const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
     if (triggerMatch) {
       const [existingTriggers] = await conn.query(
