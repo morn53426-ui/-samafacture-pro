@@ -88,8 +88,30 @@ function render(data){
  renderRevenue(data.revenue||{});renderPlans(data.plans||{});renderPages(data.traffic&&data.traffic.top_pages);loadReconciliation(true);
  byId('admin-state').hidden=true;byId('admin-dashboard').hidden=false;renderCharts(data).catch(()=>notice('Impossible de construire les graphiques.'));
 }
+let mfaMode=null;
+async function ensureMfa(){
+ const access=await Api.get('/admin/access');
+ if(!access.mfa_required||access.mfa_verified){byId('admin-mfa').hidden=true;return true;}
+ mfaMode=access.mfa_enrolled?'verify':'enable';
+ byId('admin-state').hidden=true;byId('admin-dashboard').hidden=true;byId('admin-mfa').hidden=false;
+ byId('mfa-error').textContent='';
+ if(mfaMode==='enable'){
+  const setup=await Api.post('/admin/mfa/setup',{});
+  byId('mfa-intro').textContent='Activez la double authentification pour accéder au centre administrateur.';
+  byId('mfa-secret').textContent=setup.secret;byId('mfa-uri').textContent=setup.otpauth_uri;byId('mfa-setup').hidden=false;
+ }else{
+  byId('mfa-intro').textContent='Saisissez le code affiché par votre application d\u2019authentification.';byId('mfa-setup').hidden=true;
+ }
+ return false;
+}
+byId('mfa-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ try{await Api.post('/admin/mfa/'+(mfaMode==='enable'?'enable':'verify'),{code:byId('mfa-code').value});byId('mfa-code').value='';await load();}
+ catch(error){byId('mfa-error').textContent=error.message||'Code incorrect.';}
+});
 async function load(){
  state('Chargement des indicateurs sécurisés…',false);notice('');
+ try{if(!await ensureMfa())return;}catch(error){state(error.message||'Impossible de charger le centre administrateur.',true);return;}
  const params=new URLSearchParams({from:byId('period-from').value,to:byId('period-to').value});
  try{render(await Api.get('/admin/overview?'+params.toString()));}catch(error){state(error.message||'Impossible de charger le centre administrateur.',true);}
 }

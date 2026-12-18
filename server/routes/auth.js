@@ -1306,7 +1306,7 @@ function sanitizeUser(user) {
   // tels quels sur /auth/me et toutes les routes qui passent par cette fonction (voir
   // AUDIT_PRODUCTION.md §2.2) : même si seul le propriétaire du compte pouvait les lire, envoyer
   // le hash d'un jeton de réinitialisation actif au JavaScript client n'a aucune raison d'être.
-  const { password_hash, reset_token_hash, reset_token_expires, email_verify_token_hash, email_verify_expires, ...rest } = user;
+  const { password_hash, reset_token_hash, reset_token_expires, email_verify_token_hash, email_verify_expires, admin_totp_secret_enc, admin_totp_last_step, ...rest } = user;
   // La colonne est stockée en JSON texte (voir migration facture_personnalisation) ; on la renvoie
   // au client déjà parsée pour lui éviter un JSON.parse. Une valeur corrompue ne doit jamais faire
   // planter la réponse : on retombe alors sur "pas de personnalisation" (comportement par défaut).

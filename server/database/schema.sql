@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS users (
   email_verified_at DATETIME NULL, -- NULL tant que l'adresse n'est pas confirmée
   email_verify_token_hash CHAR(64) NULL,
   email_verify_expires DATETIME NULL,
+  admin_totp_secret_enc VARCHAR(255) NULL, -- secret TOTP chiffré (administrateurs plateforme)
+  admin_totp_enabled_at DATETIME NULL,
+  admin_totp_last_step BIGINT NULL,
   UNIQUE KEY uk_users_email (email),
   UNIQUE KEY uk_users_google_id (google_id),
   KEY idx_users_reset_token_hash (reset_token_hash), -- voir AMELIORATIONS_SCALABILITE.md : SELECT ... WHERE reset_token_hash = ? (server/routes/auth.js) tournait sans index
