@@ -1,5 +1,6 @@
 const express = require('express');
 const { pool } = require('../config/db');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const { requireAuth } = require('../middleware/auth');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { positiveNumber, percentage } = require('../utils/validation');
@@ -206,6 +207,25 @@ router.post('/', async (req, res, next) => {
       ]
     );
     const [rows] = await conn.query('SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'invoice_recurring.created',
+      category: 'billing',
+      entityType: 'invoice_recurring',
+      entityId: result.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        frequency: freq,
+        next_due_date: prochaineDate,
+        anchor_day: jourAncre,
+        line_count: lignesClean.length,
+        automatic_delivery_enabled: Boolean(envoiAutoEmail)
+      }
+    }, conn);
     await conn.commit();
     res.status(201).json({ recurrente: { ...rows[0], lignes: lignesClean } });
   } catch (err) {
@@ -247,10 +267,19 @@ router.post('/', async (req, res, next) => {
  *       404: { description: "Introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.put('/:id', async (req, res, next) => {
+  let conn;
   try {
-    const [existingRows] = await pool.query('SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?', [req.params.id, req.tenantId]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [existingRows] = await conn.query(
+      'SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, req.tenantId]
+    );
     const existing = existingRows[0];
-    if (!existing) return res.status(404).json({ error: 'Facture récurrente introuvable.' });
+    if (!existing) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Facture récurrente introuvable.' });
+    }
 
     const { libelle, frequence, prochaine_date, remise, frais_livraison, mode_paiement, commentaires, actif, envoi_auto_email } = req.body;
 
@@ -264,16 +293,16 @@ router.put('/:id', async (req, res, next) => {
         Number(existing.envoi_auto_email) === 1
       );
     } catch (booleanErr) {
+      await conn.rollback();
       return res.status(400).json({ error: booleanErr.message });
     }
     const freqValides = ['hebdomadaire', 'mensuelle', 'annuelle'];
-    // Même règle qu'à la création (POST ci-dessus) : le libellé est obligatoire — corrige la
-    // même incohérence que celle déjà trouvée sur clients/produits/dépenses (une chaîne vide
-    // explicite n'était pas rejetée par `libelle ?? existing.libelle`).
     if (libelle !== undefined && !libelle) {
+      await conn.rollback();
       return res.status(400).json({ error: 'Le libellé est obligatoire.' });
     }
     if (frequence !== undefined && !freqValides.includes(frequence)) {
+      await conn.rollback();
       return res.status(400).json({ error: 'Fréquence de facturation invalide.' });
     }
 
@@ -283,35 +312,89 @@ router.put('/:id', async (req, res, next) => {
         ? parseDateOnly(prochaine_date).iso
         : parseDateOnly(existing.prochaine_date).iso;
     } catch (dateErr) {
+      await conn.rollback();
       return res.status(400).json({ error: dateErr.message });
     }
     const jourAncre = prochaine_date !== undefined
       ? parseDateOnly(prochaineDate).day
       : (Number(existing.jour_ancre) || parseDateOnly(prochaineDate).day);
 
-    await pool.query(
+    const nextValues = {
+      libelle: libelle ?? existing.libelle,
+      frequence: frequence ?? existing.frequence,
+      prochaine_date: prochaineDate,
+      jour_ancre: jourAncre,
+      remise: remise !== undefined ? positiveNumber(remise, existing.remise) : existing.remise,
+      frais_livraison: frais_livraison !== undefined ? positiveNumber(frais_livraison, existing.frais_livraison) : existing.frais_livraison,
+      mode_paiement: mode_paiement ?? existing.mode_paiement,
+      commentaires: commentaires ?? existing.commentaires,
+      actif: actifValue ? 1 : 0,
+      envoi_auto_email: envoiAutoEmailValue ? 1 : 0
+    };
+    const changedFields = [];
+    if (nextValues.libelle !== existing.libelle) changedFields.push('label');
+    if (nextValues.frequence !== existing.frequence) changedFields.push('frequency');
+    if (String(nextValues.prochaine_date).slice(0, 10) !== String(existing.prochaine_date).slice(0, 10)) changedFields.push('next_due_date');
+    if (Number(nextValues.jour_ancre) !== Number(existing.jour_ancre)) changedFields.push('anchor_day');
+    if (Number(nextValues.remise) !== Number(existing.remise)) changedFields.push('discount');
+    if (Number(nextValues.frais_livraison) !== Number(existing.frais_livraison)) changedFields.push('delivery_fee');
+    if (nextValues.mode_paiement !== existing.mode_paiement) changedFields.push('payment_method');
+    if (nextValues.commentaires !== existing.commentaires) changedFields.push('comments');
+    if (Number(nextValues.actif) !== Number(existing.actif)) changedFields.push('active');
+    if (Number(nextValues.envoi_auto_email) !== Number(existing.envoi_auto_email)) changedFields.push('automatic_delivery');
+
+    await conn.query(
       `UPDATE factures_recurrentes SET libelle=?, frequence=?, prochaine_date=?, jour_ancre=?, remise=?, frais_livraison=?, mode_paiement=?, commentaires=?, actif=?, envoi_auto_email=?
        WHERE id = ? AND user_id = ?`,
       [
-        libelle ?? existing.libelle,
-        frequence ?? existing.frequence,
-        prochaineDate,
-        jourAncre,
-        remise !== undefined ? positiveNumber(remise, existing.remise) : existing.remise,
-        frais_livraison !== undefined ? positiveNumber(frais_livraison, existing.frais_livraison) : existing.frais_livraison,
-        mode_paiement ?? existing.mode_paiement,
-        commentaires ?? existing.commentaires,
-        actifValue ? 1 : 0,
-        envoiAutoEmailValue ? 1 : 0,
-        existing.id, req.tenantId
+        nextValues.libelle,
+        nextValues.frequence,
+        nextValues.prochaine_date,
+        nextValues.jour_ancre,
+        nextValues.remise,
+        nextValues.frais_livraison,
+        nextValues.mode_paiement,
+        nextValues.commentaires,
+        nextValues.actif,
+        nextValues.envoi_auto_email,
+        existing.id,
+        req.tenantId
       ]
     );
 
-    const [rows] = await pool.query('SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    const [rows] = await conn.query(
+      'SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?',
+      [existing.id, req.tenantId]
+    );
+    if (changedFields.length) {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'invoice_recurring.updated',
+        category: 'billing',
+        entityType: 'invoice_recurring',
+        entityId: existing.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          changed_fields: changedFields,
+          frequency: nextValues.frequence,
+          active: Boolean(nextValues.actif),
+          automatic_delivery_enabled: Boolean(nextValues.envoi_auto_email)
+        }
+      }, conn);
+    }
+    await conn.commit();
     res.json({ recurrente: { ...rows[0], lignes: JSON.parse(rows[0].lignes_json) } });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
-
 /**
  * @openapi
  * /factures-recurrentes/{id}:
@@ -328,14 +411,51 @@ router.put('/:id', async (req, res, next) => {
  *       404: { description: "Introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.delete('/:id', async (req, res, next) => {
+  let conn;
   try {
-    const [existingRows] = await pool.query('SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ?', [req.params.id, req.tenantId]);
-    if (!existingRows.length) return res.status(404).json({ error: 'Facture récurrente introuvable.' });
-    await pool.query('DELETE FROM factures_recurrentes WHERE id = ? AND user_id = ?', [existingRows[0].id, req.tenantId]);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [existingRows] = await conn.query(
+      'SELECT id, frequence, actif, factures_generees FROM factures_recurrentes WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, req.tenantId]
+    );
+    const existing = existingRows[0];
+    if (!existing) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Facture récurrente introuvable.' });
+    }
+    await conn.query(
+      'DELETE FROM factures_recurrentes WHERE id = ? AND user_id = ?',
+      [existing.id, req.tenantId]
+    );
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'invoice_recurring.deleted',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'invoice_recurring',
+      entityId: existing.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        deleted: true,
+        previous_frequency: existing.frequence,
+        previously_active: Number(existing.actif) === 1,
+        generated_invoice_count: Number(existing.factures_generees) || 0
+      }
+    }, conn);
+    await conn.commit();
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
-
 /**
  * @openapi
  * /factures-recurrentes/{id}/generer:
@@ -353,7 +473,10 @@ router.delete('/:id', async (req, res, next) => {
  */
 router.post('/:id/generer', async (req, res, next) => {
   try {
-    const facture = await genererFactureDepuisModele(req.params.id, req.tenantId, { onlyIfDue: false });
+    const facture = await genererFactureDepuisModele(req.params.id, req.tenantId, {
+      onlyIfDue: false,
+      actorUserId: Number(req.actorId || req.user.id)
+    });
     if (!facture) return res.status(404).json({ error: 'Facture récurrente introuvable.' });
     res.status(201).json({ facture });
   } catch (err) {
@@ -370,7 +493,7 @@ router.post('/:id/generer', async (req, res, next) => {
  * logique de numérotation atomique que la création manuelle. Exportée pour être appelée
  * aussi bien depuis la route "générer maintenant" que depuis le vérificateur périodique.
  */
-async function genererFactureDepuisModele(id, userId, { onlyIfDue = false } = {}) {
+async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actorUserId = null } = {}) {
   const conn = await pool.getConnection();
   let transactionCommitted = false;
   try {
@@ -487,9 +610,27 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false } = {}
       );
     }
 
+    await appendAuditEvent({
+      tenantId: Number(userId),
+      actorUserId: actorUserId == null ? null : Number(actorUserId),
+      actorKind: actorUserId == null ? 'system' : 'user',
+      eventType: 'invoice.recurring.generated',
+      category: 'billing',
+      entityType: 'invoice',
+      entityId: factureId,
+      outcome: 'success',
+      metadata: {
+        recurring_model_id: Number(modele.id),
+        invoice_number: numero,
+        currency: documentCurrency,
+        total: Number(total),
+        line_count: computedLignes.length,
+        generation_mode: onlyIfDue ? 'scheduled' : 'manual'
+      }
+    }, conn);
     await conn.commit();
     transactionCommitted = true;
-    const [factureRows] = await pool.query('SELECT * FROM factures WHERE id = ?', [factureId]);
+    const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ?', [factureId]);
     return factureRows[0];
   } catch (err) {
     if (!transactionCommitted) await conn.rollback();

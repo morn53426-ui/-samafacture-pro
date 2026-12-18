@@ -10,6 +10,8 @@ describe('Centre administrateur et mesure de fréquentation Sunupilot', () => {
   let registeredEmail;
   let analyticsHash;
   const previousAdminIds = process.env.SUNUPILOT_ADMIN_USER_IDS;
+  // Ces tests couvrent les données du centre ; la double authentification a ses propres tests.
+  process.env.SUNUPILOT_ADMIN_MFA = 'off';
 
   before(async () => {
     await setupTestDatabase();

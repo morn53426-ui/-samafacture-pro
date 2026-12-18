@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { captureException } = require('../config/monitoring');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const {
   waveConfigured, paydunyaConfigured, verifierSignatureWave, consulterSessionWave,
   verifierHashPaydunya, confirmerFacturePaydunya
@@ -264,6 +265,23 @@ async function confirmerPaiement(paiement, montantConfirme) {
 
     // Aucun UPDATE users.plan : une période SaaS et un règlement autorisé devront
     // être vérifiés par un service distinct avant toute activation future.
+    await appendAuditEvent({
+      tenantId: Number(courant.user_id),
+      actorUserId: null,
+      actorKind: 'system',
+      eventType: 'subscription.legacy_payment_quarantined',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'subscription_payment',
+      entityId: String(courant.id),
+      outcome: 'failure',
+      metadata: {
+        provider: courant.fournisseur,
+        plan_requested: courant.plan,
+        amount: Number(courant.montant),
+        currency: courant.devise
+      }
+    }, conn);
     await conn.commit();
     return true;
   } catch (err) {
@@ -281,7 +299,7 @@ async function marquerPaiementEchoue(paiementId) {
   try {
     await conn.beginTransaction();
     const [rows] = await conn.query(
-      'SELECT statut FROM abonnement_paiements WHERE id = ? FOR UPDATE',
+      'SELECT id, user_id, plan, montant, devise, fournisseur, statut FROM abonnement_paiements WHERE id = ? FOR UPDATE',
       [paiementId]
     );
     if (!rows[0] || rows[0].statut !== 'en_attente') {
@@ -292,8 +310,29 @@ async function marquerPaiementEchoue(paiementId) {
       "UPDATE abonnement_paiements SET statut = 'echouee' WHERE id = ? AND statut = 'en_attente'",
       [paiementId]
     );
+    if (result.affectedRows !== 1) {
+      await conn.rollback();
+      return false;
+    }
+    await appendAuditEvent({
+      tenantId: Number(rows[0].user_id),
+      actorUserId: null,
+      actorKind: 'system',
+      eventType: 'subscription.payment_failed',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'subscription_payment',
+      entityId: String(rows[0].id),
+      outcome: 'failure',
+      metadata: {
+        provider: rows[0].fournisseur,
+        plan: rows[0].plan,
+        amount: Number(rows[0].montant),
+        currency: rows[0].devise
+      }
+    }, conn);
     await conn.commit();
-    return result.affectedRows === 1;
+    return true;
   } catch (err) {
     await conn.rollback().catch(() => {});
     throw err;
@@ -419,5 +458,6 @@ router.post('/webhook/paydunya', async (req, res) => {
 // Exposé uniquement pour les tests (tests/paiements.test.js), afin de vérifier
 // l'idempotence et la validation de montant sans dépendre des API externes Wave/PayDunya.
 router.confirmerPaiementPourTests = confirmerPaiement;
+router.marquerPaiementEchouePourTests = marquerPaiementEchoue;
 
 module.exports = router;
