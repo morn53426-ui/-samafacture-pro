@@ -6,21 +6,68 @@ const rateLimit = require('express-rate-limit');
 const { OAuth2Client } = require('google-auth-library');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
+const { createRateLimitStore } = require('../config/rate-limit-store');
+const { setSessionCookie, clearSessionCookie } = require('../utils/session-cookie');
 const { isValidImageDataUrl } = require('../utils/validation');
 const { isProPlan, isEnterprisePlan, PRO_TEMPLATES, ENTERPRISE_TEMPLATES } = require('../utils/plans');
 const { sendMail } = require('../config/mailer');
 const { incrementerTokenVersion, invaliderCacheVersion } = require('../utils/session');
-const { normalizeTrialPlan } = require('../utils/free-trial');
+const { TRIAL_DAYS, normalizeTrialPlan } = require('../utils/free-trial');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
+const { appendAuditEvent } = require('../utils/audit-ledger');
+const { expireTrialWithinTransaction } = require('../services/free-trial-lifecycle');
 
 
 const router = express.Router();
 
+async function journaliserEvenementAuth(req, event, connection = null) {
+  return appendAuditEvent({
+    tenantId: event.tenantId === undefined ? null : event.tenantId,
+    actorUserId: event.actorUserId === undefined ? null : event.actorUserId,
+    actorKind: event.actorKind || (event.actorUserId ? 'user' : 'anonymous'),
+    eventType: event.eventType,
+    category: event.category || 'security',
+    severity: event.severity || 'info',
+    entityType: event.entityType || 'authentication',
+    entityId: event.entityId == null ? null : String(event.entityId),
+    outcome: event.outcome || 'success',
+    ipAddress: req.ip || null,
+    userAgent: req.get('user-agent') || null,
+    requestId: req.requestId || null,
+    metadata: event.metadata || null
+  }, connection);
+}
+
+// La mutation d'authentification et sa preuve HMAC partagent la même transaction.
+// Si la signature ou l'insertion de l'événement échoue, la mutation métier est annulée.
+async function avecAuditAuthAtomique(req, action, construireEvenement) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await action(conn);
+    const eventPayload = typeof construireEvenement === 'function'
+      ? construireEvenement(result)
+      : construireEvenement;
+    const events = Array.isArray(eventPayload) ? eventPayload : [eventPayload];
+    for (const event of events) {
+      if (event) await journaliserEvenementAuth(req, event, conn);
+    }
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 // Incrémenter ces versions à chaque modification substantielle des documents publics.
 const TERMS_VERSION = '2026-11-13';
 const PRIVACY_VERSION = '2026-11-13';
+const COMPTE_FERME = { error: 'Ce compte est fermé. Contactez le support pour le rouvrir.', code: 'COMPTE_FERME' };
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
 
 // Un compte créé pour rejoindre une équipe ou un groupe de sociétés ne reçoit pas
@@ -39,6 +86,68 @@ async function hasPendingWorkspaceInvitation(email) {
   );
   return rows.length > 0;
 }
+
+
+async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null, linkExisting = false, newAccount = null }) {
+  return avecAuditAuthAtomique(req, async conn => {
+    let targetUser = user;
+    if (linkExisting) {
+      targetUser = await linkGoogleIdentity(conn, targetUser, googleId, () =>
+        bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+      );
+      if (!targetUser) {
+        const conflict = new Error('Cette adresse email est déjà associée à une autre identité Google.');
+        conflict.code = 'GOOGLE_IDENTITY_CONFLICT';
+        throw conflict;
+      }
+    }
+
+    if (newAccount) {
+      const [insertResult] = await conn.query(newAccount.sql, newAccount.params);
+      const [createdRows] = await conn.query('SELECT * FROM users WHERE id = ?', [insertResult.insertId]);
+      targetUser = createdRows[0];
+    }
+    if (!targetUser) throw new Error('Compte Google introuvable après authentification.');
+
+    await expireTrialWithinTransaction(conn, targetUser.id);
+    const [currentRows] = await conn.query('SELECT * FROM users WHERE id = ?', [targetUser.id]);
+    const authenticatedUser = currentRows[0];
+    if (!authenticatedUser) throw new Error('Compte Google introuvable après mise à jour de l’essai.');
+
+    return {
+      user: authenticatedUser,
+      token: signToken(authenticatedUser),
+      trialStarted: Boolean(newAccount && authenticatedUser.trial_status === 'trialing')
+    };
+  }, result => {
+    const events = [{
+      tenantId: Number(result.user.id),
+      actorUserId: Number(result.user.id),
+      eventType: 'auth.login.succeeded',
+      category: 'security',
+      entityType: 'account',
+      entityId: result.user.id,
+      outcome: 'success',
+      metadata: { auth_method: 'google' }
+    }];
+    if (result.trialStarted) {
+      events.push({
+        tenantId: Number(result.user.id),
+        actorUserId: Number(result.user.id),
+        actorKind: 'user',
+        eventType: 'subscription.trial_started',
+        category: 'billing',
+        severity: 'info',
+        entityType: 'subscription_trial',
+        entityId: result.user.id,
+        outcome: 'success',
+        metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
+      });
+    }
+    return events;
+  });
+}
+
 
 // Personnalisation des modèles de facture (couleurs / logo / police) — voir la même liste de clés
 // et la même logique de validation côté client dans public/js/facture-templates.js
@@ -101,9 +210,11 @@ function validerPersonnalisation(personnalisation) {
 // Anti brute-force : limite les tentatives de connexion par adresse IP.
 // Les tentatives réussies ne comptent pas dans le quota, seuls les échecs.
 const loginLimiter = rateLimit({
+  ...createRateLimitStore('auth-login'),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 10,
   skipSuccessfulRequests: true,
+  passOnStoreError: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de tentatives de connexion. Veuillez réessayer dans quelques minutes.' }
@@ -111,8 +222,10 @@ const loginLimiter = rateLimit({
 
 // Limite aussi les créations de compte pour éviter la génération massive de comptes.
 const registerLimiter = rateLimit({
+  ...createRateLimitStore('auth-register'),
   windowMs: 60 * 60 * 1000, // 1 heure
   max: 20,
+  passOnStoreError: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de comptes créés depuis cette adresse. Veuillez réessayer plus tard.' }
@@ -120,8 +233,10 @@ const registerLimiter = rateLimit({
 
 // Limite les demandes de réinitialisation de mot de passe (évite le spam d'emails).
 const resetLimiter = rateLimit({
+  ...createRateLimitStore('auth-reset'),
   windowMs: 15 * 60 * 1000,
   max: 5,
+  passOnStoreError: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de demandes. Veuillez réessayer dans quelques minutes.' }
@@ -157,13 +272,10 @@ function dureeEnMs(duree) {
 // aujourd'hui — il prépare le terrain pour un futur basculement, sans rien changer au
 // comportement actuel ni exiger que web et mobile migrent en même temps.
 function definirCookieSession(res, token) {
-  res.cookie('sf_token', token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: dureeEnMs(process.env.JWT_EXPIRES_IN || '7d'),
-    path: '/'
-  });
+  // En production, le helper utilise `__Host-sf_token` (préfixe sécurisé) et
+  // efface l'ancien cookie `sf_token` ; en développement, il conserve
+  // `sf_token` pour que le HTTP local continue de fonctionner.
+  setSessionCookie(res, token, dureeEnMs(process.env.JWT_EXPIRES_IN || '7d'));
 }
 
 /**
@@ -227,40 +339,164 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     }
 
     const hash = await bcrypt.hash(password, 10);
-    let result;
+    let authResult;
     try {
-      if (trialPlan) {
-        [result] = await pool.query(
-          `INSERT INTO users
-            (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version,
-             plan, trial_plan, trial_started_at, trial_ends_at, trial_status)
-           VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 DAY), 'trialing')`,
-          [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
-        );
-      } else {
-        // Rétrocompatibilité API : les anciens clients qui n'envoient pas de plan
-        // restent sur Gratuit. L'inscription web propose toujours un plan d'essai.
-        [result] = await pool.query(
-          `INSERT INTO users (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version)
-           VALUES (?, ?, ?, ?, NOW(), ?, ?)`,
-          [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION]
-        );
-      }
+      authResult = await avecAuditAuthAtomique(req, async conn => {
+        let result;
+        if (trialPlan) {
+          [result] = await conn.query(
+            "INSERT INTO users " +
+            "(nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version, " +
+            "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
+            `VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`,
+            [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
+          );
+        } else {
+          // Rétrocompatibilité API : les anciens clients qui n'envoient pas de plan
+          // restent sur Gratuit. L'inscription web propose toujours un plan d'essai.
+          [result] = await conn.query(
+            "INSERT INTO users (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version) " +
+            "VALUES (?, ?, ?, ?, NOW(), ?, ?)",
+            [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION]
+          );
+        }
+
+        const [rows] = await conn.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
+        const user = rows[0];
+        if (!user) throw new Error('Le compte créé est introuvable dans sa transaction.');
+        return { user, token: signToken(user) };
+      }, result => {
+        const events = [{
+          tenantId: Number(result.user.id),
+          actorUserId: Number(result.user.id),
+          eventType: 'auth.account.registered',
+          category: 'identity',
+          entityType: 'account',
+          entityId: result.user.id,
+          outcome: 'success',
+          metadata: { auth_method: 'password', trial_plan: result.user.trial_plan || null }
+        }];
+        if (result.user.trial_status === 'trialing') {
+          events.push({
+            tenantId: Number(result.user.id),
+            actorUserId: Number(result.user.id),
+            actorKind: 'user',
+            eventType: 'subscription.trial_started',
+            category: 'billing',
+            severity: 'info',
+            entityType: 'subscription_trial',
+            entityId: result.user.id,
+            outcome: 'success',
+            metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
+          });
+        }
+        return events;
+      });
     } catch (err) {
-      // Deux inscriptions simultanées avec le même email passent toutes deux le SELECT ci-dessus :
-      // l'index unique uk_users_email départage (un seul compte, un seul essai). Les perdants
-      // doivent recevoir le même 409 qu'une inscription séquentielle, pas une erreur 500.
+      // L'index unique reste l'arbitre des inscriptions concurrentes ; l'échec
+      // annule aussi la ligne d'audit dans la transaction avant le 409.
       if (err && err.code === 'ER_DUP_ENTRY') {
         return res.status(409).json({ error: 'Un compte existe déjà avec cet email.' });
       }
       throw err;
     }
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
-    const user = rows[0];
-    const token = signToken(user);
+    const { user, token } = authResult;
     definirCookieSession(res, token);
+    // L'échec d'un envoi ne doit jamais empêcher l'inscription : le renvoi reste possible.
+    await envoyerVerificationEmail(user).catch(() => {});
     res.status(201).json({ token, user: sanitizeUser(user) });
+  } catch (err) { next(err); }
+});
+
+const VERIF_VALIDITE_MS = 24 * 60 * 60 * 1000;
+// Renvoi : par compte. Confirmation : par IP, large (le jeton fait 256 bits, la force brute est vaine).
+const verifLimiter = rateLimit({
+  ...createRateLimitStore('auth-verif-email'),
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  passOnStoreError: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: req => `user:${req.user.id}`,
+  message: { error: 'Trop de demandes. Réessayez dans une heure.' }
+});
+const verifConfirmLimiter = rateLimit({
+  ...createRateLimitStore('auth-verif-confirm'),
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  passOnStoreError: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' }
+});
+
+/** Génère un nouveau jeton (l'ancien devient invalide) et envoie le lien de confirmation. */
+async function envoyerVerificationEmail(user) {
+  if (user.email_verified_at || user.closed_at) return false;
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  await pool.query(
+    'UPDATE users SET email_verify_token_hash = ?, email_verify_expires = ? WHERE id = ? AND email_verified_at IS NULL',
+    [tokenHash, new Date(Date.now() + VERIF_VALIDITE_MS), user.id]
+  );
+  const url = `${process.env.APP_URL || 'http://localhost:4000'}/verifier-email.html?token=${rawToken}`;
+  await sendMail({
+    to: user.email,
+    subject: 'Confirmez votre adresse email SamaFacture Pro',
+    text: `Bonjour ${user.nom},\n\nConfirmez votre adresse email en ouvrant ce lien (valable 24 heures) :\n${url}\n\nSi vous n'avez pas créé de compte, ignorez cet email.`,
+    html: `<p>Bonjour ${escapeHtmlEmail(user.nom)},</p><p>Confirmez votre adresse email avec ce lien, valable 24 heures :</p><p><a href="${url}">${url}</a></p><p>Si vous n'avez pas créé de compte, ignorez cet email.</p>`
+  });
+  return true;
+}
+
+/**
+ * @openapi
+ * /auth/verifier-email:
+ *   post:
+ *     summary: Confirme l'adresse email à partir du jeton reçu par email
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [token], properties: { token: { type: string } } }
+ *     responses:
+ *       200: { description: "Adresse confirmée." }
+ *       400: { description: "Lien invalide ou expiré." }
+ */
+router.post('/verifier-email', verifConfirmLimiter, async (req, res, next) => {
+  try {
+    const token = String((req.body && req.body.token) || '');
+    if (!/^[0-9a-f]{64}$/.test(token)) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    // Une seule requête atomique : un jeton ne sert qu'une fois, même en cas de clics concurrents.
+    const [result] = await pool.query(
+      'UPDATE users SET email_verified_at = NOW(), email_verify_token_hash = NULL, email_verify_expires = NULL ' +
+      'WHERE email_verify_token_hash = ? AND email_verify_expires > NOW() AND email_verified_at IS NULL AND closed_at IS NULL',
+      [tokenHash]
+    );
+    if (result.affectedRows !== 1) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    res.json({ message: 'Votre adresse email est confirmée.' });
+  } catch (err) { next(err); }
+});
+
+/**
+ * @openapi
+ * /auth/renvoyer-verification:
+ *   post:
+ *     summary: Renvoie l'email de confirmation au compte connecté
+ *     tags: [Auth]
+ *     responses:
+ *       200: { description: "Email renvoyé, ou adresse déjà confirmée." }
+ */
+router.post('/renvoyer-verification', requireAuth, verifLimiter, async (req, res, next) => {
+  try {
+    const [[user]] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (user.email_verified_at) return res.json({ message: 'Votre adresse email est déjà confirmée.' });
+    await envoyerVerificationEmail(user);
+    res.json({ message: 'Un nouvel email de confirmation vient de vous être envoyé.' });
   } catch (err) { next(err); }
 });
 
@@ -303,20 +539,35 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
     const user = rows[0];
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      await journaliserEvenementAuth(req, {
+        tenantId: user ? Number(user.id) : null, actorUserId: null, actorKind: 'anonymous',
+        eventType: 'auth.login.failed', category: 'security', severity: user ? 'medium' : 'low',
+        entityType: 'account', entityId: user ? user.id : null, outcome: 'failure',
+        metadata: { auth_method: 'password', reason: user ? 'invalid_credentials' : 'account_not_found' }
+      });
       return res.status(401).json({ error: 'Email ou mot de passe incorrect.' });
     }
+    // Vérifié après le mot de passe : l'état d'un compte n'est pas révélé à un tiers.
+    if (user.closed_at) return res.status(403).json(COMPTE_FERME);
 
-    await pool.query(
-      `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-       WHERE id = ? AND trial_status = 'trialing'
-         AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-      [user.id]
-    );
-    const [currentRows] = await pool.query('SELECT * FROM users WHERE id = ?', [user.id]);
-    const currentUser = currentRows[0];
-    const token = signToken(currentUser);
-    definirCookieSession(res, token);
-    res.json({ token, user: sanitizeUser(currentUser) });
+    const authResult = await avecAuditAuthAtomique(req, async conn => {
+      await expireTrialWithinTransaction(conn, user.id);
+      const [currentRows] = await conn.query('SELECT * FROM users WHERE id = ?', [user.id]);
+      const currentUser = currentRows[0];
+      if (!currentUser) throw new Error('Compte introuvable après authentification.');
+      return { user: currentUser, token: signToken(currentUser) };
+    }, result => ({
+      tenantId: Number(result.user.id),
+      actorUserId: Number(result.user.id),
+      eventType: 'auth.login.succeeded',
+      category: 'security',
+      entityType: 'account',
+      entityId: result.user.id,
+      outcome: 'success',
+      metadata: { auth_method: 'password' }
+    }));
+    definirCookieSession(res, authResult.token);
+    res.json({ token: authResult.token, user: sanitizeUser(authResult.user) });
   } catch (err) { next(err); }
 });
 
@@ -371,38 +622,38 @@ router.post('/google', async (req, res, next) => {
 
     const { sub: googleId, email, name } = payload;
     if (!email) return res.status(400).json({ error: "Votre compte Google n'a pas d'adresse email associée." });
-    // Sans email vérifié par Google, l'email n'est pas une preuve d'identité : refuser la
-    // connexion/liaison évite la prise de contrôle d'un compte existant par simple usurpation d'email.
     if (payload.email_verified !== true && payload.email_verified !== 'true') {
       return res.status(403).json({ error: "L'adresse email de votre compte Google n'est pas vérifiée." });
     }
     const emailLower = email.toLowerCase();
 
-    // Cherche d'abord l'identité Google, puis un compte existant par email.
-    // La liaison compare et met à jour google_id de façon conditionnelle afin qu'une
-    // requête concurrente ne puisse pas écraser l'identité liée par une autre requête.
     let [rows] = await pool.query('SELECT * FROM users WHERE google_id = ?', [googleId]);
     let user = rows[0];
+    let authResult = null;
 
-    if (!user) {
+    if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
+    if (user) {
+      authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user });
+    } else {
       [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [emailLower]);
       user = rows[0];
+      if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
       if (user) {
-        user = await linkGoogleIdentity(pool, user, googleId, () =>
-          bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
-        );
-        if (!user) {
-          return res.status(409).json({ error: 'Ce compte est déjà associé à une autre identité Google.' });
+        try {
+          authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user, linkExisting: true });
+        } catch (err) {
+          if (err && err.code === 'GOOGLE_IDENTITY_CONFLICT') {
+            return res.status(409).json({ error: 'Ce compte est déjà associé à une autre identité Google.' });
+          }
+          throw err;
         }
       }
     }
 
-    if (!user) {
+    if (!authResult) {
       if (acceptTerms !== true) {
         return res.status(400).json({ error: 'Pour créer un compte avec Google, acceptez d’abord les conditions d’utilisation et confirmez avoir pris connaissance de la politique de confidentialité.' });
       }
-      // Nouveau compte : mot de passe aléatoire inutilisable (la connexion se fera via Google).
-      // Le compte existant ou les invitations en cours ne réinitialisent jamais un essai.
       const requestedTrialPlan = plan === undefined ? null : normalizeTrialPlan(plan);
       if (plan !== undefined && !requestedTrialPlan) {
         return res.status(400).json({ error: 'Formule d’essai invalide. Choisissez Standard, Pro ou Entreprise.' });
@@ -411,60 +662,52 @@ router.post('/google', async (req, res, next) => {
         ? requestedTrialPlan
         : null;
       const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
-      let result;
       const insertSql = trialPlan
-        ? `INSERT INTO users
-            (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version,
-             plan, trial_plan, trial_started_at, trial_ends_at, trial_status)
-           VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 15 DAY), 'trialing')`
-        : `INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version)
-           VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)`;
+        ? "INSERT INTO users " +
+          "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at, " +
+          "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
+          `VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW(), ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`
+        : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at) " +
+          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW())";
       const insertParams = trialPlan
         ? [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
         : [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION];
 
       try {
-        [result] = await pool.query(insertSql, insertParams);
+        authResult = await authentifierGoogleAvecAuditAtomique(req, {
+          googleId,
+          newAccount: { sql: insertSql, params: insertParams }
+        });
       } catch (insertErr) {
         if (!insertErr || insertErr.code !== 'ER_DUP_ENTRY') throw insertErr;
-        // Une autre requête a pu créer la même identité ou le même email après nos SELECT.
-        // Relecture par google_id en premier permet de rejouer proprement une connexion identique.
+        // Un compte concurrent a pu créer la même identité ou le même email.
+        // La création ratée est entièrement rollbackée avant la résolution du gagnant.
         const conflict = await findGoogleUserAfterInsertConflict(pool, googleId, emailLower);
         if (conflict.source === 'google') {
-          user = conflict.user;
+          authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user: conflict.user });
         } else if (conflict.source === 'email') {
-          user = await linkGoogleIdentity(pool, conflict.user, googleId, () =>
-            bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
-          );
-          if (!user) {
-            return res.status(409).json({ error: 'Cette adresse email est déjà associée à une autre identité Google.' });
+          try {
+            authResult = await authentifierGoogleAvecAuditAtomique(req, {
+              googleId,
+              user: conflict.user,
+              linkExisting: true
+            });
+          } catch (linkErr) {
+            if (linkErr && linkErr.code === 'GOOGLE_IDENTITY_CONFLICT') {
+              return res.status(409).json({ error: 'Cette adresse email est déjà associée à une autre identité Google.' });
+            }
+            throw linkErr;
           }
         } else {
           throw insertErr;
         }
       }
-
-      if (!user && result && result.insertId) {
-        [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
-        user = rows[0];
-      }
     }
 
-    await pool.query(
-      `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-       WHERE id = ? AND trial_status = 'trialing'
-         AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-      [user.id]
-    );
-    [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [user.id]);
-    user = rows[0];
-
-    const token = signToken(user);
-    definirCookieSession(res, token);
-    res.json({ token, user: sanitizeUser(user) });
+    definirCookieSession(res, authResult.token);
+    res.json({ token: authResult.token, user: sanitizeUser(authResult.user) });
   } catch (err) { next(err); }
 });
-
 /**
  * @openapi
  * /auth/logout:
@@ -477,13 +720,26 @@ router.post('/google', async (req, res, next) => {
  */
 router.post('/logout', (req, res, next) => {
   // Le cookie est effacé même si le jeton est expiré : le navigateur ne doit pas
-  // conserver une session cookie inutilisable après la déconnexion.
-  res.clearCookie('sf_token', { httpOnly: true, sameSite: 'lax', path: '/' });
+  // conserver une session cookie inutilisable après la déconnexion. Le helper
+  // efface à la fois le nom courant (`__Host-sf_token` en production) et
+  // l'ancien `sf_token`.
+  clearSessionCookie(res);
   next();
 }, requireAuth, async (req, res, next) => {
   try {
-    // Invalide aussi les anciens jetons Bearer conservés sur les autres appareils.
-    await incrementerTokenVersion(null, req.user.id);
+    // La révocation du jeton et l'événement d'audit sont indivisibles.
+    await avecAuditAuthAtomique(req, async conn => {
+      await incrementerTokenVersion(conn, req.user.id);
+      return true;
+    }, () => ({
+      tenantId: Number(req.tenantId || req.user.id),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'auth.logout',
+      category: 'security',
+      entityType: 'account',
+      entityId: req.user.id,
+      outcome: 'success'
+    }));
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -519,12 +775,29 @@ router.post('/mot-de-passe-oublie', resetLimiter, async (req, res, next) => {
     // quelles adresses sont inscrites (bonne pratique de sécurité).
     const genericMessage = { message: 'Si un compte existe avec cette adresse, un email de réinitialisation vient de lui être envoyé.' };
 
-    if (user) {
+    if (user && !user.closed_at) {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const expires = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
 
-      await pool.query('UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?', [tokenHash, expires, user.id]);
+      await avecAuditAuthAtomique(req, async conn => {
+        const [updated] = await conn.query(
+          'UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?',
+          [tokenHash, expires, user.id]
+        );
+        return { updated: updated.affectedRows === 1 };
+      }, result => result.updated ? ({
+        tenantId: Number(user.id),
+        actorUserId: null,
+        actorKind: 'anonymous',
+        eventType: 'auth.password_reset.requested',
+        category: 'security',
+        severity: 'medium',
+        entityType: 'account',
+        entityId: user.id,
+        outcome: 'pending',
+        metadata: { auth_method: 'reset_token', lifetime_minutes: 30 }
+      }) : null);
 
       const resetUrl = `${process.env.APP_URL || 'http://localhost:4000'}/reinitialiser-mot-de-passe.html?token=${rawToken}`;
       await sendMail({
@@ -567,24 +840,42 @@ router.post('/reinitialiser-mot-de-passe', async (req, res, next) => {
     if (password.length < 8) return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
 
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const [rows] = await pool.query(
-      'SELECT * FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW()',
-      [tokenHash]
-    );
-    const user = rows[0];
-    if (!user) return res.status(400).json({ error: 'Ce lien de réinitialisation est invalide ou a expiré.' });
+    const resetResult = await avecAuditAuthAtomique(req, async conn => {
+      // Lecture non verrouillante, puis UPDATE conditionnel : MySQL sérialise les
+      // consommateurs concurrents sur la ligne et la condition reset_token_hash ne
+      // laisse gagner qu'une requête. Éviter de prendre un verrou SELECT avant le
+      // verrou de chaîne HMAC réduit les risques d'inversion d'ordre/deadlock.
+      const [rows] = await conn.query(
+        'SELECT id FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW() LIMIT 1',
+        [tokenHash]
+      );
+      const user = rows[0];
+      if (!user) return null;
 
-    const hash = await bcrypt.hash(password, 10);
-    // Consommation atomique : si deux demandes utilisent le même lien en parallèle,
-    // une seule peut mettre à jour le compte et incrémenter la version de session.
-    const [updated] = await pool.query(
-      'UPDATE users SET password_hash = ?, token_version = token_version + 1, reset_token_hash = NULL, reset_token_expires = NULL WHERE id = ? AND reset_token_hash = ? AND reset_token_expires > NOW()',
-      [hash, user.id, tokenHash]
-    );
-    if (updated.affectedRows !== 1) {
+      const passwordHash = await bcrypt.hash(password, 10);
+      const [updated] = await conn.query(
+        'UPDATE users SET password_hash = ?, token_version = token_version + 1, reset_token_hash = NULL, reset_token_expires = NULL WHERE id = ? AND reset_token_hash = ? AND reset_token_expires > NOW()',
+        [passwordHash, user.id, tokenHash]
+      );
+      if (updated.affectedRows !== 1) return null;
+      return { userId: Number(user.id) };
+    }, result => result ? ({
+      tenantId: result.userId,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.password_reset.completed',
+      category: 'security',
+      severity: 'high',
+      entityType: 'account',
+      entityId: result.userId,
+      outcome: 'success',
+      metadata: { auth_method: 'reset_token', sessions_revoked: true }
+    }) : null);
+
+    if (!resetResult) {
       return res.status(400).json({ error: 'Ce lien de réinitialisation est invalide ou a expiré.' });
     }
-    invaliderCacheVersion(user.id);
+    invaliderCacheVersion(resetResult.userId);
 
     res.json({ message: 'Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.' });
   } catch (err) { next(err); }
@@ -827,58 +1118,139 @@ router.put('/plan', requireAuth, async (req, res, next) => {
     const targetPlan = requestedPlan === 'gratuit' ? 'gratuit' : normalizeTrialPlan(requestedPlan);
     if (!targetPlan) return res.status(400).json({ error: 'Plan invalide.' });
 
-    const [[account]] = await pool.query(
-      `SELECT plan, trial_status, trial_ends_at,
-              CASE WHEN trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP() THEN 1 ELSE 0 END AS trial_active
-       FROM users WHERE id = ? LIMIT 1`,
-      [req.user.id]
-    );
-    if (!account) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    const result = await avecAuditAuthAtomique(req, async conn => {
+      const lireCompte = async () => {
+        const [rows] = await conn.query(
+          "SELECT plan, trial_plan, trial_status, trial_ends_at, " +
+          "CASE WHEN trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP() THEN 1 ELSE 0 END AS trial_active " +
+          "FROM users WHERE id = ? LIMIT 1 FOR UPDATE",
+          [req.user.id]
+        );
+        return rows[0] || null;
+      };
 
-    let result = { affectedRows: 0 };
-    if (account.trial_status === 'trialing' && Number(account.trial_active) === 1) {
-      // Rechoisir la formule déjà active est idempotent : cela ne doit pas être
-      // interprété comme une expiration si MySQL ne compte aucune ligne modifiée.
-      if (targetPlan === account.plan && targetPlan !== 'gratuit') {
-        result = { affectedRows: 0 };
-      } else if (targetPlan === 'gratuit') {
-        [result] = await pool.query(
-          `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-           WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()`,
-          [req.user.id]
-        );
+      let account = await lireCompte();
+      if (!account) return { httpStatus: 404, error: 'Utilisateur introuvable.' };
+
+      // Le middleware traite normalement l'expiration avant la route. Ce second
+      // contrôle, sous verrou et dans la même transaction, ferme la fenêtre de course.
+      if (account.trial_status === 'trialing' && Number(account.trial_active) !== 1) {
+        await expireTrialWithinTransaction(conn, req.user.id);
+        account = await lireCompte();
+        if (!account) return { httpStatus: 404, error: 'Utilisateur introuvable.' };
+      }
+
+      let changed = false;
+      let auditEvent = null;
+
+      if (account.trial_status === 'trialing' && Number(account.trial_active) === 1) {
+        if (targetPlan === 'gratuit') {
+          const [updated] = await conn.query(
+            "UPDATE users SET plan = 'gratuit', trial_status = 'expired' " +
+            "WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()",
+            [req.user.id]
+          );
+
+          if (updated.affectedRows === 1) {
+            changed = true;
+            auditEvent = {
+              eventType: 'subscription.trial_cancelled',
+              reason: 'user_opt_out',
+              previousPlan: account.plan,
+              nextPlan: 'gratuit',
+              trialStatusAfter: 'expired'
+            };
+          } else {
+            await expireTrialWithinTransaction(conn, req.user.id);
+          }
+        } else if (targetPlan !== account.plan) {
+          const [updated] = await conn.query(
+            "UPDATE users SET plan = ?, trial_plan = ? " +
+            "WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()",
+            [targetPlan, targetPlan, req.user.id]
+          );
+
+          if (updated.affectedRows !== 1) {
+            await expireTrialWithinTransaction(conn, req.user.id);
+            return {
+              httpStatus: 403,
+              error: 'Votre période d’essai est terminée. Votre compte est repassé sur le plan Gratuit.',
+              code: 'ESSAI_EXPIRE'
+            };
+          }
+
+          changed = true;
+          auditEvent = {
+            eventType: 'subscription.trial_plan_changed',
+            reason: 'trial_plan_selection',
+            previousPlan: account.plan,
+            nextPlan: targetPlan,
+            trialStatusAfter: 'trialing'
+          };
+        }
       } else {
-        [result] = await pool.query(
-          `UPDATE users SET plan = ?, trial_plan = ?
-           WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()`,
-          [targetPlan, targetPlan, req.user.id]
-        );
+        if (targetPlan !== 'gratuit') {
+          return {
+            httpStatus: 403,
+            error: 'Un plan payant ne peut être activé qu’après confirmation du paiement par le prestataire.',
+            code: 'PAIEMENT_REQUIS'
+          };
+        }
+
+        if (account.plan !== 'gratuit') {
+          const [updated] = await conn.query(
+            "UPDATE users SET plan = 'gratuit' WHERE id = ? AND plan <> 'gratuit'",
+            [req.user.id]
+          );
+          if (updated.affectedRows === 1) {
+            changed = true;
+            auditEvent = {
+              eventType: 'subscription.plan_changed',
+              reason: 'user_downgrade_to_free',
+              previousPlan: account.plan,
+              nextPlan: 'gratuit',
+              trialStatusAfter: account.trial_status
+            };
+          }
+        }
       }
-      if (targetPlan !== account.plan && !result.affectedRows) {
-        await pool.query(
-          `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-           WHERE id = ? AND trial_status = 'trialing' AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-          [req.user.id]
-        );
-        return res.status(403).json({ error: 'Votre période d’essai est terminée. Votre compte est repassé sur le plan Gratuit.', code: 'ESSAI_EXPIRE' });
-      }
-    } else {
-      if (targetPlan !== 'gratuit') {
-        return res.status(403).json({
-          error: 'Un plan payant ne peut être activé qu’après confirmation du paiement par le prestataire.',
-          code: 'PAIEMENT_REQUIS'
-        });
-      }
-      [result] = await pool.query(
-        "UPDATE users SET plan = 'gratuit' WHERE id = ? AND plan <> 'gratuit'",
-        [req.user.id]
-      );
+
+      const [rows] = await conn.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
+      if (!rows.length) return { httpStatus: 404, error: 'Utilisateur introuvable.' };
+
+      return { httpStatus: 200, user: rows[0], changed, auditEvent };
+    }, result => {
+      if (!result.auditEvent) return null;
+      return {
+        tenantId: Number(req.user.id),
+        actorUserId: Number(req.user.id),
+        actorKind: 'user',
+        eventType: result.auditEvent.eventType,
+        category: 'billing',
+        severity: 'info',
+        entityType: 'subscription_plan',
+        entityId: String(req.user.id),
+        outcome: 'success',
+        metadata: {
+          previous_plan: result.auditEvent.previousPlan,
+          new_plan: result.auditEvent.nextPlan,
+          reason: result.auditEvent.reason,
+          trial_status_after: result.auditEvent.trialStatusAfter
+        }
+      };
+    });
+
+    if (result.httpStatus !== 200) {
+      return res.status(result.httpStatus).json({
+        error: result.error,
+        ...(result.code ? { code: result.code } : {})
+      });
     }
-    const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
-    if (!rows.length) return res.status(404).json({ error: 'Utilisateur introuvable.' });
-    res.json({ user: sanitizeUser(rows[0]), changed: Boolean(result && result.affectedRows > 0) });
+
+    res.json({ user: sanitizeUser(result.user), changed: result.changed });
   } catch (err) { next(err); }
 });
+
 
 // Met à jour la photo de profil (image encodée en base64, ou null pour la retirer).
 /**
@@ -1015,7 +1387,7 @@ function sanitizeUser(user) {
   // tels quels sur /auth/me et toutes les routes qui passent par cette fonction (voir
   // AUDIT_PRODUCTION.md §2.2) : même si seul le propriétaire du compte pouvait les lire, envoyer
   // le hash d'un jeton de réinitialisation actif au JavaScript client n'a aucune raison d'être.
-  const { password_hash, reset_token_hash, reset_token_expires, ...rest } = user;
+  const { password_hash, reset_token_hash, reset_token_expires, email_verify_token_hash, email_verify_expires, admin_totp_secret_enc, admin_totp_last_step, ...rest } = user;
   // La colonne est stockée en JSON texte (voir migration facture_personnalisation) ; on la renvoie
   // au client déjà parsée pour lui éviter un JSON.parse. Une valeur corrompue ne doit jamais faire
   // planter la réponse : on retombe alors sur "pas de personnalisation" (comportement par défaut).

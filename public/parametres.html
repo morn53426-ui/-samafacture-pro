@@ -120,6 +120,7 @@
     padding: 10px 14px 0;
   }
   .logo-live-preview .lp-mock {
+    --line: #E6DED2; --cream: #F7F4EE; --ink-soft: #655E55;
     margin: 10px 14px 14px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
@@ -526,6 +527,11 @@
 
   /* Navigation détaillée des paramètres : les champs restent dans le formulaire unique. */
   .settings-section-nav { margin: 4px 0 18px; }
+  .settings-section-nav a[aria-current="page"] {
+    background: var(--emerald-light);
+    color: var(--ink);
+    font-weight: 800;
+  }
   .settings-section-title {
     margin: 28px 0 14px;
     padding-bottom: 9px;
@@ -564,17 +570,18 @@
     </div>
 
     <nav class="workspace-section-nav settings-section-nav" aria-label="Navigation des paramètres">
-      <a href="#settings-company">Entreprise</a>
-      <a href="#settings-invoicing">Facturation</a>
-      <a href="#settings-appearance">Personnalisation</a>
-      <a href="#settings-subscription">Abonnement</a>
-      <a href="#settings-reset">Données &amp; réinitialisation</a>
+      <a href="parametres.html?view=company" data-settings-view-link="company">Entreprise</a>
+      <a href="parametres.html?view=invoicing" data-settings-view-link="invoicing">Facturation</a>
+      <a href="parametres.html?view=documents" data-settings-view-link="documents">Documents &amp; impression</a>
+      <a href="parametres.html?view=appearance" data-settings-view-link="appearance">Personnalisation</a>
+      <a href="parametres.html?view=subscription" data-settings-view-link="subscription">Abonnement</a>
+      <a href="parametres.html?view=reset" data-settings-view-link="reset">Données &amp; réinitialisation</a>
     </nav>
 
     <div class="card settings-main-card" style="max-width:none;">
       <div id="msg"></div>
       <form id="entreprise-form">
-        <section class="settings-section" id="settings-company" aria-labelledby="settings-company-title">
+        <section class="settings-section" id="settings-company" data-settings-panel="company" aria-labelledby="settings-company-title">
           <div class="settings-section-heading">
             <h2 id="settings-company-title">Identité de l’entreprise</h2>
             <p>Logo, signature, coordonnées professionnelles et informations légales.</p>
@@ -601,7 +608,7 @@
               <div class="logo-specs">
                 <span class="logo-spec-chip">PNG ou JPG</span>
                 <span class="logo-spec-chip">2 Mo maximum</span>
-                <span class="logo-spec-chip">Carré, fond transparent recommandé</span>
+                <span class="logo-spec-chip">Carré ou bandeau, fond transparent</span>
               </div>
 
               <div class="logo-actions-row">
@@ -654,33 +661,53 @@
         <div class="field"><label for="entreprise_ninea">NINEA</label><input type="text" id="entreprise_ninea" maxlength="60" /></div>
         <div class="field"><label for="entreprise_rccm">RCCM</label><input type="text" id="entreprise_rccm" maxlength="80" placeholder="Numéro du registre de commerce" /></div>
         <div class="field"><label for="entreprise_site_web">Site web</label><input type="url" id="entreprise_site_web" maxlength="190" placeholder="https://www.votre-entreprise.com" /></div>
-        <div class="field"><label for="entreprise_banque">Banque de règlement</label><input type="text" id="entreprise_banque" maxlength="120" placeholder="Nom de la banque" /></div>
-        <div class="field settings-field-wide"><label for="entreprise_rib">RIB / IBAN / compte de règlement</label><input type="text" id="entreprise_rib" maxlength="100" /></div>
         </div>
-        <div class="field"><label for="entreprise_conditions_reglement">Conditions de règlement par défaut</label><textarea id="entreprise_conditions_reglement" rows="3" maxlength="5000" placeholder="Ex. Paiement à 30 jours. Acompte de 50 % à la commande."></textarea><div class="helper">Ces conditions apparaissent sur les factures et devis, sauf si vous les remplacez sur un document.</div></div>
-        <div class="field"><label for="entreprise_mentions_legales">Mentions légales / pied de page</label><textarea id="entreprise_mentions_legales" rows="3" maxlength="2000" placeholder="Informations légales ou commerciales à afficher en bas des documents."></textarea></div>
         </section>
 
-        <section class="settings-section" id="settings-documents" aria-labelledby="settings-invoicing">
+        <section class="settings-section" id="settings-invoicing-panel" data-settings-panel="invoicing" aria-labelledby="settings-invoicing">
           <div class="settings-section-heading">
-            <h2 id="settings-invoicing" tabindex="-1">Facturation et documents</h2>
-            <p>Devise par défaut, modèle de facture et présentation des documents imprimés.</p>
+            <h2 id="settings-invoicing" tabindex="-1">Facturation</h2>
+            <p>Devise par défaut, coordonnées bancaires et conditions de règlement.</p>
           </div>
-        <div class="field">
-          <label for="devise">Devise</label>
-          <select id="devise">
-            <option value="FCFA">FCFA</option>
-            <option value="EUR">EUR</option>
-            <option value="USD">USD</option>
-          </select>
-        </div>
+          <div class="field">
+            <label for="devise">Devise par défaut</label>
+            <select id="devise">
+              <option value="FCFA">FCFA</option>
+              <option value="EUR">EUR</option>
+              <option value="USD">USD</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="entreprise_banque">Banque de règlement</label>
+            <input type="text" id="entreprise_banque" maxlength="120" placeholder="Nom de la banque" />
+          </div>
+          <div class="field">
+            <label for="entreprise_rib">RIB / IBAN / compte de règlement</label>
+            <input type="text" id="entreprise_rib" maxlength="100" />
+          </div>
+          <div class="field">
+            <label for="entreprise_conditions_reglement">Conditions de règlement par défaut</label>
+            <textarea id="entreprise_conditions_reglement" rows="3" maxlength="5000" placeholder="Ex. Paiement à 30 jours. Acompte de 50 % à la commande."></textarea>
+            <div class="helper">Ces conditions apparaissent sur les factures et devis, sauf si vous les remplacez sur un document.</div>
+          </div>
+        </section>
+
+        <section class="settings-section" id="settings-documents" data-settings-panel="documents" aria-labelledby="settings-documents-title">
+          <div class="settings-section-heading">
+            <h2 id="settings-documents-title" tabindex="-1">Documents &amp; impression</h2>
+            <p>Modèles de facture et de devis, mentions légales et aperçu avant impression.</p>
+          </div>
+          <div class="field">
+            <label for="entreprise_mentions_legales">Mentions légales / pied de page</label>
+            <textarea id="entreprise_mentions_legales" rows="3" maxlength="2000" placeholder="Informations légales ou commerciales à afficher en bas des documents."></textarea>
+          </div>
         <div class="field invoice-template-field">
           <div class="invoice-template-heading">
             <div>
               <label id="invoice-template-title">Choisissez le modèle de vos factures</label>
               <p>Visualisez chaque présentation avant de la sélectionner. L’aperçu utilise l’identité de votre entreprise et des données fictives.</p>
             </div>
-            <span class="invoice-template-count"><i class="ic" data-icon="file-stack" aria-hidden="true"></i> 24 modèles</span>
+            <span class="invoice-template-count"><i class="ic" data-icon="file-stack" aria-hidden="true"></i> 31 modèles</span>
           </div>
           <div id="invoice-template-gallery" class="invoice-template-gallery"
                role="group" aria-labelledby="invoice-template-title" aria-describedby="invoice-template-help"></div>
@@ -719,9 +746,14 @@
           </select>
           <div id="invoice-template-help" class="helper invoice-template-help">Le modèle choisi s’applique à toutes vos factures et à vos devis imprimés. Les modèles Pro et Entreprise restent visibles pour vous permettre de les comparer ; leur activation dépend de votre formule.</div>
         </div>
+        </section>
 
-        <h2 class="settings-section-title" id="settings-appearance" tabindex="-1">Personnalisation et lisibilité</h2>
-        <div class="perso-section">
+        <section class="settings-section" id="settings-appearance-panel" data-settings-panel="appearance" aria-labelledby="settings-appearance">
+          <div class="settings-section-heading">
+            <h2 class="settings-section-title" id="settings-appearance" tabindex="-1">Personnalisation et lisibilité</h2>
+            <p>Couleurs, typographie, taille du logo et lisibilité des documents imprimés.</p>
+          </div>
+          <div class="perso-section">
           <div class="perso-title">Personnalisation du modèle</div>
           <div class="helper">Facultatif — laissez chaque option désactivée pour garder l'apparence d'origine du modèle choisi ci-dessus.</div>
           <div class="perso-grid">
@@ -793,12 +825,12 @@
         </div>
         </section>
 
-        <button type="submit" class="btn btn-primary" id="entreprise-save-button">Enregistrer</button>
+        <button type="submit" class="btn btn-primary" id="entreprise-save-button" data-settings-save>Enregistrer</button>
       </form>
     </div>
 
-    <h2 class="settings-section-title settings-outside-title" id="settings-subscription" tabindex="-1">Abonnement et formule</h2>
-    <div class="card settings-support-card" style="max-width:560px; margin-top:12px;">
+    <h2 class="settings-section-title settings-outside-title" id="settings-subscription" data-settings-panel="subscription" tabindex="-1">Abonnement et formule</h2>
+    <div class="card settings-support-card" data-settings-panel="subscription" style="max-width:560px; margin-top:12px;">
       <h3 style="margin-top:0;">Mon abonnement</h3>
       <p style="color:var(--ink-soft);">
         Plan actuel : <strong id="plan-actuel-label">—</strong>
@@ -806,17 +838,41 @@
       <a href="abonnement.html" class="btn btn-outline">Voir les offres et gérer mon abonnement</a>
     </div>
 
-    <h2 class="settings-section-title settings-outside-title" id="settings-reset" tabindex="-1">Données et réinitialisation</h2>
-    <div class="card settings-support-card" id="settings-data" style="max-width:560px; margin-top:12px; border-color:var(--clay);">
-      <h3 style="color:var(--clay-text);">Zone dangereuse</h3>
+    <h2 class="settings-section-title settings-outside-title" id="settings-reset" data-settings-panel="reset" tabindex="-1">Données et réinitialisation</h2>
+    <div class="card settings-support-card" id="settings-data" data-settings-panel="reset" style="max-width:560px; margin-top:12px; border-color:var(--clay);">
+      <h3>Adresse email</h3>
+      <p id="email-statut" style="color:var(--ink-soft);" aria-live="polite"></p>
+      <button type="button" class="btn btn-outline" id="email-renvoi" style="display:none;" onclick="renvoyerVerificationEmail()">Renvoyer l’email de confirmation</button>
+      <h3 style="margin-top:20px;">Vos données</h3>
+      <p style="color:var(--ink-soft);">Téléchargez une copie de votre compte et de vos données (fichier JSON, sans mot de passe ni clés secrètes).</p>
+      <div id="export-msg" aria-live="polite"></div>
+      <button type="button" class="btn btn-outline" id="export-compte" onclick="exporterMesDonnees()">Télécharger mes données</button>
+      <h3 style="color:var(--clay-text); margin-top:20px;">Zone dangereuse</h3>
       <p style="color:var(--ink-soft);">
         Réinitialise le tableau de bord : supprime définitivement tous vos clients, produits, factures, devis et dépenses.
         Vos identifiants et les informations de votre entreprise sont conservés.
       </p>
       <div id="reset-msg"></div>
       <button type="button" class="btn btn-danger" onclick="openResetModal()">Réinitialiser le tableau de bord</button>
+      <button type="button" class="btn btn-outline" onclick="ouvrirClotureModal()">Fermer mon compte</button>
     </div>
   </main>
+</div>
+
+<div id="cloture-modal" role="dialog" aria-modal="true" aria-labelledby="cloture-titre" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
+  <div class="card" style="width:420px; max-width:92vw; max-height:92vh; overflow:auto;">
+    <h3 id="cloture-titre" style="color:var(--clay);">Fermer mon compte</h3>
+    <p style="color:var(--ink-soft);">L’accès est coupé immédiatement, pour vous et votre équipe. Vos factures et pièces comptables sont conservées. Téléchargez d’abord vos données.</p>
+    <label for="cloture-confirmation">Adresse email du compte</label>
+    <input type="email" id="cloture-confirmation" autocomplete="off">
+    <label for="cloture-password">Mot de passe (inutile avec un compte Google)</label>
+    <input type="password" id="cloture-password" autocomplete="current-password">
+    <div id="cloture-msg" aria-live="polite"></div>
+    <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:12px;">
+      <button type="button" class="btn btn-outline" onclick="fermerClotureModal()">Annuler</button>
+      <button type="button" class="btn btn-danger" onclick="fermerMonCompte()">Fermer l’accès</button>
+    </div>
+  </div>
 </div>
 
 <div id="reset-modal" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
@@ -875,6 +931,7 @@
 <script src="js/facture-templates.js"></script>
 <script src="js/pwa.js"></script>
 <script src="js/sidebar.js"></script>
+<script src="js/workspace-views.js"></script>
 <script>
   requireAuthPage();
   renderSidebar('parametres');
@@ -1538,6 +1595,75 @@
       restore();
     }
   });
+
+  async function afficherStatutEmail() {
+    const statut = document.getElementById('email-statut');
+    try {
+      const { user } = await Api.get('/auth/me');
+      const verifie = Boolean(user.email_verified_at);
+      statut.textContent = verifie ? `${user.email} est confirmée.` : `${user.email} n’est pas encore confirmée.`;
+      document.getElementById('email-renvoi').style.display = verifie ? 'none' : '';
+    } catch (err) { /* l'information reste facultative */ }
+  }
+  async function renvoyerVerificationEmail() {
+    const statut = document.getElementById('email-statut');
+    try {
+      const { message } = await Api.post('/auth/renvoyer-verification', {});
+      statut.textContent = message;
+    } catch (err) { statut.textContent = err.message; }
+  }
+  afficherStatutEmail();
+
+  async function exporterMesDonnees() {
+    const bouton = document.getElementById('export-compte');
+    const message = document.getElementById('export-msg');
+    bouton.disabled = true;
+    message.textContent = 'Préparation du fichier…';
+    try {
+      const res = await fetch(API_BASE + '/compte/export', {
+        headers: { 'Authorization': `Bearer ${Api.token()}` }
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Impossible d’exporter les données.");
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const lien = document.createElement('a');
+      lien.href = url;
+      lien.download = 'sunupilot-export.json';
+      lien.click();
+      URL.revokeObjectURL(url);
+      message.textContent = 'Fichier téléchargé.';
+    } catch (err) {
+      message.textContent = err.message;
+    } finally {
+      bouton.disabled = false;
+    }
+  }
+
+  function ouvrirClotureModal() {
+    document.getElementById('cloture-msg').textContent = '';
+    document.getElementById('cloture-modal').style.display = 'flex';
+    document.getElementById('cloture-confirmation').focus();
+  }
+  function fermerClotureModal() {
+    document.getElementById('cloture-password').value = '';
+    document.getElementById('cloture-modal').style.display = 'none';
+  }
+
+  async function fermerMonCompte() {
+    const message = document.getElementById('cloture-msg');
+    try {
+      await Api.post('/compte/cloture', {
+        confirmation: document.getElementById('cloture-confirmation').value,
+        password: document.getElementById('cloture-password').value
+      });
+      Api.clearSession();
+      window.location.href = '/';
+    } catch (err) {
+      message.textContent = err.message;
+    }
+  }
 
   function openResetModal() {
     document.getElementById('reset-modal-error').innerHTML = '';

@@ -70,6 +70,20 @@ describe('Partage de factures et devis par WhatsApp', () => {
     assert.match(share.message, /votre devis DV-0007/);
   });
 
+  test('utilise le téléphone principal si le champ WhatsApp est invalide', () => {
+    const share = construireLienWhatsApp({
+      id: 44,
+      verification_code: 'a1b2c3d4e7',
+      type: 'facture',
+      client_whatsapp: 'numéro non exploitable',
+      client_telephone: '77 123 45 67',
+      client_pays_code: 'SN'
+    }, { baseUrl: 'https://samafacture.example/factures.html' });
+
+    assert.equal(share.telephone, '221771234567');
+    assert.equal(new URL(share.whatsappUrl).pathname, '/221771234567');
+  });
+
   test('refuse de créer un lien sans code de vérification', () => {
     assert.throws(() => construireLienWhatsApp({ id: 8, type: 'facture' }, {
       baseUrl: 'https://samafacture.example/factures.html'

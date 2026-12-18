@@ -1,0 +1,26 @@
+# Normalisation des fins de ligne : le dépôt est développé sous Windows et Linux,
+# la CI tourne sous Linux. Sans cette règle, `core.autocrlf=true` réécrit les
+# fichiers en CRLF sous Windows et fait échouer les assertions multi-lignes des
+# tests qui lisent le CSS ou le HTML.
+* text=auto eol=lf
+
+# Fichiers binaires : ne jamais les convertir.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.zip binary
+*.gz binary
+*.7z binary
+*.mp4 binary
+*.webm binary
+*.mp3 binary
+*.wav binary

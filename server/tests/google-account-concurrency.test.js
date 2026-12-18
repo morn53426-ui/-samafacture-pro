@@ -6,6 +6,7 @@ const { test, describe, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { OAuth2Client } = require('google-auth-library');
+const { verifyAuditChain } = require('../utils/audit-ledger');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
@@ -156,7 +157,7 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     let responses;
     try {
       responses = await Promise.all([1, 2].map(() => request(app).post('/api/auth/google').send({
-        credential: 'credential-same', acceptTerms: true
+        credential: 'credential-same', acceptTerms: true, plan: 'pro'
       })));
     } finally {
       restoreQuery();
@@ -165,6 +166,46 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
     const [rows] = await pool.query('SELECT id, google_id FROM users WHERE email = ?', [email]);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].google_id, googleId);
+
+    const userId = Number(rows[0].id);
+    const [started] = await pool.query(
+      "SELECT actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
+      "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_started'",
+      [userId]
+    );
+    assert.equal(started.length, 1,
+      'les connexions Google concurrentes ne doivent démarrer qu’un seul essai');
+    assert.equal(started[0].actor_kind, 'user');
+    assert.equal(Number(started[0].actor_user_id), userId);
+    const startMetadata = typeof started[0].metadata_json === 'string'
+      ? JSON.parse(started[0].metadata_json)
+      : started[0].metadata_json;
+    assert.equal(startMetadata.duration_days, 7);
+    assert.equal(startMetadata.trial_plan, 'pro');
+
+    await pool.query(
+      'UPDATE users SET trial_ends_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND) WHERE id = ?',
+      [userId]
+    );
+    const expiredLogin = await request(app).post('/api/auth/google').send({
+      credential: 'credential-same', acceptTerms: true
+    });
+    assert.equal(expiredLogin.status, 200, expiredLogin.text);
+
+    const [expired] = await pool.query(
+      "SELECT actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
+      "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_expired'",
+      [userId]
+    );
+    assert.equal(expired.length, 1);
+    assert.equal(expired[0].actor_kind, 'system');
+    assert.equal(expired[0].actor_user_id, null);
+    const expiryMetadata = typeof expired[0].metadata_json === 'string'
+      ? JSON.parse(expired[0].metadata_json)
+      : expired[0].metadata_json;
+    assert.equal(expiryMetadata.new_plan, 'gratuit');
+    assert.equal(expiryMetadata.reason, 'period_elapsed');
+    assert.equal((await verifyAuditChain(userId)).valid, true);
   });
 
   test('deux identités Google différentes sur le même email ne peuvent pas se remplacer', async t => {

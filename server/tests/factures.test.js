@@ -49,6 +49,33 @@ describe('Factures : calcul et numérotation', () => {
     await nettoyerUtilisateur(userId);
   });
 
+  test('une échéance antérieure à l’émission ou une date invalide est refusée', async () => {
+    const base = {
+      client_id: clientId,
+      type: 'facture',
+      lignes: [{ designation: 'Article dates', quantite: 1, prix_unitaire: 1000, tva: 0 }]
+    };
+    const post = (extra) => request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...base, ...extra });
+
+    const avant = await post({ date_emission: '2026-11-29', date_echeance: '2026-11-13' });
+    assert.equal(avant.status, 400, avant.text);
+    assert.match(avant.body.error, /échéance/i);
+
+    const invalide = await post({ date_emission: '2026-02-30' });
+    assert.equal(invalide.status, 400, invalide.text);
+
+    const devisAvant = await post({ type: 'devis', date_emission: '2026-11-29', date_validite: '2026-11-13' });
+    assert.equal(devisAvant.status, 400, devisAvant.text);
+
+    const ok = await post({ date_emission: '2026-11-29', date_echeance: '2026-12-13' });
+    assert.equal(ok.status, 201, ok.text);
+    const meme = await post({ date_emission: '2026-11-29', date_echeance: '2026-11-29' });
+    assert.equal(meme.status, 201, meme.text);
+  });
+
   test('le calcul de la TVA est correct sur une facture simple (sans remise)', async () => {
     const res = await request(app)
       .post('/api/factures')
@@ -103,6 +130,40 @@ describe('Factures : calcul et numérotation', () => {
     assert.equal(publicConsultation.status, 200, publicConsultation.text);
     assert.equal(Object.hasOwn(publicConsultation.body.facture, 'verification_code'), false,
       'la réponse publique ne doit pas révéler le code qui protège la consultation');
+  });
+
+  test('la liste et le détail fournissent le pays de l’entreprise pour adresser WhatsApp', async () => {
+    await pool.query("UPDATE users SET pays_code = 'SN' WHERE id = ?", [userId]);
+    await pool.query(
+      'UPDATE clients SET telephone = ?, whatsapp = ? WHERE id = ? AND user_id = ?',
+      ['78 123 45 67', '77 123 45 67', clientId, userId]
+    );
+
+    const created = await request(app)
+      .post('/api/factures')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Partage WhatsApp', quantite: 1, prix_unitaire: 10000, tva: 0 }]
+      });
+    assert.equal(created.status, 201, created.text);
+
+    const list = await request(app)
+      .get('/api/factures?type=facture&limite=50')
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(list.status, 200, list.text);
+    const listed = list.body.factures.find(row => Number(row.id) === Number(created.body.facture.id));
+    assert.ok(listed, 'la facture créée doit être présente dans la liste');
+    assert.equal(listed.client_pays_code, 'SN');
+    assert.equal(listed.client_whatsapp, '77 123 45 67');
+
+    const detail = await request(app)
+      .get('/api/factures/' + created.body.facture.id)
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.facture.client_pays_code, 'SN');
+    assert.equal(detail.body.facture.client_whatsapp, '77 123 45 67');
   });
 
   test('la remise réduit la base imposable avant calcul de la TVA (remise + livraison)', async () => {
@@ -412,6 +473,47 @@ describe('Factures : calcul et numérotation', () => {
       .send({ montant: 1000, methode: 'Espèces' });
     assert.equal(paiementValide.status, 201);
     assert.equal(paiementValide.body.facture.statut, 'payee');
+  });
+
+  test('un paiement de 10,075 est arrondi exactement à 10,08 et son rejeu idempotent est reconnu', async () => {
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Paiement à demi-centime', quantite: 1, prix_unitaire: 100, tva: 0 }]
+      });
+    assert.equal(facture.status, 201, facture.text);
+
+    const idempotencyKey = 'payment-rounding-' + Date.now();
+    const createPayment = () => request(app)
+      .post(`/api/factures/${facture.body.facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', idempotencyKey)
+      .send({ montant: 10.075, methode: 'Espèces' });
+
+    const created = await createPayment();
+    assert.equal(created.status, 201, created.text);
+    assert.equal(Number(created.body.facture.montant_paye), 10.08);
+
+    const [rows] = await pool.query(
+      'SELECT montant FROM paiements WHERE user_id = ? AND facture_id = ? AND idempotency_key = ?',
+      [userId, facture.body.facture.id, idempotencyKey]
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(Number(rows[0].montant), 10.08);
+
+    const replay = await createPayment();
+    assert.equal(replay.status, 200, replay.text);
+    assert.equal(replay.body.idempotent_replay, true);
+    assert.equal(Number(replay.body.facture.montant_paye), 10.08);
+
+    const [[count]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM paiements WHERE user_id = ? AND facture_id = ? AND idempotency_key = ?',
+      [userId, facture.body.facture.id, idempotencyKey]
+    );
+    assert.equal(Number(count.total), 1, 'le rejeu idempotent ne doit pas créer un second paiement');
   });
 
   test('plusieurs paiements partiels simultanés sur la même facture ne se perdent jamais (correction de la race condition sur le solde)', async () => {

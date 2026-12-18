@@ -3,6 +3,13 @@
 const crypto = require('node:crypto');
 
 function encryptionKey() {
+  // En production, la clé dédiée est obligatoire (config/runtime.js le vérifie
+  // aussi au démarrage). Ce garde-fou couvre les scripts lancés hors app.js
+  // (worker, commande de maintenance) : une rotation de JWT_SECRET ne doit
+  // jamais rendre les emails en file illisibles.
+  if (process.env.NODE_ENV === 'production' && !process.env.DATA_ENCRYPTION_KEY) {
+    throw new Error('DATA_ENCRYPTION_KEY est obligatoire en production pour chiffrer les emails en attente.');
+  }
   const secret = process.env.DATA_ENCRYPTION_KEY || process.env.JWT_SECRET;
   if (!secret) {
     throw new Error('DATA_ENCRYPTION_KEY ou JWT_SECRET est requis pour chiffrer les emails en attente.');

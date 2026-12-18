@@ -18,7 +18,7 @@ function initMonitoring() {
     const Sentry = require('@sentry/node');
     Sentry.init({
       dsn: process.env.SENTRY_DSN,
-      environment: process.env.NODE_ENV || 'production',
+      environment: process.env.SENTRY_ENVIRONMENT || process.env.NODE_ENV || 'production',
       // Proportion des requêtes suivies en détail (performance). 0.1 = 10%, suffisant pour
       // repérer les tendances sans envoyer un volume de données excessif sur un compte gratuit.
       tracesSampleRate: Number(process.env.SENTRY_TRACES_SAMPLE_RATE) || 0.1,

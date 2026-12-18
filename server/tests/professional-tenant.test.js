@@ -139,6 +139,172 @@ before(async () => {
   assert.ok(foreignPayment.insertId);
 });
 
+test('un avoir est refusé pour un devis ou une facture annulée', async () => {
+  const [createdClient] = await pool.query(
+    'INSERT INTO clients (user_id, nom) VALUES (?, ?)',
+    [ownerId, 'Client isolé test avoir']
+  );
+  const creditNoteClientId = createdClient.insertId;
+  const invoiceIds = [];
+
+  try {
+    const fixtures = [
+      { type: 'devis', statut: 'en_attente', label: 'DEVIS', eligible: false },
+      { type: 'facture', statut: 'annulee', label: 'FACTURE-ANNULEE', eligible: false },
+      { type: 'facture', statut: 'en_attente', label: 'FACTURE-ACTIVE', eligible: true }
+    ];
+
+    for (const fixture of fixtures) {
+      const [created] = await pool.query(
+        `INSERT INTO factures
+          (user_id, client_id, numero, type, date_emission, statut, remise, frais_livraison,
+           sous_total, total_tva, total, montant_paye)
+         VALUES (?, ?, ?, ?, CURDATE(), ?, 0, 0, 1000, 0, 1000, 0)`,
+        [
+          ownerId,
+          creditNoteClientId,
+          'CREDIT-NOTE-' + fixture.label + '-' + Date.now(),
+          fixture.type,
+          fixture.statut
+        ]
+      );
+      const invoiceId = created.insertId;
+      invoiceIds.push(invoiceId);
+
+      const response = await request(app)
+        .post('/api/pro/credit-notes')
+        .set('Authorization', 'Bearer ' + ownerToken)
+        .send({
+          facture_id: invoiceId,
+          montant: 250,
+          motif: 'Test de refus pour document non éligible'
+        });
+
+      if (!fixture.eligible) {
+        assert.equal(response.status, 409, response.text);
+        assert.equal(response.body.code, 'AVOIR_FACTURE_INELIGIBLE');
+      } else {
+        assert.equal(response.status, 201, response.text);
+        assert.equal(response.body.statut, 'brouillon');
+      }
+
+      const [[stored]] = await pool.query(
+        'SELECT COUNT(*) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ?',
+        [ownerId, invoiceId]
+      );
+      assert.equal(
+        Number(stored.total),
+        fixture.eligible ? 1 : 0,
+        fixture.eligible
+          ? 'un avoir doit rester autorisé sur une facture active'
+          : 'aucun avoir ne doit être créé pour un document non éligible'
+      );
+
+      if (fixture.eligible) {
+        const canceled = await request(app)
+          .put('/api/factures/' + invoiceId + '/statut')
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .send({ statut: 'annulee' });
+        assert.equal(canceled.status, 200, canceled.text);
+
+        const validation = await request(app)
+          .put('/api/pro/credit-notes/' + response.body.id + '/status')
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .send({ statut: 'valide' });
+        assert.equal(validation.status, 409, validation.text);
+        assert.equal(validation.body.code, 'AVOIR_FACTURE_INELIGIBLE');
+
+        const [[stillDraft]] = await pool.query(
+          'SELECT statut FROM pro_avoirs WHERE id = ? AND user_id = ?',
+          [response.body.id, ownerId]
+        );
+        assert.equal(stillDraft.statut, 'brouillon');
+      }
+    }
+  } finally {
+    if (invoiceIds.length) {
+      const placeholders = invoiceIds.map(() => '?').join(', ');
+      await pool.query(
+        `DELETE FROM pro_avoirs WHERE user_id = ? AND facture_id IN (${placeholders})`,
+        [ownerId, ...invoiceIds]
+      );
+      await pool.query(
+        `DELETE FROM factures WHERE user_id = ? AND id IN (${placeholders})`,
+        [ownerId, ...invoiceIds]
+      );
+    }
+    await pool.query('DELETE FROM clients WHERE id = ? AND user_id = ?', [creditNoteClientId, ownerId]);
+  }
+});
+
+test('deux créations concurrentes d’avoirs ne dépassent pas le total de la facture', async () => {
+  const [createdClient] = await pool.query(
+    'INSERT INTO clients (user_id, nom) VALUES (?, ?)',
+    [ownerId, 'Client isolé concurrence avoir']
+  );
+  const concurrentClientId = createdClient.insertId;
+  let invoiceId = null;
+
+  try {
+    const [createdInvoice] = await pool.query(
+      `INSERT INTO factures
+        (user_id, client_id, numero, type, date_emission, statut, remise, frais_livraison,
+         sous_total, total_tva, total, montant_paye)
+       VALUES (?, ?, ?, 'facture', CURDATE(), 'en_attente', 0, 0, 1000, 0, 1000, 0)`,
+      [ownerId, concurrentClientId, 'CREDIT-NOTE-RACE-' + Date.now()]
+    );
+    invoiceId = createdInvoice.insertId;
+
+    const createCreditNote = (suffix) => request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', 'Bearer ' + ownerToken)
+      .send({
+        facture_id: invoiceId,
+        montant: 700,
+        motif: 'Test de concurrence avoir ' + suffix
+      });
+
+    const [first, second] = await Promise.all([
+      createCreditNote('A'),
+      createCreditNote('B')
+    ]);
+
+    assert.deepEqual(
+      [first.status, second.status].sort((a, b) => a - b),
+      [201, 400],
+      'une seule demande de 700 doit être acceptée sur une facture de 1 000'
+    );
+
+    const [[stored]] = await pool.query(
+      `SELECT
+         COUNT(*) AS credit_note_count,
+         COALESCE(SUM(montant), 0) AS credited_total
+       FROM pro_avoirs
+       WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'`,
+      [ownerId, invoiceId]
+    );
+    assert.equal(Number(stored.credit_note_count), 1);
+    assert.equal(Number(stored.credited_total), 700);
+    assert.ok(Number(stored.credited_total) <= 1000,
+      'les avoirs cumulés ne doivent jamais dépasser le TTC de la facture');
+  } finally {
+    if (invoiceId) {
+      await pool.query(
+        'DELETE FROM pro_avoirs WHERE user_id = ? AND facture_id = ?',
+        [ownerId, invoiceId]
+      );
+      await pool.query(
+        'DELETE FROM factures WHERE user_id = ? AND id = ?',
+        [ownerId, invoiceId]
+      );
+    }
+    await pool.query(
+      'DELETE FROM clients WHERE id = ? AND user_id = ?',
+      [concurrentClientId, ownerId]
+    );
+  }
+});
+
 test('les espaces entreprise isolent les clients, les factures et les permissions', async () => {
   // Un membre voit les données de son compte personnel uniquement sans sélection d'espace.
   const personalList = await request(app)
@@ -372,6 +538,40 @@ test('les espaces entreprise isolent les clients, les factures et les permission
   assert.equal(Number(ownerTopClient.nb_factures), 1,
     'le tableau de bord A ne doit pas compter la facture B anormalement liée à son client');
 
+  // Les droits comptables sont contrôlés côté API indépendamment de l’interface.
+  const accountingOwnerHeader = { 'X-SF-Company-Owner': String(ownerId) };
+  const accountingReadDenied = await request(app)
+    .get('/api/pro/accounting/config')
+    .set('Authorization', 'Bearer ' + memberToken)
+    .set(accountingOwnerHeader);
+  assert.equal(accountingReadDenied.status, 403,
+    'un rôle sans accounting.read ne doit pas consulter la comptabilité');
+
+  await pool.query(
+    'UPDATE pro_team_members SET permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ?',
+    [JSON.stringify(['accounting.read']), ownerId, memberId]
+  );
+  try {
+    const accountingReadAllowed = await request(app)
+      .get('/api/pro/accounting/config')
+      .set('Authorization', 'Bearer ' + memberToken)
+      .set(accountingOwnerHeader);
+    assert.equal(accountingReadAllowed.status, 200, accountingReadAllowed.text);
+
+    const accountingWriteDenied = await request(app)
+      .post('/api/pro/accounting/accounts')
+      .set('Authorization', 'Bearer ' + memberToken)
+      .set(accountingOwnerHeader)
+      .send({ code: '4999', libelle: 'Ecriture interdite test', classe: 4, nature: 'debit' });
+    assert.equal(accountingWriteDenied.status, 403,
+      'accounting.read ne doit pas permettre de créer un compte comptable');
+  } finally {
+    await pool.query(
+      'UPDATE pro_team_members SET permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ?',
+      [JSON.stringify(['clients.read']), ownerId, memberId]
+    );
+  }
+
   // Le rôle lecture seule possède clients.read et invoices.read, mais pas clients.write.
   const forbiddenWrite = await request(app)
     .post('/api/clients')
@@ -451,6 +651,99 @@ test('le relevé client exclut les remboursements liés à un paiement d’un au
 });
 
 
+
+test('les permissions OHADA distinguent un membre lecture seule d’un comptable', async () => {
+  const headers = {
+    Authorization: 'Bearer ' + memberToken,
+    'X-SF-Company-Owner': String(ownerId)
+  };
+
+  const readonlyConfig = await request(app)
+    .get('/api/pro/accounting/config')
+    .set(headers);
+  assert.equal(readonlyConfig.status, 403,
+    'un membre lecture seule ne doit pas consulter la comptabilité OHADA');
+
+  for (const [label, path] of [
+    ['liste des écritures', '/api/pro/accounting/entries'],
+    ['balance générale', '/api/pro/accounting/trial-balance'],
+    ['évolution mensuelle', '/api/pro/accounting/evolution?from=2026-12-01&to=2026-12-31'],
+    ['grand livre', '/api/pro/accounting/ledger?compte_id=1'],
+    ['correspondances comptables', '/api/pro/accounting/mappings']
+  ]) {
+    const response = await request(app).get(path).set(headers);
+    assert.equal(response.status, 403,
+      'un membre lecture seule ne doit pas accéder à la ' + label);
+  }
+
+  const readonlyWrite = await request(app)
+    .post('/api/pro/accounting/entries')
+    .set(headers)
+    .send({});
+  assert.equal(readonlyWrite.status, 403,
+    'un membre lecture seule ne doit pas créer une écriture OHADA');
+
+  try {
+    await pool.query(
+      'UPDATE pro_team_members SET role = ?, permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ? AND active = 1',
+      ['comptable', 'null', ownerId, memberId]
+    );
+
+    const accountingConfig = await request(app)
+      .get('/api/pro/accounting/config')
+      .set(headers);
+    assert.equal(accountingConfig.status, 200, accountingConfig.text);
+
+    const accountIds = Object.fromEntries(
+      accountingConfig.body.comptes.map(account => [account.code, Number(account.id)])
+    );
+    const journal = accountingConfig.body.journaux.find(item => item.code === 'OD' && Number(item.actif) === 1);
+    assert.ok(journal, 'le comptable doit disposer du journal des opérations diverses');
+    assert.ok(accountIds['411'] && accountIds['701'], 'les comptes de test doivent être disponibles');
+
+    const createdEntry = await request(app)
+      .post('/api/pro/accounting/entries')
+      .set(headers)
+      .send({
+        journal_id: journal.id,
+        date_ecriture: '2026-12-16',
+        libelle: 'Écriture autorisée par le rôle comptable',
+        lignes: [
+          { compte_id: accountIds['411'], libelle: 'Débit client', debit: 125.75, credit: 0 },
+          { compte_id: accountIds['701'], libelle: 'Crédit vente', debit: 0, credit: 125.75 }
+        ]
+      });
+    assert.equal(createdEntry.status, 201, createdEntry.text);
+    assert.equal(Number(createdEntry.body.total_debit), 125.75);
+    assert.equal(Number(createdEntry.body.total_credit), 125.75);
+
+    const entryList = await request(app)
+      .get('/api/pro/accounting/entries')
+      .set(headers);
+    assert.equal(entryList.status, 200, entryList.text);
+    assert.ok(
+      entryList.body.ecritures.some(entry => Number(entry.id) === Number(createdEntry.body.id)),
+      'le comptable doit relire l’écriture qu’il vient de créer'
+    );
+
+    const accountingReadRoutes = [
+      ['/api/pro/accounting/mappings', 'correspondances'],
+      ['/api/pro/accounting/trial-balance', 'balance générale'],
+      ['/api/pro/accounting/evolution?from=2026-12-01&to=2026-12-31', 'évolution mensuelle'],
+      ['/api/pro/accounting/ledger?compte_id=' + accountIds['411'], 'grand livre']
+    ];
+    for (const [path, label] of accountingReadRoutes) {
+      const response = await request(app).get(path).set(headers);
+      assert.equal(response.status, 200, response.text,
+        'le rôle comptable doit pouvoir consulter la ' + label);
+    }
+  } finally {
+    await pool.query(
+      'UPDATE pro_team_members SET role = ?, permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ? AND active = 1',
+      ['lecture_seule', JSON.stringify(['clients.read']), ownerId, memberId]
+    );
+  }
+});
 
 after(async () => {
   try {

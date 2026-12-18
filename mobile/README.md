@@ -92,6 +92,27 @@ téléphone connecté en USB, comme n'importe quelle app native.
   `public/conditions.html` existantes sont un bon point de départ, à adapter pour
   mentionner l'app mobile spécifiquement.
 
+## Mode hors ligne dans l'app
+
+L'app ouvre votre site HTTPS dans une WebView : le service worker (`public/sw.js`) et le stockage
+local (IndexedDB) du mode hors ligne s'y appliquent comme dans un navigateur. Il n'y a pas de pages
+embarquées dans l'app : l'API et le CORS restent inchangés.
+
+- **Première ouverture** : une connexion est nécessaire une fois, le temps d'installer le service
+  worker et de charger les pages. Sans réseau à la toute première ouverture, la WebView affiche
+  son erreur de chargement native.
+- **Android** : fonctionne sans configuration supplémentaire (à valider sur un appareil).
+- **iOS (WKWebView)** : les service workers ne sont disponibles que pour les domaines déclarés
+  « app-bound ». Sans cela, les pages ne s'ouvrent pas hors ligne, mais la lecture en cache et la
+  file d'attente des saisies (IndexedDB) restent actives tant que l'app est ouverte sur une page déjà chargée.
+  Pour l'activer (option **désactivée par défaut**, car elle limite la navigation de la WebView aux
+  domaines déclarés et peut bloquer les redirections vers Wave, PayDunya ou la connexion Google ;
+  à tester sur iPhone avant toute publication) :
+  1. ajoutez `"ios": { "limitsNavigationsToAppBoundDomains": true }` dans `capacitor.config.json` ;
+  2. après `npm run add:ios`, ajoutez dans `ios/App/App/Info.plist` la clé `WKAppBoundDomains`
+     (tableau) contenant votre domaine, ainsi que ceux des pages de paiement/connexion utilisées (10 maximum) ;
+  3. `npm run preflight` refuse la génération si cette déclaration manque.
+
 ## Solution alternative plus simple (déjà en place, gratuite, immédiate)
 
 Sans rien de ce qui précède : votre site est déjà une PWA installable (voir

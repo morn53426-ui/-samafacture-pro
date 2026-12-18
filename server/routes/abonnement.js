@@ -2,8 +2,9 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { captureException } = require('../config/monitoring');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const {
-  waveConfigured, verifierSignatureWave, consulterSessionWave,
+  waveConfigured, paydunyaConfigured, verifierSignatureWave, consulterSessionWave,
   verifierHashPaydunya, confirmerFacturePaydunya
 } = require('../config/payments');
 
@@ -132,7 +133,7 @@ router.post('/payer', requireAuth, async (req, res) => {
  *         description: Statut du paiement.
  *         content:
  *           application/json:
- *             schema: { type: object, properties: { statut: { type: string, enum: [en_attente, payee, echouee, expiree] }, plan: { type: string } } }
+ *             schema: { type: object, properties: { statut: { type: string, enum: [en_attente, payee, echouee, expiree, a_rapprocher] }, plan: { type: string } } }
  *       404: { description: "Paiement introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.get('/statut/:reference', requireAuth, async (req, res, next) => {
@@ -148,22 +149,49 @@ router.get('/statut/:reference', requireAuth, async (req, res, next) => {
     // auprès de Wave par sécurité si le paiement est encore marqué "en attente".
     if (paiement.statut === 'en_attente' && paiement.fournisseur === 'wave' && waveConfigured()) {
       const session = await consulterSessionWave(paiement.reference);
-      if (session?.status === 'completed') {
+      // Wave renvoie payment_status='succeeded' et checkout_status='complete' ;
+      // un champ générique status='completed' n'appartient pas à l'objet Checkout Session.
+      if (session?.payment_status === 'succeeded' &&
+          session?.checkout_status === 'complete' &&
+          session?.currency === paiement.devise) {
         await confirmerPaiement(paiement, session.amount !== undefined ? Number(session.amount) : undefined);
         const [[refreshed]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [paiement.id]);
         paiement.statut = refreshed?.statut || paiement.statut;
       }
+    } else if (paiement.statut === 'en_attente' &&
+               paiement.fournisseur === 'paydunya' && paydunyaConfigured()) {
+      // Comme pour Wave, la page de retour peut réconcilier un IPN retardé.
+      // Seule la réponse authentique de l'API PayDunya permet de confirmer ou d'échouer.
+      const confirmation = await confirmerFacturePaydunya(paiement.reference);
+      const statutConfirme = String(confirmation?.status || '').toLowerCase();
+      if (confirmation?.response_code === '00' && statutConfirme === 'completed') {
+        const montantBrut = confirmation.invoice?.total_amount;
+        const montant = montantBrut !== undefined ? Number(montantBrut) : undefined;
+        await confirmerPaiement(paiement, montant);
+      } else if (confirmation?.response_code === '00' &&
+                 ['failed', 'cancelled', 'canceled'].includes(statutConfirme)) {
+        await marquerPaiementEchoue(paiement.id);
+      }
+      const [[refreshed]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [paiement.id]);
+      paiement.statut = refreshed?.statut || paiement.statut;
     }
 
     res.json({ statut: paiement.statut, plan: paiement.plan });
   } catch (err) { next(err); }
 });
 
-/** Confirme un paiement et active son plan dans une transaction SQL unique.
- * Le verrou FOR UPDATE sérialise les webhooks concurrents ; le statut et le plan sont
- * validés ensemble ou aucun des deux n'est enregistré. Le montant doit être fourni par
- * le fournisseur et correspondre au prix attendu : une absence de montant n'est jamais
- * considérée comme une confirmation valide. */
+/**
+ * Enregistre une confirmation fournisseur authentifiée sans activer le plan historique.
+ *
+ * L'ancienne table abonnement_paiements n'est pas un registre de règlement SaaS :
+ * un callback peut confirmer le paiement reçu, mais seul un règlement relié à une
+ * période SaaS valide pourra un jour ouvrir un droit. Le moteur de règlement SaaS
+ * n'étant pas activé, chaque confirmation valide passe en rapprochement manuel.
+ *
+ * Les callbacks tardifs sont conservés dans le même état de rapprochement :
+ * ils ne sont jamais perdus et n'activent jamais users.plan. Les statuts terminaux
+ * restent idempotents et ne créent pas de seconde preuve ni de second audit.
+ */
 async function confirmerPaiement(paiement, montantConfirme) {
   const montantAttendu = Number(paiement?.montant);
   const montantRecu = montantConfirme === undefined || montantConfirme === null
@@ -189,10 +217,6 @@ async function confirmerPaiement(paiement, montantConfirme) {
     );
     const courant = rows[0];
 
-    // Un webhook rejoué ou une tentative échouée ne doit pas réactiver un plan.
-    // Une tentative locale expirée peut toutefois avoir été payée juste avant l'expiration :
-    // le statut fournisseur signé et le montant viennent d'être vérifiés, on accepte donc
-    // aussi 'expiree' pour éviter de perdre un règlement dont le callback arrive en retard.
     if (!courant || !['en_attente', 'expiree'].includes(courant.statut)) {
       await conn.commit();
       return false;
@@ -201,10 +225,11 @@ async function confirmerPaiement(paiement, montantConfirme) {
     const montantEnBase = Number(courant.montant);
     if (!Number.isFinite(montantEnBase) ||
         Math.round(montantRecu) !== Math.round(montantEnBase) ||
-        courant.devise !== 'XOF') {
+        courant.devise !== 'XOF' ||
+        !['wave', 'paydunya'].includes(courant.fournisseur)) {
       await conn.rollback();
       const erreur = new Error(
-        `Paiement #${courant.id} rejeté : montant ou devise non conforme (reçu ${montantRecu} ${courant.devise}, attendu ${courant.montant} XOF).`
+        `Paiement #${courant.id} rejeté : montant, devise ou fournisseur non conforme (reçu ${montantRecu} ${courant.devise}, attendu ${courant.montant} XOF).`
       );
       console.error('⚠️ ', erreur.message);
       captureException(erreur);
@@ -212,7 +237,8 @@ async function confirmerPaiement(paiement, montantConfirme) {
     }
 
     const [paymentUpdate] = await conn.query(
-      "UPDATE abonnement_paiements SET statut = 'payee', paid_at = NOW() WHERE id = ? AND statut IN ('en_attente', 'expiree')",
+      "UPDATE abonnement_paiements SET statut = 'a_rapprocher', paid_at = COALESCE(paid_at, NOW()) " +
+      "WHERE id = ? AND statut IN ('en_attente', 'expiree')",
       [courant.id]
     );
     if (paymentUpdate.affectedRows !== 1) {
@@ -220,20 +246,91 @@ async function confirmerPaiement(paiement, montantConfirme) {
       return false;
     }
 
-    // Vérifier l'existence de l'utilisateur séparément : MySQL rapporte affectedRows=0
-    // lorsque le plan est déjà identique. Un renouvellement payé du même plan doit réussir.
-    const [userRows] = await conn.query(
-      'SELECT id FROM users WHERE id = ? FOR UPDATE',
-      [courant.user_id]
-    );
-    if (!userRows.length) {
-      throw new Error(`Utilisateur #${courant.user_id} introuvable après paiement #${courant.id}.`);
-    }
+    const auditDetails = JSON.stringify({
+      payment_id: courant.id,
+      provider: courant.fournisseur,
+      amount: montantRecu,
+      currency: courant.devise,
+      saas_payment_attempt_id: courant.saas_payment_attempt_id || null,
+      reason: courant.saas_payment_attempt_id
+        ? 'SAAS_SETTLEMENT_PIPELINE_NOT_ENABLED'
+        : 'MISSING_SAAS_PAYMENT_ATTEMPT'
+    });
     await conn.query(
-      'UPDATE users SET plan = ? WHERE id = ?',
-      [courant.plan, courant.user_id]
+      `INSERT INTO saas_subscription_audit_events
+         (subscription_id, user_id, event_type, actor_type, details_json)
+       VALUES (NULL, ?, 'legacy_payment_quarantined', 'system', ?)`,
+      [courant.user_id, auditDetails]
     );
 
+    // Aucun UPDATE users.plan : une période SaaS et un règlement autorisé devront
+    // être vérifiés par un service distinct avant toute activation future.
+    await appendAuditEvent({
+      tenantId: Number(courant.user_id),
+      actorUserId: null,
+      actorKind: 'system',
+      eventType: 'subscription.legacy_payment_quarantined',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'subscription_payment',
+      entityId: String(courant.id),
+      outcome: 'failure',
+      metadata: {
+        provider: courant.fournisseur,
+        plan_requested: courant.plan,
+        amount: Number(courant.montant),
+        currency: courant.devise
+      }
+    }, conn);
+    await conn.commit();
+    return true;
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+// Marque un paiement PayDunya comme échoué uniquement après lecture de son statut
+// authentique via l'API serveur-à-serveur. Le verrou évite qu'un callback concurrent
+// ne remplace un paiement déjà confirmé ou déjà traité.
+async function marquerPaiementEchoue(paiementId) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [rows] = await conn.query(
+      'SELECT id, user_id, plan, montant, devise, fournisseur, statut FROM abonnement_paiements WHERE id = ? FOR UPDATE',
+      [paiementId]
+    );
+    if (!rows[0] || rows[0].statut !== 'en_attente') {
+      await conn.commit();
+      return false;
+    }
+    const [result] = await conn.query(
+      "UPDATE abonnement_paiements SET statut = 'echouee' WHERE id = ? AND statut = 'en_attente'",
+      [paiementId]
+    );
+    if (result.affectedRows !== 1) {
+      await conn.rollback();
+      return false;
+    }
+    await appendAuditEvent({
+      tenantId: Number(rows[0].user_id),
+      actorUserId: null,
+      actorKind: 'system',
+      eventType: 'subscription.payment_failed',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'subscription_payment',
+      entityId: String(rows[0].id),
+      outcome: 'failure',
+      metadata: {
+        provider: rows[0].fournisseur,
+        plan: rows[0].plan,
+        amount: Number(rows[0].montant),
+        currency: rows[0].devise
+      }
+    }, conn);
     await conn.commit();
     return true;
   } catch (err) {
@@ -269,14 +366,29 @@ router.post('/webhook/wave', async (req, res) => {
   }
 
   try {
-    const event = req.body;
-    if (event.event === 'checkout.session.completed' && event.data?.status === 'completed') {
-      const [rows] = await pool.query('SELECT * FROM abonnement_paiements WHERE reference = ?', [event.data.id]);
-      if (rows[0]) {
-        const montant = event.data.amount !== undefined ? Number(event.data.amount) : undefined;
+    const event = req.body || {};
+    const eventType = event.type || event.event;
+    const data = event.data || {};
+
+    // Le contrat Wave documente un événement "type" et un Checkout Session
+    // avec payment_status='succeeded', checkout_status='complete' et currency='XOF'.
+    if (eventType === 'checkout.session.completed' &&
+        data.payment_status === 'succeeded' &&
+        data.checkout_status === 'complete' &&
+        data.currency === 'XOF' &&
+        typeof data.id === 'string' && data.id.length > 0) {
+      const [rows] = await pool.query(
+        "SELECT * FROM abonnement_paiements WHERE fournisseur = 'wave' AND reference = ?",
+        [data.id]
+      );
+      if (rows[0] && rows[0].devise === data.currency) {
+        const montant = data.amount !== undefined ? Number(data.amount) : undefined;
         await confirmerPaiement(rows[0], montant);
       }
     }
+    // checkout.session.payment_failed n'est pas terminal : Wave peut envoyer
+    // d'autres échecs avant qu'une même session soit finalement payée. On ne
+    // transforme donc pas cet événement intermédiaire en statut 'echouee'.
     res.json({ received: true });
   } catch (err) {
     console.error('Erreur traitement webhook Wave :', err.message);
@@ -312,21 +424,26 @@ router.post('/webhook/paydunya', async (req, res) => {
       return res.status(401).json({ error: 'Hash invalide.' });
     }
 
-    if (data.status === 'completed') {
-      const token = data.invoice?.token || data.token;
-      const [rows] = await pool.query('SELECT * FROM abonnement_paiements WHERE reference = ?', [token]);
+    const token = data.invoice?.token || data.token;
+    if (typeof token === 'string' && token.length > 0) {
+      const [rows] = await pool.query(
+        "SELECT * FROM abonnement_paiements WHERE fournisseur = 'paydunya' AND reference = ?",
+        [token]
+      );
       if (rows[0]) {
-        // Le hash IPN n'authentifie pas le contenu de la notification (voir commentaire dans
-        // config/payments.js) : on ne fait donc jamais confiance directement à data.status /
-        // data.invoice.total_amount. On revérifie le statut réel auprès de PayDunya avant de
-        // créditer quoi que ce soit.
+        // Le hash IPN ne signe pas le contenu de la notification : le statut et le montant
+        // viennent exclusivement de la confirmation serveur-à-serveur PayDunya.
         const confirmation = await confirmerFacturePaydunya(token);
-        if (confirmation?.status === 'completed') {
+        const statutConfirme = String(confirmation?.status || '').toLowerCase();
+        if (confirmation?.response_code === '00' && statutConfirme === 'completed') {
           const montantBrut = confirmation.invoice?.total_amount;
           const montant = montantBrut !== undefined ? Number(montantBrut) : undefined;
           await confirmerPaiement(rows[0], montant);
-        } else {
-          console.warn(`⚠️  IPN PayDunya "completed" mais la confirmation serveur-à-serveur ne le confirme pas (token ${token}) — traitement refusé.`);
+        } else if (confirmation?.response_code === '00' &&
+                   ['failed', 'cancelled', 'canceled'].includes(statutConfirme)) {
+          await marquerPaiementEchoue(rows[0].id);
+        } else if (statutConfirme !== 'pending') {
+          console.warn(`⚠️  Statut PayDunya absent ou non reconnu pour le token ${token} — aucun changement appliqué.`);
         }
       }
     }
@@ -341,5 +458,6 @@ router.post('/webhook/paydunya', async (req, res) => {
 // Exposé uniquement pour les tests (tests/paiements.test.js), afin de vérifier
 // l'idempotence et la validation de montant sans dépendre des API externes Wave/PayDunya.
 router.confirmerPaiementPourTests = confirmerPaiement;
+router.marquerPaiementEchouePourTests = marquerPaiementEchoue;
 
 module.exports = router;

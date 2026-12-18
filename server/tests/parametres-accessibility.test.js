@@ -33,18 +33,19 @@ const ariaLabelledControlIds = [
   'perso_couleur_texte'
 ];
 
-test('les paramètres proposent cinq accès rapides sans casser le formulaire unique', () => {
+test('les paramètres proposent six vues sans casser le formulaire unique', () => {
   const nav = html.match(/<nav class="workspace-section-nav settings-section-nav"[^>]*>([\s\S]*?)<\/nav>/);
   assert.ok(nav, 'La navigation des paramètres doit être présente.');
-  const links = [...nav[1].matchAll(/href="#([^"]+)"/g)].map(match => match[1]);
+  const links = [...nav[1].matchAll(/data-settings-view-link="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(links, [
-    'settings-company',
-    'settings-invoicing',
-    'settings-appearance',
-    'settings-subscription',
-    'settings-reset'
+    'company',
+    'invoicing',
+    'documents',
+    'appearance',
+    'subscription',
+    'reset'
   ]);
-  for (const id of links) assert.match(html, new RegExp('\\bid="' + id + '"'));
+  for (const view of links) assert.match(html, new RegExp('data-settings-panel="' + view + '"'));
   assert.equal((html.match(/<form\b/g) || []).length, 1,
     'Les réglages doivent rester dans le formulaire d’enregistrement existant.');
   assert.ok(html.includes('<form id="entreprise-form">'));
@@ -52,17 +53,23 @@ test('les paramètres proposent cinq accès rapides sans casser le formulaire un
 
 test('les coordonnées de l’entreprise sont groupées en grille responsive sans déplacer les champs légaux', () => {
   const start = html.indexOf('<div class="settings-company-fields-grid">');
-  const end = html.indexOf('<div class="field"><label for="entreprise_conditions_reglement">', start);
-  assert.ok(start >= 0 && end > start, 'La grille de coordonnées doit être présente et se fermer avant les conditions de règlement.');
+  const end = html.indexOf('data-settings-panel="invoicing"', start);
+  assert.ok(start >= 0 && end > start, 'La grille de coordonnées doit être présente et se trouver dans la vue Entreprise, avant la vue Facturation.');
   const fields = html.slice(start, end);
   for (const id of [
     'entreprise_nom', 'entreprise_adresse', 'entreprise_telephone',
     'entreprise_email', 'entreprise_ninea', 'entreprise_rccm',
-    'entreprise_site_web', 'entreprise_banque', 'entreprise_rib'
+    'entreprise_site_web'
   ]) {
     assert.ok(fields.includes('id="' + id + '"'), 'Le champ #' + id + ' doit rester dans la grille.');
   }
-  assert.match(fields, /class="field settings-field-wide"><label for="entreprise_rib"/);
+  // La banque et le RIB sont désormais dans la vue Facturation, avec les conditions de règlement.
+  const invoicingStart = html.indexOf('data-settings-panel="invoicing"');
+  const documentsStart = html.indexOf('data-settings-panel="documents"');
+  const invoicing = html.slice(invoicingStart, documentsStart);
+  for (const id of ['entreprise_banque', 'entreprise_rib', 'entreprise_conditions_reglement']) {
+    assert.ok(invoicing.includes('id="' + id + '"'), 'Le champ #' + id + ' doit être dans la vue Facturation.');
+  }
   assert.match(html, /\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
   assert.match(html, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   assert.match(html, /id="entreprise_conditions_reglement"/);
@@ -91,4 +98,23 @@ test('les sélecteurs de couleur ont chacun un nom accessible', () => {
     assert.match(inputTag, /aria-label="[^"]+"/,
       'Le sélecteur de couleur #' + id + ' doit avoir un aria-label non vide.');
   }
+});
+
+test('les paramètres proposent une navigation par domaines sans casser le formulaire unique', () => {
+  const navStart = html.indexOf('<nav class="workspace-section-nav settings-section-nav"');
+  const navEnd = html.indexOf('</nav>', navStart);
+  assert.ok(navStart >= 0 && navEnd > navStart, 'La navigation par domaines doit être présente.');
+  const links = [...html.slice(navStart, navEnd).matchAll(/href="parametres\.html\?view=([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(links, [
+    'company',
+    'invoicing',
+    'documents',
+    'appearance',
+    'subscription',
+    'reset'
+  ]);
+  for (const view of links) assert.match(html, new RegExp('data-settings-panel="' + view + '"'));
+  assert.equal((html.match(/<form\b/g) || []).length, 1,
+    'Les contrôles restent dans le formulaire d’enregistrement existant.');
+  assert.ok(html.includes('<form id="entreprise-form">'));
 });
