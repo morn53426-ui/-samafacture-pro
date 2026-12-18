@@ -124,7 +124,7 @@ test('une inscription avec chaque formule démarre un seul essai de exactement 7
   }
 });
 
-test('changer de formule pendant l’essai ne remet jamais le compteur à zéro', async () => {
+test('changer de formule pendant l’essai conserve les dates et signe la transition', async () => {
   const response = await registerTrial('standard', 'trial-switch');
   assert.equal(response.status, 201, response.text);
   const userId = response.body.user.id;
@@ -143,6 +143,7 @@ test('changer de formule pendant l’essai ne remet jamais le compteur à zéro'
   assert.equal(changed.body.user.plan, 'pro');
   assert.equal(changed.body.user.trial_plan, 'pro');
   assert.equal(changed.body.user.trial_status, 'trialing');
+  assert.equal(changed.body.changed, true);
 
   const [[afterChange]] = await pool.query(
     'SELECT trial_started_at, trial_ends_at FROM users WHERE id = ?',
@@ -150,6 +151,81 @@ test('changer de formule pendant l’essai ne remet jamais le compteur à zéro'
   );
   assert.equal(afterChange.trial_started_at, beforeChange.trial_started_at);
   assert.equal(afterChange.trial_ends_at, beforeChange.trial_ends_at);
+
+  const [events] = await pool.query(
+    "SELECT event_type, actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
+    "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_plan_changed'",
+    [userId]
+  );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].actor_kind, 'user');
+  assert.equal(Number(events[0].actor_user_id), Number(userId));
+  const metadata = typeof events[0].metadata_json === 'string'
+    ? JSON.parse(events[0].metadata_json)
+    : events[0].metadata_json;
+  assert.equal(metadata.previous_plan, 'starter');
+  assert.equal(metadata.new_plan, 'pro');
+  assert.equal(metadata.reason, 'trial_plan_selection');
+  assert.equal(metadata.trial_status_after, 'trialing');
+  assert.equal((await verifyAuditChain(userId)).valid, true);
+
+  const repeated = await request(app)
+    .put('/api/auth/plan')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ plan: 'pro' });
+  assert.equal(repeated.status, 200, repeated.text);
+  assert.equal(repeated.body.changed, false);
+  const [[eventCount]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_audit_events " +
+    "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_plan_changed'",
+    [userId]
+  );
+  assert.equal(Number(eventCount.total), 1, 'un choix identique ne doit pas dupliquer l’événement signé');
+});
+
+test('quitter volontairement un essai est tracé sans modifier ses dates historiques', async () => {
+  const response = await registerTrial('pro', 'trial-opt-out');
+  assert.equal(response.status, 201, response.text);
+  const userId = response.body.user.id;
+  const token = response.body.token;
+  const [[beforeChange]] = await pool.query(
+    'SELECT trial_started_at, trial_ends_at FROM users WHERE id = ?',
+    [userId]
+  );
+
+  const changed = await request(app)
+    .put('/api/auth/plan')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ plan: 'gratuit' });
+
+  assert.equal(changed.status, 200, changed.text);
+  assert.equal(changed.body.user.plan, 'gratuit');
+  assert.equal(changed.body.user.trial_status, 'expired');
+  assert.equal(changed.body.changed, true);
+
+  const [[afterChange]] = await pool.query(
+    'SELECT trial_started_at, trial_ends_at FROM users WHERE id = ?',
+    [userId]
+  );
+  assert.equal(afterChange.trial_started_at, beforeChange.trial_started_at);
+  assert.equal(afterChange.trial_ends_at, beforeChange.trial_ends_at);
+
+  const [events] = await pool.query(
+    "SELECT event_type, actor_kind, actor_user_id, metadata_json FROM pro_audit_events " +
+    "WHERE tenant_scope_id = ? AND event_type = 'subscription.trial_cancelled'",
+    [userId]
+  );
+  assert.equal(events.length, 1);
+  assert.equal(events[0].actor_kind, 'user');
+  assert.equal(Number(events[0].actor_user_id), Number(userId));
+  const metadata = typeof events[0].metadata_json === 'string'
+    ? JSON.parse(events[0].metadata_json)
+    : events[0].metadata_json;
+  assert.equal(metadata.previous_plan, 'pro');
+  assert.equal(metadata.new_plan, 'gratuit');
+  assert.equal(metadata.reason, 'user_opt_out');
+  assert.equal(metadata.trial_status_after, 'expired');
+  assert.equal((await verifyAuditChain(userId)).valid, true);
 });
 
 test('l’expiration ramène au Gratuit avant les routes protégées sans supprimer les données', async () => {
