@@ -33,14 +33,14 @@ Les tables ne possèdent volontairement pas de clé étrangère vers `users` : l
 
 La migration v26 ajoute seulement les tables et les triggers du registre. Elle ne modifie ni ne supprime les données métier existantes.
 
-## Couverture HMAC livrée par la PR #352
+## Couverture HMAC actuellement présente sur main (au 12 décembre 2026)
 
 La migration v26 crée les tables du registre et les triggers d'immutabilité. Les routes HMAC et leurs tests couvrent actuellement les domaines suivants :
 
 - **Authentification et essais** : `auth.account.registered`, `auth.login.succeeded`, `auth.login.failed`, `auth.logout`, `subscription.trial_started` et `subscription.trial_expired` (essais Standard/Pro/Entreprise de 7 jours).
 - **Clients** : `client.created`, `client.updated`, `client.deleted`.
 - **Factures et encaissements** : `invoice.created` pour les factures émises (pas les devis) et `payment.received` pour les règlements reçus.
-- **Ventes et finances professionnelles** : `credit_note.created`, `credit_note.status_changed`, `deposit.created`, `deposit.received`, `refund.requested`, `refund.status_changed`, `payment_link.created`, `cash_register.created`, `cash_operation.created`.
+- **Ventes et finances professionnelles** : `order.created`, `order.status_changed`, `delivery_note.created`, `credit_note.created`, `credit_note.status_changed`, `deposit.created`, `deposit.received`, `refund.requested`, `refund.status_changed`, `payment_link.created`, `cash_register.created`, `cash_operation.created`.
 - **Accès au registre** : `audit.events.read`, `audit.events.integrity_checked`, `audit.events.exported`.
 
 ### Interface et permissions
@@ -49,13 +49,13 @@ L'interface du registre est intégrée à l'espace professionnel, indépendammen
 
 ### Atomicité des événements
 
-Quand la route fournit la connexion MySQL existante à `appendAuditEvent`, l'écriture de l'événement HMAC partage la transaction avec la mutation métier. C'est le cas notamment des inscriptions, du démarrage des essais, des expirations (y compris via middleware/login/Google), des connexions réussies/déconnexions, du CRUD client, de la création de facture, de l'encaissement et des opérations financières professionnelles instrumentées. Une erreur de signature ou d'insertion annule alors la mutation associée.
+Quand la route fournit la connexion MySQL existante à `appendAuditEvent`, l'écriture de l'événement HMAC partage la transaction avec la mutation métier. C'est le cas notamment des inscriptions, du démarrage des essais, des expirations (y compris via middleware/login/Google), des connexions réussies/déconnexions, du CRUD client, de la création de facture, de l'encaissement, de la création et des transitions de commande, de la génération des bons de livraison et des opérations financières professionnelles instrumentées. Une erreur de signature ou d'insertion annule alors la mutation associée.
 
 Les tentatives de connexion échouées et les opérations de lecture/vérification/export du registre sont journalisées dans leur propre transaction : elles ne valident pas une mutation métier qui leur serait associée.
 
 ### Limites et dépendances restantes
 
-**Commandes et bons de livraison :** sur le HEAD de #352, ces routes écrivent encore dans l'ancien journal `pro_audit_logs` via le helper historique. La PR empilée #353 porte `order.created`, `order.status_changed` et `delivery_note.created` vers le registre HMAC ; elle ajoute aussi l'atomicité de la transition vers `preparee` lors de la création d'un bon de livraison. Cette couverture ne doit être considérée active qu'après fusion et validation de #353 sur son HEAD exact.
+**Commandes et bons de livraison :** ces opérations sont maintenant couvertes sur le `main` courant. `POST /api/pro/orders`, `PUT /api/pro/orders/:id/status` et `POST /api/pro/orders/:id/delivery-note` appellent `appendAuditEvent(..., conn)` avant le commit. La création du bon et sa transition de commande vers `preparee` partagent la même transaction. Le test `server/tests/audit-ledger-professional-events.test.js` vérifie les événements `order.created`, `order.status_changed` et `delivery_note.created`, la minimisation des métadonnées, l'intégrité de la chaîne et le rollback des trois opérations lorsque la configuration HMAC est invalide. L'ancien journal `pro_audit_logs` est conservé pour compatibilité ; il ne remplace pas la preuve HMAC.
 
 Cette version ne prétend pas couvrir exhaustivement le renouvellement, les changements de formule après l'essai et les paiements d'abonnement, la configuration des passerelles de paiement, les webhooks prestataires, les dépenses, les achats ou les paiements fournisseurs, ni les alertes et dossiers d'investigation. Les anciens journaux `pro_audit_logs` restent conservés ; aucune suppression de leur historique n'est effectuée.
 

@@ -49,6 +49,17 @@
       </div>
     </article>
   </section>
+  <section class="card accounting-period-card" id="accounting-period-panel" data-accounting-panel="overview" aria-labelledby="accounting-period-title">
+    <div class="page-header" style="margin-bottom:12px">
+      <div><h2 id="accounting-period-title" style="margin:0">Clôture comptable</h2><p class="pro-note">Consultez la dernière date clôturée. Seuls le propriétaire et l’administrateur peuvent enregistrer une nouvelle clôture.</p></div>
+      <strong id="accounting-close-status" role="status" aria-live="polite">Chargement de la période…</strong>
+    </div>
+    <form id="accounting-close-form" class="grid grid-2" hidden>
+      <div class="field"><label for="accounting-close-date">Clôturer les écritures jusqu’au *</label><input id="accounting-close-date" type="date" required /></div>
+      <div class="field" style="align-self:end"><button class="btn btn-outline" type="submit">Clôturer définitivement la période</button></div>
+    </form>
+    <p class="pro-note">Une clôture ne peut pas être reculée ni annulée. Les écritures manuelles et contrepassations datées dans une période clôturée sont refusées. Les écritures générées automatiquement sont affectées au premier jour ouvert suivant.</p>
+  </section>
   <section class="card accounting-accounts-card" style="margin-bottom:20px" id="accounting-accounts" data-accounting-panel="accounts">
     <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Plan de comptes</h2><p class="pro-note">Comptes de démarrage préchargés et comptes personnalisés de votre entreprise.</p></div></div>
     <form id="account-form" class="grid grid-3 accounting-accounts-form">
@@ -162,6 +173,67 @@ const $ = id => document.getElementById(id);
 let accounts=[], journals=[];
 function fmt(v){return formatMontant(Number(v)||0);}
 
+let activeAccountingPermissions=[];
+function canAccounting(permission){
+  return activeAccountingPermissions.includes('*') ||
+    activeAccountingPermissions.includes(permission) ||
+    (permission==='accounting.read' && activeAccountingPermissions.includes('accounting.write'));
+}
+function applyAccountingPermissions(){
+  const canRead=canAccounting('accounting.read');
+  const canWrite=canAccounting('accounting.write');
+  const canClose=canAccounting('accounting.close');
+  const closeForm=$('accounting-close-form');
+  if(closeForm)closeForm.hidden=!canClose;
+  const nav=document.querySelector('.workspace-module-nav');
+  if(nav)nav.hidden=!canRead;
+  document.querySelectorAll('.workspace-module-nav a[data-accounting-view-link]').forEach(link=>{link.hidden=!canRead;});
+  document.querySelectorAll('#app-navigation a[href^="comptabilite.html"]').forEach(link=>{link.hidden=!canRead;});
+  if(!canRead){
+    document.querySelectorAll('[data-accounting-panel]').forEach(panel=>{panel.hidden=true;});
+    let notice=document.querySelector('.accounting-access-denied');
+    if(!notice){
+      notice=document.createElement('section');
+      notice.className='card accounting-access-denied';
+      notice.setAttribute('role','alert');
+      const title=document.createElement('h2');
+      title.textContent='Accès restreint à la comptabilité';
+      const message=document.createElement('p');
+      message.textContent='Votre rôle ne dispose pas de la permission de consultation comptable. Contactez le propriétaire de l’entreprise pour demander un accès.';
+      notice.append(title,message);
+      document.querySelector('.main-content')?.appendChild(notice);
+    }else{
+      notice.hidden=false;
+    }
+    return false;
+  }
+  const activeView=document.querySelector('.workspace-module-nav a[data-accounting-view-link][aria-current="page"]')?.dataset.accountingViewLink||'overview';
+  document.querySelectorAll('[data-accounting-panel]').forEach(panel=>{panel.hidden=panel.dataset.accountingPanel!==activeView;});
+  document.querySelector('.accounting-access-denied')?.remove();
+  ['account-form','mapping-form'].forEach(id=>{const form=$(id);if(form)form.hidden=!canWrite;});
+  ['accounting-entry','accounting-guided'].forEach(id=>{const panel=$(id);if(panel)panel.hidden=!canWrite;});
+  return true;
+}
+applyAccountingPermissions();
+async function initializeAccountingAccess(){
+  const context=await Api.get('/pro/team/companies');
+  activeAccountingPermissions=Array.isArray(context.permissions)?context.permissions:[];
+  if(applyAccountingPermissions())await Promise.all([loadAccounting(),loadAccountingPeriod()]);
+}
+
+async function loadAccountingPeriod(){
+  const status=$('accounting-close-status');
+  if(!status||!canAccounting('accounting.read'))return;
+  try{
+    const period=await Api.get('/pro/accounting/period');
+    status.textContent=period.cloture_jusqu_au
+      ? 'Clôturée jusqu’au '+period.cloture_jusqu_au
+      : 'Aucune période clôturée';
+  }catch(err){
+    status.textContent='État de la clôture indisponible.';
+  }
+}
+
 function accountingEvolutionPeriods(){
   const now=new Date();
   const iso=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
@@ -247,7 +319,7 @@ function renderAccountingMappings(data){
 }
 function addLine(line={}) {
   const row=document.createElement('tr');
-  row.innerHTML='<td><select class="line-account" required></select></td><td><input class="line-label" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
+  row.innerHTML='<td><select class="line-account" aria-label="Compte comptable de la ligne d’écriture" required></select></td><td><input class="line-label" aria-label="Libellé de la ligne d’écriture" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" aria-label="Montant au débit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" aria-label="Montant au crédit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
   const select=row.querySelector('.line-account');
   select.innerHTML='<option value="">Compte…</option>'+accounts.map(a=>'<option value="'+a.id+'">'+escapeHtml(a.code+' · '+a.libelle)+'</option>').join('');
   if(line.compte_id) select.value=String(line.compte_id);
@@ -265,10 +337,14 @@ async function loadAccounting(){
   const chartPanel=$('accounting-evolution-chart')?.closest('[data-accounting-panel]');
   const showEvolution=Boolean(chartPanel&&!chartPanel.hidden);
   const evolutionPromise=showEvolution?loadAccountingEvolution().catch(()=>null):Promise.resolve(null);
+  const canWriteAccounting=canAccounting('accounting.write');
   const [cfg,balance,entries,invoices,payments,expenses,mappingData,evolution]=await Promise.all([
     Api.get('/pro/accounting/config'),Api.get('/pro/accounting/trial-balance'),
-    Api.get('/pro/accounting/entries'),Api.get('/factures?type=facture'),
-    Api.get('/pro/payments'),Api.get('/depenses'),Api.get('/pro/accounting/mappings'),evolutionPromise
+    Api.get('/pro/accounting/entries'),
+    canWriteAccounting?Api.get('/factures?type=facture'):Promise.resolve({factures:[]}),
+    canWriteAccounting?Api.get('/pro/payments'):Promise.resolve({paiements:[]}),
+    canWriteAccounting?Api.get('/depenses'):Promise.resolve({depenses:[]}),
+    Api.get('/pro/accounting/mappings'),evolutionPromise
   ]);
   accounts=cfg.comptes||[]; journals=cfg.journaux||[];
   $('journals-list').innerHTML=journals.map(j=>'<tr><td class="mono">'+escapeHtml(j.code||'—')+'</td><td>'+escapeHtml(j.libelle||'—')+'</td><td>'+(j.actif===false||Number(j.actif)===0?'Inactif':'Actif')+'</td></tr>').join('')||'<tr><td colspan="3">Aucun journal configuré.</td></tr>';
@@ -341,11 +417,33 @@ $('post-invoice-btn').addEventListener('click',()=>post('post-invoice',$('post-i
 $('post-payment-btn').addEventListener('click',()=>post('post-payment',$('post-payment').value).catch(e=>showToast(e.message,'error')));
 $('post-expense-btn').addEventListener('click',()=>post('post-expense',$('post-expense').value).catch(e=>showToast(e.message,'error')));
 $('refresh-accounting').addEventListener('click',()=>loadAccounting().catch(e=>showFatalError(e.message)));
+$('accounting-close-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!canAccounting('accounting.close')){
+    showToast('Seul le propriétaire ou l’administrateur peut clôturer une période.','error');
+    return;
+  }
+  const date=$('accounting-close-date').value;
+  if(!date)return;
+  if(!window.confirm('Confirmer la clôture définitive jusqu’au '+date+' ? Cette opération ne peut pas être annulée.'))return;
+  const button=event.currentTarget.querySelector('button[type="submit"]');
+  if(button)button.disabled=true;
+  try{
+    const result=await Api.post('/pro/accounting/close-period',{cloture_jusqu_au:date});
+    showToast('Période clôturée jusqu’au '+result.cloture_jusqu_au+'.','success');
+    event.currentTarget.reset();
+    await loadAccountingPeriod();
+  }catch(err){
+    showToast(err.message,'error');
+  }finally{
+    if(button)button.disabled=false;
+  }
+});
 $('load-ledger').addEventListener('click',async()=>{
   try{const r=await Api.get('/pro/accounting/ledger?compte_id='+$('ledger-account').value);
   $('ledger-result').innerHTML='<p><strong>'+escapeHtml(r.compte.code+' · '+r.compte.libelle)+'</strong> — Solde de période : '+fmt(r.solde_periode)+'</p><div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:600px"><thead><tr><th>Date</th><th>Écriture</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde</th></tr></thead><tbody>'+(r.ecritures||[]).map(x=>'<tr><td>'+escapeHtml(x.date_ecriture)+'</td><td>'+escapeHtml(x.numero)+'</td><td>'+escapeHtml(x.libelle)+'</td><td>'+fmt(x.debit)+'</td><td>'+fmt(x.credit)+'</td><td>'+fmt(x.solde_progressif)+'</td></tr>').join('')+'</tbody></table></div>';}
   catch(err){showToast(err.message,'error');}
 });
 $('entry-date').value=new Date().toISOString().slice(0,10);
-loadAccounting().catch(err=>showFatalError(err.message));
+initializeAccountingAccess().catch(err=>showFatalError(err.message));
 </script></body></html>
