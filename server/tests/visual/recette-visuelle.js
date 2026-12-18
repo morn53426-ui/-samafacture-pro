@@ -4535,6 +4535,31 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
       await page.evaluate(() => document.fonts && document.fonts.ready);
       await new Promise(resolve => setTimeout(resolve, 80));
 
+      // Une rubrique de navigation repliable doit rester pilotable au clavier :
+      // le bouton reçoit le focus, Entrée ouvre ou ferme le panneau, et la
+      // seconde activation rétablit l'état initial.
+      if (pageDefinition.name === 'dashboard') {
+        const toggleSelector = '#app-navigation .nav-group-toggle';
+        const disclosure = await page.$(toggleSelector);
+        assert.ok(disclosure, 'La navigation doit exposer des rubriques repliables.');
+        const readExpanded = () => page.$eval(toggleSelector, button => button.getAttribute('aria-expanded'));
+        const initialExpanded = await readExpanded();
+        await disclosure.focus();
+        const toggleFocused = await page.evaluate(selector => {
+          const button = document.querySelector(selector);
+          return Boolean(button && document.activeElement === button);
+        }, toggleSelector);
+        assert.ok(toggleFocused, 'Une rubrique de navigation doit recevoir le focus clavier.');
+        await page.keyboard.press('Enter');
+        const afterFirst = await readExpanded();
+        assert.equal(afterFirst, initialExpanded === 'true' ? 'false' : 'true',
+          'Entrée doit ouvrir ou fermer la rubrique de navigation ciblée.');
+        await page.keyboard.press('Enter');
+        assert.equal(await readExpanded(), initialExpanded,
+          'La seconde activation clavier doit rétablir l’état initial de la rubrique.');
+        await disclosure.dispose();
+      }
+
       // Recenser les éléments réellement visibles et tabulables, puis parcourir
       // l'ordre clavier dans les deux sens. Une page entière ne doit pas enfermer
       // le focus : le navigateur peut sortir du document après le dernier arrêt.
