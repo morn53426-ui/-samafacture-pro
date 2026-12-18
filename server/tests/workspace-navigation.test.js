@@ -26,6 +26,7 @@ const pages = [
 ];
 
 const sidebarScript = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'sidebar.js'), 'utf8');
+const workspaceViewsScript = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'workspace-views.js'), 'utf8');
 const sidebarStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'style.css'), 'utf8');
 const enterpriseStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'enterprise-workspace.css'), 'utf8');
 const iconCatalogue = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'icons.js'), 'utf8');
@@ -165,6 +166,41 @@ describe('Navigation et structure des pages métier', () => {
       assert.match(html, new RegExp('\\bid="' + id + '"'),
         'Le raccourci #' + id + ' doit cibler une section existante.');
     }
+  });
+
+  test('le centre de paramètres expose six vues courtes accessibles et conserve le formulaire historique', () => {
+    const html = readPage('parametres.html');
+    const navStart = html.indexOf('<nav class="workspace-section-nav settings-section-nav"');
+    const navEnd = html.indexOf('</nav>', navStart);
+    assert.ok(navStart >= 0 && navEnd > navStart, 'La navigation locale des paramètres doit rester visible.');
+    const navHtml = html.slice(navStart, navEnd);
+    const links = [...navHtml.matchAll(/data-settings-view-link="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(links, ['company', 'invoicing', 'documents', 'appearance', 'subscription', 'reset']);
+
+    for (const view of links) {
+      assert.ok(html.includes('data-settings-panel="' + view + '"'),
+        'La vue ' + view + ' doit disposer d’un panneau dédié.');
+      assert.ok(workspaceViewsScript.includes(view + ':['),
+        'Le moteur de vues doit connaître la destination ' + view + '.');
+    }
+
+    assert.ok(workspaceViewsScript.includes("parameters:'invoicing'"),
+      'Les anciennes URL ?view=parameters doivent rester compatibles.');
+    assert.ok(workspaceViewsScript.includes('if(nav)nav.hidden=false;'),
+      'La navigation locale doit rester disponible dans chaque vue.');
+    assert.ok(html.includes('id="entreprise-form"'),
+      'Le formulaire d’enregistrement existant doit être conservé.');
+    assert.ok(html.includes("Api.put('/auth/entreprise', payload)"),
+      'La sauvegarde doit continuer à utiliser la même API.');
+    for (const id of [
+      'entreprise_nom', 'entreprise_ninea', 'entreprise_rccm', 'entreprise_banque',
+      'entreprise_rib', 'entreprise_conditions_reglement', 'entreprise_mentions_legales',
+      'devise', 'facture_template', 'perso_police'
+    ]) {
+      assert.ok(html.includes('id="' + id + '"'), 'Le champ ' + id + ' doit être préservé.');
+    }
+    assert.ok(html.includes('31 modèles'),
+      'Le compteur de modèles doit refléter les 31 modèles réellement définis.');
   });
 
   test('l’espace professionnel relie les six domaines aux modules OHADA et Achats existants', () => {

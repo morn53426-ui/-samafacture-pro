@@ -118,7 +118,12 @@ function renderSidebar(activePage) {
       (targetFile === 'parametres.html' && item.id === 'pro-settings' &&
         activePage === 'parametres')
     );
-    return routeMatch || legacyMatch;
+    // Les vues Facturation, Documents, Personnalisation, Abonnement et Données
+    // n'ont pas d'entrée dédiée : elles gardent « Paramètres généraux » active.
+    const settingsViewMatch = targetFile === 'parametres.html' &&
+      item.id === 'pro-settings' && currentFile === 'parametres.html' &&
+      currentQuery !== '' && currentQuery !== 'view=company';
+    return routeMatch || legacyMatch || settingsViewMatch;
   };
   const navHtml = nav.map(section => {
     if (!section.group) {

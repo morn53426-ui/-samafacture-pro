@@ -37,7 +37,7 @@ const PAGES = [
   { name: 'rapports', file: 'rapports.html', ready: '#table-body tr', charts: ['chart-ventes'], responsiveTable: '#table-body' },
   { name: 'comptabilite', file: 'comptabilite.html', ready: '#accounting-evolution-chart' },
   { name: 'finances', file: 'finances.html', ready: '#stat-prevision', charts: ['chart-finances'] },
-  { name: 'parametres', file: 'parametres.html', ready: '[data-template-card="classique"]' },
+  { name: 'parametres', file: 'parametres.html?view=documents', ready: '[data-template-card="classique"]' },
   { name: 'professionnel', file: 'professionnel.html', ready: '#pro-sales' },
   { name: 'confidentialite-info', file: 'confidentialite.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
   { name: 'support-info', file: 'support.html?from=workspace', ready: '.lp-back-link', public: true, infoPage: true },
@@ -3361,7 +3361,7 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   const settingsPage = await preparePage(browser, baseUrl, fixtures, false);
   await settingsPage.setViewport({ width: 1440, height: 1000, deviceScaleFactor: 1 });
   await settingsPage.evaluate(() => localStorage.setItem('sf_theme', 'light'));
-  await settingsPage.goto(baseUrl + '/parametres.html', { waitUntil: 'domcontentloaded' });
+  await settingsPage.goto(baseUrl + '/parametres.html?view=documents', { waitUntil: 'domcontentloaded' });
   await settingsPage.waitForSelector('[data-open-template-preview="nova"]', { timeout: 15000 });
   await settingsPage.click('[data-open-template-preview="nova"]');
   await settingsPage.waitForFunction(() =>
