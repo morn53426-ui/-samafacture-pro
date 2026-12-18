@@ -270,16 +270,16 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
     });
 
   for (const [date, amount, label] of [
-    ['2027-01-15', 100, 'Vente janvier 1'],
-    ['2027-01-28', 50, 'Vente janvier 2'],
-    ['2027-02-04', 250, 'Vente février']
+    ['2026-01-15', 100, 'Vente janvier 1'],
+    ['2026-01-28', 50, 'Vente janvier 2'],
+    ['2026-02-04', 250, 'Vente février']
   ]) {
     const created = await createEntry(date, amount, label);
     assert.equal(created.status, 201, created.text);
   }
 
   const evolution = await request(app)
-    .get('/api/pro/accounting/evolution?from=2027-01-01&to=2027-02-28')
+    .get('/api/pro/accounting/evolution?from=2026-01-01&to=2026-02-28')
     .set('Authorization', 'Bearer ' + token);
   assert.equal(evolution.status, 200, evolution.text);
   assert.deepEqual(evolution.body.evolution.map(row => ({
@@ -288,12 +288,12 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
     credit: Number(row.total_credit),
     entries: Number(row.nombre_ecritures)
   })), [
-    { periode: '2027-01', debit: 150, credit: 150, entries: 2 },
-    { periode: '2027-02', debit: 250, credit: 250, entries: 1 }
+    { periode: '2026-01', debit: 150, credit: 150, entries: 2 },
+    { periode: '2026-02', debit: 250, credit: 250, entries: 1 }
   ]);
 
   const invalidPeriod = await request(app)
-    .get('/api/pro/accounting/evolution?from=2027-02-28&to=2027-01-01')
+    .get('/api/pro/accounting/evolution?from=2026-02-28&to=2026-01-01')
     .set('Authorization', 'Bearer ' + token);
   assert.equal(invalidPeriod.status, 400, invalidPeriod.text);
 
@@ -314,7 +314,7 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
   await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [otherUserId]);
 
   const isolated = await request(app)
-    .get('/api/pro/accounting/evolution?from=2027-01-01&to=2027-02-28')
+    .get('/api/pro/accounting/evolution?from=2026-01-01&to=2026-02-28')
     .set('Authorization', 'Bearer ' + other.body.token);
   assert.equal(isolated.status, 200, isolated.text);
   assert.deepEqual(isolated.body.evolution, [],
@@ -333,7 +333,7 @@ test('les écritures manuelles arrondissent les demi-centimes exactement et refu
     .set('Authorization', 'Bearer ' + token)
     .send({
       journal_id: journal.id,
-      date_ecriture: '2027-03-15',
+      date_ecriture: '2026-03-15',
       libelle: 'Test arrondi décimal exact',
       lignes: [
         { compte_id: accountIds['411'], libelle: 'Débit arrondi', debit: 1.005, credit: 0 },
@@ -366,7 +366,7 @@ test('les écritures manuelles arrondissent les demi-centimes exactement et refu
     .set('Authorization', 'Bearer ' + token)
     .send({
       journal_id: journal.id,
-      date_ecriture: '2027-03-16',
+      date_ecriture: '2026-03-16',
       libelle: 'Test plafond comptable',
       lignes: [
         { compte_id: accountIds['411'], debit: 1000000000000, credit: 0 },

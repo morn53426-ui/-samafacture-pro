@@ -202,22 +202,7 @@ test('un remboursement exécuté ajuste la facture et poste une contre-écriture
     if (paymentId) {
       // Les lignes comptables référencent le paiement et la facture : les retirer
       // avant les sources évite toute violation de clé étrangère pendant le nettoyage.
-      await pool.query(
-        `DELETE l
-           FROM pro_compta_lignes l
-           JOIN pro_compta_ecritures e ON e.id = l.ecriture_id AND e.user_id = l.user_id
-          WHERE e.user_id = ?
-            AND ((e.source_type = 'paiement' AND e.source_id = ?)
-              OR (e.source_type = 'remboursement' AND e.source_id = ?))`,
-        [userId, paymentId, refundId]
-      );
-      await pool.query(
-        `DELETE FROM pro_compta_ecritures
-          WHERE user_id = ?
-            AND ((source_type = 'paiement' AND source_id = ?)
-              OR (source_type = 'remboursement' AND source_id = ?))`,
-        [userId, paymentId, refundId]
-      );
+      // Les écritures validées sont immuables (triggers SQL) : elles disparaissent avec le compte (cascade).
       if (refundId) {
         await pool.query('DELETE FROM pro_refund_requests WHERE user_id = ? AND id = ?', [userId, refundId]);
       }
