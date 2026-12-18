@@ -71,6 +71,8 @@ describe('Double authentification des administrateurs plateforme', () => {
     const rejeu = await request(app).post('/api/admin/mfa/verify').set(admin.auth).send({ code: mfa.code(secret, pas) });
     assert.equal(rejeu.status, 400);
     // La preuve d'un administrateur ne vaut rien sur une autre session.
+    // Le JWT est daté à la seconde : deux connexions dans la même seconde donneraient le même jeton.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
     const autreSession = await request(app).post('/api/auth/login')
       .send({ email: (await pool.query('SELECT email FROM users WHERE id = ?', [admin.id]))[0][0].email, password: 'motdepasse123' });
     const sessionB = { Authorization: `Bearer ${autreSession.body.token}` };
