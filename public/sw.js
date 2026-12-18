@@ -1,9 +1,9 @@
-// v12 : ajout de decimal-input.js au shell (saisie décimale des factures). v11 : mode hors ligne — pages HTML disponibles sans réseau et tous les scripts/styles du shell.
+// v13 : ajout du routeur des vues métier au shell hors ligne. v12 : decimal-input.js. v11 : cache des pages et ressources.
 // Incrémenter cette version à chaque déploiement qui modifie un fichier du SHELL_FILES :
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v12';
+const CACHE_NAME = 'sunupilot-shell-v13';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
@@ -20,6 +20,7 @@ const SHELL_FILES = [
   '/css/enterprise-workspace.css',
   '/js/api.js',
   '/js/sidebar.js',
+  '/js/workspace-views.js',
   '/js/icons.js',
   '/js/theme.js',
   '/js/tooltip.js',
