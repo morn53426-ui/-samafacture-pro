@@ -1047,7 +1047,7 @@ router.post('/inventory/adjustments', async (req, res, next) => {
     const next = Math.round((Number(stock.quantite) + delta) * 1000) / 1000;
     if (next < 0) { await conn.rollback(); return res.status(409).json({ error: 'Le stock de cet entrepôt ne peut pas devenir négatif.' }); }
     await conn.query('UPDATE pro_stocks_entrepots SET quantite = ? WHERE user_id = ? AND entrepot_id = ? AND produit_id = ?', [next, uid, warehouseId, productId]);
-    await conn.query(
+    const [movement] = await conn.query(
       "INSERT INTO pro_mouvements_stock (user_id, produit_id, produit_nom, entrepot_id, entrepot_nom, type, quantite, cout_unitaire, motif, acteur_user_id) VALUES (?, ?, ?, ?, ?, 'ajustement', ?, ?, ?, ?)",
       [uid, productId, products[0].nom, warehouseId, warehouses[0].nom, delta, products[0].prix_achat, reason, actor(req)]
     );
@@ -1055,6 +1055,26 @@ router.post('/inventory/adjustments', async (req, res, next) => {
       'UPDATE produits p SET p.stock = (SELECT COALESCE(SUM(s.quantite),0) FROM pro_stocks_entrepots s WHERE s.user_id = p.user_id AND s.produit_id = p.id) WHERE p.id = ? AND p.user_id = ?',
       [productId, uid]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'stock.adjustment_recorded',
+      category: 'inventory',
+      severity: 'medium',
+      entityType: 'stock_movement',
+      entityId: String(movement.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        product_id: productId,
+        warehouse_id: warehouseId,
+        quantity_before: Number(stock.quantite),
+        quantity_delta: delta,
+        quantity_after: next
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'stock.ajustement', 'produit', productId, { entrepot_id: warehouseId, variation: delta, motif: reason });
     res.json({ success: true, stock_entrepot: next });
@@ -1079,7 +1099,10 @@ router.post('/inventory/transfers', async (req, res, next) => {
     await conn.query('INSERT INTO pro_stocks_entrepots (user_id, entrepot_id, produit_id, quantite) VALUES (?, ?, ?, 0), (?, ?, ?, 0) ON DUPLICATE KEY UPDATE id = id', [uid, fromId, productId, uid, toId, productId]);
     const [stocks] = await conn.query('SELECT entrepot_id, quantite FROM pro_stocks_entrepots WHERE user_id = ? AND produit_id = ? AND entrepot_id IN (?, ?) FOR UPDATE', [uid, productId, fromId, toId]);
     const source = stocks.find(row => Number(row.entrepot_id) === fromId);
-    if (!source || Number(source.quantite) < qty) { await conn.rollback(); return res.status(409).json({ error: 'Stock insuffisant dans l’entrepôt source.' }); }
+    const destination = stocks.find(row => Number(row.entrepot_id) === toId);
+    if (!source || !destination || Number(source.quantite) < qty) { await conn.rollback(); return res.status(409).json({ error: 'Stock insuffisant dans l’entrepôt source.' }); }
+    const sourceQuantityBefore = Number(source.quantite);
+    const destinationQuantityBefore = Number(destination.quantite);
     const reference = randomRef('TRF');
     await conn.query('UPDATE pro_stocks_entrepots SET quantite = quantite - ? WHERE user_id = ? AND entrepot_id = ? AND produit_id = ?', [qty, uid, fromId, productId]);
     await conn.query('UPDATE pro_stocks_entrepots SET quantite = quantite + ? WHERE user_id = ? AND entrepot_id = ? AND produit_id = ?', [qty, uid, toId, productId]);
@@ -1088,6 +1111,30 @@ router.post('/inventory/transfers', async (req, res, next) => {
       [uid, productId, productRows[0].nom, fromId, warehouseRows.find(w => Number(w.id) === fromId).nom, -qty, productRows[0].prix_achat, reference, 'Transfert vers entrepôt #' + toId, actor(req),
        uid, productId, productRows[0].nom, toId, warehouseRows.find(w => Number(w.id) === toId).nom, qty, productRows[0].prix_achat, reference, 'Transfert depuis entrepôt #' + fromId, actor(req)]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'stock.transferred',
+      category: 'inventory',
+      severity: 'medium',
+      entityType: 'stock_transfer',
+      entityId: reference,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        product_id: productId,
+        source_warehouse_id: fromId,
+        target_warehouse_id: toId,
+        quantity: qty,
+        source_quantity_before: sourceQuantityBefore,
+        source_quantity_after: Math.round((sourceQuantityBefore - qty) * 1000) / 1000,
+        target_quantity_before: destinationQuantityBefore,
+        target_quantity_after: Math.round((destinationQuantityBefore + qty) * 1000) / 1000,
+        movement_count: 2
+      }
+    }, conn);
     await conn.commit();
     res.json({ success: true, reference });
   } catch (err) {
