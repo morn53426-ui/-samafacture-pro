@@ -6,6 +6,7 @@ const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { positiveNumber, percentage, nonNegativeQuantity } = require('../utils/validation');
 const { normalizeCatalogueType, isStockManagedType } = require('../utils/catalogue-type');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 
@@ -132,6 +133,27 @@ router.post('/', idempotentCreate('produits'), async (req, res, next) => {
     if (stockManaged) {
       await initialiserStockEntrepotPrincipal(conn, req.tenantId, result.insertId, quantity);
     }
+    await appendAuditEvent({
+      tenantId: req.tenantId,
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'product.created',
+      category: 'catalogue',
+      severity: 'info',
+      entityType: 'product',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        fields_present: ['nom', 'type_catalogue', 'reference', 'prix_ht', 'prix_achat', 'tva', 'stock', 'stock_minimum', 'categorie', 'description', 'image']
+          .filter(field => Object.prototype.hasOwnProperty.call(req.body || {}, field)),
+        catalogue_type: catalogueType,
+        stock_managed: stockManaged,
+        initial_stock_quantity: quantity,
+        stock_minimum_quantity: minimumQuantity
+      }
+    }, conn);
     const [rows] = await conn.query('SELECT * FROM produits WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
     if (ownsConnection) await conn.commit();
     res.status(201).json({ produit: rows[0] });
@@ -283,6 +305,46 @@ router.put('/:id', async (req, res, next) => {
         [req.tenantId, existing.id, existing.nom, stockMovement.warehouseId, warehouses[0].nom, stockMovement.delta, Number(prix_achat !== undefined ? positiveNumber(prix_achat, existing.prix_achat) : existing.prix_achat), 'Modification de quantité depuis la fiche produit']
       );
     }
+    await appendAuditEvent({
+      tenantId: req.tenantId,
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'product.updated',
+      category: 'catalogue',
+      severity: 'info',
+      entityType: 'product',
+      entityId: String(existing.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        fields_updated: ['nom', 'type_catalogue', 'reference', 'prix_ht', 'prix_achat', 'tva', 'stock', 'stock_minimum', 'categorie', 'description', 'image']
+          .filter(field => Object.prototype.hasOwnProperty.call(req.body || {}, field)),
+        catalogue_type_before: existingType,
+        catalogue_type_after: nextType,
+        resulting_stock_quantity: Number(nextStock)
+      }
+    }, conn);
+    if (stockMovement && stockMovement.delta !== 0) {
+      await appendAuditEvent({
+        tenantId: req.tenantId,
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'stock.catalogue_adjusted',
+        category: 'inventory',
+        severity: 'medium',
+        entityType: 'product',
+        entityId: String(existing.id),
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          warehouse_id: stockMovement.warehouseId,
+          quantity_delta: stockMovement.delta,
+          resulting_stock_quantity: Number(nextStock)
+        }
+      }, conn);
+    }
     const [rows] = await conn.query('SELECT * FROM produits WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
     await conn.commit();
     res.json({ produit: rows[0] });
@@ -353,6 +415,24 @@ router.delete('/:id', async (req, res, next) => {
     }
 
     await conn.query('DELETE FROM produits WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    const deletedType = normalizeCatalogueType(existing.type_catalogue, 'non_classe');
+    await appendAuditEvent({
+      tenantId: req.tenantId,
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'product.deleted',
+      category: 'catalogue',
+      severity: 'medium',
+      entityType: 'product',
+      entityId: String(existing.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        catalogue_type: deletedType,
+        stock_managed: isStockManagedType(deletedType)
+      }
+    }, conn);
     await conn.commit();
     res.json({ success: true });
   } catch (err) {
