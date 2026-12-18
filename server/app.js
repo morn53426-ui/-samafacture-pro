@@ -30,6 +30,7 @@ const { startEmailOutboxWorker } = require('./email-outbox');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./swagger');
 const authRoutes = require('./routes/auth');
+const compteRoutes = require('./routes/compte');
 const clientsRoutes = require('./routes/clients');
 const produitsRoutes = require('./routes/produits');
 const facturesRoutes = require('./routes/factures');
@@ -287,6 +288,7 @@ app.use('/api/', apiLimiter);
 
 // API
 app.use('/api/auth', authRoutes);
+app.use('/api/compte', compteRoutes);
 app.use('/api/clients', clientsRoutes);
 app.use('/api/produits', produitsRoutes);
 app.use('/api/factures', facturesRoutes);

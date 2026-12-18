@@ -8928,3 +8928,91 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   :root:not([data-theme="light"]) .invoice-doc .badge-retard { color: #A9413C; }
   :root:not([data-theme="light"]) .invoice-doc .badge-annulee { color: #655E55; }
 }
+
+/* Navigation principale : groupes repliables pour réduire la hauteur du menu. */
+.nav-group { margin: 2px 0; }
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #91A0BE;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.nav-group-toggle {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.nav-group-toggle:focus-visible { background: rgba(255,255,255,.055); color: #fff; }
+.nav-group-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Le survol n'existe pas au tactile : sans cette condition l'état reste collé après un appui. */
+@media (hover: hover) and (pointer: fine) {
+  .nav-group-toggle:hover { background: rgba(255,255,255,.055); color: #fff; }
+}
+.nav-group-toggle:active { background: rgba(255,255,255,.085); color: #fff; }
+.nav-group-heading {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
+}
+.nav-group-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: currentColor;
+  opacity: .9;
+}
+.nav-group-icon .icon { width: 16px; height: 16px; }
+.nav-group-toggle .nav-group-label {
+  min-width: 0;
+  margin: 0;
+  color: inherit;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .095em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.nav-group-short { display: none; }
+.nav-group-chevron { display: inline-flex; transition: transform .18s ease; }
+.nav-group-chevron .icon { width: 15px; height: 15px; }
+.nav-group.is-open .nav-group-chevron { transform: rotate(180deg); }
+.nav-group-items[hidden] { display: none !important; }
+.sidebar.is-collapsed .nav-group-toggle {
+  justify-content: center;
+  min-height: 40px;
+  padding: 5px;
+}
+.sidebar.is-collapsed .nav-group-toggle .nav-group-label,
+.sidebar.is-collapsed .nav-group-icon,
+.sidebar.is-collapsed .nav-group-chevron { display: none !important; }
+.sidebar.is-collapsed .nav-group-short {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(255,255,255,.07);
+  color: #D8E1F2;
+  font-size: .75rem;
+  font-weight: 800;
+}
+.sidebar.is-collapsed .nav-group-short .icon { width: 18px; height: 18px; }
+.sidebar.is-collapsed .nav-group-toggle:focus-visible .nav-group-short { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 900px) {
+  .nav-group-toggle { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-group-chevron { transition: none; }
+}
