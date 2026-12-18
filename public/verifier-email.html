@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confirmation de l'adresse email — SamaFacture Pro</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main style="max-width:460px; margin:12vh auto; padding:0 16px;">
+    <div class="card">
+      <h2>Confirmation de l'adresse email</h2>
+      <p id="msg" aria-live="polite">Vérification en cours…</p>
+      <p><a href="login.html" style="color:var(--emerald); font-weight:600;">Aller à la connexion</a></p>
+    </div>
+  </main>
+<script src="js/api.js"></script>
+<script>
+  (async () => {
+    const msg = document.getElementById('msg');
+    const token = new URLSearchParams(location.search).get('token') || '';
+    try {
+      const { message } = await Api.post('/auth/verifier-email', { token });
+      msg.textContent = message;
+    } catch (err) {
+      msg.textContent = err.message;
+    }
+  })();
+</script>
+</body>
+</html>

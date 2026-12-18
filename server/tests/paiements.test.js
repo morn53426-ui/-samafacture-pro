@@ -319,7 +319,7 @@ describe("Paiements d'abonnement", () => {
     }
   });
 
-  test('un webhook Wave au format officiel confirme une session Wave payée', async () => {
+  test('un webhook Wave authentifié place le paiement en rapprochement sans activer le forfait', async () => {
     const reference = 'wave-success-official-' + Date.now();
     const [insert] = await pool.query(
       `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
@@ -355,8 +355,8 @@ describe("Paiements d'abonnement", () => {
       assert.equal(response.status, 200, response.text);
       const [[payment]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
       const [[userAfter]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
-      assert.equal(payment.statut, 'payee');
-      assert.equal(userAfter.plan, 'pro');
+      assert.equal(payment.statut, 'a_rapprocher');
+      assert.equal(userAfter.plan, userBefore.plan, 'le webhook ne doit pas activer le plan sans période SaaS');
     } finally {
       await pool.query('UPDATE users SET plan = ? WHERE id = ?', [userBefore.plan, userId]);
       if (secretOriginal === undefined) delete process.env.WAVE_SIGNING_SECRET;
@@ -404,7 +404,7 @@ describe("Paiements d'abonnement", () => {
     }
   });
 
-  test('le statut de secours Wave confirme une session selon les champs Checkout documentés', async () => {
+  test('le statut de secours Wave conserve la confirmation en rapprochement sans activer le forfait', async () => {
     const reference = 'wave-status-checkout-' + Date.now();
     const internalReference = 'internal-' + reference;
     const [insert] = await pool.query(
@@ -440,12 +440,12 @@ describe("Paiements d'abonnement", () => {
         .set('Authorization', 'Bearer ' + token);
 
       assert.equal(response.status, 200, response.text);
-      assert.equal(response.body.statut, 'payee');
+      assert.equal(response.body.statut, 'a_rapprocher');
       assert.equal(providerCalls, 1);
       const [[payment]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
       const [[userAfter]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
-      assert.equal(payment.statut, 'payee');
-      assert.equal(userAfter.plan, 'pro');
+      assert.equal(payment.statut, 'a_rapprocher');
+      assert.equal(userAfter.plan, userBefore.plan, 'le webhook ne doit pas activer le plan sans période SaaS');
     } finally {
       await pool.query('UPDATE users SET plan = ? WHERE id = ?', [userBefore.plan, userId]);
       global.fetch = originalFetch;
@@ -548,6 +548,73 @@ describe("Paiements d'abonnement", () => {
     }
   });
 
+  test('un IPN PayDunya payé est conservé en rapprochement sans activer le forfait', async () => {
+    const reference = 'paydunya-success-quarantine-' + Date.now();
+    const [insert] = await pool.query(
+      `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
+       VALUES (?, 'pro', 15000, 'XOF', 'paydunya', ?, ?, 'en_attente')`,
+      [userId, reference, 'internal-' + reference]
+    );
+    const originals = {
+      master: process.env.PAYDUNYA_MASTER_KEY,
+      private: process.env.PAYDUNYA_PRIVATE_KEY,
+      token: process.env.PAYDUNYA_TOKEN,
+      mode: process.env.PAYDUNYA_MODE,
+      fetch: global.fetch
+    };
+    const masterKey = 'master-key-success-quarantine-test';
+    process.env.PAYDUNYA_MASTER_KEY = masterKey;
+    process.env.PAYDUNYA_PRIVATE_KEY = 'private-key-success-quarantine-test';
+    process.env.PAYDUNYA_TOKEN = 'token-success-quarantine-test';
+    process.env.PAYDUNYA_MODE = 'sandbox';
+    const [[userBefore]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+    let providerCalls = 0;
+    global.fetch = async url => {
+      providerCalls += 1;
+      assert.equal(
+        url,
+        'https://app.paydunya.com/sandbox-api/v1/checkout-invoice/confirm/' + encodeURIComponent(reference)
+      );
+      return {
+        ok: true,
+        json: async () => ({
+          response_code: '00',
+          status: 'completed',
+          invoice: { total_amount: 15000 }
+        })
+      };
+    };
+    const hash = crypto.createHash('sha512').update(masterKey).digest('hex');
+
+    try {
+      const response = await request(app)
+        .post('/api/abonnement/webhook/paydunya')
+        .send({ data: { status: 'completed', hash, invoice: { token: reference } } });
+
+      assert.equal(response.status, 200, response.text);
+      assert.equal(providerCalls, 1, 'la confirmation doit être vérifiée auprès de PayDunya');
+      const [[payment]] = await pool.query(
+        'SELECT statut, paid_at FROM abonnement_paiements WHERE id = ?',
+        [insert.insertId]
+      );
+      const [[userAfter]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(payment.statut, 'a_rapprocher');
+      assert.ok(payment.paid_at, 'la réception confirmée doit être horodatée');
+      assert.equal(userAfter.plan, userBefore.plan, 'un IPN PayDunya ne doit pas activer users.plan');
+    } finally {
+      global.fetch = originals.fetch;
+      for (const [key, value] of [
+        ['PAYDUNYA_MASTER_KEY', originals.master],
+        ['PAYDUNYA_PRIVATE_KEY', originals.private],
+        ['PAYDUNYA_TOKEN', originals.token],
+        ['PAYDUNYA_MODE', originals.mode]
+      ]) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test('un IPN PayDunya ne confirme jamais une référence appartenant à Wave', async () => {
     const reference = 'collision-paydunya-wave-' + Date.now();
     const [insert] = await pool.query(
@@ -593,7 +660,7 @@ describe("Paiements d'abonnement", () => {
       else process.env.PAYDUNYA_MASTER_KEY = masterKeyOriginal;
     }
   });
-  test("confirmerPaiement est idempotent : deux confirmations simultanées ne créditent qu'une fois", async () => {
+  test("confirmerPaiement est idempotent : deux confirmations simultanées ne créent qu'un rapprochement", async () => {
     const reference = `test-idem-${Date.now()}`;
     const [insert] = await pool.query(
       `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut)
@@ -605,18 +672,23 @@ describe("Paiements d'abonnement", () => {
     const { confirmerPaiementPourTests } = require('../routes/abonnement');
     const [[avant]] = await pool.query('SELECT * FROM abonnement_paiements WHERE id = ?', [paiementId]);
 
-    // Deux appels "concurrents" avec le bon montant : un seul doit réellement passer le
-    // statut à "payee" (l'autre est un no-op protégé par `AND statut != 'payee'`).
-    await Promise.all([
+    // Deux callbacks identiques ne créent qu'un seul état de rapprochement et un seul audit.
+    const results = await Promise.all([
       confirmerPaiementPourTests(avant, 5000),
       confirmerPaiementPourTests(avant, 5000)
     ]);
+    assert.equal(results.filter(Boolean).length, 1);
 
     const [[apres]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [paiementId]);
-    assert.equal(apres.statut, 'payee');
+    assert.equal(apres.statut, 'a_rapprocher');
 
     const [[utilisateur]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
-    assert.equal(utilisateur.plan, 'starter');
+    assert.equal(utilisateur.plan, 'gratuit', 'un paiement legacy ne débloque aucun forfait');
+    const [[audit]] = await pool.query(
+      "SELECT COUNT(*) AS n FROM saas_subscription_audit_events WHERE event_type = 'legacy_payment_quarantined' AND JSON_UNQUOTE(JSON_EXTRACT(details_json, '$.payment_id')) = ?",
+      [String(paiementId)]
+    );
+    assert.equal(Number(audit.n), 1, 'un seul événement d’audit doit être écrit malgré les callbacks concurrents');
   });
 
   test('un montant confirmé différent du montant attendu est refusé (pas de crédit)', async () => {
@@ -635,7 +707,7 @@ describe("Paiements d'abonnement", () => {
     assert.equal(apres.statut, 'en_attente', 'le paiement ne doit pas être crédité si le montant ne correspond pas');
   });
 
-  test('un renouvellement du plan déjà actif est confirmé sans faux échec SQL', async () => {
+  test('un paiement legacy du plan déjà actif est conservé en rapprochement sans modifier le droit', async () => {
     await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [userId]);
     const reference = `test-renouvellement-${Date.now()}`;
     const [insert] = await pool.query(
@@ -649,13 +721,12 @@ describe("Paiements d'abonnement", () => {
     assert.equal(await confirmerPaiementPourTests(paiement, 15000), true);
     const [[apres]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
     const [[utilisateur]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
-    assert.equal(apres.statut, 'payee');
-    assert.equal(utilisateur.plan, 'pro');
+    assert.equal(apres.statut, 'a_rapprocher');
+    assert.equal(utilisateur.plan, 'pro', 'le plan courant ne doit pas être modifié');
   });
 
-  test('une confirmation sans montant fourni par le prestataire ne peut pas activer un plan', async () => {
-    // Le test d'idempotence précédent active Starter sur ce même utilisateur.
-    // On repart explicitement du plan Gratuit pour tester l'absence de rétrogradation.
+  test('une confirmation sans montant fourni par le prestataire reste non rapprochée', async () => {
+    // On repart explicitement du plan Gratuit pour vérifier qu'un montant absent ne crée aucune preuve.
     await pool.query("UPDATE users SET plan = 'gratuit' WHERE id = ?", [userId]);
     const reference = `test-montant-absent-${Date.now()}`;
     const [insert] = await pool.query(
@@ -674,7 +745,7 @@ describe("Paiements d'abonnement", () => {
     assert.equal(utilisateur.plan, 'gratuit');
   });
 
-  test('un callback fournisseur vérifié en retard peut confirmer une tentative déjà expirée', async () => {
+  test('un callback authentifié après expiration est conservé pour rapprochement manuel sans activer de plan', async () => {
     await pool.query("UPDATE users SET plan = 'gratuit' WHERE id = ?", [userId]);
     const reference = `test-expire-callback-${Date.now()}`;
     const [insert] = await pool.query(
@@ -688,8 +759,33 @@ describe("Paiements d'abonnement", () => {
     assert.equal(await confirmerPaiementPourTests(paiement, 15000), true);
     const [[apres]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
     const [[utilisateur]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
-    assert.equal(apres.statut, 'payee');
-    assert.equal(utilisateur.plan, 'pro');
+    assert.equal(apres.statut, 'a_rapprocher');
+    assert.equal(utilisateur.plan, 'gratuit');
+  });
+
+  test('un paiement authentifié après 48 h est conservé pour rapprochement sans activation', async () => {
+    const previousExpirationHours = process.env.PAIEMENT_EXPIRATION_HEURES;
+    process.env.PAIEMENT_EXPIRATION_HEURES = '24';
+    try {
+      await pool.query("UPDATE users SET plan = 'gratuit' WHERE id = ?", [userId]);
+      const reference = `test-stale-pending-callback-${Date.now()}`;
+      const [insert] = await pool.query(
+        `INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, created_at)
+         VALUES (?, 'pro', 15000, 'XOF', 'wave', ?, ?, 'en_attente', DATE_SUB(NOW(), INTERVAL 48 HOUR))`,
+        [userId, reference, reference]
+      );
+      const { confirmerPaiementPourTests } = require('../routes/abonnement');
+      const [[paiement]] = await pool.query('SELECT * FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+
+      assert.equal(await confirmerPaiementPourTests(paiement, 15000), true);
+      const [[apres]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [insert.insertId]);
+      const [[utilisateur]] = await pool.query('SELECT plan FROM users WHERE id = ?', [userId]);
+      assert.equal(apres.statut, 'a_rapprocher');
+      assert.equal(utilisateur.plan, 'gratuit');
+    } finally {
+      if (previousExpirationHours === undefined) delete process.env.PAIEMENT_EXPIRATION_HEURES;
+      else process.env.PAIEMENT_EXPIRATION_HEURES = previousExpirationHours;
+    }
   });
 
   test('un paiement en_attente ancien est marqué "expiree" par la tâche planifiée', async () => {
