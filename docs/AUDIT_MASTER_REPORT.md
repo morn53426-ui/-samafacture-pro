@@ -255,3 +255,18 @@ Une branche dédiée `fix/audit-ledger-sales-orders-delivery-atomic-20261211` a 
 - Deux tests sont ajoutés : chemin de succès et rollback en cas de configuration HMAC invalide.
 
 À la dernière consultation, le HEAD était propre/mergeable selon GitHub, mais aucun check-run n'était encore retourné. Aucun test local n'a été exécuté. **Cette PR reste en attente de CI et de revue ; ne pas fusionner.**
+
+
+## 12. Addendum de mise à jour — couverture commandes/livraisons sur main (12 décembre 2026)
+
+Les sections précédentes conservent des constats historiques faits sur l'ancienne candidate v2 et les PR #352/#353. Ils ne décrivent plus le main courant.
+
+Vérification au SHA `0fb59c7b625e7705c0fcd19783e6071f1336f321` :
+- `server/routes/professionnel/sales-team.js` contient `appendAuditEvent(..., conn)` pour `order.created`, `order.status_changed` et `delivery_note.created`.
+- La création d'un bon de livraison journalise également la transition de la commande vers `preparee` dans la même transaction.
+- `server/tests/audit-ledger-professional-events.test.js` couvre le chemin de succès, les métadonnées sans notes privées, l'intégrité HMAC et le rollback de la création de commande, du changement de statut et du bon si la configuration HMAC est invalide.
+- La couverture commande/livraison n'est donc plus un blocage ouvert sur le main à cette date. Les anciens journaux `pro_audit_logs` sont conservés.
+
+La durée d'essai actuellement présente sur ce SHA de main reste de 7 jours. Les propositions de rétablissement à 15 jours (#369 et #373) sont des PR distinctes encore ouvertes ; elles ne doivent pas être décrites comme déjà livrées sur main. Ne pas fusionner ces propositions en double.
+
+Cet addendum corrige le statut courant sans modifier ni effacer les instantanés historiques du rapport.

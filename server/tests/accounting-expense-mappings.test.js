@@ -183,7 +183,7 @@ test('une dépense sans catégorie utilise le compte de repli 638 sans inventer 
   ]);
 });
 
-test('les correspondances et les dépenses restent strictement isolées entre entreprises', async () => {
+test('les correspondances, dépenses et écritures restent strictement isolées entre entreprises', async () => {
   await setExpenseMapping('Transport', accountIds['6181']);
   const created = await createExpense({
     libelle: 'Transport entreprise A',
@@ -193,6 +193,35 @@ test('les correspondances et les dépenses restent strictement isolées entre en
     date_depense: '2026-11-22'
   });
   assert.equal(created.status, 201, created.text);
+
+  const client = await request(app)
+    .post('/api/clients')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ nom: 'Client facture privée entreprise A' });
+  assert.equal(client.status, 201, client.text);
+
+  const invoice = await request(app)
+    .post('/api/factures')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      client_id: client.body.client.id,
+      type: 'facture',
+      lignes: [{ designation: 'Prestation privée entreprise A', quantite: 1, prix_unitaire: 500, tva: 0 }]
+    });
+  assert.equal(invoice.status, 201, invoice.text);
+  const invoiceId = Number(invoice.body.facture.id);
+
+  const payment = await request(app)
+    .post('/api/factures/' + invoiceId + '/paiements')
+    .set('Authorization', 'Bearer ' + token)
+    .set('Idempotency-Key', 'tenant-accounting-payment-' + Date.now())
+    .send({ montant: invoice.body.facture.total, methode: 'virement' });
+  assert.equal(payment.status, 201, payment.text);
+  const [[paymentRow]] = await pool.query(
+    'SELECT id FROM paiements WHERE user_id = ? AND facture_id = ? ORDER BY id DESC LIMIT 1',
+    [userId, invoiceId]
+  );
+  assert.ok(paymentRow, 'le paiement de l’entreprise A doit exister avant le test inter-entreprise');
 
   const other = await request(app)
     .post('/api/auth/register')
@@ -216,6 +245,139 @@ test('les correspondances et les dépenses restent strictement isolées entre en
     otherConfig.body.comptes.map(account => [account.code, account.id])
   );
   assert.ok(otherAccountIds['622']);
+  assert.ok(otherAccountIds['411'] && otherAccountIds['701'],
+    'les comptes d’écritures de l’entreprise B doivent exister');
+  const otherJournal = otherConfig.body.journaux.find(journal =>
+    journal.code === 'VE' && Number(journal.actif) === 1
+  );
+  assert.ok(otherJournal, 'le journal de ventes de l’entreprise B doit exister');
+
+  const foreignInvoicePosting = await request(app)
+    .post('/api/pro/accounting/post-invoice/' + invoiceId)
+    .set('Authorization', 'Bearer ' + other.body.token)
+    .send({});
+  assert.equal(foreignInvoicePosting.status, 404, foreignInvoicePosting.text,
+    'B ne doit pas pouvoir comptabiliser une facture appartenant à A');
+
+  const foreignPaymentPosting = await request(app)
+    .post('/api/pro/accounting/post-payment/' + paymentRow.id)
+    .set('Authorization', 'Bearer ' + other.body.token)
+    .send({});
+  assert.equal(foreignPaymentPosting.status, 404, foreignPaymentPosting.text,
+    'B ne doit pas pouvoir comptabiliser un paiement appartenant à A');
+
+  const [[foreignPostingEntries]] = await pool.query(
+    "SELECT COUNT(*) AS total FROM pro_compta_ecritures WHERE user_id = ? AND ((source_type = 'facture' AND source_id = ?) OR (source_type = 'paiement' AND source_id = ?))",
+    [otherUserId, invoiceId, paymentRow.id]
+  );
+  assert.equal(Number(foreignPostingEntries.total), 0,
+    'aucune écriture de B ne doit être créée pour une facture ou un paiement de A');
+
+  const [[ownJournal]] = await pool.query(
+    'SELECT id FROM pro_compta_journaux WHERE user_id = ? AND code = ? AND actif = 1',
+    [userId, 'VE']
+  );
+  assert.ok(ownJournal, 'le journal de ventes de l’entreprise A doit exister');
+
+  const foreignJournalWrite = await request(app)
+    .post('/api/pro/accounting/entries')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      journal_id: otherJournal.id,
+      date_ecriture: '2026-03-20',
+      libelle: 'Tentative journal inter-entreprise',
+      lignes: [
+        { compte_id: accountIds['411'], debit: 125, credit: 0 },
+        { compte_id: accountIds['701'], debit: 0, credit: 125 }
+      ]
+    });
+  assert.equal(foreignJournalWrite.status, 400, foreignJournalWrite.text,
+    'un journal appartenant à B ne doit pas pouvoir être utilisé par A');
+
+  const foreignAccountWrite = await request(app)
+    .post('/api/pro/accounting/entries')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      journal_id: ownJournal.id,
+      date_ecriture: '2026-03-21',
+      libelle: 'Tentative comptes inter-entreprise',
+      lignes: [
+        { compte_id: otherAccountIds['411'], debit: 125, credit: 0 },
+        { compte_id: otherAccountIds['701'], debit: 0, credit: 125 }
+      ]
+    });
+  assert.equal(foreignAccountWrite.status, 400, foreignAccountWrite.text,
+    'les comptes de B ne doivent pas pouvoir être utilisés dans une écriture de A');
+
+  const [[unexpectedEntries]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM pro_compta_ecritures WHERE user_id = ? AND libelle IN (?, ?)',
+    [userId, 'Tentative journal inter-entreprise', 'Tentative comptes inter-entreprise']
+  );
+  assert.equal(Number(unexpectedEntries.total), 0,
+    'aucune écriture ne doit être créée après une tentative inter-entreprise');
+
+  // Contrôle positif : A crée une écriture légitime, puis les lectures de B
+  // ne doivent exposer ni sa liste, ni sa balance, ni son grand livre.
+  const ownEntry = await request(app)
+    .post('/api/pro/accounting/entries')
+    .set('Authorization', 'Bearer ' + token)
+    .send({
+      journal_id: ownJournal.id,
+      date_ecriture: '2026-03-22',
+      libelle: 'Écriture privée entreprise A',
+      lignes: [
+        { compte_id: accountIds['411'], libelle: 'Débit client A', debit: 200, credit: 0 },
+        { compte_id: accountIds['701'], libelle: 'Crédit vente A', debit: 0, credit: 200 }
+      ]
+    });
+  assert.equal(ownEntry.status, 201, ownEntry.text);
+
+  const ownEntries = await request(app)
+    .get('/api/pro/accounting/entries')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(ownEntries.status, 200, ownEntries.text);
+  assert.ok(ownEntries.body.ecritures.some(entry =>
+    Number(entry.id) === Number(ownEntry.body.id)
+  ), 'A doit retrouver sa propre écriture');
+
+  const otherEntries = await request(app)
+    .get('/api/pro/accounting/entries')
+    .set('Authorization', 'Bearer ' + other.body.token);
+  assert.equal(otherEntries.status, 200, otherEntries.text);
+  assert.equal(otherEntries.body.ecritures.some(entry =>
+    Number(entry.id) === Number(ownEntry.body.id)
+  ), false, 'B ne doit pas lire les écritures de A');
+
+  const ownBalance = await request(app)
+    .get('/api/pro/accounting/trial-balance?from=2026-03-22&to=2026-03-22')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(ownBalance.status, 200, ownBalance.text);
+  const ownReceivable = ownBalance.body.balance.find(account => account.code === '411');
+  const ownSales = ownBalance.body.balance.find(account => account.code === '701');
+  assert.equal(Number(ownReceivable.total_debit), 200);
+  assert.equal(Number(ownSales.total_credit), 200);
+
+  const otherBalance = await request(app)
+    .get('/api/pro/accounting/trial-balance?from=2026-03-22&to=2026-03-22')
+    .set('Authorization', 'Bearer ' + other.body.token);
+  assert.equal(otherBalance.status, 200, otherBalance.text);
+  assert.equal(Number(otherBalance.body.total_debit), 0,
+    'la balance de B ne doit pas inclure le débit de A');
+  assert.equal(Number(otherBalance.body.total_credit), 0,
+    'la balance de B ne doit pas inclure le crédit de A');
+
+  const ownLedger = await request(app)
+    .get('/api/pro/accounting/ledger?compte_id=' + accountIds['411'] + '&from=2026-03-22&to=2026-03-22')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(ownLedger.status, 200, ownLedger.text);
+  assert.ok(ownLedger.body.ecritures.some(entry => entry.ecriture_libelle === 'Écriture privée entreprise A'),
+    'A doit retrouver son mouvement dans son grand livre');
+
+  const foreignLedger = await request(app)
+    .get('/api/pro/accounting/ledger?compte_id=' + accountIds['411'] + '&from=2026-03-22&to=2026-03-22')
+    .set('Authorization', 'Bearer ' + other.body.token);
+  assert.equal(foreignLedger.status, 404, foreignLedger.text,
+    'B ne doit pas ouvrir le grand livre d’un compte de A');
 
   const isolatedList = await request(app)
     .get('/api/pro/accounting/mappings')
@@ -270,16 +432,16 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
     });
 
   for (const [date, amount, label] of [
-    ['2027-01-15', 100, 'Vente janvier 1'],
-    ['2027-01-28', 50, 'Vente janvier 2'],
-    ['2027-02-04', 250, 'Vente février']
+    ['2026-01-15', 100, 'Vente janvier 1'],
+    ['2026-01-28', 50, 'Vente janvier 2'],
+    ['2026-02-04', 250, 'Vente février']
   ]) {
     const created = await createEntry(date, amount, label);
     assert.equal(created.status, 201, created.text);
   }
 
   const evolution = await request(app)
-    .get('/api/pro/accounting/evolution?from=2027-01-01&to=2027-02-28')
+    .get('/api/pro/accounting/evolution?from=2026-01-01&to=2026-02-28')
     .set('Authorization', 'Bearer ' + token);
   assert.equal(evolution.status, 200, evolution.text);
   assert.deepEqual(evolution.body.evolution.map(row => ({
@@ -288,12 +450,12 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
     credit: Number(row.total_credit),
     entries: Number(row.nombre_ecritures)
   })), [
-    { periode: '2027-01', debit: 150, credit: 150, entries: 2 },
-    { periode: '2027-02', debit: 250, credit: 250, entries: 1 }
+    { periode: '2026-01', debit: 150, credit: 150, entries: 2 },
+    { periode: '2026-02', debit: 250, credit: 250, entries: 1 }
   ]);
 
   const invalidPeriod = await request(app)
-    .get('/api/pro/accounting/evolution?from=2027-02-28&to=2027-01-01')
+    .get('/api/pro/accounting/evolution?from=2026-02-28&to=2026-01-01')
     .set('Authorization', 'Bearer ' + token);
   assert.equal(invalidPeriod.status, 400, invalidPeriod.text);
 
@@ -314,7 +476,7 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
   await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [otherUserId]);
 
   const isolated = await request(app)
-    .get('/api/pro/accounting/evolution?from=2027-01-01&to=2027-02-28')
+    .get('/api/pro/accounting/evolution?from=2026-01-01&to=2026-02-28')
     .set('Authorization', 'Bearer ' + other.body.token);
   assert.equal(isolated.status, 200, isolated.text);
   assert.deepEqual(isolated.body.evolution, [],
@@ -333,7 +495,7 @@ test('les écritures manuelles arrondissent les demi-centimes exactement et refu
     .set('Authorization', 'Bearer ' + token)
     .send({
       journal_id: journal.id,
-      date_ecriture: '2027-03-15',
+      date_ecriture: '2026-03-15',
       libelle: 'Test arrondi décimal exact',
       lignes: [
         { compte_id: accountIds['411'], libelle: 'Débit arrondi', debit: 1.005, credit: 0 },
@@ -366,7 +528,7 @@ test('les écritures manuelles arrondissent les demi-centimes exactement et refu
     .set('Authorization', 'Bearer ' + token)
     .send({
       journal_id: journal.id,
-      date_ecriture: '2027-03-16',
+      date_ecriture: '2026-03-16',
       libelle: 'Test plafond comptable',
       lignes: [
         { compte_id: accountIds['411'], debit: 1000000000000, credit: 0 },
