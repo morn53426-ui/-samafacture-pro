@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { positiveNumber } = require('../utils/validation');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 
 const router = express.Router();
@@ -113,6 +114,25 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
       [req.tenantId, libelle, positiveNumber(montant, 0), categorie || null, modeReglement, date_depense || new Date().toISOString().slice(0, 10), notes || null]
     );
     const [rows] = await conn.query('SELECT * FROM depenses WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user?.id || req.tenantId),
+      eventType: 'expense.created',
+      category: 'accounting',
+      severity: 'info',
+      entityType: 'expense',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        amount: Number(rows[0].montant),
+        category: rows[0].categorie || null,
+        payment_method: modeReglement,
+        expense_date: String(rows[0].date_depense).slice(0, 10)
+      }
+    }, conn);
     if (ownsConnection) await conn.commit();
     res.status(201).json({ depense: rows[0] });
   } catch (err) {
@@ -192,6 +212,28 @@ router.put('/:id', async (req, res, next) => {
       ]
     );
     const [rows] = await conn.query('SELECT * FROM depenses WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    const allowedChangedFields = new Set(['libelle', 'montant', 'categorie', 'mode_reglement', 'date_depense', 'notes']);
+    const changedFields = Object.keys(req.body || {}).filter(field => allowedChangedFields.has(field)).sort();
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user?.id || req.tenantId),
+      eventType: 'expense.updated',
+      category: 'accounting',
+      severity: 'info',
+      entityType: 'expense',
+      entityId: String(existing.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        changed_fields: changedFields,
+        amount: Number(rows[0].montant),
+        category: rows[0].categorie || null,
+        payment_method: rows[0].mode_reglement || modeReglement,
+        expense_date: String(rows[0].date_depense).slice(0, 10)
+      }
+    }, conn);
     await conn.commit();
     res.json({ depense: rows[0] });
   } catch (err) {
@@ -224,7 +266,7 @@ router.delete('/:id', async (req, res, next) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [existingRows] = await conn.query(
-      'SELECT id FROM depenses WHERE id = ? AND user_id = ? FOR UPDATE',
+      'SELECT id, montant, categorie, mode_reglement, date_depense FROM depenses WHERE id = ? AND user_id = ? FOR UPDATE',
       [req.params.id, req.tenantId]
     );
     if (!existingRows.length) {
@@ -243,6 +285,25 @@ router.delete('/:id', async (req, res, next) => {
       });
     }
     await conn.query('DELETE FROM depenses WHERE id = ? AND user_id = ?', [existingRows[0].id, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user?.id || req.tenantId),
+      eventType: 'expense.deleted',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'expense',
+      entityId: String(existingRows[0].id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        amount: Number(existingRows[0].montant),
+        category: existingRows[0].categorie || null,
+        payment_method: existingRows[0].mode_reglement || 'caisse',
+        expense_date: String(existingRows[0].date_depense).slice(0, 10)
+      }
+    }, conn);
     await conn.commit();
     res.json({ success: true });
   } catch (err) {
