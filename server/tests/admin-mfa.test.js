@@ -31,7 +31,7 @@ describe('Double authentification des administrateurs plateforme', () => {
 
   test('le code TOTP respecte le vecteur de test RFC 6238', () => {
     // Secret ASCII « 12345678901234567890 », t = 59 s → 94287082 ; 6 derniers chiffres : 287082.
-    const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // gitleaks:allow (vecteur public RFC 6238)
     assert.equal(mfa.code(secret, 1), '287082');
     assert.equal(mfa.verifierCode(secret, '287082', 59_000), 1);
     assert.equal(mfa.verifierCode(secret, '000000', 59_000), null);
