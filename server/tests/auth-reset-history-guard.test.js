@@ -129,7 +129,11 @@ describe('Réinitialisation du compte — protection de l’historique', () => {
           assert.equal(await compter(table, user.id), avantHistorique, `${table} : la ligne d'historique doit subsister`);
           assert.deepEqual(await etatDonneesSimples(user.id), avant, 'aucune donnée ne doit être supprimée après un refus');
         } finally {
-          await pool.query(`DELETE FROM \`${table}\` WHERE user_id = ?${table === 'factures' ? " AND type = 'facture'" : ''}`, [user.id]);
+          // Les écritures validées sont protégées par des triggers d'immutabilité.
+          // Le nettoyage final du compte de test utilise les cascades FK, qui ne déclenchent pas ces triggers.
+          if (!['pro_compta_ecritures', 'pro_compta_lignes'].includes(table)) {
+            await pool.query(`DELETE FROM \`${table}\` WHERE user_id = ?${table === 'factures' ? " AND type = 'facture'" : ''}`, [user.id]);
+          }
         }
       });
     }
