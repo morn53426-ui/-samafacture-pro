@@ -475,6 +475,47 @@ describe('Factures : calcul et numérotation', () => {
     assert.equal(paiementValide.body.facture.statut, 'payee');
   });
 
+  test('un paiement de 10,075 est arrondi exactement à 10,08 et son rejeu idempotent est reconnu', async () => {
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Paiement à demi-centime', quantite: 1, prix_unitaire: 100, tva: 0 }]
+      });
+    assert.equal(facture.status, 201, facture.text);
+
+    const idempotencyKey = 'payment-rounding-' + Date.now();
+    const createPayment = () => request(app)
+      .post(`/api/factures/${facture.body.facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', idempotencyKey)
+      .send({ montant: 10.075, methode: 'Espèces' });
+
+    const created = await createPayment();
+    assert.equal(created.status, 201, created.text);
+    assert.equal(Number(created.body.facture.montant_paye), 10.08);
+
+    const [rows] = await pool.query(
+      'SELECT montant FROM paiements WHERE user_id = ? AND facture_id = ? AND idempotency_key = ?',
+      [userId, facture.body.facture.id, idempotencyKey]
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(Number(rows[0].montant), 10.08);
+
+    const replay = await createPayment();
+    assert.equal(replay.status, 200, replay.text);
+    assert.equal(replay.body.idempotent_replay, true);
+    assert.equal(Number(replay.body.facture.montant_paye), 10.08);
+
+    const [[count]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM paiements WHERE user_id = ? AND facture_id = ? AND idempotency_key = ?',
+      [userId, facture.body.facture.id, idempotencyKey]
+    );
+    assert.equal(Number(count.total), 1, 'le rejeu idempotent ne doit pas créer un second paiement');
+  });
+
   test('plusieurs paiements partiels simultanés sur la même facture ne se perdent jamais (correction de la race condition sur le solde)', async () => {
     const facture = await request(app)
       .post('/api/factures')

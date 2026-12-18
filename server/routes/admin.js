@@ -2,6 +2,9 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { requireAuth } = require('../middleware/auth');
 const { pool } = require('../config/db');
+const { readSessionToken } = require('../utils/session-cookie');
+const mfa = require('../utils/admin-mfa');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 
 const router = express.Router();
 
@@ -108,7 +111,190 @@ function requirePlatformAdmin(req, res, next) {
 // users.role est un rôle métier d'entreprise, jamais un rôle d'administration plateforme.
 router.use(noStore, adminLimiter, requireAuth, requirePlatformAdmin);
 
-router.get('/access', (req, res) => res.json({ authorized: true }));
+function jetonSession(req) {
+  const h = req.headers.authorization || '';
+  return h.startsWith('Bearer ') ? h.slice(7) : readSessionToken(req.cookies);
+}
+// Désactivable hors production uniquement (tests) : jamais en production.
+const mfaDesactivee = () => process.env.NODE_ENV !== 'production' && process.env.SUNUPILOT_ADMIN_MFA === 'off';
+
+function requireAdminMfa(req, res, next) {
+  if (mfaDesactivee()) return next();
+  const preuve = req.cookies && req.cookies[mfa.COOKIE];
+  if (mfa.preuveValide(preuve, req.user.id, jetonSession(req))) return next();
+  auditAdmin('mfa_required', req);
+  return res.status(403).json({
+    error: 'Confirmez votre identité avec votre code de double authentification.',
+    code: 'ADMIN_MFA_REQUIRED'
+  });
+}
+
+function poserPreuve(req, res) {
+  res.cookie(mfa.COOKIE, mfa.emettrePreuve(req.user.id, jetonSession(req)), {
+    httpOnly: true, sameSite: 'strict', path: '/api/admin',
+    secure: process.env.NODE_ENV === 'production', maxAge: mfa.DUREE_PREUVE_MS
+  });
+}
+
+const mfaLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 10,
+  standardHeaders: true, legacyHeaders: false,
+  keyGenerator: req => `admin-mfa:${req.user.id}`,
+  message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' }
+});
+
+async function etatMfa(userId) {
+  const [[u]] = await pool.query('SELECT email, admin_totp_secret_enc, admin_totp_enabled_at FROM users WHERE id = ?', [userId]);
+  return u;
+}
+
+router.get('/access', async (req, res, next) => {
+  try {
+    const u = await etatMfa(req.user.id);
+    const preuve = req.cookies && req.cookies[mfa.COOKIE];
+    res.json({
+      authorized: true,
+      mfa_required: !mfaDesactivee(),
+      mfa_enrolled: Boolean(u.admin_totp_enabled_at),
+      mfa_verified: mfaDesactivee() || mfa.preuveValide(preuve, req.user.id, jetonSession(req))
+    });
+  } catch (err) { next(err); }
+});
+
+// Étape 1 : génère un secret en attente (rien n'est actif tant que le code n'est pas confirmé).
+router.post('/mfa/setup', mfaLimiter, async (req, res, next) => {
+  try {
+    const u = await etatMfa(req.user.id);
+    if (u.admin_totp_enabled_at) return res.status(409).json({ error: 'La double authentification est déjà activée.' });
+    const secret = mfa.genererSecret();
+    await pool.query('UPDATE users SET admin_totp_secret_enc = ?, admin_totp_last_step = NULL WHERE id = ? AND admin_totp_enabled_at IS NULL',
+      [mfa.chiffrerSecret(secret), req.user.id]);
+    res.json({ secret, otpauth_uri: mfa.uriOtpauth(secret, u.email) });
+  } catch (err) { next(err); }
+});
+
+// Étape 2 : confirme avec un premier code, active et ouvre la session de contrôle.
+router.post('/mfa/enable', mfaLimiter, async (req, res, next) => {
+  try {
+    const u = await etatMfa(req.user.id);
+    if (u.admin_totp_enabled_at) return res.status(409).json({ error: 'La double authentification est déjà activée.' });
+    if (!u.admin_totp_secret_enc) return res.status(400).json({ error: 'Commencez par générer un secret.' });
+    const pas = mfa.verifierCode(mfa.dechiffrerSecret(u.admin_totp_secret_enc), req.body && req.body.code);
+    if (pas === null) { auditAdmin('mfa_enable_failed', req); return res.status(400).json({ error: 'Code incorrect.' }); }
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [r] = await conn.query('UPDATE users SET admin_totp_enabled_at = UTC_TIMESTAMP(), admin_totp_last_step = ? WHERE id = ? AND admin_totp_enabled_at IS NULL', [pas, req.user.id]);
+      if (r.affectedRows !== 1) { await conn.rollback(); return res.status(409).json({ error: 'La double authentification est déjà activée.' }); }
+      await appendAuditEvent({
+        tenantId: Number(req.user.id), actorUserId: Number(req.user.id), actorKind: 'platform_admin',
+        eventType: 'admin.mfa.enabled', category: 'security', severity: 'high',
+        entityType: 'account', entityId: String(req.user.id), outcome: 'success',
+        ipAddress: req.ip || null, userAgent: req.get('user-agent') || null
+      }, conn);
+      await conn.commit();
+    } catch (err) { await conn.rollback().catch(() => {}); throw err; } finally { conn.release(); }
+    poserPreuve(req, res);
+    res.json({ enabled: true });
+  } catch (err) { next(err); }
+});
+
+// Connexion de contrôle : un code ne sert qu'une fois (pas strictement croissant).
+router.post('/mfa/verify', mfaLimiter, async (req, res, next) => {
+  try {
+    const u = await etatMfa(req.user.id);
+    if (!u.admin_totp_enabled_at) return res.status(400).json({ error: 'La double authentification n’est pas encore activée.', code: 'ADMIN_MFA_NOT_ENROLLED' });
+    const pas = mfa.verifierCode(mfa.dechiffrerSecret(u.admin_totp_secret_enc), req.body && req.body.code);
+    let ok = false;
+    if (pas !== null) {
+      const [r] = await pool.query('UPDATE users SET admin_totp_last_step = ? WHERE id = ? AND (admin_totp_last_step IS NULL OR admin_totp_last_step < ?)', [pas, req.user.id, pas]);
+      ok = r.affectedRows === 1;
+    }
+    if (!ok) { auditAdmin('mfa_verify_failed', req); return res.status(400).json({ error: 'Code incorrect ou déjà utilisé.' }); }
+    poserPreuve(req, res);
+    auditAdmin('mfa_verified', req);
+    res.json({ verified: true });
+  } catch (err) { next(err); }
+});
+
+// Toutes les routes de données ci-dessous exigent la preuve de double authentification.
+router.use(requireAdminMfa);
+
+/**
+ * @openapi
+ * /admin/payment-reconciliation:
+ *   get:
+ *     summary: Liste les paiements legacy confirmés à rapprocher
+ *     description: Lecture seule, réservée à la liste blanche des administrateurs plateforme. Aucun forfait n'est activé ou modifié.
+ *     tags: [Administration]
+ *     parameters:
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+ *       - in: query
+ *         name: before_id
+ *         schema: { type: integer, minimum: 1 }
+ *     responses:
+ *       200: { description: Page de paiements en rapprochement, triée du plus récent au plus ancien. }
+ *       400: { description: Pagination invalide. }
+ *       403: { description: Accès administrateur refusé. }
+ */
+router.get('/payment-reconciliation', async (req, res, next) => {
+  try {
+    const rawLimit = req.query.limit === undefined ? '50' : req.query.limit;
+    const rawBeforeId = req.query.before_id;
+    if (typeof rawLimit !== 'string' || !/^\d+$/.test(rawLimit)) {
+      return res.status(400).json({ error: 'Limite invalide.', code: 'INVALID_LIMIT' });
+    }
+    const limit = Number(rawLimit);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+      return res.status(400).json({ error: 'La limite doit être comprise entre 1 et 100.', code: 'INVALID_LIMIT' });
+    }
+
+    let beforeId = null;
+    if (rawBeforeId !== undefined) {
+      if (typeof rawBeforeId !== 'string' || !/^\d+$/.test(rawBeforeId)) {
+        return res.status(400).json({ error: 'Curseur invalide.', code: 'INVALID_CURSOR' });
+      }
+      beforeId = Number(rawBeforeId);
+      if (!Number.isSafeInteger(beforeId) || beforeId < 1) {
+        return res.status(400).json({ error: 'Curseur invalide.', code: 'INVALID_CURSOR' });
+      }
+    }
+
+    const result = await withReadSnapshot(async conn => {
+      const [[countRow]] = await conn.query(
+        "SELECT COUNT(*) AS total FROM abonnement_paiements WHERE statut = 'a_rapprocher'"
+      );
+      const pageSql = beforeId === null
+        ? "SELECT id AS payment_id, user_id, internal_reference AS reference, fournisseur AS provider, " +
+          "plan, montant AS amount, devise AS currency, saas_payment_attempt_id, created_at, paid_at " +
+          "FROM abonnement_paiements WHERE statut = 'a_rapprocher' ORDER BY id DESC LIMIT ?"
+        : "SELECT id AS payment_id, user_id, internal_reference AS reference, fournisseur AS provider, " +
+          "plan, montant AS amount, devise AS currency, saas_payment_attempt_id, created_at, paid_at " +
+          "FROM abonnement_paiements WHERE statut = 'a_rapprocher' AND id < ? ORDER BY id DESC LIMIT ?";
+      const pageValues = beforeId === null ? [limit + 1] : [beforeId, limit + 1];
+      const [rows] = await conn.query(pageSql, pageValues);
+      const hasMore = rows.length > limit;
+      const items = rows.slice(0, limit);
+      return {
+        total: Number(countRow.total || 0),
+        items,
+        has_more: hasMore,
+        next_before_id: hasMore && items.length ? Number(items[items.length - 1].payment_id) : null
+      };
+    });
+
+    auditAdmin('payment_reconciliation_queue_read', req, {
+      returned: result.items.length,
+      total: result.total,
+      limit
+    });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 router.get('/overview', async (req, res, next) => {
   try {
