@@ -41,6 +41,22 @@ npm run test:visual
 | Clients | ✓ | ✓ | ✓ | ✓ |
 | Produits | ✓ | ✓ | ✓ | ✓ |
 | Factures | ✓ | ✓ | ✓ | ✓ |
+| Vérification QR facture/devis | ✓ | — | — | ✓ |
+
+## Parcours de vérification QR
+
+La page publique réelle `public/verifier.html` est testée sur un téléphone étroit (320 px)
+et sur ordinateur (1440 px), avec des réponses API fictives :
+- facture partiellement réglée : tampon d’authenticité, total, déjà payé, solde et horodatage ;
+- devis : montant proposé, sans montant payé ni solde fictif ;
+- QR mal formé : état d’erreur lisible ;
+- sans session : bouton de téléchargement absent et route PDF simulée en HTTP 401 ;
+- avec session de recette autorisée : bouton visible et parcours de téléchargement PDF simulé.
+
+Les captures dédiées commencent par `verifier-qr-`. Le jeton et le PDF de ce scénario
+sont des fixtures locales au navigateur : ils ne valident pas une connexion réelle ni
+un téléchargement depuis un compte de production. Les contrôles d’API du serveur
+restent nécessaires pour confirmer les permissions et l’isolation du tenant.
 
 Le test vérifie le chargement des données, les erreurs JavaScript, l'absence de débordement
 horizontal du document, et la présence des principales lignes de contenu. Il vérifie
@@ -63,6 +79,8 @@ Avant validation finale, ouvrir les captures et refaire manuellement :
 - thème sombre ;
 - Safari iOS et Chrome Android sur appareil réel, notamment clavier ouvert et zones
   sécurisées/notch ;
+- scan d’une facture et d’un devis réels, puis essai du téléchargement PDF avec et sans
+  session du compte émetteur ;
 - connexion réseau réelle pour vérifier que le CDN Chart.js produit le graphique final.
 
 Cette suite n'est pas un diff pixel-à-pixel contre des captures de référence : elle
