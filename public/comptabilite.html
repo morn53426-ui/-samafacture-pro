@@ -10,19 +10,57 @@
 <body>
 <a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a><div class="app-shell"><div id="sidebar-root"></div><main class="main-content workspace-page page-comptabilite" id="main-content" tabindex="-1">
   <div class="page-header workspace-page-header"><div><div class="pro-eyebrow">PILOTAGE FINANCIER</div><h1>Comptabilité OHADA</h1><p>Journaux, écritures en partie double, balance générale et grand livre.</p></div></div>
-  <nav class="workspace-section-nav" aria-label="Accès rapides à la comptabilité">
-    <a href="#accounting-accounts">Plan de comptes</a>
-    <a href="#accounting-entry">Saisir une écriture</a>
-    <a href="#accounting-guided">Comptabilisation guidée</a>
-    <a href="#accounting-balance">Balance générale</a>
-    <a href="#accounting-ledger">Grand livre</a>
+  <nav class="workspace-module-nav" aria-label="Pages de la comptabilité OHADA">
+    <a class="workspace-module-link" href="comptabilite.html?view=overview" data-accounting-view-link="overview"><i class="ic" data-icon="landmark" aria-hidden="true"></i><span>Vue d’ensemble</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=accounts" data-accounting-view-link="accounts"><i class="ic" data-icon="calculator" aria-hidden="true"></i><span>Plan comptable</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=journals" data-accounting-view-link="journals"><i class="ic" data-icon="file-stack" aria-hidden="true"></i><span>Journaux</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=entries" data-accounting-view-link="entries"><i class="ic" data-icon="file-plus" aria-hidden="true"></i><span>Écritures</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=ledger" data-accounting-view-link="ledger"><i class="ic" data-icon="receipt" aria-hidden="true"></i><span>Grand livre</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=balance" data-accounting-view-link="balance"><i class="ic" data-icon="bar-chart" aria-hidden="true"></i><span>Balance</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=statements" data-accounting-view-link="statements"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>États financiers</span></a>
+    <a class="workspace-module-link" href="comptabilite.html?view=reports" data-accounting-view-link="reports"><i class="ic" data-icon="clipboard-list" aria-hidden="true"></i><span>Rapports</span></a>
   </nav>
-  <div class="grid grid-3" style="margin-bottom:18px">
+  <div class="grid grid-3" style="margin-bottom:18px" data-accounting-panel="overview">
     <article class="card stat-card"><div class="stat-label">Total débit</div><div class="stat-value mono" id="kpi-debit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Total crédit</div><div class="stat-value mono" id="kpi-credit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Équilibre de la balance</div><div class="stat-value" id="kpi-balance">—</div></article>
   </div>
-  <section class="card accounting-accounts-card" style="margin-bottom:20px" id="accounting-accounts">
+  <section class="card accounting-evolution-card" data-accounting-panel="overview" aria-labelledby="accounting-evolution-title">
+    <div class="accounting-evolution-heading">
+      <div class="accounting-evolution-title-wrap"><span class="accounting-evolution-icon"><i class="ic" data-icon="trending-up" aria-hidden="true"></i></span><div><h2 id="accounting-evolution-title">Évolution des mouvements comptables</h2><p>Comparaison mensuelle des débits et crédits sur les six derniers mois.</p></div></div>
+      <span class="accounting-evolution-period">6 derniers mois</span>
+    </div>
+    <div id="accounting-evolution-chart" class="accounting-evolution-chart" aria-live="polite">
+      <p class="pro-muted">Chargement de l’évolution comptable…</p>
+    </div>
+    <p class="accounting-evolution-note">Graphique calculé à partir des écritures comptables enregistrées. Aucun montant n’est simulé.</p>
+  </section>
+  <section class="grid grid-2 accounting-overview-grid" data-accounting-panel="overview" aria-label="Synthèse et accès rapides">
+    <article class="card accounting-overview-card"><div class="accounting-overview-heading"><i class="ic" data-icon="landmark" aria-hidden="true"></i><div><h2>Contrôles comptables</h2><p>État indicatif fondé sur les données chargées.</p></div></div>
+      <ul class="accounting-check-list"><li><span>Équilibre débit / crédit</span><strong id="accounting-overview-balance">À vérifier</strong></li><li><span>Journaux configurés</span><strong id="accounting-overview-journals">—</strong></li><li><span>Plan de comptes disponible</span><strong id="accounting-overview-accounts">—</strong></li></ul>
+      <p class="pro-note">Le plan fourni est un socle simplifié inspiré du SYSCOHADA. Ces indicateurs ne constituent pas une certification de conformité réglementaire.</p>
+    </article>
+    <article class="card accounting-overview-card"><div class="accounting-overview-heading"><i class="ic" data-icon="sliders-horizontal" aria-hidden="true"></i><div><h2>Accès rapides</h2><p>Ouvrez directement les opérations comptables.</p></div></div>
+      <div class="accounting-quick-links">
+        <a href="comptabilite.html?view=entries"><i class="ic" data-icon="file-plus" aria-hidden="true"></i><span>Nouvelle écriture</span></a>
+        <a href="comptabilite.html?view=ledger"><i class="ic" data-icon="receipt" aria-hidden="true"></i><span>Consulter le grand livre</span></a>
+        <a href="comptabilite.html?view=balance"><i class="ic" data-icon="bar-chart" aria-hidden="true"></i><span>Générer la balance</span></a>
+        <a href="comptabilite.html?view=statements"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>États financiers</span></a>
+      </div>
+    </article>
+  </section>
+  <section class="card accounting-period-card" id="accounting-period-panel" data-accounting-panel="overview" aria-labelledby="accounting-period-title">
+    <div class="page-header" style="margin-bottom:12px">
+      <div><h2 id="accounting-period-title" style="margin:0">Clôture comptable</h2><p class="pro-note">Consultez la dernière date clôturée. Seuls le propriétaire et l’administrateur peuvent enregistrer une nouvelle clôture.</p></div>
+      <strong id="accounting-close-status" role="status" aria-live="polite">Chargement de la période…</strong>
+    </div>
+    <form id="accounting-close-form" class="grid grid-2" hidden>
+      <div class="field"><label for="accounting-close-date">Clôturer les écritures jusqu’au *</label><input id="accounting-close-date" type="date" required /></div>
+      <div class="field" style="align-self:end"><button class="btn btn-outline" type="submit">Clôturer définitivement la période</button></div>
+    </form>
+    <p class="pro-note">Une clôture ne peut pas être reculée ni annulée. Les écritures manuelles et contrepassations datées dans une période clôturée sont refusées. Les écritures générées automatiquement sont affectées au premier jour ouvert suivant.</p>
+  </section>
+  <section class="card accounting-accounts-card" style="margin-bottom:20px" id="accounting-accounts" data-accounting-panel="accounts">
     <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Plan de comptes</h2><p class="pro-note">Comptes de démarrage préchargés et comptes personnalisés de votre entreprise.</p></div></div>
     <form id="account-form" class="grid grid-3 accounting-accounts-form">
       <div class="field"><label for="account-code">Numéro de compte *</label><input id="account-code" required maxlength="20" pattern="[0-9]{1,8}" placeholder="Ex. 411" /></div>
@@ -36,7 +74,7 @@
     <p class="pro-note" style="margin-top:12px">Le plan préchargé est un socle de démarrage simplifié inspiré du SYSCOHADA. Faites valider les comptes et leur paramétrage par votre expert-comptable avant de produire des états réglementaires.</p>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="accounting-mappings">
+  <section class="card" style="margin-bottom:20px" id="accounting-mappings" data-accounting-panel="accounts">
     <h2 style="margin-top:0">Correspondances comptables automatiques</h2>
     <p class="pro-note">Affectez les ventes et les dépenses à des comptes de votre entreprise. Les changements ne modifient jamais les écritures déjà validées. Les fiches non classées et les lignes libres n'ont aucun compte automatique : choisissez explicitement leur compte avant de les comptabiliser. Attention : le réglage « produit catalogue » s’applique à tous les produits de ce type. En SYSCOHADA, 701 concerne les marchandises revendues sans transformation, 702 les produits finis fabriqués, 703 les produits intermédiaires, 704 les produits résiduels, 705 les travaux et 706 les services. Choisissez le compte selon la nature réelle de votre activité. Pour les dépenses, 638 est le compte de repli « autres charges externes » ; configurez un compte précis pour les catégories connues (loyer 622, déplacements 6181, assurance 625, etc.). Les comptes existants des entreprises ne sont pas renommés automatiquement.</p>
     <form id="mapping-form" class="grid grid-3">
@@ -72,7 +110,12 @@
     </div>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="accounting-entry">
+  <section class="card" id="accounting-journals" data-accounting-panel="journals">
+    <h2>Journaux comptables</h2><p class="pro-note">Journaux disponibles dans la configuration comptable de votre entreprise.</p>
+    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:480px"><thead><tr><th>Code</th><th>Libellé</th><th>État</th></tr></thead><tbody id="journals-list"><tr><td colspan="3">Chargement…</td></tr></tbody></table></div>
+    <p class="pro-note">La création et la modification des journaux ne sont pas proposées par l’API actuelle. Cet écran présente les journaux renvoyés par la configuration.</p>
+  </section>
+  <section class="card" style="margin-bottom:20px" id="accounting-entry" data-accounting-panel="entries">
     <h2 style="margin-top:0">Saisir une écriture</h2>
     <p class="pro-note">Chaque écriture est enregistrée comme validée et devient non modifiable. Vérifiez les montants avant validation. Toute correction doit être passée par une écriture de contrepassation.</p>
     <form id="entry-form">
@@ -90,7 +133,7 @@
       </div>
     </form>
   </section>
-  <section class="card" style="margin-bottom:20px" id="accounting-guided">
+  <section class="card" style="margin-bottom:20px" id="accounting-guided" data-accounting-panel="entries">
     <h2 style="margin-top:0">Comptabilisation guidée</h2>
     <p class="pro-note">Ces actions génèrent une écriture équilibrée à partir des montants déjà présents. Elles sont idempotentes : une même facture, un même paiement ou une même dépense ne peut pas être comptabilisé deux fois.</p>
     <div class="grid grid-3">
@@ -99,25 +142,154 @@
       <div class="field"><label for="post-expense">Dépense enregistrée</label><select id="post-expense"></select><button class="btn btn-outline" id="post-expense-btn" type="button">Comptabiliser la dépense</button></div>
     </div>
   </section>
-  <section class="card" style="margin-bottom:20px" id="accounting-balance">
+  <section class="card" id="accounting-recent-entries" data-accounting-panel="entries">
+    <h2>Dernières écritures</h2><div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Date</th><th>N°</th><th>Journal</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody id="entries-list"></tbody></table></div>
+  </section>
+  <section class="card" style="margin-bottom:20px" id="accounting-balance" data-accounting-panel="balance">
     <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Balance générale</h2><p class="pro-note">Soldes cumulés des écritures validées.</p></div><button class="btn btn-outline" type="button" id="refresh-accounting">Actualiser</button></div>
     <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Compte</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde D/C</th></tr></thead><tbody id="trial-balance"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div>
   </section>
-  <section class="card" id="accounting-ledger">
+  <section class="card" id="accounting-ledger" data-accounting-panel="ledger">
     <h2 style="margin-top:0">Grand livre</h2>
     <div class="grid grid-2"><div class="field"><label for="ledger-account">Compte</label><select id="ledger-account"></select></div><div class="field" style="align-self:end"><button class="btn btn-outline" type="button" id="load-ledger">Afficher le grand livre</button></div></div>
     <div id="ledger-result" class="pro-list"><p class="pro-muted">Sélectionnez un compte.</p></div>
-    <h3>Dernières écritures</h3>
-    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Date</th><th>N°</th><th>Journal</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody id="entries-list"></tbody></table></div>
   </section>
-  <p class="pro-note" style="margin-top:16px">Important : le plan de comptes fourni est un plan de démarrage simplifié inspiré du SYSCOHADA. Les règles de TVA, comptes de contrepartie, clôtures, états financiers et obligations fiscales doivent être paramétrés et validés par un expert-comptable habilité dans le pays concerné. Cet écran ne constitue pas à lui seul une certification de conformité.</p>
+  <section class="card accounting-unavailable-panel" id="accounting-statements" data-accounting-panel="statements">
+    <i class="ic" data-icon="file-check" aria-hidden="true"></i><h2>États financiers</h2>
+    <p>La version actuelle expose le plan de comptes, les journaux, les écritures, la balance et le grand livre. Elle ne fournit pas encore de générateur d’états financiers OHADA validés.</p>
+    <p class="pro-note">Le bilan, le compte de résultat et les tableaux réglementaires ne doivent pas être simulés à partir de données partielles. Leur génération nécessitera la validation des règles, des périodes et des contrôles par un expert-comptable.</p>
+  </section>
+  <section class="card accounting-unavailable-panel" id="accounting-reports" data-accounting-panel="reports">
+    <i class="ic" data-icon="file-check" aria-hidden="true"></i><h2>Rapports comptables</h2>
+    <p>Les rapports généraux de l’application restent accessibles depuis le module Rapports.</p><a class="btn btn-outline" href="rapports.html">Ouvrir les rapports généraux</a>
+    <p class="pro-note">Ces rapports généraux ne sont pas présentés comme des états financiers réglementaires OHADA.</p>
+  </section>
+  <p class="pro-note" style="margin-top:16px" data-accounting-panel="overview">Important : le plan de comptes fourni est un plan de démarrage simplifié inspiré du SYSCOHADA. Les règles de TVA, comptes de contrepartie, clôtures, états financiers et obligations fiscales doivent être paramétrés et validés par un expert-comptable habilité dans le pays concerné. Cet écran ne constitue pas à lui seul une certification de conformité.</p>
 </main></div>
-<script src="js/api.js"></script><script src="js/pwa.js"></script><script src="js/sidebar.js"></script>
+<script src="js/api.js"></script><script src="js/pwa.js"></script><script src="js/sidebar.js"></script><script src="js/workspace-views.js"></script>
 <script>
 requireAuthPage(); renderSidebar('comptabilite');
 const $ = id => document.getElementById(id);
 let accounts=[], journals=[];
 function fmt(v){return formatMontant(Number(v)||0);}
+
+let activeAccountingPermissions=[];
+function canAccounting(permission){
+  return activeAccountingPermissions.includes('*') ||
+    activeAccountingPermissions.includes(permission) ||
+    (permission==='accounting.read' && activeAccountingPermissions.includes('accounting.write'));
+}
+function applyAccountingPermissions(){
+  const canRead=canAccounting('accounting.read');
+  const canWrite=canAccounting('accounting.write');
+  const canClose=canAccounting('accounting.close');
+  const closeForm=$('accounting-close-form');
+  if(closeForm)closeForm.hidden=!canClose;
+  const nav=document.querySelector('.workspace-module-nav');
+  if(nav)nav.hidden=!canRead;
+  document.querySelectorAll('.workspace-module-nav a[data-accounting-view-link]').forEach(link=>{link.hidden=!canRead;});
+  document.querySelectorAll('#app-navigation a[href^="comptabilite.html"]').forEach(link=>{link.hidden=!canRead;});
+  if(!canRead){
+    document.querySelectorAll('[data-accounting-panel]').forEach(panel=>{panel.hidden=true;});
+    let notice=document.querySelector('.accounting-access-denied');
+    if(!notice){
+      notice=document.createElement('section');
+      notice.className='card accounting-access-denied';
+      notice.setAttribute('role','alert');
+      const title=document.createElement('h2');
+      title.textContent='Accès restreint à la comptabilité';
+      const message=document.createElement('p');
+      message.textContent='Votre rôle ne dispose pas de la permission de consultation comptable. Contactez le propriétaire de l’entreprise pour demander un accès.';
+      notice.append(title,message);
+      document.querySelector('.main-content')?.appendChild(notice);
+    }else{
+      notice.hidden=false;
+    }
+    return false;
+  }
+  const activeView=document.querySelector('.workspace-module-nav a[data-accounting-view-link][aria-current="page"]')?.dataset.accountingViewLink||'overview';
+  document.querySelectorAll('[data-accounting-panel]').forEach(panel=>{panel.hidden=panel.dataset.accountingPanel!==activeView;});
+  document.querySelector('.accounting-access-denied')?.remove();
+  ['account-form','mapping-form'].forEach(id=>{const form=$(id);if(form)form.hidden=!canWrite;});
+  ['accounting-entry','accounting-guided'].forEach(id=>{const panel=$(id);if(panel)panel.hidden=!canWrite;});
+  return true;
+}
+applyAccountingPermissions();
+async function initializeAccountingAccess(){
+  const context=await Api.get('/pro/team/companies');
+  activeAccountingPermissions=Array.isArray(context.permissions)?context.permissions:[];
+  if(applyAccountingPermissions())await Promise.all([loadAccounting(),loadAccountingPeriod()]);
+}
+
+async function loadAccountingPeriod(){
+  const status=$('accounting-close-status');
+  if(!status||!canAccounting('accounting.read'))return;
+  try{
+    const period=await Api.get('/pro/accounting/period');
+    status.textContent=period.cloture_jusqu_au
+      ? 'Clôturée jusqu’au '+period.cloture_jusqu_au
+      : 'Aucune période clôturée';
+  }catch(err){
+    status.textContent='État de la clôture indisponible.';
+  }
+}
+
+function accountingEvolutionPeriods(){
+  const now=new Date();
+  const iso=date=>date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');
+  return Array.from({length:6},(_,index)=>{
+    const first=new Date(now.getFullYear(),now.getMonth()-5+index,1);
+    const last=index===5?new Date(now.getFullYear(),now.getMonth(),now.getDate()):new Date(first.getFullYear(),first.getMonth()+1,0);
+    return {date:first,from:iso(first),to:iso(last)};
+  });
+}
+
+async function loadAccountingEvolution(){
+  const periods=accountingEvolutionPeriods();
+  const result=await Api.get('/pro/accounting/evolution?from='+periods[0].from+'&to='+periods[periods.length-1].to);
+  const monthly=new Map((result.evolution||[]).map(item=>[String(item.periode),item]));
+  return periods.map(period=>{
+    const key=period.date.getFullYear()+'-'+String(period.date.getMonth()+1).padStart(2,'0');
+    const values=monthly.get(key)||{};
+    return {
+      date:period.date,
+      debit:Number(values.total_debit)||0,
+      credit:Number(values.total_credit)||0
+    };
+  });
+}
+
+function renderEvolutionChart(rows){
+  const host=$('accounting-evolution-chart');
+  if(!host)return;
+  if(rows===null){
+    host.innerHTML='<div class="accounting-chart-empty"><i class="ic" data-icon="alert-circle" aria-hidden="true"></i><strong>Évolution momentanément indisponible</strong><span>Les agrégats mensuels n’ont pas pu être chargés. Réessayez après actualisation.</span></div>';
+    if(window.hydrateIcons)window.hydrateIcons(host);
+    return;
+  }
+  const values=Array.isArray(rows)?rows:[];
+  if(!values.some(item=>item.debit>0||item.credit>0)){
+    host.innerHTML='<div class="accounting-chart-empty"><i class="ic" data-icon="bar-chart" aria-hidden="true"></i><strong>Aucune évolution disponible</strong><span>Le graphique apparaîtra dès que des écritures auront été enregistrées sur la période.</span></div>';
+    if(window.hydrateIcons)window.hydrateIcons(host);
+    return;
+  }
+  const width=760,height=270,left=58,right=18,top=18,bottom=48,plotWidth=width-left-right,plotHeight=height-top-bottom;
+  const maxValue=Math.max(1,...values.flatMap(item=>[item.debit,item.credit]));
+  const numberFormat=new Intl.NumberFormat('fr-FR',{notation:'compact',maximumFractionDigits:1});
+  const grid=[0,1,2,3].map(step=>{
+    const y=top+plotHeight-(plotHeight*step/3);
+    return '<line class="accounting-chart-gridline" x1="'+left+'" y1="'+y.toFixed(1)+'" x2="'+(width-right)+'" y2="'+y.toFixed(1)+'"/><text class="accounting-chart-axis-label" x="'+(left-10)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end">'+numberFormat.format(maxValue*step/3)+'</text>';
+  }).join('');
+  const bars=values.map((item,index)=>{
+    const groupWidth=plotWidth/6,center=left+groupWidth*(index+.5),barWidth=22,gap=7;
+    const debitHeight=plotHeight*item.debit/maxValue,creditHeight=plotHeight*item.credit/maxValue;
+    const debitX=center-gap/2-barWidth,creditX=center+gap/2;
+    const debitY=top+plotHeight-debitHeight,creditY=top+plotHeight-creditHeight;
+    const label=item.date.toLocaleDateString('fr-FR',{month:'short'}).replace('.','');
+    return '<g><rect class="accounting-chart-bar accounting-chart-debit" x="'+debitX.toFixed(1)+'" y="'+debitY.toFixed(1)+'" width="'+barWidth+'" height="'+Math.max(0,debitHeight).toFixed(1)+'" rx="5"><title>'+label+' — Débit : '+escapeHtml(fmt(item.debit))+'</title></rect><rect class="accounting-chart-bar accounting-chart-credit" x="'+creditX.toFixed(1)+'" y="'+creditY.toFixed(1)+'" width="'+barWidth+'" height="'+Math.max(0,creditHeight).toFixed(1)+'" rx="5"><title>'+label+' — Crédit : '+escapeHtml(fmt(item.credit))+'</title></rect><text class="accounting-chart-month" x="'+center.toFixed(1)+'" y="'+(height-17)+'" text-anchor="middle">'+escapeHtml(label)+'</text></g>';
+  }).join('');
+  host.innerHTML='<div class="accounting-chart-legend"><span><i class="accounting-legend-dot accounting-chart-debit"></i>Débit</span><span><i class="accounting-legend-dot accounting-chart-credit"></i>Crédit</span></div><svg class="accounting-evolution-svg" viewBox="0 0 '+width+' '+height+'" role="img" aria-labelledby="accounting-chart-svg-title accounting-chart-svg-desc"><title id="accounting-chart-svg-title">Évolution des débits et crédits</title><desc id="accounting-chart-svg-desc">Comparaison des montants mensuels issus des agrégats comptables validés des six derniers mois.</desc>'+grid+bars+'</svg>';
+}
 
 function refreshMappingAccountOptions(){
   const [sourceType]= $('mapping-key').value.split(':');
@@ -147,7 +319,7 @@ function renderAccountingMappings(data){
 }
 function addLine(line={}) {
   const row=document.createElement('tr');
-  row.innerHTML='<td><select class="line-account" required></select></td><td><input class="line-label" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
+  row.innerHTML='<td><select class="line-account" aria-label="Compte comptable de la ligne d’écriture" required></select></td><td><input class="line-label" aria-label="Libellé de la ligne d’écriture" maxlength="255" placeholder="Libellé" value="'+escapeHtml(line.libelle||'')+'"></td><td><input class="line-debit" aria-label="Montant au débit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.debit||'')+'"></td><td><input class="line-credit" aria-label="Montant au crédit de la ligne d’écriture" type="number" min="0" step="0.01" value="'+(line.credit||'')+'"></td><td><button class="btn btn-sm btn-outline line-remove" type="button" aria-label="Supprimer la ligne">×</button></td>';
   const select=row.querySelector('.line-account');
   select.innerHTML='<option value="">Compte…</option>'+accounts.map(a=>'<option value="'+a.id+'">'+escapeHtml(a.code+' · '+a.libelle)+'</option>').join('');
   if(line.compte_id) select.value=String(line.compte_id);
@@ -162,12 +334,23 @@ function updateTotals(){
   $('entry-total').textContent='Débit '+fmt(debit)+' · Crédit '+fmt(credit)+' · Écart '+fmt(Math.abs(debit-credit));
 }
 async function loadAccounting(){
-  const [cfg,balance,entries,invoices,payments,expenses,mappingData]=await Promise.all([
+  const chartPanel=$('accounting-evolution-chart')?.closest('[data-accounting-panel]');
+  const showEvolution=Boolean(chartPanel&&!chartPanel.hidden);
+  const evolutionPromise=showEvolution?loadAccountingEvolution().catch(()=>null):Promise.resolve(null);
+  const canWriteAccounting=canAccounting('accounting.write');
+  const [cfg,balance,entries,invoices,payments,expenses,mappingData,evolution]=await Promise.all([
     Api.get('/pro/accounting/config'),Api.get('/pro/accounting/trial-balance'),
-    Api.get('/pro/accounting/entries'),Api.get('/factures?type=facture'),
-    Api.get('/pro/payments'),Api.get('/depenses'),Api.get('/pro/accounting/mappings')
+    Api.get('/pro/accounting/entries'),
+    canWriteAccounting?Api.get('/factures?type=facture'):Promise.resolve({factures:[]}),
+    canWriteAccounting?Api.get('/pro/payments'):Promise.resolve({paiements:[]}),
+    canWriteAccounting?Api.get('/depenses'):Promise.resolve({depenses:[]}),
+    Api.get('/pro/accounting/mappings'),evolutionPromise
   ]);
   accounts=cfg.comptes||[]; journals=cfg.journaux||[];
+  $('journals-list').innerHTML=journals.map(j=>'<tr><td class="mono">'+escapeHtml(j.code||'—')+'</td><td>'+escapeHtml(j.libelle||'—')+'</td><td>'+(j.actif===false||Number(j.actif)===0?'Inactif':'Actif')+'</td></tr>').join('')||'<tr><td colspan="3">Aucun journal configuré.</td></tr>';
+  $('accounting-overview-balance').textContent=balance.equilibree?'Équilibrée':'À contrôler';
+  $('accounting-overview-journals').textContent=String(journals.length);
+  $('accounting-overview-accounts').textContent=String(accounts.length);
   refreshMappingAccountOptions();
   renderAccountingMappings(mappingData);
   $('accounts-list').innerHTML=accounts.map(a=>'<tr><td class="mono">'+escapeHtml(a.code)+'</td><td>'+escapeHtml(a.libelle)+'</td><td>Classe '+escapeHtml(String(a.classe))+'</td><td>'+escapeHtml(a.nature==='credit'?'Crédit':'Débit')+'</td><td>'+(a.lettrable?'Oui':'Non')+'</td><td>'+(a.actif?'Actif':'Inactif')+'</td></tr>').join('')||'<tr><td colspan="6">Aucun compte.</td></tr>';
@@ -178,6 +361,7 @@ async function loadAccounting(){
   $('kpi-balance').textContent=balance.equilibree?'Équilibrée':'À contrôler';
   $('trial-balance').innerHTML=(balance.balance||[]).map(a=>'<tr><td>'+escapeHtml(a.code)+'</td><td>'+escapeHtml(a.libelle)+'</td><td>'+fmt(a.total_debit)+'</td><td>'+fmt(a.total_credit)+'</td><td>'+fmt(a.solde)+'</td></tr>').join('')||'<tr><td colspan="5">Aucun compte.</td></tr>';
   $('entries-list').innerHTML=(entries.ecritures||[]).map(e=>'<tr><td>'+escapeHtml(e.date_ecriture)+'</td><td>'+escapeHtml(e.numero)+'</td><td>'+escapeHtml(e.journal_code)+'</td><td>'+escapeHtml(e.libelle)+'</td><td>'+fmt(e.total_debit)+'</td><td>'+fmt(e.total_credit)+'</td></tr>').join('')||'<tr><td colspan="6">Aucune écriture.</td></tr>';
+  if(showEvolution)renderEvolutionChart(evolution);
   $('post-invoice').innerHTML='<option value="">Sélectionner</option>'+(invoices.factures||[]).filter(f=>f.statut!=='annulee').map(f=>'<option value="'+f.id+'">'+escapeHtml(f.numero+' · '+f.client_nom)+'</option>').join('');
   $('post-payment').innerHTML='<option value="">Sélectionner</option>'+(payments.paiements||[]).map(p=>'<option value="'+p.id+'">'+escapeHtml(p.numero+' · '+p.client_nom+' · '+p.montant)+'</option>').join('');
   $('post-expense').innerHTML='<option value="">Sélectionner</option>'+(expenses.depenses||[]).map(e=>'<option value="'+e.id+'">'+escapeHtml(e.libelle+' · '+e.montant)+'</option>').join('');
@@ -233,11 +417,33 @@ $('post-invoice-btn').addEventListener('click',()=>post('post-invoice',$('post-i
 $('post-payment-btn').addEventListener('click',()=>post('post-payment',$('post-payment').value).catch(e=>showToast(e.message,'error')));
 $('post-expense-btn').addEventListener('click',()=>post('post-expense',$('post-expense').value).catch(e=>showToast(e.message,'error')));
 $('refresh-accounting').addEventListener('click',()=>loadAccounting().catch(e=>showFatalError(e.message)));
+$('accounting-close-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!canAccounting('accounting.close')){
+    showToast('Seul le propriétaire ou l’administrateur peut clôturer une période.','error');
+    return;
+  }
+  const date=$('accounting-close-date').value;
+  if(!date)return;
+  if(!window.confirm('Confirmer la clôture définitive jusqu’au '+date+' ? Cette opération ne peut pas être annulée.'))return;
+  const button=event.currentTarget.querySelector('button[type="submit"]');
+  if(button)button.disabled=true;
+  try{
+    const result=await Api.post('/pro/accounting/close-period',{cloture_jusqu_au:date});
+    showToast('Période clôturée jusqu’au '+result.cloture_jusqu_au+'.','success');
+    event.currentTarget.reset();
+    await loadAccountingPeriod();
+  }catch(err){
+    showToast(err.message,'error');
+  }finally{
+    if(button)button.disabled=false;
+  }
+});
 $('load-ledger').addEventListener('click',async()=>{
   try{const r=await Api.get('/pro/accounting/ledger?compte_id='+$('ledger-account').value);
   $('ledger-result').innerHTML='<p><strong>'+escapeHtml(r.compte.code+' · '+r.compte.libelle)+'</strong> — Solde de période : '+fmt(r.solde_periode)+'</p><div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:600px"><thead><tr><th>Date</th><th>Écriture</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde</th></tr></thead><tbody>'+(r.ecritures||[]).map(x=>'<tr><td>'+escapeHtml(x.date_ecriture)+'</td><td>'+escapeHtml(x.numero)+'</td><td>'+escapeHtml(x.libelle)+'</td><td>'+fmt(x.debit)+'</td><td>'+fmt(x.credit)+'</td><td>'+fmt(x.solde_progressif)+'</td></tr>').join('')+'</tbody></table></div>';}
   catch(err){showToast(err.message,'error');}
 });
 $('entry-date').value=new Date().toISOString().slice(0,10);
-loadAccounting().catch(err=>showFatalError(err.message));
+initializeAccountingAccess().catch(err=>showFatalError(err.message));
 </script></body></html>

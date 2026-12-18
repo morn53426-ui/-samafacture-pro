@@ -37,9 +37,16 @@ CREATE TABLE IF NOT EXISTS users (
   plan VARCHAR(20) NOT NULL DEFAULT 'gratuit', -- gratuit | starter | pro | entreprise
   trial_plan VARCHAR(20) NULL, -- starter (libellé Standard), pro | entreprise
   trial_started_at DATETIME NULL, -- UTC, NULL pour les comptes historiques
-  trial_ends_at DATETIME NULL, -- fin exclusive de l'essai de 7 jours, UTC
+  trial_ends_at DATETIME NULL, -- fin exclusive de l'essai de 7 jours pour les nouvelles inscriptions, UTC
   trial_status VARCHAR(20) NOT NULL DEFAULT 'not_started', -- not_started | trialing | expired
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  closed_at DATETIME NULL, -- compte fermé par son titulaire, aucune pièce n'est supprimée
+  email_verified_at DATETIME NULL, -- NULL tant que l'adresse n'est pas confirmée
+  email_verify_token_hash CHAR(64) NULL,
+  email_verify_expires DATETIME NULL,
+  admin_totp_secret_enc VARCHAR(255) NULL, -- secret TOTP chiffré (administrateurs plateforme)
+  admin_totp_enabled_at DATETIME NULL,
+  admin_totp_last_step BIGINT NULL,
   UNIQUE KEY uk_users_email (email),
   UNIQUE KEY uk_users_google_id (google_id),
   KEY idx_users_reset_token_hash (reset_token_hash), -- voir AMELIORATIONS_SCALABILITE.md : SELECT ... WHERE reset_token_hash = ? (server/routes/auth.js) tournait sans index

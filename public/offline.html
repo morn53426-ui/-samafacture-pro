@@ -5,11 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#29265E">
   <title>Hors ligne — Sunupilot</title>
+  <script>
+    // Page autonome : elle ne charge ni style.css ni theme.js pour rester disponible
+    // hors connexion. On applique seulement le thème mémorisé avant le premier rendu.
+    try {
+      const theme = localStorage.getItem('sf_theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
+    } catch (_) {}
+  </script>
   <style>
     :root { color-scheme: light dark; --ink: #171B26; --ink-soft: #5B6172; --bg: #F6F7F5; --card: #FFFFFF; --brand: #29265E; --line: #DDE1E8; }
     @media (prefers-color-scheme: dark) {
-      :root { --ink: #EDEFF5; --ink-soft: #9AA3B8; --bg: #12141C; --card: #1B1E29; --brand: #8D89E6; --line: #2E3242; }
+      :root:not([data-theme="light"]) { --ink: #EDEFF5; --ink-soft: #9AA3B8; --bg: #12141C; --card: #1B1E29; --brand: #8D89E6; --line: #2E3242; }
     }
+    :root[data-theme="dark"] { color-scheme: dark; --ink: #EDEFF5; --ink-soft: #A6A9BF; --bg: #111222; --card: #1A1B2E; --brand: #0A7A45; --line: #343650; }
+    :root[data-theme="light"] { color-scheme: light; --ink: #171B26; --ink-soft: #5B6172; --bg: #F6F7F5; --card: #FFFFFF; --brand: #29265E; --line: #DDE1E8; }
     * { box-sizing: border-box; }
     html { -webkit-tap-highlight-color: transparent; }
     body {
