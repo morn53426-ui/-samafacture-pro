@@ -12,7 +12,7 @@ const { isValidImageDataUrl } = require('../utils/validation');
 const { isProPlan, isEnterprisePlan, PRO_TEMPLATES, ENTERPRISE_TEMPLATES } = require('../utils/plans');
 const { sendMail } = require('../config/mailer');
 const { incrementerTokenVersion, invaliderCacheVersion } = require('../utils/session');
-const { normalizeTrialPlan } = require('../utils/free-trial');
+const { TRIAL_DAYS, normalizeTrialPlan } = require('../utils/free-trial');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
@@ -67,6 +67,7 @@ async function avecAuditAuthAtomique(req, action, construireEvenement) {
 // Incrémenter ces versions à chaque modification substantielle des documents publics.
 const TERMS_VERSION = '2026-11-13';
 const PRIVACY_VERSION = '2026-11-13';
+const COMPTE_FERME = { error: 'Ce compte est fermé. Contactez le support pour le rouvrir.', code: 'COMPTE_FERME' };
 const googleClient = process.env.GOOGLE_CLIENT_ID ? new OAuth2Client(process.env.GOOGLE_CLIENT_ID) : null;
 
 // Un compte créé pour rejoindre une équipe ou un groupe de sociétés ne reçoit pas
@@ -140,7 +141,7 @@ async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null,
         entityType: 'subscription_trial',
         entityId: result.user.id,
         outcome: 'success',
-        metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+        metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
       });
     }
     return events;
@@ -347,7 +348,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             "INSERT INTO users " +
             "(nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version, " +
             "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-            "VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')",
+            `VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`,
             [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
           );
         } else {
@@ -386,7 +387,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             entityType: 'subscription_trial',
             entityId: result.user.id,
             outcome: 'success',
-            metadata: { trial_plan: result.user.trial_plan, duration_days: 7 }
+            metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
           });
         }
         return events;
@@ -402,7 +403,100 @@ router.post('/register', registerLimiter, async (req, res, next) => {
 
     const { user, token } = authResult;
     definirCookieSession(res, token);
+    // L'échec d'un envoi ne doit jamais empêcher l'inscription : le renvoi reste possible.
+    await envoyerVerificationEmail(user).catch(() => {});
     res.status(201).json({ token, user: sanitizeUser(user) });
+  } catch (err) { next(err); }
+});
+
+const VERIF_VALIDITE_MS = 24 * 60 * 60 * 1000;
+// Renvoi : par compte. Confirmation : par IP, large (le jeton fait 256 bits, la force brute est vaine).
+const verifLimiter = rateLimit({
+  ...createRateLimitStore('auth-verif-email'),
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  passOnStoreError: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: req => `user:${req.user.id}`,
+  message: { error: 'Trop de demandes. Réessayez dans une heure.' }
+});
+const verifConfirmLimiter = rateLimit({
+  ...createRateLimitStore('auth-verif-confirm'),
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  passOnStoreError: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' }
+});
+
+/** Génère un nouveau jeton (l'ancien devient invalide) et envoie le lien de confirmation. */
+async function envoyerVerificationEmail(user) {
+  if (user.email_verified_at || user.closed_at) return false;
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  await pool.query(
+    'UPDATE users SET email_verify_token_hash = ?, email_verify_expires = ? WHERE id = ? AND email_verified_at IS NULL',
+    [tokenHash, new Date(Date.now() + VERIF_VALIDITE_MS), user.id]
+  );
+  const url = `${process.env.APP_URL || 'http://localhost:4000'}/verifier-email.html?token=${rawToken}`;
+  await sendMail({
+    to: user.email,
+    subject: 'Confirmez votre adresse email SamaFacture Pro',
+    text: `Bonjour ${user.nom},\n\nConfirmez votre adresse email en ouvrant ce lien (valable 24 heures) :\n${url}\n\nSi vous n'avez pas créé de compte, ignorez cet email.`,
+    html: `<p>Bonjour ${escapeHtmlEmail(user.nom)},</p><p>Confirmez votre adresse email avec ce lien, valable 24 heures :</p><p><a href="${url}">${url}</a></p><p>Si vous n'avez pas créé de compte, ignorez cet email.</p>`
+  });
+  return true;
+}
+
+/**
+ * @openapi
+ * /auth/verifier-email:
+ *   post:
+ *     summary: Confirme l'adresse email à partir du jeton reçu par email
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [token], properties: { token: { type: string } } }
+ *     responses:
+ *       200: { description: "Adresse confirmée." }
+ *       400: { description: "Lien invalide ou expiré." }
+ */
+router.post('/verifier-email', verifConfirmLimiter, async (req, res, next) => {
+  try {
+    const token = String((req.body && req.body.token) || '');
+    if (!/^[0-9a-f]{64}$/.test(token)) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    // Une seule requête atomique : un jeton ne sert qu'une fois, même en cas de clics concurrents.
+    const [result] = await pool.query(
+      'UPDATE users SET email_verified_at = NOW(), email_verify_token_hash = NULL, email_verify_expires = NULL ' +
+      'WHERE email_verify_token_hash = ? AND email_verify_expires > NOW() AND email_verified_at IS NULL AND closed_at IS NULL',
+      [tokenHash]
+    );
+    if (result.affectedRows !== 1) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
+    res.json({ message: 'Votre adresse email est confirmée.' });
+  } catch (err) { next(err); }
+});
+
+/**
+ * @openapi
+ * /auth/renvoyer-verification:
+ *   post:
+ *     summary: Renvoie l'email de confirmation au compte connecté
+ *     tags: [Auth]
+ *     responses:
+ *       200: { description: "Email renvoyé, ou adresse déjà confirmée." }
+ */
+router.post('/renvoyer-verification', requireAuth, verifLimiter, async (req, res, next) => {
+  try {
+    const [[user]] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
+    if (user.email_verified_at) return res.json({ message: 'Votre adresse email est déjà confirmée.' });
+    await envoyerVerificationEmail(user);
+    res.json({ message: 'Un nouvel email de confirmation vient de vous être envoyé.' });
   } catch (err) { next(err); }
 });
 
@@ -453,6 +547,8 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       });
       return res.status(401).json({ error: 'Email ou mot de passe incorrect.' });
     }
+    // Vérifié après le mot de passe : l'état d'un compte n'est pas révélé à un tiers.
+    if (user.closed_at) return res.status(403).json(COMPTE_FERME);
 
     const authResult = await avecAuditAuthAtomique(req, async conn => {
       await expireTrialWithinTransaction(conn, user.id);
@@ -535,11 +631,13 @@ router.post('/google', async (req, res, next) => {
     let user = rows[0];
     let authResult = null;
 
+    if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
     if (user) {
       authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user });
     } else {
       [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [emailLower]);
       user = rows[0];
+      if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
       if (user) {
         try {
           authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user, linkExisting: true });
@@ -566,11 +664,11 @@ router.post('/google', async (req, res, next) => {
       const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
       const insertSql = trialPlan
         ? "INSERT INTO users " +
-          "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, " +
+          "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at, " +
           "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY), 'trialing')"
-        : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version) " +
-          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)";
+          `VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW(), ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`
+        : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at) " +
+          "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW())";
       const insertParams = trialPlan
         ? [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
         : [name || emailLower, emailLower, randomPassword, name || emailLower, googleId, TERMS_VERSION, PRIVACY_VERSION];
@@ -677,12 +775,29 @@ router.post('/mot-de-passe-oublie', resetLimiter, async (req, res, next) => {
     // quelles adresses sont inscrites (bonne pratique de sécurité).
     const genericMessage = { message: 'Si un compte existe avec cette adresse, un email de réinitialisation vient de lui être envoyé.' };
 
-    if (user) {
+    if (user && !user.closed_at) {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
       const expires = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
 
-      await pool.query('UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?', [tokenHash, expires, user.id]);
+      await avecAuditAuthAtomique(req, async conn => {
+        const [updated] = await conn.query(
+          'UPDATE users SET reset_token_hash = ?, reset_token_expires = ? WHERE id = ?',
+          [tokenHash, expires, user.id]
+        );
+        return { updated: updated.affectedRows === 1 };
+      }, result => result.updated ? ({
+        tenantId: Number(user.id),
+        actorUserId: null,
+        actorKind: 'anonymous',
+        eventType: 'auth.password_reset.requested',
+        category: 'security',
+        severity: 'medium',
+        entityType: 'account',
+        entityId: user.id,
+        outcome: 'pending',
+        metadata: { auth_method: 'reset_token', lifetime_minutes: 30 }
+      }) : null);
 
       const resetUrl = `${process.env.APP_URL || 'http://localhost:4000'}/reinitialiser-mot-de-passe.html?token=${rawToken}`;
       await sendMail({
@@ -725,24 +840,42 @@ router.post('/reinitialiser-mot-de-passe', async (req, res, next) => {
     if (password.length < 8) return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
 
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const [rows] = await pool.query(
-      'SELECT * FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW()',
-      [tokenHash]
-    );
-    const user = rows[0];
-    if (!user) return res.status(400).json({ error: 'Ce lien de réinitialisation est invalide ou a expiré.' });
+    const resetResult = await avecAuditAuthAtomique(req, async conn => {
+      // Lecture non verrouillante, puis UPDATE conditionnel : MySQL sérialise les
+      // consommateurs concurrents sur la ligne et la condition reset_token_hash ne
+      // laisse gagner qu'une requête. Éviter de prendre un verrou SELECT avant le
+      // verrou de chaîne HMAC réduit les risques d'inversion d'ordre/deadlock.
+      const [rows] = await conn.query(
+        'SELECT id FROM users WHERE reset_token_hash = ? AND reset_token_expires > NOW() LIMIT 1',
+        [tokenHash]
+      );
+      const user = rows[0];
+      if (!user) return null;
 
-    const hash = await bcrypt.hash(password, 10);
-    // Consommation atomique : si deux demandes utilisent le même lien en parallèle,
-    // une seule peut mettre à jour le compte et incrémenter la version de session.
-    const [updated] = await pool.query(
-      'UPDATE users SET password_hash = ?, token_version = token_version + 1, reset_token_hash = NULL, reset_token_expires = NULL WHERE id = ? AND reset_token_hash = ? AND reset_token_expires > NOW()',
-      [hash, user.id, tokenHash]
-    );
-    if (updated.affectedRows !== 1) {
+      const passwordHash = await bcrypt.hash(password, 10);
+      const [updated] = await conn.query(
+        'UPDATE users SET password_hash = ?, token_version = token_version + 1, reset_token_hash = NULL, reset_token_expires = NULL WHERE id = ? AND reset_token_hash = ? AND reset_token_expires > NOW()',
+        [passwordHash, user.id, tokenHash]
+      );
+      if (updated.affectedRows !== 1) return null;
+      return { userId: Number(user.id) };
+    }, result => result ? ({
+      tenantId: result.userId,
+      actorUserId: null,
+      actorKind: 'anonymous',
+      eventType: 'auth.password_reset.completed',
+      category: 'security',
+      severity: 'high',
+      entityType: 'account',
+      entityId: result.userId,
+      outcome: 'success',
+      metadata: { auth_method: 'reset_token', sessions_revoked: true }
+    }) : null);
+
+    if (!resetResult) {
       return res.status(400).json({ error: 'Ce lien de réinitialisation est invalide ou a expiré.' });
     }
-    invaliderCacheVersion(user.id);
+    invaliderCacheVersion(resetResult.userId);
 
     res.json({ message: 'Votre mot de passe a été réinitialisé. Vous pouvez maintenant vous connecter.' });
   } catch (err) { next(err); }
@@ -1173,7 +1306,7 @@ function sanitizeUser(user) {
   // tels quels sur /auth/me et toutes les routes qui passent par cette fonction (voir
   // AUDIT_PRODUCTION.md §2.2) : même si seul le propriétaire du compte pouvait les lire, envoyer
   // le hash d'un jeton de réinitialisation actif au JavaScript client n'a aucune raison d'être.
-  const { password_hash, reset_token_hash, reset_token_expires, ...rest } = user;
+  const { password_hash, reset_token_hash, reset_token_expires, email_verify_token_hash, email_verify_expires, admin_totp_secret_enc, admin_totp_last_step, ...rest } = user;
   // La colonne est stockée en JSON texte (voir migration facture_personnalisation) ; on la renvoie
   // au client déjà parsée pour lui éviter un JSON.parse. Une valeur corrompue ne doit jamais faire
   // planter la réponse : on retombe alors sur "pas de personnalisation" (comportement par défaut).

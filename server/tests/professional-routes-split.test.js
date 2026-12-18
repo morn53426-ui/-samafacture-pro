@@ -21,16 +21,17 @@ test('les routes professionnelles sont enregistrées après les middlewares d’
   assert.deepEqual(registered, modules, 'l’ordre historique des modules doit rester stable');
 });
 
-test('le découpage conserve les 103 routes HTTP du module professionnel', () => {
+test('le découpage conserve les 107 routes HTTP du module professionnel', () => {
   const source = readProfessionalSource();
   const routes = [...source.matchAll(routePattern)]
     .map(match => `${match[1].toUpperCase()} ${match[3]}`);
-  assert.equal(routes.length, 103);
+  assert.equal(routes.length, 107);
   for (const expected of [
     'GET /orders',
     'POST /company-group/invitations',
     'GET /inventory/valuation',
     'GET /accounting/trial-balance',
+    'GET /accounting/evolution',
     'GET /reports/forecast',
     'PUT /localization'
   ]) {

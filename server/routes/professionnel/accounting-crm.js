@@ -2,8 +2,12 @@ const { SUPPORTED_COUNTRIES, SUPPORTED_CURRENCIES, SUPPORTED_TIMEZONES } = requi
 const crypto = require('crypto');
 const { isSmtpConfigured, sendMail } = require('../../config/mailer');
 const { pool } = require('../../config/db');
+const { appendAuditEvent } = require('../../utils/audit-ledger');
+const { localDateString } = require('../../utils/local-date');
+const { allocateEntryNumber, assertNotFuture, assertPeriodOpen, getClosedThrough } = require('../../utils/accounting-integrity');
 const {
   ACCOUNTING_SALE_MAPPING_KEYS,
+  accountingAmountToCents,
   actor,
   audit,
   buildInvoiceAccountingLines,
@@ -67,6 +71,7 @@ router.get('/accounting/mappings', async (req, res, next) => {
 });
 
 router.put('/accounting/mappings', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
     const sourceType = String(req.body.type_source || '').trim().toLowerCase();
@@ -93,42 +98,103 @@ router.put('/accounting/mappings', async (req, res, next) => {
     const accountIdValue = Number(req.body.compte_id);
     if (!idOk(accountIdValue)) return res.status(400).json({ error: 'Compte comptable invalide.' });
     const expectedClass = sourceType === 'vente' ? 7 : 6;
-    const [accountRows] = await pool.query(
-      'SELECT id, code, libelle, classe FROM pro_compta_comptes WHERE id = ? AND user_id = ? AND actif = 1 LIMIT 1',
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [accountRows] = await conn.query(
+      'SELECT id, code, libelle, classe FROM pro_compta_comptes WHERE id = ? AND user_id = ? AND actif = 1 LIMIT 1 FOR UPDATE',
       [accountIdValue, uid]
     );
     const account = accountRows[0];
-    if (!account) return res.status(404).json({ error: 'Compte actif introuvable dans cette entreprise.' });
+    if (!account) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Compte actif introuvable dans cette entreprise.' });
+    }
     if (Number(account.classe) !== expectedClass) {
+      await conn.rollback();
       return res.status(400).json({
         error: 'Une vente doit être affectée à un compte de classe 7 et une dépense à un compte de classe 6.',
         code: 'CLASSE_COMPTE_CORRESPONDANCE_INVALIDE'
       });
     }
 
-    await pool.query(
+    await conn.query(
       'INSERT INTO pro_compta_correspondances (user_id, type_source, cle_source, compte_id) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE compte_id = VALUES(compte_id)',
       [uid, sourceType, sourceKey, accountIdValue]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'accounting.mapping.updated',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'accounting_mapping',
+      entityId: sourceType + ':' + crypto.createHash('sha256').update(sourceKey).digest('hex').slice(0, 24),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_type: sourceType,
+        account_code: account.code,
+        account_class: expectedClass
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'comptabilite.correspondance_modifiee', 'compte', accountIdValue, {
       type_source: sourceType,
       cle_source: sourceKey,
       code_compte: account.code
     });
     res.json({ success: true, correspondance: { type_source: sourceType, cle_source: sourceKey, compte_id: account.id, code: account.code, libelle: account.libelle } });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.post('/accounting/accounts', async (req, res, next) => {
+  let conn;
   try {
+    const uid = owner(req);
     const code = String(req.body.code || '').trim().slice(0,20), libelle = String(req.body.libelle || '').trim().slice(0,190);
     const classe = Number(req.body.classe), nature = String(req.body.nature || 'debit');
     if (!/^\d{1,8}$/.test(code) || !libelle || !Number.isInteger(classe) || classe < 1 || classe > 8 || !['debit','credit'].includes(nature)) return res.status(400).json({ error: 'Code, libellé, classe 1 à 8 et nature débit/crédit requis.' });
-    const [result] = await pool.query('INSERT INTO pro_compta_comptes (user_id, code, libelle, classe, nature, lettrable) VALUES (?, ?, ?, ?, ?, ?)', [owner(req), code, libelle, classe, nature, req.body.lettrable ? 1 : 0]);
+    const lettrable = Boolean(req.body.lettrable);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query(
+      'INSERT INTO pro_compta_comptes (user_id, code, libelle, classe, nature, lettrable) VALUES (?, ?, ?, ?, ?, ?)',
+      [uid, code, libelle, classe, nature, lettrable ? 1 : 0]
+    );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'accounting.account.created',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'accounting_account',
+      entityId: result.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        account_code: code,
+        account_class: classe,
+        account_nature: nature,
+        lettrable
+      }
+    }, conn);
+    await conn.commit();
     res.status(201).json({ id: result.insertId, code, libelle });
   } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
     if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ce numéro de compte existe déjà.' });
     next(err);
+  } finally {
+    if (conn) conn.release();
   }
 });
 
@@ -139,29 +205,48 @@ router.post('/accounting/entries', async (req, res, next) => {
     const label = String(req.body.libelle || '').trim().slice(0,255);
     const date = optionalIsoDate(req.body.date_ecriture);
     if (!idOk(req.body.journal_id) || !label || date === undefined || !date || lines.length < 2 || lines.length > 100) return res.status(400).json({ error: 'Journal, date, libellé et au moins deux lignes sont obligatoires.' });
-    let debit = 0, credit = 0;
+    let debitCents = 0n, creditCents = 0n;
     const clean = [];
     for (const line of lines) {
       const account = Number(line.compte_id);
-      const d = Math.round(Number(line.debit || 0) * 100) / 100;
-      const c = Math.round(Number(line.credit || 0) * 100) / 100;
-      if (!idOk(account) || !Number.isFinite(d) || !Number.isFinite(c) || d < 0 || c < 0 || (d > 0 && c > 0) || (d === 0 && c === 0)) return res.status(400).json({ error: 'Chaque ligne doit avoir un compte et un seul montant débit ou crédit positif (au centime).' });
-      debit += d; credit += c;
-      clean.push({ account, d, c, label: String(line.libelle || label).slice(0,255), tiers: optionalText(line.tiers,190) });
+      const debitLineCents = accountingAmountToCents(line.debit ?? 0);
+      const creditLineCents = accountingAmountToCents(line.credit ?? 0);
+      if (!idOk(account) || debitLineCents === null || creditLineCents === null ||
+          (debitLineCents > 0n && creditLineCents > 0n) ||
+          (debitLineCents === 0n && creditLineCents === 0n)) {
+        return res.status(400).json({ error: 'Chaque ligne doit avoir un compte et un seul montant débit ou crédit positif, valide et au centime.' });
+      }
+      debitCents += debitLineCents;
+      creditCents += creditLineCents;
+      clean.push({
+        account,
+        d: Number(debitLineCents) / 100,
+        c: Number(creditLineCents) / 100,
+        label: String(line.libelle || label).slice(0,255),
+        tiers: optionalText(line.tiers,190)
+      });
     }
-    debit = Math.round(debit * 100) / 100; credit = Math.round(credit * 100) / 100;
-    if (Math.abs(debit - credit) > 0.01) return res.status(400).json({ error: 'Écriture déséquilibrée : total débit et crédit doivent être identiques.' });
+    if (debitCents > 99999999999900n || creditCents > 99999999999900n) {
+      return res.status(400).json({ error: 'Le total de l’écriture dépasse le plafond comptable autorisé.' });
+    }
+    if (debitCents !== creditCents) {
+      return res.status(400).json({ error: 'Écriture déséquilibrée : total débit et crédit doivent être identiques.' });
+    }
+    const debit = Number(debitCents) / 100;
+    const credit = Number(creditCents) / 100;
     conn = await pool.getConnection();
     await conn.beginTransaction();
     // Les écritures manuelles sont elles aussi un historique qui fige la devise.
-    const [[account]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [uid]);
+    const [[account]] = await conn.query('SELECT id, fuseau_horaire FROM users WHERE id = ? FOR UPDATE', [uid]);
     if (!account) { await conn.rollback(); return res.status(404).json({ error: 'Entreprise introuvable.' }); }
-    const [journalRows] = await conn.query('SELECT id FROM pro_compta_journaux WHERE id = ? AND user_id = ? AND actif = 1', [req.body.journal_id, uid]);
+    const [journalRows] = await conn.query('SELECT id, code FROM pro_compta_journaux WHERE id = ? AND user_id = ? AND actif = 1', [req.body.journal_id, uid]);
     if (!journalRows.length) { await conn.rollback(); return res.status(400).json({ error: 'Journal invalide.' }); }
     const ids = [...new Set(clean.map(line => line.account))];
     const [accounts] = await conn.query(`SELECT id FROM pro_compta_comptes WHERE user_id = ? AND actif = 1 AND id IN (${ids.map(() => '?').join(',')})`, [uid, ...ids]);
     if (accounts.length !== ids.length) { await conn.rollback(); return res.status(400).json({ error: 'Un compte comptable ne appartient pas à cette entreprise ou est inactif.' }); }
-    const numero = randomRef('ECR');
+    assertNotFuture(date, account.fuseau_horaire);
+    await assertPeriodOpen(conn, uid, date);
+    const numero = await allocateEntryNumber(conn, uid, req.body.journal_id, date);
     const [entry] = await conn.query(
       "INSERT INTO pro_compta_ecritures (user_id, journal_id, numero, date_ecriture, reference, libelle, statut, total_debit, total_credit, acteur_user_id, validee_le) VALUES (?, ?, ?, ?, ?, ?, 'validee', ?, ?, ?, NOW())",
       [uid, req.body.journal_id, numero, date, optionalText(req.body.reference,120), label, debit, credit, actor(req)]
@@ -169,11 +254,149 @@ router.post('/accounting/entries', async (req, res, next) => {
     for (const line of clean) {
       await conn.query('INSERT INTO pro_compta_lignes (user_id, ecriture_id, compte_id, libelle, debit, credit, tiers) VALUES (?, ?, ?, ?, ?, ?, ?)', [uid, entry.insertId, line.account, line.label, line.d, line.c, line.tiers]);
     }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'accounting.manual_entry.created',
+      category: 'accounting',
+      severity: 'medium',
+      entityType: 'accounting_entry',
+      entityId: entry.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        journal_code: journalRows[0].code,
+        entry_number: numero,
+        line_count: clean.length,
+        total_debit: debit,
+        total_credit: credit
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'comptabilite.ecriture_validee', 'ecriture', entry.insertId, { numero, debit, credit });
     res.status(201).json({ id: entry.insertId, numero, statut: 'validee', total_debit: debit, total_credit: credit });
   } catch (err) {
     if (conn) await conn.rollback();
+    if (err.code === 'PERIODE_CLOTUREE') return res.status(409).json({ error: err.message, code: err.code });
+    if (err.code === 'DATE_FUTURE') return res.status(400).json({ error: err.message, code: err.code });
+    next(err);
+  } finally { if (conn) conn.release(); }
+});
+
+router.get('/accounting/period', async (req, res, next) => {
+  try {
+    const closed = await getClosedThrough(pool, owner(req));
+    res.json({ cloture_jusqu_au: closed });
+  } catch (err) { next(err); }
+});
+
+// Clôture irréversible : la date ne peut qu'avancer et ne peut pas être dans le futur.
+router.post('/accounting/close-period', async (req, res, next) => {
+  let conn;
+  try {
+    const uid = owner(req);
+    const date = optionalIsoDate(req.body.cloture_jusqu_au);
+    if (date === undefined || !date) return res.status(400).json({ error: 'Date de clôture invalide.', code: 'DATE_CLOTURE_INVALIDE' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [[account]] = await conn.query('SELECT id, fuseau_horaire FROM users WHERE id = ? FOR UPDATE', [uid]);
+    if (!account) { await conn.rollback(); return res.status(404).json({ error: 'Entreprise introuvable.' }); }
+    const today = { d: localDateString(account.fuseau_horaire || 'Africa/Dakar') };
+    if (String(date).slice(0, 10) >= today.d) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'La clôture doit porter sur une date passée.', code: 'DATE_CLOTURE_FUTURE' });
+    }
+    const previous = await getClosedThrough(conn, uid);
+    if (previous && String(date).slice(0, 10) <= previous) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Une période déjà clôturée ne peut pas être rouverte ni raccourcie.', code: 'CLOTURE_REGRESSION', cloture_jusqu_au: previous });
+    }
+    await conn.query(
+      'INSERT INTO pro_compta_periodes (user_id, cloture_jusqu_au, acteur_user_id) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE cloture_jusqu_au = VALUES(cloture_jusqu_au), acteur_user_id = VALUES(acteur_user_id)',
+      [uid, date, actor(req)]
+    );
+    await appendAuditEvent({
+      tenantId: uid, actorUserId: actor(req), eventType: 'accounting.period.closed', category: 'accounting', severity: 'high',
+      entityType: 'accounting_period', entityId: uid, outcome: 'success',
+      ipAddress: req.ip || null, userAgent: req.get('user-agent') || null, requestId: req.requestId || null,
+      metadata: { closed_through: String(date).slice(0, 10), previous_closed_through: previous }
+    }, conn);
+    await conn.commit();
+    res.json({ cloture_jusqu_au: String(date).slice(0, 10), precedente: previous });
+  } catch (err) {
+    if (conn) await conn.rollback();
+    next(err);
+  } finally { if (conn) conn.release(); }
+});
+
+// Contrepassation : écriture inverse liée à l'originale (l'originale n'est jamais modifiée).
+router.post('/accounting/entries/:id/reverse', async (req, res, next) => {
+  let conn;
+  try {
+    const uid = owner(req);
+    if (!idOk(req.params.id)) return res.status(400).json({ error: 'Écriture invalide.' });
+    const motif = String(req.body.motif || '').trim().slice(0, 255);
+    if (!motif) return res.status(400).json({ error: 'Le motif de la contrepassation est obligatoire.', code: 'MOTIF_OBLIGATOIRE' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [[account]] = await conn.query('SELECT id, fuseau_horaire FROM users WHERE id = ? FOR UPDATE', [uid]);
+    if (!account) { await conn.rollback(); return res.status(404).json({ error: 'Entreprise introuvable.' }); }
+    const [entries] = await conn.query(
+      "SELECT id, journal_id, numero, total_debit, total_credit FROM pro_compta_ecritures WHERE id = ? AND user_id = ? AND statut = 'validee' LIMIT 1 FOR UPDATE",
+      [Number(req.params.id), uid]
+    );
+    if (!entries.length) { await conn.rollback(); return res.status(404).json({ error: 'Écriture introuvable.' }); }
+    const original = entries[0];
+    const [already] = await conn.query(
+      'SELECT original_id FROM pro_compta_contrepassations WHERE user_id = ? AND (original_id = ? OR contrepassation_id = ?) LIMIT 1',
+      [uid, original.id, original.id]
+    );
+    if (already.length) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Cette écriture est déjà contrepassée ou est elle-même une contrepassation.', code: 'DEJA_CONTREPASSEE' });
+    }
+    const [lines] = await conn.query(
+      'SELECT compte_id, libelle, debit, credit, tiers, facture_id, paiement_id FROM pro_compta_lignes WHERE ecriture_id = ? AND user_id = ? ORDER BY id',
+      [original.id, uid]
+    );
+    if (lines.length < 2) { await conn.rollback(); return res.status(409).json({ error: 'Écriture sans lignes exploitables.' }); }
+    const requestedDate = req.body.date_ecriture === undefined
+      ? localDateString(account.fuseau_horaire || 'Africa/Dakar')
+      : optionalIsoDate(req.body.date_ecriture);
+    if (!requestedDate) { await conn.rollback(); return res.status(400).json({ error: 'Date de contrepassation invalide.' }); }
+    assertNotFuture(requestedDate, account.fuseau_horaire);
+    await assertPeriodOpen(conn, uid, requestedDate);
+    const numero = await allocateEntryNumber(conn, uid, original.journal_id, requestedDate);
+    const label = ('Contrepassation de ' + original.numero + ' — ' + motif).slice(0, 255);
+    const [entry] = await conn.query(
+      "INSERT INTO pro_compta_ecritures (user_id, journal_id, numero, date_ecriture, reference, libelle, statut, total_debit, total_credit, acteur_user_id, validee_le) VALUES (?, ?, ?, ?, ?, ?, 'validee', ?, ?, ?, NOW())",
+      [uid, original.journal_id, numero, requestedDate, original.numero, label, original.total_credit, original.total_debit, actor(req)]
+    );
+    for (const line of lines) {
+      await conn.query(
+        'INSERT INTO pro_compta_lignes (user_id, ecriture_id, compte_id, libelle, debit, credit, tiers, facture_id, paiement_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [uid, entry.insertId, line.compte_id, ('Contrepassation — ' + line.libelle).slice(0, 255), line.credit, line.debit, line.tiers || null, line.facture_id || null, line.paiement_id || null]
+      );
+    }
+    await conn.query(
+      'INSERT INTO pro_compta_contrepassations (user_id, original_id, contrepassation_id, motif, acteur_user_id) VALUES (?, ?, ?, ?, ?)',
+      [uid, original.id, entry.insertId, motif, actor(req)]
+    );
+    await appendAuditEvent({
+      tenantId: uid, actorUserId: actor(req), eventType: 'accounting.entry.reversed', category: 'accounting', severity: 'high',
+      entityType: 'accounting_entry', entityId: entry.insertId, outcome: 'success',
+      ipAddress: req.ip || null, userAgent: req.get('user-agent') || null, requestId: req.requestId || null,
+      metadata: { original_entry_id: original.id, original_entry_number: original.numero, reversal_entry_number: numero, line_count: lines.length }
+    }, conn);
+    await conn.commit();
+    res.status(201).json({ id: entry.insertId, numero, original_id: original.id, statut: 'validee' });
+  } catch (err) {
+    if (conn) await conn.rollback();
+    if (err.code === 'PERIODE_CLOTUREE') return res.status(409).json({ error: err.message, code: err.code });
+    if (err.code === 'DATE_FUTURE') return res.status(400).json({ error: err.message, code: err.code });
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Cette écriture est déjà contrepassée.', code: 'DEJA_CONTREPASSEE' });
     next(err);
   } finally { if (conn) conn.release(); }
 });
@@ -210,6 +433,28 @@ router.get('/accounting/trial-balance', async (req, res, next) => {
     const totalDebit = rows.reduce((sum,row)=>sum+Number(row.total_debit),0);
     const totalCredit = rows.reduce((sum,row)=>sum+Number(row.total_credit),0);
     res.json({ balance: rows, total_debit: totalDebit, total_credit: totalCredit, equilibree: Math.abs(totalDebit-totalCredit) <= 0.01, periode: { from: from || null, to: to || null } });
+  } catch (err) { next(err); }
+});
+
+router.get('/accounting/evolution', async (req, res, next) => {
+  try {
+    const from = optionalIsoDate(req.query.from), to = optionalIsoDate(req.query.to);
+    if (from === undefined || to === undefined || !from || !to || from > to) {
+      return res.status(400).json({ error: 'Période invalide.' });
+    }
+    const [rows] = await pool.query(
+      `SELECT DATE_FORMAT(e.date_ecriture, '%Y-%m') AS periode,
+        ROUND(COALESCE(SUM(e.total_debit), 0), 2) AS total_debit,
+        ROUND(COALESCE(SUM(e.total_credit), 0), 2) AS total_credit,
+        COUNT(*) AS nombre_ecritures
+       FROM pro_compta_ecritures e
+       WHERE e.user_id = ? AND e.statut = 'validee'
+         AND e.date_ecriture >= ? AND e.date_ecriture <= ?
+       GROUP BY DATE_FORMAT(e.date_ecriture, '%Y-%m')
+       ORDER BY DATE_FORMAT(e.date_ecriture, '%Y-%m')`,
+      [owner(req), from, to]
+    );
+    res.json({ evolution: rows, periode: { from, to } });
   } catch (err) { next(err); }
 });
 
@@ -497,15 +742,40 @@ router.post('/clients/:id/portal', async (req, res, next) => {
 });
 
 router.delete('/clients/:id/portal', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
-    const [result] = await pool.query(
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query(
       'UPDATE pro_customer_portal_access SET revoked_at = NOW() WHERE user_id = ? AND client_id = ? AND revoked_at IS NULL',
       [uid, req.params.id]
     );
+    if (result.affectedRows > 0) {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'customer_portal.access.revoked',
+        category: 'crm',
+        severity: 'medium',
+        entityType: 'customer_portal_access',
+        entityId: req.params.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: { revoked_count: Number(result.affectedRows) }
+      }, conn);
+    }
+    await conn.commit();
     await audit(req, 'portail.client_revoque', 'client', req.params.id, { acces_revoques: result.affectedRows });
     res.json({ success: true, acces_revoques: result.affectedRows });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.get('/crm/overview', async (req, res, next) => {
@@ -548,6 +818,7 @@ router.get('/crm/activities', async (req, res, next) => {
 });
 
 router.post('/crm/activities', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req), clientId = Number(req.body.client_id);
     const types = ['note','appel','reunion','email','tache','relance'];
@@ -558,30 +829,93 @@ router.post('/crm/activities', async (req, res, next) => {
     if (!idOk(clientId) || !types.includes(type) || !titre || (dueAt && Number.isNaN(dueAt.getTime()))) {
       return res.status(400).json({ error: 'Client, type, titre et date de rappel valide sont requis.' });
     }
-    const [clients] = await pool.query('SELECT id FROM clients WHERE id = ? AND user_id = ?', [clientId, uid]);
-    if (!clients.length) return res.status(404).json({ error: 'Client introuvable dans cette entreprise.' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [clients] = await conn.query(
+      'SELECT id FROM clients WHERE id = ? AND user_id = ? FOR UPDATE',
+      [clientId, uid]
+    );
+    if (!clients.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Client introuvable dans cette entreprise.' });
+    }
     const statut = type === 'tache' || dueAt ? 'a_faire' : 'terminee';
-    const [result] = await pool.query(
+    const [result] = await conn.query(
       'INSERT INTO pro_crm_activities (user_id, client_id, acteur_user_id, type, titre, description, statut, due_at, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [uid, clientId, actor(req), type, titre, description, statut, dueAt, statut === 'terminee' ? new Date() : null]
     );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'crm.activity.created',
+      category: 'crm',
+      entityType: 'crm_activity',
+      entityId: result.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        client_id: clientId,
+        activity_type: type,
+        initial_status: statut,
+        due_date_set: Boolean(dueAt),
+        description_present: Boolean(description)
+      }
+    }, conn);
+    await conn.commit();
     await audit(req, 'crm.activite_creee', 'client', clientId, { activite_id: result.insertId, type });
     res.status(201).json({ id: result.insertId, client_id: clientId, type, titre, statut });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 router.put('/crm/activities/:id', async (req, res, next) => {
+  let conn;
   try {
     const uid = owner(req);
-    const [rows] = await pool.query('SELECT id, statut FROM pro_crm_activities WHERE id = ? AND user_id = ?', [req.params.id, uid]);
-    if (!rows.length) return res.status(404).json({ error: 'Activité CRM introuvable.' });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [rows] = await conn.query(
+      'SELECT id, statut, titre, description, due_at FROM pro_crm_activities WHERE id = ? AND user_id = ? FOR UPDATE',
+      [req.params.id, uid]
+    );
+    if (!rows.length) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Activité CRM introuvable.' });
+    }
     const current = rows[0], status = req.body.statut;
-    if (status !== undefined && !['a_faire','terminee','annulee'].includes(status)) return res.status(400).json({ error: 'Statut CRM invalide.' });
+    if (status !== undefined && !['a_faire','terminee','annulee'].includes(status)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Statut CRM invalide.' });
+    }
     const title = req.body.titre === undefined ? null : String(req.body.titre).trim().slice(0, 190);
-    if (title !== null && !title) return res.status(400).json({ error: 'Le titre ne peut pas être vide.' });
+    if (title !== null && !title) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Le titre ne peut pas être vide.' });
+    }
     const dueAt = req.body.due_at === undefined ? null : (req.body.due_at ? new Date(req.body.due_at) : null);
-    if (dueAt && Number.isNaN(dueAt.getTime())) return res.status(400).json({ error: 'Date de rappel invalide.' });
-    await pool.query(
+    if (dueAt && Number.isNaN(dueAt.getTime())) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Date de rappel invalide.' });
+    }
+
+    const changedFields = [];
+    if (title !== null && title !== current.titre) changedFields.push('titre');
+    if (req.body.description !== undefined &&
+        optionalText(req.body.description, 10000) !== current.description) changedFields.push('description');
+    if (status !== undefined && status !== current.statut) changedFields.push('statut');
+    if (req.body.due_at !== undefined) {
+      const oldDueAt = current.due_at ? new Date(current.due_at).getTime() : null;
+      const newDueAt = dueAt ? dueAt.getTime() : null;
+      if (oldDueAt !== newDueAt) changedFields.push('due_at');
+    }
+
+    await conn.query(
       `UPDATE pro_crm_activities SET
        titre = COALESCE(?, titre),
        description = CASE WHEN ? = 1 THEN ? ELSE description END,
@@ -594,9 +928,33 @@ router.put('/crm/activities/:id', async (req, res, next) => {
        req.body.due_at !== undefined ? 1 : 0, dueAt,
        req.params.id, uid]
     );
+    if (changedFields.length) {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'crm.activity.updated',
+        category: 'crm',
+        entityType: 'crm_activity',
+        entityId: current.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          changed_fields: changedFields,
+          resulting_status: status || current.statut
+        }
+      }, conn);
+    }
+    await conn.commit();
     await audit(req, 'crm.activite_modifiee', 'activite', req.params.id, { statut: status || current.statut });
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 /* ---------------------- CONTEXTE ENTREPRISE ---------------------------- */
@@ -638,7 +996,7 @@ router.put('/localization', async (req, res, next) => {
     // Le changement de devise partage le verrou de compte utilisé par les
     // créations de commandes, d'achats et de factures.
     const [[company]] = await conn.query(
-      'SELECT devise FROM users WHERE id = ? FOR UPDATE',
+      'SELECT pays_code, langue, devise, fuseau_horaire, format_date, regime_fiscal FROM users WHERE id = ? FOR UPDATE',
       [uid]
     );
     if (!company) {
@@ -682,6 +1040,37 @@ router.put('/localization', async (req, res, next) => {
       'UPDATE users SET pays_code = ?, langue = ?, locale = ?, devise = ?, fuseau_horaire = ?, format_date = ?, regime_fiscal = ? WHERE id = ?',
       [country, language, locale, currency, timezone, dateFormat, taxRegime, uid]
     );
+    const changedFields = [
+      ['pays_code', String(company.pays_code || 'SN').toUpperCase(), country],
+      ['langue', String(company.langue || 'fr').toLowerCase(), language],
+      ['devise', currentCurrency, currency],
+      ['fuseau_horaire', String(company.fuseau_horaire || 'Africa/Dakar'), timezone],
+      ['format_date', String(company.format_date || 'dd/MM/yyyy'), dateFormat],
+      ['regime_fiscal', String(company.regime_fiscal || 'standard'), taxRegime]
+    ].filter(([, before, after]) => before !== after).map(([field]) => field);
+    if (changedFields.length) {
+      await appendAuditEvent({
+        tenantId: uid,
+        actorUserId: actor(req),
+        eventType: 'company.localization.updated',
+        category: 'settings',
+        entityType: 'company',
+        entityId: uid,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          changed_fields: changedFields,
+          country,
+          language,
+          currency,
+          timezone,
+          date_format: dateFormat,
+          tax_regime: taxRegime
+        }
+      }, conn);
+    }
     await conn.commit();
     await audit(req, 'entreprise.localisation_modifiee', 'entreprise', uid, { country, language, currency, timezone, dateFormat, taxRegime });
     res.json({ success: true, parametres: { pays_code: country, langue: language, locale, devise: currency, fuseau_horaire: timezone, format_date: dateFormat, regime_fiscal: taxRegime } });
