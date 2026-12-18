@@ -82,7 +82,7 @@ async function initRedis() {
 }
 
 async function closeRedis() {
-  if (client?.isOpen) await client.quit();
+  if (client?.isOpen) await client.close();
   connected = false;
   connectionPromise = null;
 }

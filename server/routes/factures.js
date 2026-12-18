@@ -9,11 +9,18 @@ const { localDateString } = require('../utils/local-date');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { sendMail, isSmtpConfigured } = require('../config/mailer');
 const { escapeHtmlEmail, sanitizeEmailHeader } = require('../utils/email-escape');
+const { formatAmountWithCurrency } = require('../utils/money-format');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 const { genererPdfFacture } = require('../utils/pdf');
 const { notifierUtilisateur } = require('../realtime');
 const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
+const { appendAuditEvent } = require('../utils/audit-ledger');
+const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
+const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
+const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
+const paymentWebhooksRoutes = require('./payment-webhooks');
+const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
@@ -36,21 +43,42 @@ async function nextNumero(conn, userId, type, year = new Date().getFullYear()) {
   return `${prefix}-${numeroYear}-${next}`;
 }
 
-function round2(n) {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
+const MAX_INVOICE_PAYMENT_CENTS = 99999999999999n;
+
+// Convertit les montants décimaux en centimes sans arrondi binaire.
+// Le plafond correspond à DECIMAL(14,2) utilisé par les montants de facture/paiement.
+function decimalToCents(value) {
+  const raw = (typeof value === 'number' && Number.isFinite(value))
+    ? String(value)
+    : (typeof value === 'string' ? value.trim() : '');
+  if (!raw || raw.length > 80) return null;
+
+  const match = /^\+?(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw);
+  if (!match) return null;
+  const exponent = Number(match[3] || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 100) return null;
+
+  const fraction = match[2] || '';
+  const digits = BigInt((match[1] + fraction).replace(/^0+(?=\d)/, '') || '0');
+  const shift = fraction.length - exponent - 2;
+  let cents;
+
+  if (shift > 0) {
+    if (shift > 100) return 0n;
+    const divisor = 10n ** BigInt(shift);
+    const quotient = digits / divisor;
+    const remainder = digits % divisor;
+    cents = quotient + (remainder * 2n >= divisor ? 1n : 0n);
+  } else {
+    if (-shift > 100) return null;
+    cents = digits * (10n ** BigInt(-shift));
+  }
+
+  return cents <= MAX_INVOICE_PAYMENT_CENTS ? cents : null;
 }
 
-function optionalText(value, maxLength) {
-  if (value === undefined || value === null) return null;
-  return String(value).trim().slice(0, maxLength) || null;
-}
-
-function optionalIsoDate(value) {
-  if (value === undefined || value === null || value === '') return null;
-  const text = String(value).trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return undefined;
-  const date = new Date(text + 'T00:00:00.000Z');
-  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== text ? undefined : text;
+function centsToAmount(cents) {
+  return Number(cents) / 100;
 }
 
 /**
@@ -391,15 +419,24 @@ router.get('/', async (req, res, next) => {
     if (statut) { whereSql += ' AND f.statut = ?'; params.push(statut); }
     if (client_id) { whereSql += ' AND f.client_id = ?'; params.push(client_id); }
 
-    const [[{ total }]] = await pool.query(`SELECT COUNT(*) as total FROM factures f${whereSql}`, params);
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) as total FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id${whereSql}`,
+      params
+    );
     const [rows] = await pool.query(
       `SELECT f.*, c.nom as client_nom, c.email as client_email, c.telephone as client_telephone,
-              c.whatsapp as client_whatsapp, NULL as client_pays_code
-       FROM factures f JOIN clients c ON c.id = f.client_id JOIN users u ON u.id = f.user_id${whereSql}
+              c.whatsapp as client_whatsapp, u.pays_code as client_pays_code
+       FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id${whereSql}
        ORDER BY f.date_emission DESC, f.id DESC LIMIT ? OFFSET ?`,
       [...params, limite, offset]
     );
-    res.json({ factures: rows, pagination: buildPaginationMeta(page, limite, total) });
+    // Le code protège les liens publics; la liste n'en a pas besoin, contrairement au détail.
+    const factures = rows.map((row) => {
+      const safeRow = { ...row };
+      delete safeRow.verification_code;
+      return safeRow;
+    });
+    res.json({ factures, pagination: buildPaginationMeta(page, limite, total) });
   } catch (err) { next(err); }
 });
 
@@ -433,8 +470,8 @@ router.get('/:id', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
       `SELECT f.*, c.nom as client_nom, c.email as client_email, c.telephone as client_telephone,
-              c.whatsapp as client_whatsapp, c.adresse as client_adresse, NULL as client_pays_code
-       FROM factures f JOIN clients c ON c.id = f.client_id JOIN users u ON u.id = f.user_id
+              c.whatsapp as client_whatsapp, c.adresse as client_adresse, u.pays_code as client_pays_code
+       FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id
        WHERE f.id = ? AND f.user_id = ?`,
       [req.params.id, req.tenantId]
     );
@@ -450,7 +487,7 @@ router.get('/:id', async (req, res, next) => {
 
     const [[lignes], [paiements]] = await Promise.all([
       pool.query('SELECT * FROM facture_lignes WHERE facture_id = ?', [facture.id]),
-      pool.query('SELECT * FROM paiements WHERE facture_id = ? ORDER BY date_paiement DESC', [facture.id])
+      pool.query('SELECT * FROM paiements WHERE facture_id = ? AND user_id = ? ORDER BY date_paiement DESC', [facture.id, req.tenantId])
     ]);
 
     const verifyUrl = `${(process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '')}/verifier.html?id=${facture.id}&code=${facture.verification_code}`;
@@ -570,18 +607,26 @@ router.post('/', async (req, res, next) => {
       }
     }
 
-    const [companyRows] = await pool.query('SELECT devise, fuseau_horaire FROM users WHERE id = ?', [req.tenantId]);
-    const companyCurrency = String(companyRows[0]?.devise || 'FCFA').toUpperCase();
-    const companyLocalDate = localDateString(companyRows[0]?.fuseau_horaire || 'Africa/Dakar');
-    const documentCurrency = String(devise || companyCurrency).toUpperCase();
-    if (!SUPPORTED_CURRENCIES.includes(documentCurrency)) return res.status(400).json({ error: 'Devise de document non prise en charge.' });
-    if (documentCurrency !== companyCurrency) {
-      return res.status(409).json({ error: 'La devise du document doit correspondre à la devise de base de l’entreprise. Les conversions multi-devises ne sont pas encore activées.' });
-    }
     const docType = type === 'devis' ? 'devis' : 'facture';
     const dateValidite = docType === 'devis' ? optionalIsoDate(date_validite) : null;
     if (dateValidite === undefined) {
       return res.status(400).json({ error: 'La date de validité du devis est invalide.' });
+    }
+    // Les dates d'émission et d'échéance étaient insérées telles quelles : une échéance
+    // antérieure à l'émission (ex. émission 29/11, échéance 13/11) était acceptée.
+    const dateEmissionValide = optionalIsoDate(date_emission);
+    if (dateEmissionValide === undefined) {
+      return res.status(400).json({ error: 'La date d’émission est invalide.' });
+    }
+    const dateEcheanceValide = optionalIsoDate(date_echeance);
+    if (dateEcheanceValide === undefined) {
+      return res.status(400).json({ error: 'La date d’échéance est invalide.' });
+    }
+    if (dateEmissionValide && dateEcheanceValide && dateEcheanceValide < dateEmissionValide) {
+      return res.status(400).json({ error: 'La date d’échéance ne peut pas être antérieure à la date d’émission.' });
+    }
+    if (dateEmissionValide && dateValidite && dateValidite < dateEmissionValide) {
+      return res.status(400).json({ error: 'La date de validité du devis ne peut pas être antérieure à la date d’émission.' });
     }
     const objetDocument = optionalText(objet, 190);
     const referenceDocument = optionalText(reference_externe, 100);
@@ -603,6 +648,29 @@ router.post('/', async (req, res, next) => {
 
     conn = await pool.getConnection();
     await conn.beginTransaction();
+    // Factures et devis doivent tous deux figer la devise au premier document.
+    // Le quota facture utilise déjà ce verrou ; le prendre ici aussi pour les devis
+    // et relire la devise après le verrou évite toute valeur devenue obsolète.
+    const [[company]] = await conn.query(
+      'SELECT devise, fuseau_horaire FROM users WHERE id = ? FOR UPDATE',
+      [req.tenantId]
+    );
+    if (!company) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Entreprise introuvable.' });
+    }
+    const companyCurrency = String(company.devise || 'FCFA').toUpperCase();
+    const companyLocalDate = localDateString(company.fuseau_horaire || 'Africa/Dakar');
+    const documentCurrency = String(devise || companyCurrency).toUpperCase();
+    if (!SUPPORTED_CURRENCIES.includes(documentCurrency)) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Devise de document non prise en charge.' });
+    }
+    if (documentCurrency !== companyCurrency) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'La devise du document doit correspondre à la devise de base de l’entreprise. Les conversions multi-devises ne sont pas encore activées.' });
+    }
+
     let invoiceWarehouseId = null;
     if (docType === 'facture') {
       // Toutes les créations verrouillent d'abord le compte via le registre de quota.
@@ -627,13 +695,46 @@ router.post('/', async (req, res, next) => {
       }
       invoiceWarehouseId = Number(warehouse.id);
     }
+// Sérialiser les créations de factures/devis avec DELETE /produits.
+    // Le contrôle pré-transaction reste utile pour la validation rapide, mais seule
+    // cette lecture verrouillée décide si le lien produit peut être conservé.
+    const productIdsToLock = [...new Set(computedLignes
+      .map(line => Number(line.produit_id))
+      .filter(id => Number.isSafeInteger(id) && id > 0)
+    )].sort((a, b) => a - b);
+    const lockedProductIds = new Set();
+    if (productIdsToLock.length) {
+      const placeholders = productIdsToLock.map(() => '?').join(',');
+      const [lockedProducts] = await conn.query(
+        `SELECT id FROM produits
+         WHERE user_id = ? AND id IN (${placeholders})
+         ORDER BY id FOR UPDATE`,
+        [req.tenantId, ...productIdsToLock]
+      );
+      for (const product of lockedProducts) lockedProductIds.add(Number(product.id));
+    }
+    for (const line of computedLignes) {
+      if (line.produit_id === null || line.produit_id === undefined || line.produit_id === '') {
+        line.produit_id = null;
+        continue;
+      }
+      const productId = Number(line.produit_id);
+      if (!Number.isSafeInteger(productId) || productId <= 0 || !lockedProductIds.has(productId)) {
+        // Le produit a été supprimé (ou n'appartient pas au tenant) avant le verrou :
+        // la facture reste valide en ligne libre, sans perdre sa désignation ni son prix.
+        line.produit_id = null;
+      } else {
+        line.produit_id = productId;
+      }
+    }
+
     const numero = await nextNumero(conn, req.tenantId, docType, Number(companyLocalDate.slice(0, 4)));
     const [result] = await conn.query(
       `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        req.tenantId, client_id, invoiceWarehouseId, numero, docType, date_emission || companyLocalDate,
-        date_echeance || null, dateValidite, objetDocument, referenceDocument, conditionsDocument,
+        req.tenantId, client_id, invoiceWarehouseId, numero, docType, dateEmissionValide || companyLocalDate,
+        dateEcheanceValide, dateValidite, objetDocument, referenceDocument, conditionsDocument,
         documentCurrency, remiseAppliquee, fraisLivraisonValides, mode_paiement || null,
         commentaires || null, sous_total, total_tva, total, verificationCode, idempotencyKey
       ]
@@ -650,6 +751,27 @@ router.post('/', async (req, res, next) => {
     // supprimée ou annulée (voir DELETE /:id et PUT /:id/statut plus bas).
     if (docType === 'facture') {
       await appliquerAjustementsStock(conn, req.tenantId, invoiceWarehouseId, computedLignes.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite })));
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'invoice.created',
+        category: 'billing',
+        entityType: 'invoice',
+        entityId: factureId,
+        outcome: 'success',
+        metadata: { numero, currency: documentCurrency, total, line_count: computedLignes.length }
+      }, conn);
+    } else {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'quote.created',
+        category: 'billing',
+        entityType: 'quote',
+        entityId: factureId,
+        outcome: 'success',
+        metadata: { numero, currency: documentCurrency, total, line_count: computedLignes.length }
+      }, conn);
     }
 
     await conn.commit();
@@ -702,8 +824,11 @@ router.post('/', async (req, res, next) => {
  *       404: { description: "Facture introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.put('/:id/statut', async (req, res, next) => {
-  const conn = await pool.getConnection();
+  let conn;
   try {
+    // Une réservation échue n'est libérée qu'après confirmation officielle du provider.
+    await reconcileInvoiceCheckoutsForInvoice(req.tenantId, req.params.id);
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     const [existingRows] = await conn.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
@@ -716,15 +841,28 @@ router.put('/:id/statut', async (req, res, next) => {
     }
 
     const { statut } = req.body;
+    if (statut === 'annulee') {
+      const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
+      if (activeCheckout) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Une session de paiement en ligne reste active ou son état doit être vérifié auprès du prestataire avant l’annulation.',
+          code: 'CHECKOUT_DEJA_ACTIF'
+        });
+      }
+    }
     const valides = ['en_attente', 'payee', 'en_retard', 'annulee'];
     if (!valides.includes(statut)) {
       await conn.rollback();
       return res.status(400).json({ error: 'Statut invalide.' });
     }
 
+    const existingPaidCents = decimalToCents(existing.montant_paye);
+    const existingTotalCents = decimalToCents(existing.total);
     if (statut === 'payee' &&
         (existing.type !== 'facture' ||
-         round2(Number(existing.montant_paye)) < round2(Number(existing.total)))) {
+         existingPaidCents === null || existingTotalCents === null ||
+         existingPaidCents < existingTotalCents)) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Impossible de marquer cette facture comme payée tant que son montant total n’a pas été encaissé et enregistré.',
@@ -737,10 +875,47 @@ router.put('/:id/statut', async (req, res, next) => {
       [statut, existing.id, req.tenantId]
     );
 
+    let accountingTransition = null;
     if (existing.type === 'facture' && existing.statut !== 'annulee' && statut === 'annulee') {
       await ajusterStockFacture(conn, existing.id, req.tenantId, +1, existing.entrepot_id);
+      accountingTransition = 'annulation';
     } else if (existing.type === 'facture' && existing.statut === 'annulee' && statut !== 'annulee') {
       await ajusterStockFacture(conn, existing.id, req.tenantId, -1, existing.entrepot_id);
+      accountingTransition = 'reactivation';
+    }
+
+    // Une facture déjà comptabilisée est contre-passée dans la même transaction que
+    // son changement de statut et la restitution/redéduction du stock. Les devis et les
+    // factures jamais comptabilisées ne créent aucune écriture comptable automatique.
+    if (accountingTransition) {
+      await recordInvoiceAccountingTransition(conn, {
+        userId: req.tenantId,
+        actorUserId: req.actorId || req.user?.id || req.tenantId,
+        invoice: existing,
+        transition: accountingTransition
+      });
+    }
+
+    if (existing.statut !== statut) {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user?.id || req.tenantId),
+        eventType: 'invoice.status.updated',
+        category: 'billing',
+        severity: statut === 'annulee' ? 'medium' : 'info',
+        entityType: existing.type === 'devis' ? 'quote' : 'invoice',
+        entityId: existing.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          document_type: existing.type,
+          previous_status: existing.statut,
+          new_status: statut,
+          accounting_transition: accountingTransition
+        }
+      }, conn);
     }
 
     await conn.commit();
@@ -753,7 +928,7 @@ router.put('/:id/statut', async (req, res, next) => {
     await conn.rollback().catch(() => {});
     next(err);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -826,10 +1001,33 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       'SELECT produit_id, quantite FROM facture_lignes WHERE facture_id = ? AND produit_id IS NOT NULL',
       [devis.id]
     );
+    const [[lineStats]] = await conn.query(
+      'SELECT COUNT(*) AS line_count FROM facture_lignes WHERE facture_id = ?',
+      [devis.id]
+    );
     await appliquerAjustementsStock(
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
     );
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'invoice.converted_from_quote',
+      category: 'billing',
+      entityType: 'invoice',
+      entityId: devis.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_number: numero,
+        source_document_type: 'devis',
+        currency: devis.devise,
+        total: Number(devis.total),
+        line_count: Number(lineStats.line_count)
+      }
+    }, conn);
 
     await conn.commit();
     const [rows] = await pool.query(
@@ -924,6 +1122,25 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       await appliquerAjustementsStock(conn, req.tenantId, duplicatedWarehouseId,
         lignesSource.map(ligne => ({ produit_id: ligne.produit_id, delta: -Number(ligne.quantite) })));
     }
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: source.type === 'facture' ? 'invoice.duplicated' : 'quote.duplicated',
+      category: 'billing',
+      entityType: source.type === 'facture' ? 'invoice' : 'quote',
+      entityId: nouvelId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_document_id: Number(source.id),
+        document_type: source.type,
+        currency: source.devise || 'FCFA',
+        total: Number(source.total),
+        line_count: lignesSource.length
+      }
+    }, conn);
     await conn.commit();
 
     const [rows] = await pool.query(
@@ -1052,7 +1269,7 @@ async function envoyerFactureParEmail(factureId, userId, baseUrl, destinataireFo
   const [rows] = await pool.query(
     `SELECT f.*, c.nom as client_nom, c.email as client_email,
             u.entreprise_nom, u.nom as user_nom, u.email as user_email, u.role as user_role
-     FROM factures f JOIN clients c ON c.id = f.client_id JOIN users u ON u.id = f.user_id
+     FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id
      WHERE f.id = ? AND f.user_id = ?`,
     [factureId, userId]
   );
@@ -1080,6 +1297,8 @@ async function envoyerFactureParEmail(factureId, userId, baseUrl, destinataireFo
   const safeEmetteur = escapeHtmlEmail(emetteur);
   const safeNumero = escapeHtmlEmail(facture.numero);
   const safeConsultUrl = escapeHtmlEmail(consultUrl);
+  const montantFormate = formatAmountWithCurrency(facture.total, facture.devise);
+  const safeMontantFormate = escapeHtmlEmail(montantFormate);
 
   let attachments;
   try {
@@ -1097,8 +1316,8 @@ async function envoyerFactureParEmail(factureId, userId, baseUrl, destinataireFo
   const mailResult = await sendMail({
     to: destinataire,
     subject: sanitizeEmailHeader(`${emetteur} vous a envoyé un ${label} — ${facture.numero}`),
-    text: `Bonjour ${facture.client_nom},\n\n${emetteur} vous a envoyé un ${label} d'un montant de ${facture.total} FCFA.\n\nConsultez-le en ligne : ${consultUrl}\n\nMerci de votre confiance.`,
-    html: `<p>Bonjour ${safeClientNom},</p><p><strong>${safeEmetteur}</strong> vous a envoyé un ${label} (${safeNumero}) d'un montant de <strong>${facture.total} FCFA</strong>.</p><p><a href="${safeConsultUrl}" style="display:inline-block;padding:10px 18px;background:#0FA980;color:#fff;border-radius:8px;text-decoration:none;">Consulter le ${label}</a></p><p>Ou copiez ce lien : ${safeConsultUrl}</p>`,
+    text: `Bonjour ${facture.client_nom},\n\n${emetteur} vous a envoyé un ${label} d'un montant de ${montantFormate}.\n\nConsultez-le en ligne : ${consultUrl}\n\nMerci de votre confiance.`,
+    html: `<p>Bonjour ${safeClientNom},</p><p><strong>${safeEmetteur}</strong> vous a envoyé un ${label} (${safeNumero}) d'un montant de <strong>${safeMontantFormate}</strong>.</p><p><a href="${safeConsultUrl}" style="display:inline-block;padding:10px 18px;background:#0FA980;color:#fff;border-radius:8px;text-decoration:none;">Consulter le ${label}</a></p><p>Ou copiez ce lien : ${safeConsultUrl}</p>`,
     attachments
   });
   if (!mailResult?.sent) {
@@ -1153,7 +1372,7 @@ router.post('/:id/relancer', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
       `SELECT f.*, c.nom as client_nom, c.email as client_email, u.entreprise_nom, u.nom as user_nom
-       FROM factures f JOIN clients c ON c.id = f.client_id JOIN users u ON u.id = f.user_id
+       FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id
        WHERE f.id = ? AND f.user_id = ? AND f.type = 'facture'`,
       [req.params.id, req.tenantId]
     );
@@ -1167,13 +1386,15 @@ router.post('/:id/relancer', async (req, res, next) => {
 
     if (!facture.verification_code) {
       facture.verification_code = crypto.randomBytes(5).toString('hex');
-      await pool.query('UPDATE factures SET verification_code = ? WHERE id = ?', [facture.verification_code, facture.id]);
+      await pool.query('UPDATE factures SET verification_code = ? WHERE id = ? AND user_id = ?', [facture.verification_code, facture.id, req.tenantId]);
     }
 
     const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${facture.verification_code}`;
     const emetteur = facture.entreprise_nom || facture.user_nom;
     const resteAPayer = Number(facture.total) - Number(facture.montant_paye);
+    const resteAPayerFormate = formatAmountWithCurrency(resteAPayer, facture.devise);
+    const safeResteAPayer = escapeHtmlEmail(resteAPayerFormate);
 
     const safeClientNom = escapeHtmlEmail(facture.client_nom);
     const safeEmetteur = escapeHtmlEmail(emetteur);
@@ -1190,8 +1411,8 @@ router.post('/:id/relancer', async (req, res, next) => {
     const mailResult = await sendMail({
       to: destinataire,
       subject: sanitizeEmailHeader(`Rappel : facture ${facture.numero} en attente de paiement`),
-      text: `Bonjour ${facture.client_nom},\n\nNous vous rappelons que la facture ${facture.numero} d'un montant de ${resteAPayer} FCFA est toujours en attente de règlement.\n\nConsultez-la ici : ${consultUrl}\n\nMerci de régulariser dans les meilleurs délais.`,
-      html: `<p>Bonjour ${safeClientNom},</p><p>Nous vous rappelons que la facture <strong>${safeNumero}</strong> d'un montant restant dû de <strong>${resteAPayer} FCFA</strong> est toujours en attente de règlement par ${safeEmetteur}.</p><p><a href="${safeConsultUrl}" style="display:inline-block;padding:10px 18px;background:#E8A33D;color:#0F1B33;border-radius:8px;text-decoration:none;font-weight:600;">Consulter la facture</a></p><p>Merci de régulariser dans les meilleurs délais.</p>`,
+      text: `Bonjour ${facture.client_nom},\n\nNous vous rappelons que la facture ${facture.numero} d'un montant de ${resteAPayerFormate} est toujours en attente de règlement.\n\nConsultez-la ici : ${consultUrl}\n\nMerci de régulariser dans les meilleurs délais.`,
+      html: `<p>Bonjour ${safeClientNom},</p><p>Nous vous rappelons que la facture <strong>${safeNumero}</strong> d'un montant restant dû de <strong>${safeResteAPayer}</strong> est toujours en attente de règlement par ${safeEmetteur}.</p><p><a href="${safeConsultUrl}" style="display:inline-block;padding:10px 18px;background:#E8A33D;color:#0F1B33;border-radius:8px;text-decoration:none;font-weight:600;">Consulter la facture</a></p><p>Merci de régulariser dans les meilleurs délais.</p>`,
       attachments
     });
     if (!mailResult?.sent) return res.status(503).json({ error: 'SMTP non configuré : email non envoyé.' });
@@ -1207,7 +1428,7 @@ router.post('/:id/relancer', async (req, res, next) => {
  * @openapi
  * /factures/{id}:
  *   delete:
- *     summary: Supprime une facture/devis (et ses lignes/paiements associés)
+ *     summary: Supprime uniquement un devis sans historique (les factures émises sont conservées)
  *     tags: [Factures]
  *     parameters:
  *       - in: path
@@ -1215,14 +1436,16 @@ router.post('/:id/relancer', async (req, res, next) => {
  *         required: true
  *         schema: { type: integer }
  *     responses:
- *       200: { description: "Supprimé." }
+ *       200: { description: "Devis supprimé." }
  *       404: { description: "Document introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       409: { description: "Document émis ou avec historique protégé.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
 router.delete('/:id', async (req, res, next) => {
-  const conn = await pool.getConnection();
+  let conn;
   try {
+    conn = await pool.getConnection();
     await conn.beginTransaction();
-    // Sérialiser suppression, annulation et réactivation sur la facture elle-même.
+    // Sérialiser la suppression avec les annulations, réactivations et postings comptables.
     const [existingRows] = await conn.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
       [req.params.id, req.tenantId]
@@ -1232,20 +1455,78 @@ router.delete('/:id', async (req, res, next) => {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture introuvable.' });
     }
-    // Restitue le stock déjà décompté avant de supprimer, sauf si la facture était déjà
-    // annulée (son stock avait alors déjà été restitué par PUT /:id/statut — le restituer
-    // une seconde fois créerait un stock fantôme supérieur à la réalité).
-    if (existing.type === 'facture' && existing.statut !== 'annulee') {
-      await ajusterStockFacture(conn, existing.id, req.tenantId, +1, existing.entrepot_id);
+
+    // Une facture émise est un document final et ne se supprime jamais, même avant paiement
+    // ou comptabilisation. Utiliser l'annulation et les contrepassations pour garder la piste
+    // d'audit, les mouvements de stock et les liens aux règlements.
+    if (existing.type === 'facture') {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une facture émise ne peut pas être supprimée. Utilisez son annulation ou une contrepassation pour conserver la traçabilité.',
+        code: 'DOCUMENT_HISTORIQUE_PROTEGE'
+      });
     }
+
+    // Un devis ne peut être supprimé que s'il est réellement sans historique lié.
+    const historySql = "SELECT\n"+
+      "(SELECT COUNT(*) FROM paiements WHERE user_id = ? AND facture_id = ?) AS paiements,\n"+
+      "(SELECT COUNT(*) FROM pro_refund_requests r JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id WHERE r.user_id = ? AND p.facture_id = ?) AS remboursements,\n"+
+      "(SELECT COUNT(*) FROM pro_compta_ecritures WHERE user_id = ? AND source_type = 'facture' AND source_id = ?) AS ecritures_facture,\n"+
+      "(SELECT COUNT(*) FROM pro_compta_lignes WHERE user_id = ? AND facture_id = ?) AS lignes_comptables,\n"+
+      "(SELECT COUNT(*) FROM pro_avoirs WHERE user_id = ? AND facture_id = ?) AS avoirs,\n"+
+      "(SELECT COUNT(*) FROM pro_acomptes WHERE user_id = ? AND facture_id = ?) AS acomptes,\n"+
+      "(SELECT COUNT(*) FROM pro_payment_links WHERE user_id = ? AND facture_id = ?) AS liens_paiement,\n"+
+      "(SELECT COUNT(*) FROM pro_invoice_checkouts WHERE user_id = ? AND facture_id = ?) AS checkouts,\n"+
+      "(SELECT COUNT(*) FROM pro_bons_livraison WHERE user_id = ? AND facture_id = ?) AS bons_livraison,\n"+
+      "(SELECT COUNT(*) FROM pro_documents WHERE user_id = ? AND facture_id = ?) AS documents,\n"+
+      "(SELECT COUNT(*) FROM pro_portal_quote_decisions WHERE user_id = ? AND facture_id = ?) AS decisions_portail";
+    const [historyRows] = await conn.query(historySql, [
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id,
+      req.tenantId, existing.id
+    ]);
+    if (Object.values(historyRows[0] || {}).some(count => Number(count) > 0)) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Ce document possède un historique financier, comptable, commercial ou documentaire et ne peut pas être supprimé.',
+        code: 'DOCUMENT_HISTORIQUE_PROTEGE'
+      });
+    }
+
     await conn.query('DELETE FROM factures WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'quote.deleted',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'quote',
+      entityId: existing.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        deleted: true,
+        previous_status: existing.statut,
+        no_linked_history: true
+      }
+    }, conn);
     await conn.commit();
     res.json({ success: true });
   } catch (err) {
-    await conn.rollback();
+    if (conn) { try { await conn.rollback(); } catch (_) {} }
     next(err);
   } finally {
-    conn.release();
+    if (conn) conn.release();
   }
 });
 
@@ -1280,6 +1561,38 @@ router.delete('/:id', async (req, res, next) => {
 router.post('/:id/paiements', async (req, res, next) => {
   let conn;
   let idempotencyKey = null;
+  let montantNum = null;
+  let montantCents = null;
+  let methodeValidee = null;
+  let referenceValidee = null;
+
+  const respondWithExistingPayment = async existingPayment => {
+    if (Number(existingPayment.facture_id) !== Number(req.params.id)) {
+      return res.status(409).json({
+        error: 'Cette Idempotency-Key est déjà utilisée pour une autre facture.',
+        code: 'IDEMPOTENCY_KEY_REUTILISEE'
+      });
+    }
+
+    const sameRequest =
+      decimalToCents(existingPayment.montant) === montantCents &&
+      existingPayment.methode === methodeValidee &&
+      (existingPayment.reference ?? null) === (referenceValidee ?? null);
+    if (!sameRequest) {
+      return res.status(409).json({
+        error: 'Cette Idempotency-Key a déjà été utilisée avec des paramètres différents.',
+        code: 'IDEMPOTENCY_KEY_CONFLIT_REQUETE'
+      });
+    }
+
+    const [existingFacture] = await pool.query(
+      'SELECT * FROM factures WHERE id = ? AND user_id = ?',
+      [existingPayment.facture_id, req.tenantId]
+    );
+    if (!existingFacture.length) return res.status(404).json({ error: 'Facture introuvable.' });
+    return res.status(200).json({ facture: existingFacture[0], idempotent_replay: true });
+  };
+
   try {
     idempotencyKey = req.get('Idempotency-Key')?.trim() || null;
     if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 100)) {
@@ -1287,35 +1600,28 @@ router.post('/:id/paiements', async (req, res, next) => {
     }
 
     const { montant, methode, reference } = req.body;
-    const montantNum = round2(Number(montant));
-    const methodeValidee = typeof methode === 'string' ? methode.trim().slice(0, 50) : '';
-    const referenceValidee = optionalText(reference, 100);
-    if (!Number.isFinite(montantNum) || montantNum <= 0 ||
-        montantNum > 999999999999.99 || !methodeValidee) {
+    montantCents = decimalToCents(montant);
+    montantNum = montantCents === null ? null : centsToAmount(montantCents);
+    methodeValidee = typeof methode === 'string' ? methode.trim().slice(0, 50) : '';
+    referenceValidee = optionalText(reference, 100);
+    if (montantCents === null || montantCents <= 0n || !methodeValidee) {
       return res.status(400).json({ error: 'Montant positif (au centime) et méthode de paiement valides requis.' });
     }
 
     // Rejeu optimiste : la connexion transactionnelle n'existe pas encore, utiliser le pool.
     if (idempotencyKey) {
       const [existingPayments] = await pool.query(
-        'SELECT facture_id FROM paiements WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
+        'SELECT facture_id, montant, methode, reference FROM paiements WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
         [req.tenantId, idempotencyKey]
       );
       if (existingPayments.length) {
-        if (Number(existingPayments[0].facture_id) !== Number(req.params.id)) {
-          return res.status(409).json({
-            error: 'Cette Idempotency-Key est déjà utilisée pour une autre facture.',
-            code: 'IDEMPOTENCY_KEY_REUTILISEE'
-          });
-        }
-        const [existingFacture] = await pool.query(
-          'SELECT * FROM factures WHERE id = ? AND user_id = ?',
-          [existingPayments[0].facture_id, req.tenantId]
-        );
-        if (!existingFacture.length) return res.status(404).json({ error: 'Facture introuvable.' });
-        return res.status(200).json({ facture: existingFacture[0], idempotent_replay: true });
+        return respondWithExistingPayment(existingPayments[0]);
       }
     }
+
+    // Réconcilier les checkouts arrivés à échéance avec le statut réel du prestataire
+    // avant de verrouiller la facture. En cas de statut inconnu, la réservation reste bloquante.
+    await reconcileInvoiceCheckoutsForInvoice(req.tenantId, req.params.id);
 
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -1329,27 +1635,34 @@ router.post('/:id/paiements', async (req, res, next) => {
       return res.status(404).json({ error: 'Facture introuvable.' });
     }
 
+    const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, facture.id);
+    if (activeCheckout) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Une session de paiement en ligne reste active ou son état doit être vérifié auprès du prestataire avant un règlement manuel.',
+        code: 'CHECKOUT_DEJA_ACTIF'
+      });
+    }
+
+    const draftCreditNote = await findDraftInvoiceCreditNote(conn, req.tenantId, facture.id);
+    if (draftCreditNote) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Un avoir reste en brouillon sur cette facture. Rejetez-le ou validez-le avant d’enregistrer un règlement.',
+        code: 'AVOIR_EN_ATTENTE'
+      });
+    }
+
     // Second contrôle dans la transaction : deux appels concurrents peuvent avoir franchi
     // le contrôle optimiste avant l'insertion du premier règlement.
     if (idempotencyKey) {
       const [paymentRows] = await conn.query(
-        'SELECT facture_id FROM paiements WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
+        'SELECT facture_id, montant, methode, reference FROM paiements WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
         [req.tenantId, idempotencyKey]
       );
       if (paymentRows.length) {
         await conn.rollback();
-        if (Number(paymentRows[0].facture_id) !== Number(req.params.id)) {
-          return res.status(409).json({
-            error: 'Cette Idempotency-Key est déjà utilisée pour une autre facture.',
-            code: 'IDEMPOTENCY_KEY_REUTILISEE'
-          });
-        }
-        const [existingFacture] = await pool.query(
-          'SELECT * FROM factures WHERE id = ? AND user_id = ?',
-          [paymentRows[0].facture_id, req.tenantId]
-        );
-        if (!existingFacture.length) return res.status(404).json({ error: 'Facture introuvable.' });
-        return res.status(200).json({ facture: existingFacture[0], idempotent_replay: true });
+        return respondWithExistingPayment(paymentRows[0]);
       }
     }
 
@@ -1361,25 +1674,47 @@ router.post('/:id/paiements', async (req, res, next) => {
       });
     }
 
-    const resteAPayerAvant = round2(Number(facture.total) - Number(facture.montant_paye));
-    if (montantNum > resteAPayerAvant) {
+    const factureTotalCents = decimalToCents(facture.total);
+    const montantDejaPayeCents = decimalToCents(facture.montant_paye);
+    if (factureTotalCents === null || montantDejaPayeCents === null ||
+        montantDejaPayeCents > factureTotalCents) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Les montants enregistrés sur cette facture sont invalides. Aucun règlement n’a été ajouté.',
+        code: 'MONTANTS_FACTURE_INVALIDES'
+      });
+    }
+    const resteAPayerCents = factureTotalCents - montantDejaPayeCents;
+    const resteAPayerAvant = centsToAmount(resteAPayerCents);
+    if (montantCents > resteAPayerCents) {
       await conn.rollback();
       return res.status(400).json({
-        error: `Le montant dépasse le solde restant dû (${resteAPayerAvant} FCFA).`
+        error: `Le montant dépasse le solde restant dû (${formatAmountWithCurrency(resteAPayerAvant, facture.devise)}).`
       });
     }
 
-    await conn.query(
+    const [paymentInsert] = await conn.query(
       'INSERT INTO paiements (user_id, facture_id, montant, methode, reference, idempotency_key) VALUES (?, ?, ?, ?, ?, ?)',
       [req.tenantId, facture.id, montantNum, methodeValidee, referenceValidee, idempotencyKey]
     );
 
-    const nouveauMontantPaye = round2(Number(facture.montant_paye) + montantNum);
-    const nouveauStatut = nouveauMontantPaye >= round2(Number(facture.total)) ? 'payee' : facture.statut;
+    const nouveauMontantPayeCents = montantDejaPayeCents + montantCents;
+    const nouveauMontantPaye = centsToAmount(nouveauMontantPayeCents);
+    const nouveauStatut = nouveauMontantPayeCents >= factureTotalCents ? 'payee' : facture.statut;
     await conn.query(
       'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
       [nouveauMontantPaye, nouveauStatut, facture.id, req.tenantId]
     );
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'payment.received',
+      category: 'billing',
+      entityType: 'payment',
+      entityId: paymentInsert.insertId,
+      outcome: 'success',
+      metadata: { invoice_id: facture.id, amount: montantNum, method: methodeValidee }
+    }, conn);
     await conn.commit();
 
     queueWebhookEvent(req.tenantId, 'payment.received', {
@@ -1399,23 +1734,11 @@ router.post('/:id/paiements', async (req, res, next) => {
     if (err?.code === 'ER_DUP_ENTRY' && idempotencyKey) {
       try {
         const [existingPayments] = await pool.query(
-          'SELECT facture_id FROM paiements WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
+          'SELECT facture_id, montant, methode, reference FROM paiements WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
           [req.tenantId, idempotencyKey]
         );
         if (existingPayments.length) {
-          if (Number(existingPayments[0].facture_id) !== Number(req.params.id)) {
-            return res.status(409).json({
-              error: 'Cette Idempotency-Key est déjà utilisée pour une autre facture.',
-              code: 'IDEMPOTENCY_KEY_REUTILISEE'
-            });
-          }
-          const [existingFacture] = await pool.query(
-            'SELECT * FROM factures WHERE id = ? AND user_id = ?',
-            [existingPayments[0].facture_id, req.tenantId]
-          );
-          if (existingFacture.length) {
-            return res.status(200).json({ facture: existingFacture[0], idempotent_replay: true });
-          }
+          return respondWithExistingPayment(existingPayments[0]);
         }
       } catch (replayErr) {
         return next(replayErr);

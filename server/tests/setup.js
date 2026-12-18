@@ -73,6 +73,14 @@ function emailDeTest(prefixe = 'test') {
  */
 async function nettoyerUtilisateur(userId) {
   if (!userId) return;
+  // Les demandes de remboursement protègent le paiement référencé (ON DELETE RESTRICT).
+  // Les supprimer explicitement avant l'utilisateur permet ensuite aux cascades des
+  // factures et paiements de s'exécuter sans contourner l'intégrité référentielle.
+  await pool.query('DELETE FROM pro_refund_requests WHERE user_id = ?', [userId]);
+  // Les commandes professionnelles référencent les clients avec ON DELETE RESTRICT.
+  // Les supprimer d'abord évite que la cascade users -> clients soit bloquée.
+  await pool.query('DELETE FROM pro_commandes WHERE user_id = ?', [userId]);
+  await pool.query('DELETE FROM pro_invoice_checkouts WHERE user_id = ?', [userId]);
   await pool.query('DELETE FROM users WHERE id = ?', [userId]);
 }
 
@@ -124,5 +132,37 @@ async function teardownTestEnvironment() {
   if (cleanupError) throw cleanupError;
 }
 
-module.exports = { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, ensureTestHttpServer, teardownTestEnvironment };
+/**
+ * Neutralise les données laissées par les autres fichiers de test avant un scénario
+ * de migration destructif. Ces scénarios simulent une ancienne version du schéma et
+ * vérifient qu'aucune donnée réelle ne serait perdue ; la base de test partagée
+ * contient pourtant des essais, des dépenses bancaires et des écritures créés par les
+ * fichiers précédents. Remettre ces marqueurs à leur valeur neutre permet de tester
+ * la migration elle-même sans confondre ces données de test avec un historique métier
+ * à préserver. Les lignes sont conservées : seules les colonnes concernées changent.
+ */
+async function neutraliserDonneesAvantMigration() {
+  await pool.query(
+    "UPDATE depenses SET mode_reglement = 'caisse' " +
+    "WHERE mode_reglement IS NOT NULL AND mode_reglement <> 'caisse'"
+  );
+  await pool.query(
+    "UPDATE users SET trial_plan = NULL, trial_started_at = NULL, trial_ends_at = NULL, " +
+    "trial_status = 'not_started' " +
+    "WHERE trial_status <> 'not_started' OR trial_plan IS NOT NULL " +
+    "OR trial_started_at IS NOT NULL OR trial_ends_at IS NOT NULL"
+  );
+  await pool.query('DELETE FROM pro_compta_facture_events');
+  await pool.query('DELETE FROM pro_invoice_checkouts');
+}
+
+module.exports = {
+  app,
+  pool,
+  setupTestDatabase,
+  emailDeTest,
+  nettoyerUtilisateur,
+  neutraliserDonneesAvantMigration,
+  teardownTestEnvironment
+};
 

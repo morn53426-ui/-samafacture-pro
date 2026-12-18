@@ -5,6 +5,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
 const { pool } = require('./db');
+const { buildMysqlCliSecurityArgs } = require('./mysql-security-options');
 const { captureException } = require('./monitoring');
 
 const BACKUP_DIR = process.env.BACKUP_DIR
@@ -32,21 +33,46 @@ function isBackupEnabled() {
   return process.env.BACKUP_ENABLED !== 'false';
 }
 
+function resolveMysqldumpInvocation(bin, platform = process.platform) {
+  const configuredPath = String(bin || '');
+  const executablePath = configuredPath.startsWith('"') && configuredPath.endsWith('"')
+    ? configuredPath.slice(1, -1)
+    : configuredPath;
+  const shell = platform === 'win32' && /\.(?:cmd|bat)$/i.test(executablePath);
+
+  return {
+    file: shell ? '"' + executablePath + '"' : executablePath,
+    shell
+  };
+}
+
 /** Lance mysqldump et vérifie à la fois la fermeture du processus et celle du flux gzip.
  * Un fichier gzip partiel ne doit jamais être considéré comme une sauvegarde réussie. */
 async function runMysqldump(outputPath, encryptionKey = null) {
   const bin = process.env.MYSQLDUMP_PATH || 'mysqldump';
   const args = [
+    ...buildMysqlCliSecurityArgs(),
     `--host=${process.env.DB_HOST || 'localhost'}`,
     `--port=${process.env.DB_PORT || 3306}`,
     `--user=${process.env.DB_USER || 'root'}`,
     '--single-transaction',
-    '--routines',
+    // MySQL 8.0.21+ otherwise requires the global PROCESS privilege.
+    // The application DB account is deliberately scoped to this schema only.
+    '--no-tablespaces',
+    // The current application schema has no stored procedures/functions.
+    // Avoid --routines, which requires global SELECT on MySQL 8.
     '--events',
     process.env.DB_NAME || 'samafacture'
   ];
   const env = { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD || '' };
-  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Sous Windows, les wrappers .cmd/.bat doivent être lancés via un shell.
+  // MYSQLDUMP_PATH est une configuration opérateur, pas une entrée HTTP.
+  const invocation = resolveMysqldumpInvocation(bin);
+  const dump = spawn(invocation.file, args, {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: invocation.shell
+  });
   let stderr = '';
   dump.stderr.on('data', (chunk) => {
     if (stderr.length < 8192) stderr += chunk.toString().slice(0, 8192 - stderr.length);
@@ -109,7 +135,16 @@ async function nettoyerAnciennesSauvegardes() {
 /** Effectue une sauvegarde. En cas d'échec, l'appelant reçoit une erreur explicite. */
 async function effectuerSauvegarde() {
   const encryptionKey = getBackupEncryptionKey();
-  await fs.promises.mkdir(BACKUP_DIR, { recursive: true });
+  // Le volume peut avoir été créé avec le mode Docker 0755. Les noms et archives
+  // de sauvegarde ne doivent être accessibles qu'au compte applicatif.
+  await fs.promises.mkdir(BACKUP_DIR, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') {
+    const backupDirStat = await fs.promises.stat(BACKUP_DIR);
+    if (!backupDirStat.isDirectory()) {
+      throw new Error('BACKUP_DIR doit désigner un répertoire.');
+    }
+    await fs.promises.chmod(BACKUP_DIR, 0o700);
+  }
   const horodatage = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const suffixe = require('crypto').randomBytes(3).toString('hex');
   const extension = encryptionKey ? '.sql.gz.enc' : '.sql.gz';
@@ -212,5 +247,6 @@ module.exports = {
   startBackupScheduler,
   effectuerSauvegarde,
   executerSauvegardeQuotidienne,
-  BACKUP_DIR
+  BACKUP_DIR,
+  resolveMysqldumpInvocation
 };

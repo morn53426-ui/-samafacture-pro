@@ -7,8 +7,8 @@
 <style>.automation-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}.automation-row:last-child{border:0}.automation-actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:620px){.automation-row{flex-direction:column}}</style>
 </head><body>
 <a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a><div class="app-shell"><div id="sidebar-root"></div><main class="main-content workspace-page page-automatisations" id="main-content" tabindex="-1">
-<div class="page-header"><div><div class="pro-eyebrow">RÈGLES MÉTIER AUTOMATIQUES</div><h1>Automatisations</h1><p>Programmez des relances de factures, des rappels de devis et des alertes internes de stock.</p></div><button id="refresh" class="btn btn-outline">Actualiser</button></div>
-<section class="card" style="max-width:850px;margin-bottom:18px">
+<div class="page-header"><div><div class="pro-eyebrow">RÈGLES MÉTIER AUTOMATIQUES</div><h1>Automatisations</h1><p>Programmez des relances de factures, des rappels de devis et des alertes internes de stock.</p></div><button id="refresh" class="btn btn-outline">Actualiser</button></div><section id="automation-access-denied" class="card" role="alert" hidden><h2>Accès restreint</h2><p>Votre rôle ne dispose pas de la permission de consultation des automatisations.</p></section>
+<section id="automation-create-section" class="card" style="max-width:850px;margin-bottom:18px">
 <h2 style="margin-top:0">Créer une automatisation</h2>
 <form id="automation-form">
 <div class="grid grid-2">
@@ -27,7 +27,7 @@
 <button class="btn btn-primary" type="submit">Créer la règle</button>
 </form>
 </section>
-<section class="card" style="max-width:850px">
+<section id="automation-list-section" class="card" style="max-width:850px" hidden>
 <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Mes automatisations</h2><p>Le moteur vérifie les règles environ toutes les heures.</p></div></div>
 <div id="automation-list"><p class="pro-muted">Chargement…</p></div>
 </section>
@@ -45,6 +45,22 @@
 <script>
 requireAuthPage();renderSidebar('automatisations');
 const $=id=>document.getElementById(id);
+let activePermissions=[];
+function can(permission){
+  const implied={'automations.read':'automations.manage'};
+  return activePermissions.includes('*')||activePermissions.includes(permission)||
+    Boolean(implied[permission]&&activePermissions.includes(implied[permission]));
+}
+function applyAutomationPermissions(){
+  const canRead=can('automations.read');
+  const canManage=can('automations.manage');
+  $('automation-create-section').hidden=!canManage;
+  $('automation-list-section').hidden=!canRead&&!canManage;
+  $('refresh').hidden=!canRead&&!canManage;
+  $('automation-access-denied').hidden=canRead||canManage;
+}
+activePermissions=[];
+applyAutomationPermissions();
 function configVisibility(){
   const type=$('type').value;
   $('config-arrears').hidden=type!=='relance_impayes_email';
@@ -60,14 +76,25 @@ function render(rows){
     if(a.type==='relance_impayes_email')detail+=' · '+Number(cfg.jours_retard||7)+' jours de retard · répétition '+Number(cfg.frequence_jours||7)+' j';
     if(a.type==='relance_devis_email')detail+=' · '+Number(cfg.jours_avant_expiration||5)+' jours avant échéance';
     if(a.type==='alerte_stock_email')detail+=' · Seuils définis sur les produits';
-    return '<div class="automation-row"><div><strong>'+escapeHtml(a.nom)+'</strong><p class="pro-muted">'+escapeHtml(detail)+'</p><small>Dernière exécution : '+(a.derniere_execution?formatDate(a.derniere_execution):'Jamais')+' · Prochaine : '+(a.prochaine_execution?formatDate(a.prochaine_execution):'Désactivée')+' · Résultat : '+escapeHtml(a.dernier_resultat||'—')+'</small></div><div class="automation-actions"><button class="btn btn-sm '+(a.actif?'btn-outline':'btn-primary')+'" data-toggle="'+a.id+'" data-active="'+(a.actif?0:1)+'">'+(a.actif?'Désactiver':'Activer')+'</button><button class="btn btn-sm btn-danger" data-delete="'+a.id+'">Supprimer</button></div></div>';
+    const actions=can('automations.manage')?'<div class="automation-actions"><button class="btn btn-sm '+(a.actif?'btn-outline':'btn-primary')+'" data-toggle="'+a.id+'" data-active="'+(a.actif?0:1)+'">'+(a.actif?'Désactiver':'Activer')+'</button><button class="btn btn-sm btn-danger" data-delete="'+a.id+'">Supprimer</button></div>':'<span class="pro-muted">Lecture seule</span>';
+    return '<div class="automation-row"><div><strong>'+escapeHtml(a.nom)+'</strong><p class="pro-muted">'+escapeHtml(detail)+'</p><small>Dernière exécution : '+(a.derniere_execution?formatDate(a.derniere_execution):'Jamais')+' · Prochaine : '+(a.prochaine_execution?formatDate(a.prochaine_execution):'Désactivée')+' · Résultat : '+escapeHtml(a.dernier_resultat||'—')+'</small></div>'+actions+'</div>';
   }).join('')||'<p class="pro-muted">Aucune automatisation. Créez votre première règle ci-dessus.</p>';
   $('automation-list').querySelectorAll('[data-toggle]').forEach(b=>b.addEventListener('click',async()=>{try{await Api.put('/pro/automations/'+b.dataset.toggle,{actif:b.dataset.active==='1'});await load();}catch(e){showToast(e.message,'error');}}));
   $('automation-list').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{if(!confirm('Supprimer définitivement cette règle ?'))return;try{await Api.del('/pro/automations/'+b.dataset.delete);await load();}catch(e){showToast(e.message,'error');}}));
 }
-async function load(){const data=await Api.get('/pro/automations');render(data.automatisations||[]);}
+async function load(){
+  activePermissions=[];
+  applyAutomationPermissions();
+  const companies=await Api.get('/pro/team/companies');
+  activePermissions=Array.isArray(companies.permissions)?companies.permissions:[];
+  applyAutomationPermissions();
+  if(!can('automations.read')&&!can('automations.manage')){render([]);return;}
+  const data=await Api.get('/pro/automations');
+  render(data.automatisations||[]);
+}
 $('automation-form').addEventListener('submit',async e=>{
   e.preventDefault();
+  if(!can('automations.manage'))return;
   const type=$('type').value;
   const configuration=type==='relance_impayes_email'
     ? {jours_retard:Number($('jours-retard').value),frequence_jours:Number($('frequence').value)}

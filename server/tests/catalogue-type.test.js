@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 const helper = require('../utils/catalogue-type');
 const route = fs.readFileSync(path.join(root, 'routes', 'produits.js'), 'utf8');
 const invoices = fs.readFileSync(path.join(root, 'routes', 'factures.js'), 'utf8');
-const professional = fs.readFileSync(path.join(root, 'routes', 'professionnel.js'), 'utf8');
+const professional = require('./helpers/professional-source').readProfessionalSource();
 const migration = fs.readFileSync(path.join(root, 'config', 'db.js'), 'utf8');
 const schema = fs.readFileSync(path.join(root, 'database', 'schema.sql'), 'utf8');
 const page = fs.readFileSync(path.join(root, '..', 'public', 'produits.html'), 'utf8');
@@ -35,7 +35,8 @@ describe('Catalogue — distinction produit/service', () => {
   test('la migration attribue non_classe aux fiches historiques sans deviner leur nature', () => {
     assert.match(migration, /column: 'type_catalogue', definition: "VARCHAR\(20\) NOT NULL DEFAULT 'non_classe' AFTER nom"/);
     assert.match(schema, /type_catalogue VARCHAR\(20\) NOT NULL DEFAULT 'non_classe'/);
-    assert.match(migration, /CURRENT_SCHEMA_VERSION = 18/);
+    assert.match(migration, /CURRENT_SCHEMA_VERSION = 32/);
+    assert.ok(migration.includes('012_comptabilite_correspondances.sql'));
     assert.doesNotMatch(migration, /UPDATE produits SET type_catalogue/);
   });
 
@@ -102,7 +103,7 @@ describe('Catalogue — distinction produit/service', () => {
   });
 
   test('les services ne sont pas proposés dans les achats ou mouvements de stock physiques', () => {
-    assert.match(purchasesPage, /products=\(results\[1\]\.produits\|\|\[\]\)\.filter\(p=>p\.type_catalogue !== 'service'\)/);
+    assert.match(purchasesPage, /products=\(results\[1\]\.produits\|\|\[\]\)\.filter\(p=>p\.type_catalogue\s*!==\s*'service'\)/);
     assert.match(professional, /COALESCE\(p\.type_catalogue, 'non_classe'\) <> 'service'/);
   });
 

@@ -138,6 +138,8 @@ Le conteneur applicatif inclut :
 
 **TLS / reverse proxy** : le déploiement public recommandé utilise `docker-compose.production.yml` et `deploy/Caddyfile.production`. Caddy obtient et renouvelle les certificats TLS automatiquement. Avant démarrage, faites pointer le DNS du domaine vers le VPS et ouvrez les ports TCP 80/443 et UDP 443. Le serveur refuse de démarrer en mode production si `APP_URL` ou `ALLOWED_ORIGINS` n'utilise pas l'origine HTTPS publique attendue. Voir [DOCKER_DEPLOIEMENT.md](DOCKER_DEPLOIEMENT.md).
 
+**Préproduction** : `docker-compose.staging.yml` et `.env.staging.example` démarrent la même image avec un domaine séparé, MailHog pour capturer les emails et des clés de paiement neutralisées. Les procédures de release, de remise à zéro du staging et de gestion d'incident sont dans [RUNBOOK_RELEASE.md](RUNBOOK_RELEASE.md) et [RUNBOOK_INCIDENT.md](RUNBOOK_INCIDENT.md).
+
 **CORS en production** : définissez `ALLOWED_ORIGINS` dans `server/.env` si des clients
 cross-origin doivent être autorisés (ex. `https://votredomaine.com`). En production, si la
 variable est absente, les requêtes cross-origin sont refusées par défaut ; les requêtes
@@ -205,6 +207,8 @@ cd server
 npm run backup
 ```
 En développement, le fichier est `.sql.gz`. En production, il doit se terminer par `.sql.gz.enc` et la clé `BACKUP_ENCRYPTION_KEY` doit être configurée. Une sauvegarde manuelle qui échoue renvoie un code de sortie non nul.
+
+Sur MySQL 8, le dump utilise `--no-tablespaces` pour éviter d'exiger le privilège global `PROCESS`. L'application ne déclare actuellement aucune procédure ni fonction SQL ; `--routines` est donc volontairement omis, car il demanderait un privilège global `SELECT`. Le compte de l'application doit disposer des droits nécessaires uniquement sur sa base (notamment `SELECT`, `SHOW VIEW`, `TRIGGER` et `EVENT`), jamais de droits globaux pour le seul besoin des sauvegardes. Si des routines stockées sont ajoutées au schéma à l'avenir, la stratégie devra être réévaluée avec un compte de sauvegarde distinct et strictement contrôlé.
 
 ### Restaurer une sauvegarde
 

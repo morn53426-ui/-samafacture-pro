@@ -45,7 +45,8 @@ async function resolveTenant(req, res, next) {
         req.permissions = ROLE_PERMISSIONS.proprietaire;
       } else {
         const [rows] = await pool.query(
-          'SELECT owner_user_id, role, permissions_json FROM pro_team_members WHERE member_user_id = ? AND owner_user_id = ? AND active = 1 LIMIT 1',
+          'SELECT m.owner_user_id, m.role, m.permissions_json FROM pro_team_members m JOIN users o ON o.id = m.owner_user_id ' +
+          'WHERE m.member_user_id = ? AND m.owner_user_id = ? AND m.active = 1 AND o.closed_at IS NULL LIMIT 1',
           [req.actorId, selectedOwner]
         );
         if (rows.length) {
@@ -64,7 +65,10 @@ async function resolveTenant(req, res, next) {
              FROM pro_company_group_companies gc
              JOIN pro_company_groups g ON g.id = gc.group_id
              JOIN users group_owner ON group_owner.id = g.owner_user_id
+             JOIN users company ON company.id = gc.company_owner_id AND company.closed_at IS NULL
              WHERE g.owner_user_id = ? AND gc.company_owner_id = ?
+               AND (group_owner.trial_status <> 'trialing'
+                    OR (group_owner.trial_ends_at IS NOT NULL AND group_owner.trial_ends_at > UTC_TIMESTAMP()))
              LIMIT 1`,
             [req.actorId, selectedOwner]
           );
@@ -100,9 +104,13 @@ function permissionForRequest(req) {
     return method === 'GET' ? 'invoices.read' : 'invoices.write';
   }
   if (base.endsWith('/pro')) {
+    // Expose uniquement le code devise du tenant actif aux membres qui doivent
+    // afficher les montants, sans leur ouvrir les autres paramètres internationaux.
+    if (path === '/company-context') return null;
     if (path.startsWith('/team/invitations/accept') || path.startsWith('/team/companies')) return null;
     if (path.startsWith('/team')) return method === 'GET' ? 'team.read' : 'team.manage';
     if (/^\/invoices\/\d+\/checkout(?:\/|$)/.test(path)) return 'payments.write';
+    if (/^\/checkouts\/[^/]+\/status$/.test(path)) return method === 'GET' ? 'payments.read' : 'admin.only';
     if (path.startsWith('/payment-gateways')) return method === 'GET' ? 'integrations.read' : 'integrations.manage';
     if (path.startsWith('/payments') || path.startsWith('/payment-links') || path.startsWith('/refunds') || path.startsWith('/deposits')) {
       return method === 'GET' ? 'payments.read' : 'payments.write';
@@ -114,16 +122,29 @@ function permissionForRequest(req) {
     if (path.startsWith('/automations')) return method === 'GET' ? 'automations.read' : 'automations.manage';
     if (path.startsWith('/crm')) return method === 'GET' ? 'crm.read' : 'crm.write';
     if (path.startsWith('/localization')) return method === 'GET' ? 'localization.read' : 'localization.write';
+    if (path.startsWith('/accounting/close-period')) return 'accounting.close';
     if (path.startsWith('/accounting')) return method === 'GET' ? 'accounting.read' : 'accounting.write';
-    if (path.startsWith('/suppliers') || path.startsWith('/purchase-orders')) return method === 'GET' ? 'purchasing.read' : 'purchasing.write';
+    if (path.startsWith('/suppliers')) return method === 'GET' ? 'purchasing.read' : 'purchasing.write';
+    if (path.startsWith('/purchase-orders')) {
+      // Une réception augmente le stock physique : elle exige donc les droits
+      // d'écriture des achats ET de l'inventaire, y compris en appel API direct.
+      if (method === 'POST' && /^\/purchase-orders\/\d+\/receive\/?$/.test(path)) {
+        return ['purchasing.write', 'inventory.write'];
+      }
+      return method === 'GET' ? 'purchasing.read' : 'purchasing.write';
+    }
     if (path.startsWith('/warehouses') || path.startsWith('/inventory')) return method === 'GET' ? 'inventory.read' : 'inventory.write';
+    if (path.startsWith('/audit-events/export.')) return method === 'GET' ? 'audit.export' : 'admin.only';
+    if (path.startsWith('/audit-events')) return method === 'GET' ? 'audit.read' : 'admin.only';
     if (path.startsWith('/audit')) return 'audit.read';
     if (path.startsWith('/clients')) return method === 'GET' ? 'clients.read' : 'clients.write';
     if (path.startsWith('/credit-notes')) return method === 'GET' ? 'sales.read' : 'invoices.write';
     if (path.startsWith('/orders') || path.startsWith('/delivery-notes')) return method === 'GET' ? 'sales.read' : 'sales.write';
     return 'admin.only';
   }
-  return null;
+  // Refus par défaut : un nouveau routeur monté derrière ce middleware ne doit jamais
+  // devenir accessible à tous les membres par oubli d'une règle explicite.
+  return 'admin.only';
 }
 
 function requirePermission(req, res, next) {
@@ -146,9 +167,13 @@ function requirePermission(req, res, next) {
     'crm.read': 'crm.write',
     'localization.read': 'localization.write'
   };
-  if (!permission || req.permissions.includes('*') || req.permissions.includes(permission) ||
-      (writeImpliesRead[permission] && req.permissions.includes(writeImpliesRead[permission]))) return next();
+  const requiredPermissions = Array.isArray(permission) ? permission : [permission];
+  const allowed = requiredPermissions.every(required => (
+    !required || req.permissions.includes('*') || req.permissions.includes(required) ||
+    (writeImpliesRead[required] && req.permissions.includes(writeImpliesRead[required]))
+  ));
+  if (allowed) return next();
   return res.status(403).json({ error: 'Cette action n’est pas autorisée pour votre rôle.' });
 }
 
-module.exports = { resolveTenant, requirePermission, ROLE_PERMISSIONS, parsePermissions };
+module.exports = { resolveTenant, requirePermission, permissionForRequest, ROLE_PERMISSIONS };

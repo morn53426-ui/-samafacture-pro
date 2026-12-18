@@ -26,10 +26,54 @@ describe('Factures : calcul et numérotation', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ nom: 'Client de Test' });
     clientId = client.body.client.id;
+
+    // Les tests de protection comptable utilisent des lignes de facture libres.
+    // Cette fixture attribue explicitement le compte de services ; aucune valeur
+    // par défaut n'est devinée par l'API de production.
+    const accounting = await request(app)
+      .get('/api/pro/accounting/config')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(accounting.status, 200, accounting.text);
+    const freeTextMapping = await request(app)
+      .put('/api/pro/accounting/mappings')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        type_source: 'vente',
+        cle_source: 'saisie_libre',
+        compte_id: accounting.body.comptes.find(account => account.code === '706').id
+      });
+    assert.equal(freeTextMapping.status, 200, freeTextMapping.text);
   });
 
   after(async () => {
     await nettoyerUtilisateur(userId);
+  });
+
+  test('une échéance antérieure à l’émission ou une date invalide est refusée', async () => {
+    const base = {
+      client_id: clientId,
+      type: 'facture',
+      lignes: [{ designation: 'Article dates', quantite: 1, prix_unitaire: 1000, tva: 0 }]
+    };
+    const post = (extra) => request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ ...base, ...extra });
+
+    const avant = await post({ date_emission: '2026-11-29', date_echeance: '2026-11-13' });
+    assert.equal(avant.status, 400, avant.text);
+    assert.match(avant.body.error, /échéance/i);
+
+    const invalide = await post({ date_emission: '2026-02-30' });
+    assert.equal(invalide.status, 400, invalide.text);
+
+    const devisAvant = await post({ type: 'devis', date_emission: '2026-11-29', date_validite: '2026-11-13' });
+    assert.equal(devisAvant.status, 400, devisAvant.text);
+
+    const ok = await post({ date_emission: '2026-11-29', date_echeance: '2026-12-13' });
+    assert.equal(ok.status, 201, ok.text);
+    const meme = await post({ date_emission: '2026-11-29', date_echeance: '2026-11-29' });
+    assert.equal(meme.status, 201, meme.text);
   });
 
   test('le calcul de la TVA est correct sur une facture simple (sans remise)', async () => {
@@ -47,6 +91,79 @@ describe('Factures : calcul et numérotation', () => {
     assert.equal(facture.sous_total, 10000);
     assert.equal(facture.total_tva, 1800); // 10000 * 18%
     assert.equal(facture.total, 11800);
+  });
+
+  test('la liste des factures ne divulgue pas le code des liens publics, conservé dans le détail', async () => {
+    const created = await request(app)
+      .post('/api/factures')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Document protégé', quantite: 1, prix_unitaire: 25000, tva: 0 }]
+      });
+    assert.equal(created.status, 201, created.text);
+    const invoiceId = created.body.facture.id;
+    const verificationCode = created.body.facture.verification_code;
+    assert.match(verificationCode || '', /^[a-f0-9]{10}$/i);
+
+    const list = await request(app)
+      .get('/api/factures?limite=50')
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(list.status, 200, list.text);
+    const listedInvoice = list.body.factures.find(row => Number(row.id) === Number(invoiceId));
+    assert.ok(listedInvoice, 'la facture créée doit apparaître dans la liste');
+    assert.equal(Object.hasOwn(listedInvoice, 'verification_code'), false,
+      'le code public ne doit pas être diffusé par la liste paginée');
+
+    const detail = await request(app)
+      .get('/api/factures/' + invoiceId)
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.facture.verification_code, verificationCode,
+      'le détail authentifié conserve le code nécessaire au QR et à la consultation');
+    assert.ok(detail.body.verify_url.includes('verifier.html?id=' + invoiceId + '&code=' + verificationCode),
+      'le lien QR doit continuer à porter le code de vérification');
+
+    const publicConsultation = await request(app)
+      .get('/api/public/consulter/' + invoiceId + '/' + verificationCode);
+    assert.equal(publicConsultation.status, 200, publicConsultation.text);
+    assert.equal(Object.hasOwn(publicConsultation.body.facture, 'verification_code'), false,
+      'la réponse publique ne doit pas révéler le code qui protège la consultation');
+  });
+
+  test('la liste et le détail fournissent le pays de l’entreprise pour adresser WhatsApp', async () => {
+    await pool.query("UPDATE users SET pays_code = 'SN' WHERE id = ?", [userId]);
+    await pool.query(
+      'UPDATE clients SET telephone = ?, whatsapp = ? WHERE id = ? AND user_id = ?',
+      ['78 123 45 67', '77 123 45 67', clientId, userId]
+    );
+
+    const created = await request(app)
+      .post('/api/factures')
+      .set('Authorization', 'Bearer ' + token)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Partage WhatsApp', quantite: 1, prix_unitaire: 10000, tva: 0 }]
+      });
+    assert.equal(created.status, 201, created.text);
+
+    const list = await request(app)
+      .get('/api/factures?type=facture&limite=50')
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(list.status, 200, list.text);
+    const listed = list.body.factures.find(row => Number(row.id) === Number(created.body.facture.id));
+    assert.ok(listed, 'la facture créée doit être présente dans la liste');
+    assert.equal(listed.client_pays_code, 'SN');
+    assert.equal(listed.client_whatsapp, '77 123 45 67');
+
+    const detail = await request(app)
+      .get('/api/factures/' + created.body.facture.id)
+      .set('Authorization', 'Bearer ' + token);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.facture.client_pays_code, 'SN');
+    assert.equal(detail.body.facture.client_whatsapp, '77 123 45 67');
   });
 
   test('la remise réduit la base imposable avant calcul de la TVA (remise + livraison)', async () => {
@@ -358,6 +475,47 @@ describe('Factures : calcul et numérotation', () => {
     assert.equal(paiementValide.body.facture.statut, 'payee');
   });
 
+  test('un paiement de 10,075 est arrondi exactement à 10,08 et son rejeu idempotent est reconnu', async () => {
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Paiement à demi-centime', quantite: 1, prix_unitaire: 100, tva: 0 }]
+      });
+    assert.equal(facture.status, 201, facture.text);
+
+    const idempotencyKey = 'payment-rounding-' + Date.now();
+    const createPayment = () => request(app)
+      .post(`/api/factures/${facture.body.facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', idempotencyKey)
+      .send({ montant: 10.075, methode: 'Espèces' });
+
+    const created = await createPayment();
+    assert.equal(created.status, 201, created.text);
+    assert.equal(Number(created.body.facture.montant_paye), 10.08);
+
+    const [rows] = await pool.query(
+      'SELECT montant FROM paiements WHERE user_id = ? AND facture_id = ? AND idempotency_key = ?',
+      [userId, facture.body.facture.id, idempotencyKey]
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(Number(rows[0].montant), 10.08);
+
+    const replay = await createPayment();
+    assert.equal(replay.status, 200, replay.text);
+    assert.equal(replay.body.idempotent_replay, true);
+    assert.equal(Number(replay.body.facture.montant_paye), 10.08);
+
+    const [[count]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM paiements WHERE user_id = ? AND facture_id = ? AND idempotency_key = ?',
+      [userId, facture.body.facture.id, idempotencyKey]
+    );
+    assert.equal(Number(count.total), 1, 'le rejeu idempotent ne doit pas créer un second paiement');
+  });
+
   test('plusieurs paiements partiels simultanés sur la même facture ne se perdent jamais (correction de la race condition sur le solde)', async () => {
     const facture = await request(app)
       .post('/api/factures')
@@ -382,6 +540,144 @@ describe('Factures : calcul et numérotation', () => {
     assert.equal(Number(detail.body.facture.montant_paye), 10000, 'les 5 paiements simultanés doivent tous être comptabilisés');
     assert.equal(detail.body.paiements.length, 5);
     assert.equal(detail.body.facture.statut, 'payee');
+  });
+
+  test('une facture avec paiement ne peut pas être supprimée et conserve son règlement', async () => {
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ client_id: clientId, type: 'facture', lignes: [{ designation: 'Historique paiement', quantite: 1, prix_unitaire: 1000, tva: 0 }] });
+    assert.equal(facture.status, 201, facture.text);
+
+    const paiement = await request(app)
+      .post(`/api/factures/${facture.body.facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 400, methode: 'Espèces' });
+    assert.equal(paiement.status, 201, paiement.text);
+
+    const suppression = await request(app)
+      .delete(`/api/factures/${facture.body.facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(suppression.status, 409, suppression.text);
+    assert.equal(suppression.body.code, 'DOCUMENT_HISTORIQUE_PROTEGE');
+
+    const [[document]] = await pool.query('SELECT id, montant_paye FROM factures WHERE id = ? AND user_id = ?', [facture.body.facture.id, userId]);
+    const [[paiements]] = await pool.query('SELECT COUNT(*) AS n FROM paiements WHERE user_id = ? AND facture_id = ?', [userId, facture.body.facture.id]);
+    assert.ok(document, 'la facture doit rester présente');
+    assert.equal(Number(document.montant_paye), 400);
+    assert.equal(Number(paiements.n), 1, 'le règlement doit rester présent');
+  });
+
+  test('une facture comptabilisée ne peut pas être supprimée et conserve son écriture', async () => {
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ client_id: clientId, type: 'facture', lignes: [{ designation: 'Historique comptable', quantite: 1, prix_unitaire: 2000, tva: 0 }] });
+    assert.equal(facture.status, 201, facture.text);
+
+    const comptabilisation = await request(app)
+      .post(`/api/pro/accounting/post-invoice/${facture.body.facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(comptabilisation.status, 201, comptabilisation.text);
+
+    const suppression = await request(app)
+      .delete(`/api/factures/${facture.body.facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(suppression.status, 409, suppression.text);
+    assert.equal(suppression.body.code, 'DOCUMENT_HISTORIQUE_PROTEGE');
+
+    const [[document]] = await pool.query('SELECT id FROM factures WHERE id = ? AND user_id = ?', [facture.body.facture.id, userId]);
+    const [[entries]] = await pool.query(
+      "SELECT COUNT(*) AS n FROM pro_compta_ecritures WHERE user_id = ? AND source_type = 'facture' AND source_id = ?",
+      [userId, facture.body.facture.id]
+    );
+    assert.ok(document, 'la facture comptabilisée doit rester présente');
+    assert.equal(Number(entries.n), 1, 'l’écriture comptable doit rester présente');
+  });
+
+  test('une facture avec article de stock ne peut pas être supprimée (mouvement non lié au document)', async () => {
+    const product = await request(app)
+      .post('/api/produits')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ nom: 'Article stock suppression protégée', type_catalogue: 'produit', prix_ht: 1000, prix_achat: 500, tva: 0, stock: 10 });
+    assert.equal(product.status, 201, product.text);
+
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ produit_id: product.body.produit.id, designation: product.body.produit.nom, quantite: 1, prix_unitaire: 1000, tva: 0 }]
+      });
+    assert.equal(facture.status, 201, facture.text);
+
+    const suppression = await request(app)
+      .delete(`/api/factures/${facture.body.facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(suppression.status, 409, suppression.text);
+    assert.equal(suppression.body.code, 'DOCUMENT_HISTORIQUE_PROTEGE');
+
+    const [[storedInvoice]] = await pool.query('SELECT id FROM factures WHERE id = ? AND user_id = ?', [facture.body.facture.id, userId]);
+    const [[storedProduct]] = await pool.query('SELECT stock FROM produits WHERE id = ? AND user_id = ?', [product.body.produit.id, userId]);
+    assert.ok(storedInvoice, 'la facture doit rester présente');
+    assert.equal(Number(storedProduct.stock), 9, 'le stock décompté doit rester cohérent tant que la facture n’est pas annulée');
+  });
+
+  test('suppression et comptabilisation concurrentes ne créent pas d’écriture orpheline', async () => {
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ client_id: clientId, type: 'facture', lignes: [{ designation: 'Race suppression/compta', quantite: 1, prix_unitaire: 3000, tva: 0 }] });
+    assert.equal(facture.status, 201, facture.text);
+
+    const invoiceId = facture.body.facture.id;
+    const [suppression, comptabilisation] = await Promise.all([
+      request(app).delete(`/api/factures/${invoiceId}`).set('Authorization', `Bearer ${token}`),
+      request(app).post(`/api/pro/accounting/post-invoice/${invoiceId}`).set('Authorization', `Bearer ${token}`)
+    ]);
+
+    assert.equal(suppression.status, 409, suppression.text);
+    assert.equal(suppression.body.code, 'DOCUMENT_HISTORIQUE_PROTEGE');
+    assert.equal(comptabilisation.status, 201, comptabilisation.text);
+    const [[stored]] = await pool.query('SELECT id FROM factures WHERE id = ? AND user_id = ?', [invoiceId, userId]);
+    const [[entries]] = await pool.query(
+      "SELECT COUNT(*) AS n FROM pro_compta_ecritures WHERE user_id = ? AND source_type = 'facture' AND source_id = ?",
+      [userId, invoiceId]
+    );
+    assert.ok(stored, 'la facture finale doit rester présente');
+    assert.equal(Number(entries.n), 1, 'la comptabilisation doit rester reliée à la facture conservée');
+  });
+
+  test('une facture de service émise sans historique ne peut pas être supprimée', async () => {
+    const facture = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ client_id: clientId, type: 'facture', lignes: [{ designation: 'Service sans mouvement de stock', quantite: 1, prix_unitaire: 5000, tva: 0 }] });
+    assert.equal(facture.status, 201, facture.text);
+
+    const suppression = await request(app)
+      .delete(`/api/factures/${facture.body.facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(suppression.status, 409, suppression.text);
+    assert.equal(suppression.body.code, 'DOCUMENT_HISTORIQUE_PROTEGE');
+    const [[stored]] = await pool.query('SELECT id FROM factures WHERE id = ? AND user_id = ?', [facture.body.facture.id, userId]);
+    assert.ok(stored, 'toute facture émise doit rester dans l’historique');
+  });
+
+  test('un devis sans historique reste supprimable', async () => {
+    const devis = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ client_id: clientId, type: 'devis', lignes: [{ designation: 'Devis à supprimer', quantite: 1, prix_unitaire: 5000, tva: 0 }] });
+    assert.equal(devis.status, 201, devis.text);
+
+    const suppression = await request(app)
+      .delete(`/api/factures/${devis.body.facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(suppression.status, 200, suppression.text);
+    const [[stored]] = await pool.query('SELECT id FROM factures WHERE id = ? AND user_id = ?', [devis.body.facture.id, userId]);
+    assert.equal(stored, undefined);
   });
 });
 

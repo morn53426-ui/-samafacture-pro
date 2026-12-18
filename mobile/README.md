@@ -24,15 +24,29 @@ Avant toute commande, ouvrez `capacitor.config.json` dans ce dossier et modifiez
 - `"server.url"` : remplacez `https://votredomaine.com` par le vrai domaine où votre
   serveur est déployé (voir la Phase 10 de `RAPPORT_AUDIT.md` pour le déploiement Docker).
 
-## Étape 2 — Installer et générer les projets natifs
+## Étape 2 — Vérifier la configuration, puis générer les projets natifs
+
+La commande de pré-vérification est volontairement bloquante tant que `server.url`
+contient encore `https://votredomaine.com`, une URL HTTP, un domaine local/privé ou
+une URL mal formée. Cela évite de générer une application qui ne peut pas joindre votre
+serveur depuis un téléphone.
 
 ```bash
 cd mobile
 npm install
-npx cap add ios       # génère le dossier ios/ (nécessite un Mac)
-npx cap add android    # génère le dossier android/
-npx cap sync
+npm run preflight
+npm run add:ios       # génère ios/ (nécessite un Mac avec Xcode)
+npm run add:android   # génère android/
+npm run sync
 ```
+
+Après avoir remplacé `server.url` dans `capacitor.config.json` par le domaine public
+réel en HTTPS, `npm run preflight` doit afficher une validation réussie. Les commandes
+`add:ios`, `add:android` et `sync` relancent aussi ce contrôle automatiquement.
+La pré-vérification ne contacte pas le serveur et ne valide donc pas son certificat,
+sa disponibilité ou l'authentification : ces points doivent être testés sur un appareil
+ou un simulateur après le déploiement.
+La pré-vérification rejette aussi les suffixes DNS réservés ou non publics (par exemple `.test`, `.example`, `.invalid`, `.local`, `.lan`, `.home.arpa`, `.corp`, `.private` et `.onion`). Elle ne résout pas le DNS : un nom DNS public peut malgré tout pointer vers une adresse privée. Vérifiez la résolution, le certificat TLS et l'accès réel sur appareil/simulateur avant toute publication.
 
 ## Étape 3 — Icônes et écran de démarrage
 
@@ -77,6 +91,27 @@ téléphone connecté en USB, comme n'importe quelle app native.
   détaillant les données collectées — vos pages `public/confidentialite.html` et
   `public/conditions.html` existantes sont un bon point de départ, à adapter pour
   mentionner l'app mobile spécifiquement.
+
+## Mode hors ligne dans l'app
+
+L'app ouvre votre site HTTPS dans une WebView : le service worker (`public/sw.js`) et le stockage
+local (IndexedDB) du mode hors ligne s'y appliquent comme dans un navigateur. Il n'y a pas de pages
+embarquées dans l'app : l'API et le CORS restent inchangés.
+
+- **Première ouverture** : une connexion est nécessaire une fois, le temps d'installer le service
+  worker et de charger les pages. Sans réseau à la toute première ouverture, la WebView affiche
+  son erreur de chargement native.
+- **Android** : fonctionne sans configuration supplémentaire (à valider sur un appareil).
+- **iOS (WKWebView)** : les service workers ne sont disponibles que pour les domaines déclarés
+  « app-bound ». Sans cela, les pages ne s'ouvrent pas hors ligne, mais la lecture en cache et la
+  file d'attente des saisies (IndexedDB) restent actives tant que l'app est ouverte sur une page déjà chargée.
+  Pour l'activer (option **désactivée par défaut**, car elle limite la navigation de la WebView aux
+  domaines déclarés et peut bloquer les redirections vers Wave, PayDunya ou la connexion Google ;
+  à tester sur iPhone avant toute publication) :
+  1. ajoutez `"ios": { "limitsNavigationsToAppBoundDomains": true }` dans `capacitor.config.json` ;
+  2. après `npm run add:ios`, ajoutez dans `ios/App/App/Info.plist` la clé `WKAppBoundDomains`
+     (tableau) contenant votre domaine, ainsi que ceux des pages de paiement/connexion utilisées (10 maximum) ;
+  3. `npm run preflight` refuse la génération si cette déclaration manque.
 
 ## Solution alternative plus simple (déjà en place, gratuite, immédiate)
 

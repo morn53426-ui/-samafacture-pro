@@ -1,5 +1,8 @@
 const jwt = require('jsonwebtoken');
-const { jetonEstValide } = require('../utils/session');
+
+const { getSessionContext } = require('../utils/session');
+const { readSessionToken } = require('../utils/session-cookie');
+const { expireTrialIfDue } = require('../services/free-trial-lifecycle');
 
 // Méthodes qui modifient un état côté serveur — précisément celles qu'une requête intersites
 // forgée (CSRF) chercherait à déclencher. GET/HEAD/OPTIONS ne devraient jamais avoir d'effet de
@@ -23,7 +26,7 @@ async function requireAuth(req, res, next) {
   // frontend web actuel (localStorage) et l'app mobile Capacitor (cross-origin, un cookie n'y
   // fonctionnerait pas). Le cookie sf_token n'est utilisé qu'en repli, si aucun en-tête
   // Authorization n'est fourni — ce qui ne change rien au comportement observable aujourd'hui.
-  const cookieToken = req.cookies ? req.cookies.sf_token : null;
+  const cookieToken = readSessionToken(req.cookies);
   const token = bearerToken || cookieToken;
   const viaCookie = !bearerToken && !!cookieToken;
 
@@ -42,20 +45,35 @@ async function requireAuth(req, res, next) {
 
   let payload;
   try {
-    payload = jwt.verify(token, process.env.JWT_SECRET);
+    payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
   } catch (err) {
     return res.status(401).json({ error: 'Session invalide ou expirée. Veuillez vous reconnecter.' });
   }
 
-  // Révocation : le jeton doit correspondre à la version courante du compte (voir utils/session.js).
+  // La base valide la version du JWT et fournit l'état du plan. L'expiration est
+  // appliquée ici, avant les routes et les quotas qui lisent users.plan directement.
   try {
-    if (!(await jetonEstValide(payload))) {
+    const account = await getSessionContext(payload);
+    if (!account) {
       return res.status(401).json({ error: 'Session invalide ou expirée. Veuillez vous reconnecter.' });
     }
+    if (Number(account.trial_expired) === 1) {
+      // La transition et sa preuve HMAC sont atomiques et idempotentes entre workers.
+      await expireTrialIfDue(payload.id);
+      account.plan = 'gratuit';
+      account.trial_status = 'expired';
+    }
+    req.user = {
+      ...payload,
+      plan: account.plan || 'gratuit',
+      trial_plan: account.trial_plan || null,
+      trial_status: account.trial_status || 'not_started',
+      trial_started_at: account.trial_started_at || null,
+      trial_ends_at: account.trial_ends_at || null
+    };
   } catch (err) {
     return res.status(503).json({ error: 'Service temporairement indisponible.' });
   }
-  req.user = payload; // { id, email, role, nom, tv }
   next();
 }
 

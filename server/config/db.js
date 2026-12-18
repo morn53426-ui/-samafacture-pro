@@ -5,6 +5,11 @@ const { getRuntimeConfig } = require('./runtime');
 
 const runtimeConfig = getRuntimeConfig();
 
+// mysql2 3.26.0 refuse la récupération non authentifiée de la clé RSA MySQL.
+// Utilise TLS vérifié ou une clé publique RSA explicitement épinglée ; jamais allowPublicKeyRetrieval.
+const { buildMysqlSecurityOptions } = require('./mysql-security-options');
+const mysqlSecurityOptions = buildMysqlSecurityOptions();
+
 const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 
 // Tous les appels concurrents d'initDatabase() dans un même processus partagent la
@@ -12,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 18;
+const CURRENT_SCHEMA_VERSION = 32;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -21,6 +26,7 @@ const CURRENT_SCHEMA_VERSION = 18;
 // davantage de requêtes en parallèle, dans la limite de ce que MySQL peut absorber —
 // vérifiez `max_connections` côté serveur MySQL si vous l'augmentez fortement).
 const pool = mysql.createPool({
+  ...mysqlSecurityOptions,
   host: process.env.DB_HOST || 'localhost',
   port: process.env.DB_PORT || 3306,
   user: process.env.DB_USER || 'root',
@@ -66,6 +72,7 @@ async function initializeDatabaseOnce() {
 
   // Connexion sans base sélectionnée, pour pouvoir la créer si besoin.
   const rootConn = await mysql.createConnection({
+    ...mysqlSecurityOptions,
     host: process.env.DB_HOST || 'localhost',
     port: process.env.DB_PORT || 3306,
     user: process.env.DB_USER || 'root',
@@ -172,6 +179,18 @@ async function runMigrations(conn) {
   // v16 : type structuré des fiches catalogue ; les anciennes fiches restent non classées.
   // v17 : entrepôt de sortie mémorisé sur les factures pour des mouvements multi-entrepôts réversibles.
   // v18 : marqueur transactionnel pour reprendre une seule fois la ventilation des stocks historiques.
+  // v19 : historique des contrepassations et réactivations comptables des factures.
+  // v20 : mode de règlement des dépenses (caisse 571 / banque 521).
+  // v21 : état et dates UTC de l'essai gratuit ; les échéances historiques sont conservées sans recalcul. La migration a initialement défini 7 jours ; la politique actuelle de 7 jours est centralisée dans utils/free-trial.js.
+  // v22 : les événements comptables de facture ne doivent pas être supprimés en cascade par une suppression de facture.
+  // v23 : correspondances comptables propres à chaque entreprise, pour ventes et catégories de dépenses.
+  // v24 : statistiques de fréquentation pseudonymisées pour le centre administrateur Sunupilot.
+  // v25 : reçus d'idempotence pour rejouer sans doublon les créations mises en file hors ligne.
+  // v26 : registre d'audit HMAC append-only, avec une chaîne cryptographique par tenant.
+  // v27 : lien nullable entre une tentative legacy et une tentative SaaS ; aucune donnée historique supprimée.
+  // v30 : date de fermeture de compte, nullable ; les comptes existants restent ouverts.
+  // v31 : vérification d'adresse email (date, empreinte et expiration du jeton), nullable ; aucun compte existant n'est bloqué.
+  // v32 : double authentification TOTP des administrateurs plateforme (secret chiffré), nullable ; aucun compte existant modifié.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -194,6 +213,17 @@ async function runMigrations(conn) {
     { table: 'users', column: 'terms_accepted_at', definition: 'DATETIME NULL' },
     { table: 'users', column: 'terms_version', definition: 'VARCHAR(30) NULL' },
     { table: 'users', column: 'privacy_version', definition: 'VARCHAR(30) NULL' },
+    { table: 'users', column: 'trial_plan', definition: 'VARCHAR(20) NULL' },
+    { table: 'users', column: 'trial_started_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'trial_ends_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'closed_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'email_verified_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'admin_totp_secret_enc', definition: 'VARCHAR(255) NULL' },
+    { table: 'users', column: 'admin_totp_enabled_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'admin_totp_last_step', definition: 'BIGINT NULL' },
+    { table: 'users', column: 'email_verify_token_hash', definition: 'CHAR(64) NULL' },
+    { table: 'users', column: 'email_verify_expires', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'trial_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'not_started'" },
     { table: 'users', column: 'pays_code', definition: "VARCHAR(2) NOT NULL DEFAULT 'SN'" },
     { table: 'users', column: 'langue', definition: "VARCHAR(5) NOT NULL DEFAULT 'fr'" },
     { table: 'users', column: 'locale', definition: "VARCHAR(12) NOT NULL DEFAULT 'fr-SN'" },
@@ -218,10 +248,12 @@ async function runMigrations(conn) {
     { table: 'factures', column: 'reference_externe', definition: 'VARCHAR(100)' },
     { table: 'factures', column: 'date_validite', definition: 'DATE NULL' },
     { table: 'factures', column: 'conditions_reglement', definition: 'TEXT' },
+    { table: 'depenses', column: 'mode_reglement', definition: "VARCHAR(10) NOT NULL DEFAULT 'caisse' AFTER categorie" },
     { table: 'paiements', column: 'idempotency_key', definition: 'VARCHAR(100)' },
     { table: 'factures_recurrentes', column: 'envoi_auto_email', definition: 'TINYINT(1) NOT NULL DEFAULT 0' },
     { table: 'factures_recurrentes', column: 'jour_ancre', definition: 'TINYINT UNSIGNED NULL AFTER prochaine_date' },
-    { table: 'abonnement_paiements', column: 'internal_reference', definition: "VARCHAR(64) NOT NULL DEFAULT ''" }
+    { table: 'abonnement_paiements', column: 'internal_reference', definition: "VARCHAR(64) NOT NULL DEFAULT ''" },
+    { table: 'abonnement_paiements', column: 'saas_payment_attempt_id', definition: 'BIGINT UNSIGNED NULL AFTER internal_reference' }
   ];
 
   for (const { table, column, definition } of columnsToEnsure) {
@@ -294,7 +326,10 @@ async function runMigrations(conn) {
 
   const indexesToEnsure = [
     { table: 'users', name: 'idx_users_reset_token_hash', columns: '(reset_token_hash)' },
+    { table: 'users', name: 'idx_users_trial_status_end', columns: '(trial_status, trial_ends_at)' },
     { table: 'abonnement_paiements', name: 'idx_abonnement_paiements_internal_reference', columns: '(internal_reference)' },
+    { table: 'abonnement_paiements', name: 'idx_abonnement_paiements_status_id', columns: '(statut, id)' },
+    { table: 'abonnement_paiements', name: 'uk_abonnement_paiements_saas_attempt', columns: '(saas_payment_attempt_id)', unique: true },
     // Compteurs par statut (tableau de bord) + passage auto en "en_retard".
     { table: 'factures', name: 'idx_factures_user_type_statut', columns: '(user_id, type, statut)' },
     { table: 'factures', name: 'idx_factures_user_type_created_at', columns: '(user_id, type, created_at)' },
@@ -365,6 +400,34 @@ async function runMigrations(conn) {
     .filter(Boolean);
   for (const statement of accountingPurchasingStatements) {
     await conn.query(statement);
+  }
+
+  // v19 : historique des transitions comptables des factures. CREATE TABLE IF NOT EXISTS
+  // rend la reprise sûre pour les bases déjà migrées vers la version v20 ou inférieure.
+  const invoiceAccountingEventsPath = path.join(__dirname, '..', 'database', 'migrations', '011_comptabilite_contrepas_factures.sql');
+  const invoiceAccountingEventsSql = fs.readFileSync(invoiceAccountingEventsPath, 'utf8');
+  const invoiceAccountingEventsStatements = invoiceAccountingEventsSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of invoiceAccountingEventsStatements) {
+    await conn.query(statement);
+  }
+
+  // v22 : conserver l'identifiant de facture comme référence d'audit, sans FK
+  // vers factures. Une facture supprimée par une voie exceptionnelle ne doit pas
+  // effacer ses événements ; la FK user_id → users conserve la suppression complète
+  // et volontaire du tenant via ON DELETE CASCADE.
+  const [invoiceEventForeignKeys] = await conn.query(
+    `SELECT CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'pro_compta_facture_events'
+       AND CONSTRAINT_NAME = 'fk_pro_compta_facture_events_invoice'`
+  );
+  if (invoiceEventForeignKeys.length) {
+    await conn.query('ALTER TABLE pro_compta_facture_events DROP FOREIGN KEY fk_pro_compta_facture_events_invoice');
   }
 
   // v18 : 004 vient de créer pro_entrepots sur les nouvelles bases ; cet ajout conditionnel
@@ -461,6 +524,116 @@ async function runMigrations(conn) {
     .map(statement => statement.trim())
     .filter(Boolean);
   for (const statement of saasSubscriptionsStatements) {
+    await conn.query(statement);
+  }
+
+  // v27 : le lien reste nullable pour préserver toutes les tentatives historiques.
+  // La contrainte est créée après la table des tentatives SaaS (migration 010).
+  const [saasAttemptForeignKeys] = await conn.query(
+    `SELECT CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS
+     WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'abonnement_paiements'
+       AND CONSTRAINT_NAME = 'fk_abonnement_paiements_saas_attempt'`
+  );
+  if (!saasAttemptForeignKeys.length) {
+    await conn.query(
+      'ALTER TABLE abonnement_paiements ADD CONSTRAINT fk_abonnement_paiements_saas_attempt ' +
+      'FOREIGN KEY (saas_payment_attempt_id) REFERENCES saas_subscription_payment_attempts(id) ON DELETE SET NULL'
+    );
+  }
+
+
+  // v23 : la clé composée compte_id + user_id interdit une correspondance
+  // vers un compte comptable appartenant à une autre entreprise.
+  const [mappingAccountIndexRows] = await conn.query(
+    'SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?',
+    ['pro_compta_comptes', 'uk_pro_compta_compte_id_user']
+  );
+  if (Number(mappingAccountIndexRows[0].n) === 0) {
+    await conn.query('ALTER TABLE pro_compta_comptes ADD UNIQUE INDEX uk_pro_compta_compte_id_user (id, user_id)');
+  }
+
+  const accountingMappingsPath = path.join(__dirname, '..', 'database', 'migrations', '012_comptabilite_correspondances.sql');
+  const accountingMappingsSql = fs.readFileSync(accountingMappingsPath, 'utf8');
+  const accountingMappingsStatements = accountingMappingsSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of accountingMappingsStatements) {
+    await conn.query(statement);
+  }
+
+  // v24 : journal minimal de fréquentation ; aucune donnée métier n'est supprimée ni modifiée.
+  const analyticsPath = path.join(__dirname, '..', 'database', 'migrations', '013_sunupilot_analytics.sql');
+  const analyticsSql = fs.readFileSync(analyticsPath, 'utf8');
+  const analyticsStatements = analyticsSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of analyticsStatements) {
+    await conn.query(statement);
+  }
+
+  // v25 : reçus d'idempotence ; table nouvelle, aucune donnée existante modifiée.
+  const idempotencyPath = path.join(__dirname, '..', 'database', 'migrations', '014_idempotency_receipts.sql');
+  const idempotencySql = fs.readFileSync(idempotencyPath, 'utf8');
+  const idempotencyStatements = idempotencySql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of idempotencyStatements) {
+    await conn.query(statement);
+  }
+
+  // v26 : migration additive du registre d'audit ; aucune table ni preuve existante n'est supprimée.
+  const auditLedgerPath = path.join(__dirname, '..', 'database', 'migrations', '015_audit_ledger.sql');
+  const auditLedgerSql = fs.readFileSync(auditLedgerPath, 'utf8');
+  const auditLedgerStatements = auditLedgerSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of auditLedgerStatements) {
+    const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
+    if (triggerMatch) {
+      const [existingTriggers] = await conn.query(
+        'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1',
+        [triggerMatch[1]]
+      );
+      if (existingTriggers.length) continue;
+    }
+    await conn.query(statement);
+  }
+
+  // v29 : intégrité comptable (numérotation continue, clôture, contrepassation, immutabilité SQL). Additive.
+  const accountingIntegrityPath = path.join(__dirname, '..', 'database', 'migrations', '016_compta_integrite.sql');
+  const accountingIntegritySql = fs.readFileSync(accountingIntegrityPath, 'utf8');
+  const accountingIntegrityStatements = accountingIntegritySql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of accountingIntegrityStatements) {
+    const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
+    if (triggerMatch) {
+      const [existingTriggers] = await conn.query(
+        'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1',
+        [triggerMatch[1]]
+      );
+      if (existingTriggers.length) continue;
+    }
     await conn.query(statement);
   }
 
