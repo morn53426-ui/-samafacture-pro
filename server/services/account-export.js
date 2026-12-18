@@ -28,7 +28,8 @@ const TABLES_EXPORTEES = [
   parUtilisateur('pro_audit_events', 'tenant_id'),
   parUtilisateur('pro_company_groups', 'owner_user_id'),
   parUtilisateur('pro_company_group_companies', 'company_owner_id'),
-  parUtilisateur('pro_team_members', 'owner_user_id'),
+  // Inclure les appartenances détenues et celles de l'utilisateur membre dans son export.
+  { table: 'pro_team_members', sql: 'SELECT * FROM pro_team_members WHERE ? IN (owner_user_id, member_user_id)' },
   parParent('facture_lignes', 'factures', 'facture_id'),
   parParent('assistant_messages', 'assistant_conversations', 'conversation_id'),
   parParent('pro_company_group_invitations', 'pro_company_groups', 'group_id', 'owner_user_id'),
