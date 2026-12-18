@@ -43,8 +43,42 @@ async function nextNumero(conn, userId, type, year = new Date().getFullYear()) {
   return `${prefix}-${numeroYear}-${next}`;
 }
 
-function round2(n) {
-  return Math.round((n + Number.EPSILON) * 100) / 100;
+const MAX_INVOICE_PAYMENT_CENTS = 99999999999999n;
+
+// Convertit les montants décimaux en centimes sans arrondi binaire.
+// Le plafond correspond à DECIMAL(14,2) utilisé par les montants de facture/paiement.
+function decimalToCents(value) {
+  const raw = (typeof value === 'number' && Number.isFinite(value))
+    ? String(value)
+    : (typeof value === 'string' ? value.trim() : '');
+  if (!raw || raw.length > 80) return null;
+
+  const match = /^\+?(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw);
+  if (!match) return null;
+  const exponent = Number(match[3] || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 100) return null;
+
+  const fraction = match[2] || '';
+  const digits = BigInt((match[1] + fraction).replace(/^0+(?=\d)/, '') || '0');
+  const shift = fraction.length - exponent - 2;
+  let cents;
+
+  if (shift > 0) {
+    if (shift > 100) return 0n;
+    const divisor = 10n ** BigInt(shift);
+    const quotient = digits / divisor;
+    const remainder = digits % divisor;
+    cents = quotient + (remainder * 2n >= divisor ? 1n : 0n);
+  } else {
+    if (-shift > 100) return null;
+    cents = digits * (10n ** BigInt(-shift));
+  }
+
+  return cents <= MAX_INVOICE_PAYMENT_CENTS ? cents : null;
+}
+
+function centsToAmount(cents) {
+  return Number(cents) / 100;
 }
 
 /**
@@ -727,6 +761,17 @@ router.post('/', async (req, res, next) => {
         outcome: 'success',
         metadata: { numero, currency: documentCurrency, total, line_count: computedLignes.length }
       }, conn);
+    } else {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user.id),
+        eventType: 'quote.created',
+        category: 'billing',
+        entityType: 'quote',
+        entityId: factureId,
+        outcome: 'success',
+        metadata: { numero, currency: documentCurrency, total, line_count: computedLignes.length }
+      }, conn);
     }
 
     await conn.commit();
@@ -812,9 +857,12 @@ router.put('/:id/statut', async (req, res, next) => {
       return res.status(400).json({ error: 'Statut invalide.' });
     }
 
+    const existingPaidCents = decimalToCents(existing.montant_paye);
+    const existingTotalCents = decimalToCents(existing.total);
     if (statut === 'payee' &&
         (existing.type !== 'facture' ||
-         round2(Number(existing.montant_paye)) < round2(Number(existing.total)))) {
+         existingPaidCents === null || existingTotalCents === null ||
+         existingPaidCents < existingTotalCents)) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Impossible de marquer cette facture comme payée tant que son montant total n’a pas été encaissé et enregistré.',
@@ -846,6 +894,28 @@ router.put('/:id/statut', async (req, res, next) => {
         invoice: existing,
         transition: accountingTransition
       });
+    }
+
+    if (existing.statut !== statut) {
+      await appendAuditEvent({
+        tenantId: Number(req.tenantId),
+        actorUserId: Number(req.actorId || req.user?.id || req.tenantId),
+        eventType: 'invoice.status.updated',
+        category: 'billing',
+        severity: statut === 'annulee' ? 'medium' : 'info',
+        entityType: existing.type === 'devis' ? 'quote' : 'invoice',
+        entityId: existing.id,
+        outcome: 'success',
+        ipAddress: req.ip || null,
+        userAgent: req.get('user-agent') || null,
+        requestId: req.requestId || null,
+        metadata: {
+          document_type: existing.type,
+          previous_status: existing.statut,
+          new_status: statut,
+          accounting_transition: accountingTransition
+        }
+      }, conn);
     }
 
     await conn.commit();
@@ -931,10 +1001,33 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       'SELECT produit_id, quantite FROM facture_lignes WHERE facture_id = ? AND produit_id IS NOT NULL',
       [devis.id]
     );
+    const [[lineStats]] = await conn.query(
+      'SELECT COUNT(*) AS line_count FROM facture_lignes WHERE facture_id = ?',
+      [devis.id]
+    );
     await appliquerAjustementsStock(
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
     );
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'invoice.converted_from_quote',
+      category: 'billing',
+      entityType: 'invoice',
+      entityId: devis.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        invoice_number: numero,
+        source_document_type: 'devis',
+        currency: devis.devise,
+        total: Number(devis.total),
+        line_count: Number(lineStats.line_count)
+      }
+    }, conn);
 
     await conn.commit();
     const [rows] = await pool.query(
@@ -1029,6 +1122,25 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       await appliquerAjustementsStock(conn, req.tenantId, duplicatedWarehouseId,
         lignesSource.map(ligne => ({ produit_id: ligne.produit_id, delta: -Number(ligne.quantite) })));
     }
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: source.type === 'facture' ? 'invoice.duplicated' : 'quote.duplicated',
+      category: 'billing',
+      entityType: source.type === 'facture' ? 'invoice' : 'quote',
+      entityId: nouvelId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        source_document_id: Number(source.id),
+        document_type: source.type,
+        currency: source.devise || 'FCFA',
+        total: Number(source.total),
+        line_count: lignesSource.length
+      }
+    }, conn);
     await conn.commit();
 
     const [rows] = await pool.query(
@@ -1390,6 +1502,24 @@ router.delete('/:id', async (req, res, next) => {
     }
 
     await conn.query('DELETE FROM factures WHERE id = ? AND user_id = ?', [existing.id, req.tenantId]);
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user.id),
+      eventType: 'quote.deleted',
+      category: 'billing',
+      severity: 'medium',
+      entityType: 'quote',
+      entityId: existing.id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        deleted: true,
+        previous_status: existing.statut,
+        no_linked_history: true
+      }
+    }, conn);
     await conn.commit();
     res.json({ success: true });
   } catch (err) {
@@ -1432,6 +1562,7 @@ router.post('/:id/paiements', async (req, res, next) => {
   let conn;
   let idempotencyKey = null;
   let montantNum = null;
+  let montantCents = null;
   let methodeValidee = null;
   let referenceValidee = null;
 
@@ -1444,7 +1575,7 @@ router.post('/:id/paiements', async (req, res, next) => {
     }
 
     const sameRequest =
-      round2(Number(existingPayment.montant)) === montantNum &&
+      decimalToCents(existingPayment.montant) === montantCents &&
       existingPayment.methode === methodeValidee &&
       (existingPayment.reference ?? null) === (referenceValidee ?? null);
     if (!sameRequest) {
@@ -1469,11 +1600,11 @@ router.post('/:id/paiements', async (req, res, next) => {
     }
 
     const { montant, methode, reference } = req.body;
-    montantNum = round2(Number(montant));
+    montantCents = decimalToCents(montant);
+    montantNum = montantCents === null ? null : centsToAmount(montantCents);
     methodeValidee = typeof methode === 'string' ? methode.trim().slice(0, 50) : '';
     referenceValidee = optionalText(reference, 100);
-    if (!Number.isFinite(montantNum) || montantNum <= 0 ||
-        montantNum > 999999999999.99 || !methodeValidee) {
+    if (montantCents === null || montantCents <= 0n || !methodeValidee) {
       return res.status(400).json({ error: 'Montant positif (au centime) et méthode de paiement valides requis.' });
     }
 
@@ -1543,8 +1674,19 @@ router.post('/:id/paiements', async (req, res, next) => {
       });
     }
 
-    const resteAPayerAvant = round2(Number(facture.total) - Number(facture.montant_paye));
-    if (montantNum > resteAPayerAvant) {
+    const factureTotalCents = decimalToCents(facture.total);
+    const montantDejaPayeCents = decimalToCents(facture.montant_paye);
+    if (factureTotalCents === null || montantDejaPayeCents === null ||
+        montantDejaPayeCents > factureTotalCents) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Les montants enregistrés sur cette facture sont invalides. Aucun règlement n’a été ajouté.',
+        code: 'MONTANTS_FACTURE_INVALIDES'
+      });
+    }
+    const resteAPayerCents = factureTotalCents - montantDejaPayeCents;
+    const resteAPayerAvant = centsToAmount(resteAPayerCents);
+    if (montantCents > resteAPayerCents) {
       await conn.rollback();
       return res.status(400).json({
         error: `Le montant dépasse le solde restant dû (${formatAmountWithCurrency(resteAPayerAvant, facture.devise)}).`
@@ -1556,8 +1698,9 @@ router.post('/:id/paiements', async (req, res, next) => {
       [req.tenantId, facture.id, montantNum, methodeValidee, referenceValidee, idempotencyKey]
     );
 
-    const nouveauMontantPaye = round2(Number(facture.montant_paye) + montantNum);
-    const nouveauStatut = nouveauMontantPaye >= round2(Number(facture.total)) ? 'payee' : facture.statut;
+    const nouveauMontantPayeCents = montantDejaPayeCents + montantCents;
+    const nouveauMontantPaye = centsToAmount(nouveauMontantPayeCents);
+    const nouveauStatut = nouveauMontantPayeCents >= factureTotalCents ? 'payee' : facture.statut;
     await conn.query(
       'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
       [nouveauMontantPaye, nouveauStatut, facture.id, req.tenantId]

@@ -35,7 +35,7 @@ describe('Catalogue — distinction produit/service', () => {
   test('la migration attribue non_classe aux fiches historiques sans deviner leur nature', () => {
     assert.match(migration, /column: 'type_catalogue', definition: "VARCHAR\(20\) NOT NULL DEFAULT 'non_classe' AFTER nom"/);
     assert.match(schema, /type_catalogue VARCHAR\(20\) NOT NULL DEFAULT 'non_classe'/);
-    assert.match(migration, /CURRENT_SCHEMA_VERSION = 26/);
+    assert.match(migration, /CURRENT_SCHEMA_VERSION = 32/);
     assert.ok(migration.includes('012_comptabilite_correspondances.sql'));
     assert.doesNotMatch(migration, /UPDATE produits SET type_catalogue/);
   });
@@ -103,7 +103,7 @@ describe('Catalogue — distinction produit/service', () => {
   });
 
   test('les services ne sont pas proposés dans les achats ou mouvements de stock physiques', () => {
-    assert.match(purchasesPage, /products=\(results\[1\]\.produits\|\|\[\]\)\.filter\(p=>p\.type_catalogue !== 'service'\)/);
+    assert.match(purchasesPage, /products=\(results\[1\]\.produits\|\|\[\]\)\.filter\(p=>p\.type_catalogue\s*!==\s*'service'\)/);
     assert.match(professional, /COALESCE\(p\.type_catalogue, 'non_classe'\) <> 'service'/);
   });
 

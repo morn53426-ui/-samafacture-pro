@@ -3,15 +3,16 @@ const { decryptSecret } = require('../../utils/pro-webhooks');
 const { isEnterprisePlan } = require('../../utils/plans');
 const { localDateString } = require('../../utils/local-date');
 const { pool } = require('../../config/db');
+const { allocateEntryNumber, firstOpenDate, isoDay } = require('../../utils/accounting-integrity');
 const { optionalText, optionalIsoDate } = require('../../utils/optional-fields');
 
 const owner = (req) => Number(req.tenantId);
 const actor = (req) => Number(req.actorId || req.user.id);
 const idOk = (value) => /^\d+$/.test(String(value || '')) && Number(value) > 0;
 const money = (value) => {
-  const amount = Number(value);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 999999999999) return null;
-  return Math.round((amount + Number.EPSILON) * 100) / 100;
+  const cents = accountingAmountToCents(value);
+  if (cents === null || cents <= 0n) return null;
+  return Number(cents) / 100;
 };
 
 function paymentTreasuryAccount(method) {
@@ -20,6 +21,7 @@ function paymentTreasuryAccount(method) {
     .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .toLowerCase()
+    .replace(/_/g, ' ')
     .replace(/\s+/g, ' ');
   const bankMethods = new Set([
     'wave', 'orange money', 'paydunya', 'virement bancaire', 'virement',
@@ -402,21 +404,61 @@ async function requireExpenseCorrespondence(uid, category, conn = pool) {
   return requireAccountingCorrespondence(uid, 'depense', '__default__', conn);
 }
 
+const MAX_ACCOUNTING_CENTS = 99999999999900n;
+
+// Convertit une valeur décimale en unité mineure sans passer par l'arrondi
+// binaire de Number (ex. 1.005 doit devenir 101 centimes).
+function decimalToScaledInteger(value, scale = 2) {
+  const raw = value === undefined || value === null || value === ''
+    ? '0'
+    : (typeof value === 'number' && Number.isFinite(value))
+      ? String(value)
+      : (typeof value === 'string' ? value.trim() : '');
+  if (!raw || raw.length > 80) return null;
+
+  const match = /^\+?(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(raw);
+  if (!match) return null;
+  const exponent = Number(match[3] || 0);
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 100) return null;
+
+  const fraction = match[2] || '';
+  const digits = BigInt((match[1] + fraction).replace(/^0+(?=\d)/, '') || '0');
+  const shift = fraction.length - exponent - scale;
+  let result;
+
+  if (shift > 0) {
+    // Une valeur positive trop petite pour atteindre un demi-centime devient zéro.
+    if (shift > 100) return 0n;
+    const divisor = 10n ** BigInt(shift);
+    const quotient = digits / divisor;
+    const remainder = digits % divisor;
+    result = quotient + (remainder * 2n >= divisor ? 1n : 0n);
+  } else {
+    if (-shift > 100) return null;
+    result = digits * (10n ** BigInt(-shift));
+  }
+
+  return result <= MAX_ACCOUNTING_CENTS ? result : null;
+}
+
+function accountingAmountToCents(value) {
+  return decimalToScaledInteger(value, 2);
+}
+
 function amountToCents(value, field) {
-  const number = Number(value || 0);
-  if (!Number.isFinite(number) || number < 0 || number > 999999999999) {
+  const cents = accountingAmountToCents(value);
+  if (cents === null) {
     throw accountingMappingError('Montant invalide pour ' + field + '.', 'MONTANT_COMPTABLE_INVALIDE');
   }
-  return BigInt(Math.round(number * 100));
+  return cents;
 }
 
 function invoiceLineToCents(quantity, unitPrice) {
-  const qty = Number(quantity), price = Number(unitPrice);
-  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(price) || price < 0) {
+  const qtyHundredths = decimalToScaledInteger(quantity, 2);
+  const priceCents = decimalToScaledInteger(unitPrice, 2);
+  if (qtyHundredths === null || qtyHundredths <= 0n || priceCents === null) {
     throw accountingMappingError('Une ligne de facture possède une quantité ou un prix invalide.', 'LIGNE_FACTURE_INVALIDE');
   }
-  const qtyHundredths = BigInt(Math.round(qty * 100));
-  const priceCents = BigInt(Math.round(price * 100));
   return (qtyHundredths * priceCents + 50n) / 100n;
 }
 
@@ -596,6 +638,15 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
     await ensureAccountingDefaults(uid, conn);
     if (ownsConnection) await conn.beginTransaction();
 
+    // Sérialiser les écritures système avec la clôture de période : la route de
+    // clôture verrouille la même ligne users. Sans ce verrou, une écriture pouvait
+    // lire l'ancienne période pendant qu'une clôture concurrente était validée.
+    const [tenantRows] = await conn.query(
+      'SELECT id FROM users WHERE id = ? FOR UPDATE',
+      [uid]
+    );
+    if (!tenantRows.length) throw new Error('Entreprise introuvable pour la comptabilisation.');
+
     if (sourceType === 'facture') {
       // Verrou commun avec DELETE /factures/:id : aucun posting ne peut se créer
       // après une vérification d'absence d'historique suivie d'une suppression.
@@ -646,28 +697,47 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
     }
 
     const journal = await journalId(uid, journalCode, conn);
-    let debit = 0, credit = 0;
+    let debitCents = 0n, creditCents = 0n;
+    const normalizedLines = [];
     for (const line of lines) {
-      if (line.debit < 0 || line.credit < 0 || (line.debit > 0 && line.credit > 0) || (!line.debit && !line.credit)) {
+      const lineDebit = accountingAmountToCents(line.debit || 0);
+      const lineCredit = accountingAmountToCents(line.credit || 0);
+      if (lineDebit === null || lineCredit === null ||
+          (lineDebit > 0n && lineCredit > 0n) ||
+          (lineDebit === 0n && lineCredit === 0n)) {
         throw new Error('Ligne comptable invalide.');
       }
-      debit += line.debit;
-      credit += line.credit;
+      debitCents += lineDebit;
+      creditCents += lineCredit;
+      normalizedLines.push({
+        ...line,
+        debit: Number(lineDebit) / 100,
+        credit: Number(lineCredit) / 100
+      });
     }
-    debit = Math.round(debit * 100) / 100;
-    credit = Math.round(credit * 100) / 100;
-    if (Math.abs(debit - credit) > 0.01) throw new Error('Écriture déséquilibrée.');
+    if (debitCents > MAX_ACCOUNTING_CENTS || creditCents > MAX_ACCOUNTING_CENTS) {
+      throw accountingMappingError('Le total de l’écriture dépasse le plafond comptable autorisé.', 'MONTANT_COMPTABLE_INVALIDE');
+    }
+    if (debitCents !== creditCents) throw new Error('Écriture déséquilibrée.');
+    const debit = Number(debitCents) / 100;
+    const credit = Number(creditCents) / 100;
 
-    const numero = randomRef('ECR');
+    const entryDate = await firstOpenDate(conn, uid, date);
+    // Date décalée par la clôture : l'écriture garde la trace de la date d'opération d'origine.
+    const requestedDay = isoDay(date);
+    const entryLabel = entryDate !== requestedDay
+      ? (label.slice(0, 190) + ' [opération du ' + requestedDay + ', comptabilisée au premier jour ouvert]')
+      : label;
+    const numero = await allocateEntryNumber(conn, uid, journal, entryDate);
     const [entry] = await conn.query(
       "INSERT INTO pro_compta_ecritures (user_id, journal_id, numero, date_ecriture, reference, libelle, source_type, source_id, statut, total_debit, total_credit, acteur_user_id, validee_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'validee', ?, ?, ?, NOW())",
-      [uid, journal, numero, date, String(sourceId), label.slice(0,255), sourceType, sourceId, debit, credit, actorId]
+      [uid, journal, numero, entryDate, String(sourceId), entryLabel.slice(0,255), sourceType, sourceId, debit, credit, actorId]
     );
-    for (const line of lines) {
+    for (const line of normalizedLines) {
       const account = await accountId(uid, line.code, conn);
       await conn.query(
         'INSERT INTO pro_compta_lignes (user_id, ecriture_id, compte_id, libelle, debit, credit, tiers, facture_id, paiement_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [uid, entry.insertId, account, line.libelle || label, line.debit || 0, line.credit || 0, line.tiers || null, line.facture_id || null, line.paiement_id || null]
+        [uid, entry.insertId, account, line.libelle || label, line.debit, line.credit, line.tiers || null, line.facture_id || null, line.paiement_id || null]
       );
     }
     if (ownsConnection) await conn.commit();
@@ -698,6 +768,7 @@ function htmlEscape(value) {
 
 module.exports = {
   ACCOUNTING_SALE_MAPPING_KEYS,
+  accountingAmountToCents,
   actor,
   assertEnterpriseGroupOwner,
   audit,
