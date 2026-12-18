@@ -652,6 +652,99 @@ test('le relevé client exclut les remboursements liés à un paiement d’un au
 
 
 
+test('les permissions OHADA distinguent un membre lecture seule d’un comptable', async () => {
+  const headers = {
+    Authorization: 'Bearer ' + memberToken,
+    'X-SF-Company-Owner': String(ownerId)
+  };
+
+  const readonlyConfig = await request(app)
+    .get('/api/pro/accounting/config')
+    .set(headers);
+  assert.equal(readonlyConfig.status, 403,
+    'un membre lecture seule ne doit pas consulter la comptabilité OHADA');
+
+  for (const [label, path] of [
+    ['liste des écritures', '/api/pro/accounting/entries'],
+    ['balance générale', '/api/pro/accounting/trial-balance'],
+    ['évolution mensuelle', '/api/pro/accounting/evolution?from=2026-12-01&to=2026-12-31'],
+    ['grand livre', '/api/pro/accounting/ledger?compte_id=1'],
+    ['correspondances comptables', '/api/pro/accounting/mappings']
+  ]) {
+    const response = await request(app).get(path).set(headers);
+    assert.equal(response.status, 403,
+      'un membre lecture seule ne doit pas accéder à la ' + label);
+  }
+
+  const readonlyWrite = await request(app)
+    .post('/api/pro/accounting/entries')
+    .set(headers)
+    .send({});
+  assert.equal(readonlyWrite.status, 403,
+    'un membre lecture seule ne doit pas créer une écriture OHADA');
+
+  try {
+    await pool.query(
+      'UPDATE pro_team_members SET role = ?, permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ? AND active = 1',
+      ['comptable', 'null', ownerId, memberId]
+    );
+
+    const accountingConfig = await request(app)
+      .get('/api/pro/accounting/config')
+      .set(headers);
+    assert.equal(accountingConfig.status, 200, accountingConfig.text);
+
+    const accountIds = Object.fromEntries(
+      accountingConfig.body.comptes.map(account => [account.code, Number(account.id)])
+    );
+    const journal = accountingConfig.body.journaux.find(item => item.code === 'OD' && Number(item.actif) === 1);
+    assert.ok(journal, 'le comptable doit disposer du journal des opérations diverses');
+    assert.ok(accountIds['411'] && accountIds['701'], 'les comptes de test doivent être disponibles');
+
+    const createdEntry = await request(app)
+      .post('/api/pro/accounting/entries')
+      .set(headers)
+      .send({
+        journal_id: journal.id,
+        date_ecriture: '2026-12-16',
+        libelle: 'Écriture autorisée par le rôle comptable',
+        lignes: [
+          { compte_id: accountIds['411'], libelle: 'Débit client', debit: 125.75, credit: 0 },
+          { compte_id: accountIds['701'], libelle: 'Crédit vente', debit: 0, credit: 125.75 }
+        ]
+      });
+    assert.equal(createdEntry.status, 201, createdEntry.text);
+    assert.equal(Number(createdEntry.body.total_debit), 125.75);
+    assert.equal(Number(createdEntry.body.total_credit), 125.75);
+
+    const entryList = await request(app)
+      .get('/api/pro/accounting/entries')
+      .set(headers);
+    assert.equal(entryList.status, 200, entryList.text);
+    assert.ok(
+      entryList.body.ecritures.some(entry => Number(entry.id) === Number(createdEntry.body.id)),
+      'le comptable doit relire l’écriture qu’il vient de créer'
+    );
+
+    const accountingReadRoutes = [
+      ['/api/pro/accounting/mappings', 'correspondances'],
+      ['/api/pro/accounting/trial-balance', 'balance générale'],
+      ['/api/pro/accounting/evolution?from=2026-12-01&to=2026-12-31', 'évolution mensuelle'],
+      ['/api/pro/accounting/ledger?compte_id=' + accountIds['411'], 'grand livre']
+    ];
+    for (const [path, label] of accountingReadRoutes) {
+      const response = await request(app).get(path).set(headers);
+      assert.equal(response.status, 200, response.text,
+        'le rôle comptable doit pouvoir consulter la ' + label);
+    }
+  } finally {
+    await pool.query(
+      'UPDATE pro_team_members SET role = ?, permissions_json = ? WHERE owner_user_id = ? AND member_user_id = ? AND active = 1',
+      ['lecture_seule', JSON.stringify(['clients.read']), ownerId, memberId]
+    );
+  }
+});
+
 after(async () => {
   try {
     // Les lignes professionnelles B insérées dans les tests peuvent référencer des

@@ -1118,58 +1118,139 @@ router.put('/plan', requireAuth, async (req, res, next) => {
     const targetPlan = requestedPlan === 'gratuit' ? 'gratuit' : normalizeTrialPlan(requestedPlan);
     if (!targetPlan) return res.status(400).json({ error: 'Plan invalide.' });
 
-    const [[account]] = await pool.query(
-      `SELECT plan, trial_status, trial_ends_at,
-              CASE WHEN trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP() THEN 1 ELSE 0 END AS trial_active
-       FROM users WHERE id = ? LIMIT 1`,
-      [req.user.id]
-    );
-    if (!account) return res.status(404).json({ error: 'Utilisateur introuvable.' });
+    const result = await avecAuditAuthAtomique(req, async conn => {
+      const lireCompte = async () => {
+        const [rows] = await conn.query(
+          "SELECT plan, trial_plan, trial_status, trial_ends_at, " +
+          "CASE WHEN trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP() THEN 1 ELSE 0 END AS trial_active " +
+          "FROM users WHERE id = ? LIMIT 1 FOR UPDATE",
+          [req.user.id]
+        );
+        return rows[0] || null;
+      };
 
-    let result = { affectedRows: 0 };
-    if (account.trial_status === 'trialing' && Number(account.trial_active) === 1) {
-      // Rechoisir la formule déjà active est idempotent : cela ne doit pas être
-      // interprété comme une expiration si MySQL ne compte aucune ligne modifiée.
-      if (targetPlan === account.plan && targetPlan !== 'gratuit') {
-        result = { affectedRows: 0 };
-      } else if (targetPlan === 'gratuit') {
-        [result] = await pool.query(
-          `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-           WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()`,
-          [req.user.id]
-        );
+      let account = await lireCompte();
+      if (!account) return { httpStatus: 404, error: 'Utilisateur introuvable.' };
+
+      // Le middleware traite normalement l'expiration avant la route. Ce second
+      // contrôle, sous verrou et dans la même transaction, ferme la fenêtre de course.
+      if (account.trial_status === 'trialing' && Number(account.trial_active) !== 1) {
+        await expireTrialWithinTransaction(conn, req.user.id);
+        account = await lireCompte();
+        if (!account) return { httpStatus: 404, error: 'Utilisateur introuvable.' };
+      }
+
+      let changed = false;
+      let auditEvent = null;
+
+      if (account.trial_status === 'trialing' && Number(account.trial_active) === 1) {
+        if (targetPlan === 'gratuit') {
+          const [updated] = await conn.query(
+            "UPDATE users SET plan = 'gratuit', trial_status = 'expired' " +
+            "WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()",
+            [req.user.id]
+          );
+
+          if (updated.affectedRows === 1) {
+            changed = true;
+            auditEvent = {
+              eventType: 'subscription.trial_cancelled',
+              reason: 'user_opt_out',
+              previousPlan: account.plan,
+              nextPlan: 'gratuit',
+              trialStatusAfter: 'expired'
+            };
+          } else {
+            await expireTrialWithinTransaction(conn, req.user.id);
+          }
+        } else if (targetPlan !== account.plan) {
+          const [updated] = await conn.query(
+            "UPDATE users SET plan = ?, trial_plan = ? " +
+            "WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()",
+            [targetPlan, targetPlan, req.user.id]
+          );
+
+          if (updated.affectedRows !== 1) {
+            await expireTrialWithinTransaction(conn, req.user.id);
+            return {
+              httpStatus: 403,
+              error: 'Votre période d’essai est terminée. Votre compte est repassé sur le plan Gratuit.',
+              code: 'ESSAI_EXPIRE'
+            };
+          }
+
+          changed = true;
+          auditEvent = {
+            eventType: 'subscription.trial_plan_changed',
+            reason: 'trial_plan_selection',
+            previousPlan: account.plan,
+            nextPlan: targetPlan,
+            trialStatusAfter: 'trialing'
+          };
+        }
       } else {
-        [result] = await pool.query(
-          `UPDATE users SET plan = ?, trial_plan = ?
-           WHERE id = ? AND trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()`,
-          [targetPlan, targetPlan, req.user.id]
-        );
+        if (targetPlan !== 'gratuit') {
+          return {
+            httpStatus: 403,
+            error: 'Un plan payant ne peut être activé qu’après confirmation du paiement par le prestataire.',
+            code: 'PAIEMENT_REQUIS'
+          };
+        }
+
+        if (account.plan !== 'gratuit') {
+          const [updated] = await conn.query(
+            "UPDATE users SET plan = 'gratuit' WHERE id = ? AND plan <> 'gratuit'",
+            [req.user.id]
+          );
+          if (updated.affectedRows === 1) {
+            changed = true;
+            auditEvent = {
+              eventType: 'subscription.plan_changed',
+              reason: 'user_downgrade_to_free',
+              previousPlan: account.plan,
+              nextPlan: 'gratuit',
+              trialStatusAfter: account.trial_status
+            };
+          }
+        }
       }
-      if (targetPlan !== account.plan && !result.affectedRows) {
-        await pool.query(
-          `UPDATE users SET plan = 'gratuit', trial_status = 'expired'
-           WHERE id = ? AND trial_status = 'trialing' AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())`,
-          [req.user.id]
-        );
-        return res.status(403).json({ error: 'Votre période d’essai est terminée. Votre compte est repassé sur le plan Gratuit.', code: 'ESSAI_EXPIRE' });
-      }
-    } else {
-      if (targetPlan !== 'gratuit') {
-        return res.status(403).json({
-          error: 'Un plan payant ne peut être activé qu’après confirmation du paiement par le prestataire.',
-          code: 'PAIEMENT_REQUIS'
-        });
-      }
-      [result] = await pool.query(
-        "UPDATE users SET plan = 'gratuit' WHERE id = ? AND plan <> 'gratuit'",
-        [req.user.id]
-      );
+
+      const [rows] = await conn.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
+      if (!rows.length) return { httpStatus: 404, error: 'Utilisateur introuvable.' };
+
+      return { httpStatus: 200, user: rows[0], changed, auditEvent };
+    }, result => {
+      if (!result.auditEvent) return null;
+      return {
+        tenantId: Number(req.user.id),
+        actorUserId: Number(req.user.id),
+        actorKind: 'user',
+        eventType: result.auditEvent.eventType,
+        category: 'billing',
+        severity: 'info',
+        entityType: 'subscription_plan',
+        entityId: String(req.user.id),
+        outcome: 'success',
+        metadata: {
+          previous_plan: result.auditEvent.previousPlan,
+          new_plan: result.auditEvent.nextPlan,
+          reason: result.auditEvent.reason,
+          trial_status_after: result.auditEvent.trialStatusAfter
+        }
+      };
+    });
+
+    if (result.httpStatus !== 200) {
+      return res.status(result.httpStatus).json({
+        error: result.error,
+        ...(result.code ? { code: result.code } : {})
+      });
     }
-    const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
-    if (!rows.length) return res.status(404).json({ error: 'Utilisateur introuvable.' });
-    res.json({ user: sanitizeUser(rows[0]), changed: Boolean(result && result.affectedRows > 0) });
+
+    res.json({ user: sanitizeUser(result.user), changed: result.changed });
   } catch (err) { next(err); }
 });
+
 
 // Met à jour la photo de profil (image encodée en base64, ou null pour la retirer).
 /**
