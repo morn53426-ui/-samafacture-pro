@@ -9,17 +9,16 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'samafacture-backup-test-
 process.env.BACKUP_DIR = path.join(tempRoot, 'backups');
 
 const { pool, setupTestDatabase, teardownTestEnvironment } = require('./setup');
-const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR } = require('../config/backup');
+const { executerSauvegardeQuotidienne, effectuerSauvegarde, BACKUP_DIR, resolveMysqldumpInvocation } = require('../config/backup');
 const { preparerFluxGzip } = require('../restore-backup');
 
-const fakeDump = path.join(tempRoot, 'fake-mysqldump.sh');
+const fakeDump = path.join(tempRoot, process.platform === 'win32' ? 'fake-mysqldump.cmd' : 'fake-mysqldump.sh');
 
 function ecrireFauxDump(exitCode, delaySeconds = 0) {
-  fs.writeFileSync(
-    fakeDump,
-    `#!/bin/sh\nif [ ${delaySeconds} -gt 0 ]; then sleep ${delaySeconds}; fi\nprintf 'CREATE TABLE backup_test_fixture (id INT);\\n'\nexit ${exitCode}\n`,
-    { mode: 0o700 }
-  );
+  const script = process.platform === 'win32'
+    ? `@echo off\r\n${delaySeconds > 0 ? `powershell -NoProfile -Command "Start-Sleep -Seconds ${delaySeconds}"\r\n` : ''}echo CREATE TABLE backup_test_fixture (id INT);\r\nexit /b ${exitCode}\r\n`
+    : `#!/bin/sh\nif [ ${delaySeconds} -gt 0 ]; then sleep ${delaySeconds}; fi\nprintf 'CREATE TABLE backup_test_fixture (id INT);\\n'\nexit ${exitCode}\n`;
+  fs.writeFileSync(fakeDump, script, { mode: 0o700 });
   fs.chmodSync(fakeDump, 0o700);
 }
 
@@ -32,6 +31,29 @@ describe('Sauvegardes automatiques', () => {
   after(async () => {
     await teardownTestEnvironment();
     fs.rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  test('prépare les wrappers mysqldump Windows avec shell et chemin cité', () => {
+    assert.deepEqual(
+      resolveMysqldumpInvocation('C:\\Program Files\\MySQL\\mysqldump.cmd', 'win32'),
+      { file: '"C:\\Program Files\\MySQL\\mysqldump.cmd"', shell: true }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('"C:\\Program Files\\MySQL\\mysqldump.BAT"', 'win32'),
+      { file: '"C:\\Program Files\\MySQL\\mysqldump.BAT"', shell: true }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('C:\\Program Files\\MySQL\\mysqldump.exe', 'win32'),
+      { file: 'C:\\Program Files\\MySQL\\mysqldump.exe', shell: false }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('/usr/bin/mysqldump', 'linux'),
+      { file: '/usr/bin/mysqldump', shell: false }
+    );
+    assert.deepEqual(
+      resolveMysqldumpInvocation('mysqldump.cmd', 'linux'),
+      { file: 'mysqldump.cmd', shell: false }
+    );
   });
 
   test('protège le répertoire et les fichiers de sauvegarde par des permissions privées', async (t) => {

@@ -30,6 +30,7 @@ const { startEmailOutboxWorker } = require('./email-outbox');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./swagger');
 const authRoutes = require('./routes/auth');
+const compteRoutes = require('./routes/compte');
 const clientsRoutes = require('./routes/clients');
 const produitsRoutes = require('./routes/produits');
 const facturesRoutes = require('./routes/factures');
@@ -41,6 +42,7 @@ const publicRoutes = require('./routes/public');
 const abonnementRoutes = require('./routes/abonnement');
 const assistantRoutes = require('./routes/assistant');
 const professionnelRoutes = require('./routes/professionnel');
+const auditEventsRoutes = require('./routes/audit-events');
 const publicApiRoutes = require('./routes/public-api');
 const paymentWebhooksRoutes = require('./routes/payment-webhooks');
 const customerPortalRoutes = require('./routes/portal');
@@ -110,6 +112,13 @@ app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  // Les réponses d'authentification contiennent un jeton dans le corps JSON
+  // (compatibilité mobile) et posent le cookie de session : elles ne doivent
+  // jamais être conservées par un navigateur, un proxy ou un cache disque.
+  if (req.path === '/api/auth' || req.path.startsWith('/api/auth/')) {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+  }
   // Content-Security-Policy — voir AUDIT_PRODUCTION.md §2.4 et SECURITY_REPORT.md pour le détail
   // des choix ci-dessous. Autorise explicitement les 3 origines externes réellement chargées par
   // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
@@ -246,7 +255,10 @@ const apiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de requêtes. Veuillez ralentir.' },
-  skip: (req) => req.path === '/health' || req.originalUrl === '/api/health',
+  // Les callbacks des prestataires ont leur propre quota ci-dessous : ils ne doivent
+  // pas partager le quota utilisateur/IP de l'API générale.
+  skip: (req) => req.path === '/health' || req.originalUrl === '/api/health'
+    || req.originalUrl.startsWith('/api/payment-webhooks'),
   // Compte par utilisateur authentifié (identifiant du jeton) plutôt que par adresse IP quand
   // un jeton valide est présent — voir AMELIORATIONS_SCALABILITE.md §7. Avec un comptage par IP,
   // toute une équipe derrière la même connexion (bureau, NAT partagé — un cas courant pour une
@@ -263,7 +275,7 @@ const apiLimiter = rateLimit({
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (token) {
       try {
-        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
         return `user:${payload.id}`;
       } catch {
         // Jeton absent/invalide/expiré : repli sur l'IP, comme avant ce changement.
@@ -276,6 +288,7 @@ app.use('/api/', apiLimiter);
 
 // API
 app.use('/api/auth', authRoutes);
+app.use('/api/compte', compteRoutes);
 app.use('/api/clients', clientsRoutes);
 app.use('/api/produits', produitsRoutes);
 app.use('/api/factures', facturesRoutes);
@@ -286,10 +299,18 @@ app.use('/api/factures-recurrentes', facturesRecurrentesRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/abonnement', abonnementRoutes);
 app.use('/api/assistant', assistantRoutes);
+app.use('/api/pro', auditEventsRoutes);
 app.use('/api/pro', professionnelRoutes);
 app.use('/api/v1', publicApiRoutes);
 // Prestataire callbacks : signature/hash contrôlés dans chaque endpoint avant tout mouvement financier.
-app.use('/api/payment-webhooks', paymentWebhooksRoutes);
+const paymentWebhookLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de callbacks de paiement. Veuillez réessayer plus tard.' }
+});
+app.use('/api/payment-webhooks', paymentWebhookLimiter, paymentWebhooksRoutes);
 app.use('/api/portal', customerPortalRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/admin', adminRoutes);
@@ -401,7 +422,15 @@ app.use(express.static(PUBLIC_DIR, {
       res.setHeader('Cache-Control', 'no-cache, must-revalidate');
       return;
     }
-    if (/\.(?:css|js|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/.test(lower)) {
+    // CSS/JS : pas de nom de fichier hashé aujourd'hui, donc `max-age=86400`
+    // pouvait servir un ancien style pendant 24 h — y compris au service worker
+    // qui précache le shell. On revalide systématiquement (ETag → 304 si
+    // inchangé) jusqu'à ce que les assets soient versionnés par leur nom.
+    if (/\.(?:css|js)$/.test(lower)) {
+      res.setHeader('Cache-Control', 'no-cache');
+      return;
+    }
+    if (/\.(?:png|jpe?g|gif|webp|svg|ico|woff2?|ttf|otf)$/.test(lower)) {
       res.setHeader('Cache-Control', process.env.NODE_ENV === 'production'
         ? 'public, max-age=86400'
         : 'no-cache');

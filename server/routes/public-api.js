@@ -1,10 +1,12 @@
 const express = require('express');
 const crypto = require('crypto');
 const { pool } = require('../config/db');
+const { appendAuditEvent } = require('../utils/audit-ledger');
 const { computeTotals, insererLignesFacture, ajusterStockFacture } = require('./factures');
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
+const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 
 const router = express.Router();
 
@@ -141,6 +143,13 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       await conn.rollback();
       return res.status(401).json({ error: 'Compte associé à la clé API introuvable.' });
     }
+    // Même verrou de produit que DELETE /produits : préserver l'historique si
+    // la facture gagne la course, ou détacher la ligne si la suppression gagne.
+    const lockedProductIds = await lockTenantProductIds(
+      conn, uid, totals.computedLignes.map(line => line.produit_id)
+    );
+    detachMissingProductIds(totals.computedLignes, lockedProductIds);
+
     companyCurrency = String(lockedCompany.devise || 'FCFA').toUpperCase();
     if (!hasExplicitEmissionDate) {
       dateEmission = localDateString(lockedCompany.fuseau_horaire || 'Africa/Dakar');
@@ -152,6 +161,27 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await ajusterStockFacture(conn, result.insertId, uid, -1);
+    await appendAuditEvent({
+      tenantId: Number(uid),
+      actorUserId: null,
+      actorKind: 'system',
+      eventType: 'invoice.created',
+      category: 'billing',
+      entityType: 'invoice',
+      entityId: result.insertId,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        origin: 'public_api',
+        integration_id: Number(req.apiKeyId),
+        invoice_number: numero,
+        currency: companyCurrency,
+        total: Number(totals.total),
+        line_count: totals.computedLignes.length
+      }
+    }, conn);
     await conn.commit();
     await queueWebhookEvent(uid, 'invoice.created', { invoice_id: result.insertId, numero, total: totals.total }).catch(e => console.warn('Webhook queue failed:', e.message));
     res.status(201).json({ facture: { id: result.insertId, numero, total: totals.total, devise: companyCurrency, statut: 'en_attente' } });

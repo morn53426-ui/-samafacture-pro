@@ -7,10 +7,10 @@ const browserGlobals = Object.fromEntries([
   'ResizeObserver', 'SamaTheme', 'SVGElement', 'TextDecoder', 'TextEncoder',
   'URL', 'URLSearchParams', 'XMLHttpRequest', 'XMLSerializer',
   'addEventListener', 'alert', 'atob', 'btoa', 'cancelAnimationFrame',
-  'clearTimeout', 'closeWorkspaceNotifications', 'confirm', 'console',
+  'clearInterval', 'clearTimeout', 'closeWorkspaceNotifications', 'confirm', 'console',
   'crypto', 'clearWorkspaceNotifications', 'devicePixelRatio', 'document',
   'escapeHtml', 'fetch', 'getComputedStyle', 'getSelection', 'history',
-  'initials', 'innerHeight', 'innerWidth', 'localStorage', 'location',
+  'indexedDB', 'initials', 'innerHeight', 'innerWidth', 'localStorage', 'location',
   'matchMedia', 'navigator', 'performance', 'prompt', 'pushWorkspaceNotification',
   'requestAnimationFrame', 'requestIdleCallback', 'sessionStorage', 'setInterval',
   'setTimeout', 'showToast', 'toggleWorkspaceNotifications', 'window'
@@ -52,7 +52,7 @@ export default [
     rules: correctnessRules
   },
   {
-    files: ['public/js/sidebar.js', 'public/js/workspace-modals.js', 'public/js/admin.js', 'public/js/visitor-analytics.js', 'public/js/theme.js'],
+    files: ['public/js/api.js', 'public/js/sidebar.js', 'public/js/workspace-modals.js', 'public/js/admin.js', 'public/js/visitor-analytics.js', 'public/js/theme.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'script',
@@ -130,6 +130,65 @@ export default [
   },
   {
     files: ['server/tests/facture-pdf.test.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: { ...nodeGlobals, ...browserGlobals }
+    },
+    rules: correctnessRules
+  },
+
+  // --- Couverture élargie (audit du 4 décembre 2026) ---
+  // Le serveur d'exécution est désormais linté en entier, avec no-undef :
+  // une variable mal orthographiée doit être détectée avant la production.
+  {
+    files: ['server/**/*.js'],
+    ignores: ['server/tests/**', 'server/node_modules/**'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: {
+        ...nodeGlobals,
+        AbortController: 'readonly',
+        AbortSignal: 'readonly',
+        TextDecoder: 'readonly',
+        TextEncoder: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+        fetch: 'readonly',
+        structuredClone: 'readonly'
+      }
+    },
+    rules: correctnessRules
+  },
+
+  // Les tests et les scripts navigateur gardent les règles de correction
+  // (clés dupliquées, code mort, expressions constantes...) mais désactivent
+  // no-undef : ils utilisent des globals fournis par d'autres scripts de page
+  // (fonctions inline, bibliothèques CDN) qu'ESLint ne peut pas résoudre
+  // fichier par fichier sans maintenir une liste qui devient vite obsolète.
+  {
+    files: ['server/tests/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'commonjs',
+      globals: { ...nodeGlobals, ...browserGlobals }
+    },
+    rules: { ...correctnessRules, 'no-undef': 'off' }
+  },
+  {
+    files: ['public/js/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'script',
+      globals: browserGlobals
+    },
+    rules: { ...correctnessRules, 'no-undef': 'off' }
+  },
+  // pdf.js exécute une partie de son code dans le navigateur Puppeteer :
+  // les globales DOM y sont légitimes même si le fichier tourne sous Node.
+  {
+    files: ['server/utils/pdf.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'commonjs',

@@ -29,13 +29,15 @@ function decryptSecret(value) {
   return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
 }
 
-async function queueWebhookEvent(userId, eventName, payload) {
-  const [hooks] = await pool.query('SELECT id, evenements_json FROM pro_webhooks WHERE user_id = ? AND actif = 1', [userId]);
+async function queueWebhookEvent(userId, eventName, payload, database = pool) {
+  // Une connexion fournie par la route permet d'inscrire l'événement dans
+  // la même transaction que la création métier et son reçu d'idempotence.
+  const [hooks] = await database.query('SELECT id, evenements_json FROM pro_webhooks WHERE user_id = ? AND actif = 1', [userId]);
   for (const hook of hooks) {
     let events = [];
     try { events = Array.isArray(hook.evenements_json) ? hook.evenements_json : JSON.parse(hook.evenements_json || '[]'); } catch (_) {}
     if (!events.includes(eventName)) continue;
-    await pool.query(
+    await database.query(
       'INSERT INTO pro_webhook_deliveries (user_id, webhook_id, evenement, payload_json, prochaine_tentative) VALUES (?, ?, ?, ?, NOW())',
       [userId, hook.id, eventName, JSON.stringify(payload)]
     );

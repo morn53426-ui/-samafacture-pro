@@ -5,6 +5,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const { pipeline } = require('stream/promises');
 const { pool } = require('./db');
+const { buildMysqlCliSecurityArgs } = require('./mysql-security-options');
 const { captureException } = require('./monitoring');
 
 const BACKUP_DIR = process.env.BACKUP_DIR
@@ -32,11 +33,25 @@ function isBackupEnabled() {
   return process.env.BACKUP_ENABLED !== 'false';
 }
 
+function resolveMysqldumpInvocation(bin, platform = process.platform) {
+  const configuredPath = String(bin || '');
+  const executablePath = configuredPath.startsWith('"') && configuredPath.endsWith('"')
+    ? configuredPath.slice(1, -1)
+    : configuredPath;
+  const shell = platform === 'win32' && /\.(?:cmd|bat)$/i.test(executablePath);
+
+  return {
+    file: shell ? '"' + executablePath + '"' : executablePath,
+    shell
+  };
+}
+
 /** Lance mysqldump et vérifie à la fois la fermeture du processus et celle du flux gzip.
  * Un fichier gzip partiel ne doit jamais être considéré comme une sauvegarde réussie. */
 async function runMysqldump(outputPath, encryptionKey = null) {
   const bin = process.env.MYSQLDUMP_PATH || 'mysqldump';
   const args = [
+    ...buildMysqlCliSecurityArgs(),
     `--host=${process.env.DB_HOST || 'localhost'}`,
     `--port=${process.env.DB_PORT || 3306}`,
     `--user=${process.env.DB_USER || 'root'}`,
@@ -50,7 +65,14 @@ async function runMysqldump(outputPath, encryptionKey = null) {
     process.env.DB_NAME || 'samafacture'
   ];
   const env = { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD || '' };
-  const dump = spawn(bin, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Sous Windows, les wrappers .cmd/.bat doivent être lancés via un shell.
+  // MYSQLDUMP_PATH est une configuration opérateur, pas une entrée HTTP.
+  const invocation = resolveMysqldumpInvocation(bin);
+  const dump = spawn(invocation.file, args, {
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: invocation.shell
+  });
   let stderr = '';
   dump.stderr.on('data', (chunk) => {
     if (stderr.length < 8192) stderr += chunk.toString().slice(0, 8192 - stderr.length);
@@ -225,5 +247,6 @@ module.exports = {
   startBackupScheduler,
   effectuerSauvegarde,
   executerSauvegardeQuotidienne,
-  BACKUP_DIR
+  BACKUP_DIR,
+  resolveMysqldumpInvocation
 };

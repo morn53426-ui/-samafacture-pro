@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const mysql = require('mysql2/promise');
+const { buildMysqlSecurityOptions } = require('../config/mysql-security-options');
 
 const enabled = process.env.RUN_REAL_RESTORE_SMOKE === 'true';
 const tempRoot = path.join(os.tmpdir(), 'samafacture-restore-roundtrip-' + crypto.randomUUID());
@@ -22,6 +23,7 @@ test('sauvegarde chiffrée et restauration complète via les vrais clients MySQL
   const keys = ['DB_NAME', 'DB_USER', 'DB_PASSWORD', 'BACKUP_DIR', 'BACKUP_ENCRYPTION_KEY', 'MYSQLDUMP_PATH', 'MYSQL_PATH'];
   const original = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   const connection = await mysql.createConnection({
+    ...buildMysqlSecurityOptions(),
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT || 3306),
     user: process.env.DB_USER || 'root',
