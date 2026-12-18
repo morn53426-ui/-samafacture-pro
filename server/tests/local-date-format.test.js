@@ -80,7 +80,7 @@ test('le PDF utilise le profil API pour les dates et montants même sans sf_user
   };
   assert.equal(formatDate('2026-11-16', profil), '11/16/2026');
   assert.equal(formatDate('2026-11-16 23:30:00', profil), '11/17/2026');
-  assert.equal(formatMontant(1234.5, profil.devise, profil), '1,234.5 USD');
+  assert.equal(formatMontant(1234.5, profil.devise, profil), '1,234.50 USD');
 });
 
 test('la date par défaut des formulaires suit le fuseau de l’entreprise', () => {

@@ -28,7 +28,7 @@ async function createDocument(token, clientId, type, devise='FCFA') {
     .send({
       client_id: clientId, type, devise,
       date_emission: '2026-11-12',
-      date_validite: type === 'devis' ? '2026-12-15' : undefined,
+      date_validite: type === 'devis' ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10) : undefined,
       lignes: [{ designation: 'Prestation test', quantite: 1, prix_unitaire: 12000, tva: 18 }]
     });
   assert.equal(r.status, 201, r.text);
