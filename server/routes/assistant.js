@@ -423,7 +423,7 @@ router.post('/message', assistantLimiter, async (req, res, next) => {
       "INSERT INTO assistant_messages (conversation_id, role, contenu) VALUES (?, 'assistant', ?)",
       [conversationId, reponseTexte]
     );
-    await pool.query('UPDATE assistant_conversations SET updated_at = NOW() WHERE id = ?', [conversationId]);
+    await pool.query('UPDATE assistant_conversations SET updated_at = NOW() WHERE id = ? AND user_id = ?', [conversationId, req.tenantId]);
 
     res.json({ conversation_id: conversationId, reponse: reponseTexte });
   } catch (err) {

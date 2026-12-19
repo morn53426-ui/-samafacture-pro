@@ -784,7 +784,7 @@ router.post('/', async (req, res, next) => {
     // Réutiliser la connexion déjà acquise jusqu'au finally : si 10 requêtes concurrentes
     // gardent chacune une connexion du pool puis en redemandent une pour ce SELECT, le pool
     // (10 connexions par défaut) est entièrement occupé et toutes les réponses se bloquent.
-    const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ?', [factureId]);
+    const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ?', [factureId, req.tenantId]);
     res.status(201).json({ facture: factureRows[0] });
     if (docType === 'facture') {
       queueWebhookEvent(req.tenantId, 'invoice.created', { invoice_id: factureId, numero, total }).catch(err => console.warn('Webhook invoice.created ignoré :', err.message));

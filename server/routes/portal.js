@@ -32,7 +32,7 @@ router.get('/', async (req, res, next) => {
   try {
     const access = await accessForToken(req.get('X-SF-Portal-Token'));
     if (!access) return res.status(404).json({ error: 'Ce lien client est invalide, expiré ou révoqué.' });
-    await pool.query('UPDATE pro_customer_portal_access SET last_access_at = NOW() WHERE id = ?', [access.access_id]);
+    await pool.query('UPDATE pro_customer_portal_access SET last_access_at = NOW() WHERE id = ? AND user_id = ?', [access.access_id, access.user_id]);
 
     const [documents] = await pool.query(
       `SELECT f.id, f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,

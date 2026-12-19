@@ -644,7 +644,7 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actor
     }, conn);
     await conn.commit();
     transactionCommitted = true;
-    const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ?', [factureId]);
+    const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ?', [factureId, userId]);
     return factureRows[0];
   } catch (err) {
     if (!transactionCommitted) await conn.rollback();
