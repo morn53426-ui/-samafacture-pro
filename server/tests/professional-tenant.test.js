@@ -593,8 +593,11 @@ test('les espaces entreprise isolent les clients, les factures et les permission
 });
 
 test('les routes publiques et l’assistant excluent les relations inter-entreprises', async () => {
+  // Même avec un jeton privé valide, la facture rattachée à un client d'une autre entreprise reste invisible.
+  const { issueInvoiceAccess } = require('../services/invoice-access');
+  const foreignAccess = await issueInvoiceAccess({ factureId: foreignInvoiceId, userId: memberId });
   const publicInvoice = await request(app)
-    .get('/api/public/consulter/' + foreignInvoiceId + '/' + foreignInvoiceVerificationCode);
+    .get('/api/public/consulter/' + foreignInvoiceId + '/' + foreignAccess.token);
   assert.equal(publicInvoice.status, 404,
     'la consultation publique ne doit pas révéler le client rattaché à une autre entreprise');
 

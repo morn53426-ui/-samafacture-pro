@@ -7,7 +7,7 @@ const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardown
 // schéma que les autres fichiers d'intégration : nécessite une vraie base MySQL, donc non
 // exécuté dans cet environnement — à lancer avec `npm test`.
 describe('Phase 4 — API publiques : plus de fuite de données internes', () => {
-  let userId, token, clientId, factureId, factureCode, devisId, devisCode;
+  let userId, token, clientId, factureId, factureCode, devisId, devisCode, factureToken, devisToken;
   const email = emailDeTest('phase4');
 
   before(async () => {
@@ -48,6 +48,13 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
     devisId = devis.body.facture.id;
     devisCode = devis.body.facture.verification_code;
     await pool.query('UPDATE factures SET devise = ? WHERE id = ?', ['USD', devisId]);
+
+    // Consultation détaillée : jeton privé distinct du code du QR code.
+    const accesFacture = await request(app).post(`/api/factures/${factureId}/acces-public`).set('Authorization', `Bearer ${token}`).send({});
+    assert.equal(accesFacture.status, 201, accesFacture.text);
+    factureToken = new URL(accesFacture.body.url).searchParams.get('code');
+    const accesDevis = await request(app).post(`/api/factures/${devisId}/acces-public`).set('Authorization', `Bearer ${token}`).send({});
+    devisToken = new URL(accesDevis.body.url).searchParams.get('code');
   });
 
   after(async () => {
@@ -89,7 +96,7 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
   });
 
   test('GET /public/consulter/:id/:code ne renvoie plus verification_code, user_id ni client_id', async () => {
-    const res = await request(app).get(`/api/public/consulter/${factureId}/${factureCode}`);
+    const res = await request(app).get(`/api/public/consulter/${factureId}/${factureToken}`);
     assert.equal(res.status, 200);
     assert.equal(res.body.facture.verification_code, undefined, 'verification_code ne doit plus apparaître dans la réponse publique');
     assert.equal(res.body.facture.user_id, undefined);
@@ -109,7 +116,7 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
   });
 
   test('la consultation publique d’un devis expose sa validité et sa devise', async () => {
-    const res = await request(app).get(`/api/public/consulter/${devisId}/${devisCode}`);
+    const res = await request(app).get(`/api/public/consulter/${devisId}/${devisToken}`);
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.facture.type, 'devis');
     assert.equal(String(res.body.facture.date_validite).slice(0, 10), '2026-12-31');

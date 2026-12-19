@@ -19,6 +19,7 @@ const { appendAuditEvent } = require('../utils/audit-ledger');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
+const { issueInvoiceAccess, revokeInvoiceAccess, buildConsultationUrl } = require('../services/invoice-access');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
 
@@ -1234,7 +1235,7 @@ router.get('/:id/pdf', async (req, res, next) => {
 });
 
 // Envoie la facture/le devis par email au client, avec un lien de consultation en ligne
-// (lecture seule, sans compte requis) réutilisant le code de vérification du QR code.
+// (lecture seule, sans compte requis) fondé sur un jeton privé, distinct du code du QR code.
 /**
  * @openapi
  * /factures/{id}/envoyer:
@@ -1279,12 +1280,9 @@ async function envoyerFactureParEmail(factureId, userId, baseUrl, destinataireFo
   const destinataire = destinataireForce || facture.client_email;
   if (!destinataire) throw new Error("Aucune adresse email pour ce client.");
 
-  if (!facture.verification_code) {
-    facture.verification_code = crypto.randomBytes(5).toString('hex');
-    await pool.query('UPDATE factures SET verification_code = ? WHERE id = ? AND user_id = ?', [facture.verification_code, facture.id, userId]);
-  }
-
-  const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${facture.verification_code}`;
+  // Lien privé de consultation : jeton dédié (distinct du code du QR), expirable et révocable.
+  const access = await issueInvoiceAccess({ factureId: facture.id, userId });
+  const consultUrl = buildConsultationUrl(baseUrl, facture.id, access.token);
   const emetteur = facture.entreprise_nom || facture.user_nom;
   const isDevis = facture.type === 'devis';
   const label = isDevis ? 'devis' : 'facture';
@@ -1384,13 +1382,9 @@ router.post('/:id/relancer', async (req, res, next) => {
     if (!destinataire) return res.status(400).json({ error: "Aucune adresse email pour ce client." });
     if (!isSmtpConfigured()) return res.status(503).json({ error: 'SMTP non configuré : email non envoyé.' });
 
-    if (!facture.verification_code) {
-      facture.verification_code = crypto.randomBytes(5).toString('hex');
-      await pool.query('UPDATE factures SET verification_code = ? WHERE id = ? AND user_id = ?', [facture.verification_code, facture.id, req.tenantId]);
-    }
-
     const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-    const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${facture.verification_code}`;
+    const access = await issueInvoiceAccess({ factureId: facture.id, userId: req.tenantId });
+    const consultUrl = buildConsultationUrl(baseUrl, facture.id, access.token);
     const emetteur = facture.entreprise_nom || facture.user_nom;
     const resteAPayer = Number(facture.total) - Number(facture.montant_paye);
     const resteAPayerFormate = formatAmountWithCurrency(resteAPayer, facture.devise);
@@ -1423,6 +1417,55 @@ router.post('/:id/relancer', async (req, res, next) => {
     next(err);
   }
 });
+
+// Lien privé de consultation détaillée (partage volontaire par le propriétaire, ex. WhatsApp).
+// Le jeton n'est affiché qu'une fois ; il expire et peut être révoqué à tout moment.
+/**
+ * @openapi
+ * /factures/{id}/acces-public:
+ *   post:
+ *     summary: Génère un lien privé, expirable et révocable de consultation détaillée du document
+ *     tags: [Factures]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       201: { description: "Lien généré (le jeton n'est jamais réaffiché).", content: { application/json: { schema: { type: object, properties: { url: { type: string }, expires_at: { type: string } } } } } }
+ *       404: { description: "Document introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *   delete:
+ *     summary: Révoque tous les liens privés actifs de consultation du document
+ *     tags: [Factures]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200: { description: "Liens révoqués.", content: { application/json: { schema: { type: object, properties: { revoked: { type: integer } } } } } }
+ *       404: { description: "Document introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
+router.post('/:id/acces-public', async (req, res, next) => {
+  try {
+    const [[facture]] = await pool.query('SELECT id FROM factures WHERE id = ? AND user_id = ?', [req.params.id, req.tenantId]);
+    if (!facture) return res.status(404).json({ error: 'Document introuvable.' });
+    const access = await issueInvoiceAccess({ factureId: facture.id, userId: req.tenantId });
+    const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
+    res.set('Cache-Control', 'no-store');
+    res.status(201).json({ url: buildConsultationUrl(baseUrl, facture.id, access.token), expires_at: access.expiresAt });
+  } catch (err) { next(err); }
+});
+
+router.delete('/:id/acces-public', async (req, res, next) => {
+  try {
+    const [[facture]] = await pool.query('SELECT id FROM factures WHERE id = ? AND user_id = ?', [req.params.id, req.tenantId]);
+    if (!facture) return res.status(404).json({ error: 'Document introuvable.' });
+    const revoked = await revokeInvoiceAccess({ factureId: facture.id, userId: req.tenantId });
+    res.json({ revoked });
+  } catch (err) { next(err); }
+});
+
 
 /**
  * @openapi

@@ -125,11 +125,18 @@ describe('Factures : calcul et numérotation', () => {
     assert.ok(detail.body.verify_url.includes('verifier.html?id=' + invoiceId + '&code=' + verificationCode),
       'le lien QR doit continuer à porter le code de vérification');
 
+    const access = await request(app)
+      .post('/api/factures/' + invoiceId + '/acces-public')
+      .set('Authorization', 'Bearer ' + token)
+      .send({});
+    assert.equal(access.status, 201, access.text);
+    const privateToken = new URL(access.body.url).searchParams.get('code');
+    assert.notEqual(privateToken, verificationCode, 'le jeton privé doit différer du code du QR code');
     const publicConsultation = await request(app)
-      .get('/api/public/consulter/' + invoiceId + '/' + verificationCode);
+      .get('/api/public/consulter/' + invoiceId + '/' + privateToken);
     assert.equal(publicConsultation.status, 200, publicConsultation.text);
     assert.equal(Object.hasOwn(publicConsultation.body.facture, 'verification_code'), false,
-      'la réponse publique ne doit pas révéler le code qui protège la consultation');
+      'la réponse publique ne doit pas révéler le code du QR code');
   });
 
   test('la liste et le détail fournissent le pays de l’entreprise pour adresser WhatsApp', async () => {

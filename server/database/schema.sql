@@ -134,6 +134,24 @@ CREATE TABLE IF NOT EXISTS factures (
   UNIQUE KEY uk_factures_user_idempotency (user_id, idempotency_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Jetons privés de consultation détaillée d'une facture (distincts du code public du QR code).
+-- Seule l'empreinte SHA-256 du jeton est conservée ; expiration et révocation obligatoires.
+CREATE TABLE IF NOT EXISTS facture_acces_publics (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  facture_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  expires_at DATETIME NOT NULL,
+  revoked_at DATETIME NULL,
+  last_used_at DATETIME NULL,
+  use_count INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_facture_acces_token (token_hash),
+  KEY idx_facture_acces_facture (facture_id, user_id),
+  CONSTRAINT fk_facture_acces_facture FOREIGN KEY (facture_id) REFERENCES factures(id) ON DELETE CASCADE,
+  CONSTRAINT fk_facture_acces_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ---------------------------------------------------------------------------
 -- Lignes de facture / devis
 -- ---------------------------------------------------------------------------

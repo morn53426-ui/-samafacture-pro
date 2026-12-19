@@ -19,14 +19,18 @@
     const doc = documentData || {};
     const opts = options || {};
     const id = String(doc.id || '');
-    const code = String(doc.verification_code || '');
     if (!/^\d+$/.test(id)) throw new Error('Document invalide pour le partage.');
-    if (!/^[a-f0-9]{10,64}$/i.test(code)) throw new Error('Lien sécurisé indisponible. Ouvrez le document puis réessayez.');
-
-    const baseUrl = opts.baseUrl || (root.location && root.location.href) || 'https://example.com/';
-    const consultationUrl = new URL('consulter.html', baseUrl);
-    consultationUrl.searchParams.set('id', id);
-    consultationUrl.searchParams.set('code', code);
+    // Le lien partagé est un lien privé émis par le serveur (jeton dédié, expirable, révocable).
+    // Le code court du QR code ne doit jamais être réutilisé pour la consultation détaillée.
+    let consultationUrl;
+    try {
+      consultationUrl = new URL(String(opts.consultationUrl || ''));
+    } catch (_) {
+      throw new Error('Lien sécurisé indisponible. Ouvrez le document puis réessayez.');
+    }
+    if (!/^[a-f0-9]{64}$/i.test(consultationUrl.searchParams.get('code') || '')) {
+      throw new Error('Lien sécurisé indisponible. Ouvrez le document puis réessayez.');
+    }
 
     const typeLabel = doc.type === 'devis' ? 'devis' : 'facture';
     const client = String(doc.client_nom || '').trim();
@@ -70,21 +74,25 @@
       let doc = documentData;
       if (!doc || !doc.id) throw new Error('Document introuvable.');
 
-      // Les documents anciens peuvent ne pas encore avoir de code de consultation.
-      // Le détail le crée à la demande ; ouvrir la fenêtre pendant le clic évite son blocage.
-      if (!doc.verification_code) {
-        popup = root.open('about:blank', '_blank');
+      // Ouvrir la fenêtre pendant le clic évite son blocage par le navigateur,
+      // le temps que le serveur émette le lien privé.
+      popup = root.open('about:blank', '_blank');
+      const access = await root.Api.post('/factures/' + encodeURIComponent(doc.id) + '/acces-public', {});
+      if (!access || !access.url) throw new Error('Impossible de préparer le lien sécurisé.');
+      if (!doc.client_telephone || !doc.client_nom) {
         const detail = await root.Api.get('/factures/' + encodeURIComponent(doc.id));
-        if (!detail || !detail.facture) throw new Error('Impossible de préparer le lien sécurisé.');
-        doc = Object.assign({}, detail.facture, {
-          client_telephone: detail.facture.client_telephone || doc.client_telephone || '',
-          client_nom: detail.facture.client_nom || doc.client_nom || ''
-        });
+        if (detail && detail.facture) {
+          doc = Object.assign({}, doc, {
+            client_telephone: doc.client_telephone || detail.facture.client_telephone || '',
+            client_nom: doc.client_nom || detail.facture.client_nom || ''
+          });
+        }
       }
 
       const user = root.Api && typeof root.Api.currentUser === 'function' ? root.Api.currentUser() || {} : {};
       const share = construireLienWhatsApp(doc, {
         baseUrl: root.location.href,
+        consultationUrl: access.url,
         entreprise: user.entreprise_nom || user.nom || ''
       });
 

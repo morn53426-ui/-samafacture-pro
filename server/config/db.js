@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 32;
+const CURRENT_SCHEMA_VERSION = 33;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -191,6 +191,24 @@ async function runMigrations(conn) {
   // v30 : date de fermeture de compte, nullable ; les comptes existants restent ouverts.
   // v31 : vérification d'adresse email (date, empreinte et expiration du jeton), nullable ; aucun compte existant n'est bloqué.
   // v32 : double authentification TOTP des administrateurs plateforme (secret chiffré), nullable ; aucun compte existant modifié.
+  // v33 : jetons privés de consultation détaillée des factures (empreinte seule, expiration, révocation) ; table additive, aucun code QR existant modifié.
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS facture_acces_publics (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      facture_id INT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      token_hash CHAR(64) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      revoked_at DATETIME NULL,
+      last_used_at DATETIME NULL,
+      use_count INT UNSIGNED NOT NULL DEFAULT 0,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_facture_acces_token (token_hash),
+      KEY idx_facture_acces_facture (facture_id, user_id),
+      CONSTRAINT fk_facture_acces_facture FOREIGN KEY (facture_id) REFERENCES factures(id) ON DELETE CASCADE,
+      CONSTRAINT fk_facture_acces_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
