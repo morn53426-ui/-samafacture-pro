@@ -9,6 +9,10 @@ const page = fs.readFileSync(
   path.join(__dirname, '..', '..', 'public', 'professionnel.html'),
   'utf8'
 );
+const api = fs.readFileSync(
+  path.join(__dirname, '..', '..', 'public', 'js', 'api.js'),
+  'utf8'
+);
 
 test('l’espace professionnel utilise le nouveau registre d’audit avec filtres et pagination', () => {
   for (const id of [
@@ -43,8 +47,11 @@ test('l’espace professionnel utilise le nouveau registre d’audit avec filtre
     'la page ne doit plus consommer l’ancien endpoint limité de l’audit');
   assert.match(page, /can\('audit\.export'\)/);
   assert.match(page, /audit-events\/export\.'/);
-  assert.match(page, /Authorization: 'Bearer ' \+ Api\.token\(\)/);
-  assert.match(page, /X-SF-Company-Owner/);
+  assert.match(page, /Api\.requestRaw\('\/pro\/audit-events\/export\.'/);
+  assert.match(api, /authHeaders\(extra = \{\}\)/);
+  assert.match(api, /'X-SF-Company-Owner'/);
+  assert.doesNotMatch(page, /Authorization: 'Bearer ' \+ Api\.token\(\)/,
+    'l’export du registre doit passer par le transport authentifié centralisé');
 });
 
 test('les événements du registre sont échappés avant insertion dans le DOM', () => {
