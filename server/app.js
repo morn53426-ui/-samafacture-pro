@@ -17,7 +17,6 @@ const compression = require('compression');
 const morgan = require('morgan');
 const { sanitizeRequestTargetForLog, sanitizeReferrerForLog, sanitizeErrorForLog } = require('./utils/log-sanitizer');
 const rateLimit = require('express-rate-limit');
-const jwt = require('jsonwebtoken');
 const path = require('path');
 const http = require('http');
 const cluster = require('cluster');
@@ -51,6 +50,7 @@ const adminRoutes = require('./routes/admin');
 const { startScheduler } = require('./config/scheduler');
 const { startBackupScheduler } = require('./config/backup');
 const { getRuntimeConfig, validateProductionConfig } = require('./config/runtime');
+const { sessionUserId } = require('./utils/session-identity');
 const crypto = require('crypto');
 
 validateProductionConfig();
@@ -269,19 +269,12 @@ const apiLimiter = rateLimit({
   // Vérification complète du jeton (jwt.verify), pas un simple décodage : un jeton signé avec
   // une clé différente ou modifié serait sinon un moyen facile d'épuiser le quota d'un autre
   // utilisateur (il suffirait de connaître/deviner son identifiant numérique et de le placer
-  // dans un jeton non vérifié) plutôt que le sien propre.
+  // dans un jeton non vérifié) plutôt que le sien propre. Le helper reconnaît aussi le cookie
+  // de session HttpOnly vérifié, pour que la future voie web sans Bearer local garde un quota
+  // par utilisateur derrière une IP partagée (NAT d'entreprise).
   keyGenerator: (req) => {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (token) {
-      try {
-        const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-        return `user:${payload.id}`;
-      } catch {
-        // Jeton absent/invalide/expiré : repli sur l'IP, comme avant ce changement.
-      }
-    }
-    return req.ip;
+    const userId = sessionUserId(req);
+    return userId ? `user:${userId}` : req.ip;
   }
 });
 app.use('/api/', apiLimiter);
