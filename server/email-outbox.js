@@ -199,6 +199,22 @@ async function markEmailSent(job) {
   );
 }
 
+/**
+ * Alerte opérateur après échec définitif (toutes les tentatives épuisées). Aucun contenu ni
+ * destinataire n'est journalisé : seulement le type d'entité, son identifiant et un code d'erreur.
+ */
+async function alerterEchecDefinitif(job, code) {
+  const detail = `type=${job.entity_type} entité=${job.entity_id} outbox=${job.id} code=${code}`;
+  console.error(`🚨 Email définitivement en échec après ${MAX_ATTEMPTS} tentatives : ${detail}`);
+  try { require('./config/monitoring').captureException(new Error(`Email outbox en échec définitif (${detail})`)); } catch (_) {}
+  const to = process.env.OPS_ALERT_EMAIL;
+  if (!to) return;
+  try {
+    const { sendMail, isSmtpConfigured } = require('./config/mailer');
+    if (isSmtpConfigured()) await sendMail({ to, subject: '[SunuPilot] Email définitivement non livré', text: `Un email de la file d'envoi a échoué après toutes les tentatives.\n${detail}` });
+  } catch (_) { /* l'alerte ne doit jamais faire échouer le traitement de la file */ }
+}
+
 async function markEmailFailure(job, error) {
   const code = safeErrorCode(error);
   const terminal = Number(job.tentatives) >= MAX_ATTEMPTS;
@@ -210,6 +226,7 @@ async function markEmailFailure(job, error) {
        WHERE id = ? AND statut = 'processing' AND lock_token = ?`,
       [code, job.id, job.lockToken]
     );
+    await alerterEchecDefinitif(job, code);
     return { failed: true, retried: false, code };
   }
 

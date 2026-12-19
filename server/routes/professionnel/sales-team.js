@@ -12,7 +12,7 @@ const { sendMail } = require('../../config/mailer');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../../services/invoice-checkout-lifecycle');
 const { reconcileInvoiceCheckoutsForInvoice } = require('../payment-webhooks');
 const { resolveInvoiceStatus } = require('../../services/invoice-status');
-const { addAmounts, subtractAmountsFloor } = require('../../utils/money-cents');
+const { addAmounts, subtractAmountsFloor, sumAmounts, multiplyAmounts, toCents, fromCents } = require('../../utils/money-cents');
 const {
   actor,
   audit,
@@ -55,11 +55,16 @@ router.post('/orders', async (req, res, next) => {
       if (!designation || !Number.isFinite(quantite) || quantite <= 0 || !Number.isFinite(prix) || prix < 0) {
         return res.status(400).json({ error: 'Chaque ligne doit avoir une désignation, une quantité positive et un prix valide.' });
       }
-      const ligneTotal = Math.round(quantite * prix * 100) / 100;
-      total += ligneTotal;
+      let ligneTotal;
+      try {
+        // Arithmétique en centimes entiers : pas d'écart d'arrondi flottant.
+        ligneTotal = multiplyAmounts(String(line.quantite).trim(), String(line.prix_unitaire).trim());
+        total = addAmounts(total, ligneTotal);
+      } catch (_) {
+        return res.status(400).json({ error: 'Chaque ligne doit avoir une désignation, une quantité positive (6 décimales maximum) et un prix valide.' });
+      }
       normalized.push({ designation, quantite, prix_unitaire: prix, total: ligneTotal, produit_id: idOk(line.produit_id) ? Number(line.produit_id) : null });
     }
-    total = Math.round(total * 100) / 100;
 
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -617,10 +622,12 @@ router.get('/clients/:id/statement', async (req, res, next) => {
       "SELECT r.id, r.paiement_id, r.montant, r.motif, r.reference_prestataire, r.traite_le, f.numero FROM pro_refund_requests r JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id JOIN factures f ON f.id = p.facture_id AND f.user_id = p.user_id WHERE r.user_id = ? AND f.user_id = ? AND r.statut = 'rembourse' AND f.client_id = ? AND f.type = 'facture' ORDER BY r.traite_le DESC",
       [uid, uid, clientId]
     );
-    const totalFacture = factures.filter(f => f.type === 'facture' && f.statut !== 'annulee').reduce((s, f) => s + Number(f.total), 0);
-    const totalPaye = paiements.reduce((s, p) => s + Number(p.montant), 0);
-    const totalRembourse = remboursements.reduce((s, r) => s + Number(r.montant), 0);
-    res.json({ client, factures, paiements, remboursements, total_paye: totalPaye, total_rembourse: totalRembourse, solde: Math.round((totalFacture - totalPaye + totalRembourse) * 100) / 100 });
+    const totalFacture = sumAmounts(factures.filter(f => f.type === 'facture' && f.statut !== 'annulee').map(f => f.total));
+    const totalPaye = sumAmounts(paiements.map(p => p.montant));
+    const totalRembourse = sumAmounts(remboursements.map(r => r.montant));
+    // Solde en centimes : facturé - payé + remboursé (peut être négatif en cas de trop-perçu).
+    const soldeCents = toCents(totalFacture) - toCents(totalPaye) + toCents(totalRembourse);
+    res.json({ client, factures, paiements, remboursements, total_paye: totalPaye, total_rembourse: totalRembourse, solde: fromCents(soldeCents) });
   } catch (err) { next(err); }
 });
 

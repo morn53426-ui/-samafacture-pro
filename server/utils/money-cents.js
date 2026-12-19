@@ -54,4 +54,37 @@ function subtractAmountsFloor(a, b) {
   return fromCents(result < 0n ? 0n : result);
 }
 
-module.exports = { MAX_CENTS, toCents, fromCents, requireCents, addAmounts, subtractAmountsFloor };
+/** Somme d'une liste de montants (centimes entiers), résultat à deux décimales. */
+function sumAmounts(values) {
+  let total = 0n;
+  for (const value of values) total += requireCents(value);
+  return fromCents(total);
+}
+
+/**
+ * quantité × prix unitaire, arrondi au centime (demi vers le haut) en arithmétique entière.
+ * Quantité et prix acceptent jusqu'à 6 décimales ; seul le résultat est arrondi.
+ */
+function multiplyAmounts(quantite, prix) {
+  const parse = (value) => {
+    const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(String(value).trim());
+    if (!m) return null;
+    return BigInt(m[1] + (m[2] || '').padEnd(6, '0'));
+  };
+  const q = parse(quantite);
+  const p = parse(prix);
+  if (q === null) throw new Error('Quantité invalide.');
+  if (p === null) throw new Error('Prix invalide.');
+  // q et p sont mis à l'échelle 1e6 : le produit est à l'échelle 1e12, le centime à 1e10.
+  const product = q * p * 100n;
+  const divisor = 10n ** 12n;
+  const quotient = product / divisor;
+  const remainder = product % divisor;
+  const result = quotient + (remainder * 2n >= divisor ? 1n : 0n);
+  if (result > MAX_CENTS) throw new Error('Montant trop élevé.');
+  return fromCents(result);
+}
+
+module.exports = {
+  sumAmounts,
+  multiplyAmounts, MAX_CENTS, toCents, fromCents, requireCents, addAmounts, subtractAmountsFloor };
