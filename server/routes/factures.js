@@ -79,10 +79,6 @@ function decimalToCents(value) {
   return cents <= MAX_INVOICE_PAYMENT_CENTS ? cents : null;
 }
 
-function centsToAmount(cents) {
-  return Number(cents) / 100;
-}
-
 /**
  * Insère toutes les lignes d'une facture/devis en UNE seule requête (multi-row INSERT) plutôt
  * qu'une requête par ligne — voir AMELIORATIONS_SCALABILITE.md. Sur une facture de 20 lignes,
