@@ -1,7 +1,7 @@
 # Revue de la PR — Correctifs d’audit approfondi
 
 **Branche :** `fix/audit-approfondi-security-reliability`
-**SHA poussé :** `4b289cd24516f34889e21183c4f71d9a34eb65fb`
+**SHA poussé :** `982a8e5dea5bc9c8dd0b9774aa33b642adb80cfd`
 **Base :** `main` @ `13782b340b87a8420ed84f4507f7bd0256a01c23`
 **PR :** brouillon, à ouvrir depuis https://github.com/morn53426-ui/-samafacture-pro/pull/new/fix/audit-approfondi-security-reliability?base=main
 
@@ -24,7 +24,7 @@ Elle traite en priorité :
 - la centralisation des en-têtes d’auth (phase A de la migration cookie) sans changement de comportement ;
 - la supervision du worker PDF et des brouillons de pages légales.
 
-Preuves locales sur le HEAD `4b289cd2` : 277 tests réussis, 4 ignorés sous Windows, 0 échec. Détail dans `docs/AUDIT_FIXES_2026-12-19.md`.
+Preuves locales sur le HEAD applicatif `0e907782` (avant les 3 commits de documentation de PR) : 277 tests réussis, 4 ignorés sous Windows, 0 échec. Détail dans `docs/AUDIT_FIXES_2026-12-19.md`.
 
 Merci de vérifier en priorité les points de la checklist `docs/PR_REVIEW_CHECKLIST.md`. Merci de ne pas approuver ni fusionner avant la validation explicite du propriétaire.
 ```
@@ -132,7 +132,7 @@ Vérifications statiques : `node --check` sur les fichiers JS modifiés et `git 
 
 ## 5. Décision
 
-- [ ] CI verte sur `4b289cd2`
+- [ ] CI verte sur `982a8e5dea5bc9c8dd0b9774aa33b642adb80cfd`
 - [ ] Revue des permissions terminée
 - [ ] Validation juridique obtenue
 - [ ] Exploitation : S3/restauration et Docker vérifiés
