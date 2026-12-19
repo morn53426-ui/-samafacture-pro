@@ -12,6 +12,7 @@ const { sendMail } = require('../../config/mailer');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../../services/invoice-checkout-lifecycle');
 const { reconcileInvoiceCheckoutsForInvoice } = require('../payment-webhooks');
 const {
+  accountingAmountToCents,
   actor,
   audit,
   clientOwned,
@@ -295,8 +296,17 @@ router.post('/credit-notes', async (req, res, next) => {
       });
     }
     const [[sum]] = await conn.query("SELECT COALESCE(SUM(montant),0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'", [uid, invoiceId]);
-    const available = Number(invoice.total) - Number(sum.total || 0);
-    if (amount > available + 0.001) {
+    const totalCents = accountingAmountToCents(invoice.total);
+    const issuedCents = accountingAmountToCents(sum.total || 0);
+    const amountCents = accountingAmountToCents(amount);
+    if (totalCents === null || issuedCents === null || amountCents === null) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Les montants enregistrés sur cette facture sont invalides. Aucun avoir n’a été créé.',
+        code: 'MONTANTS_FACTURE_INVALIDES'
+      });
+    }
+    if (amountCents > totalCents - issuedCents) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant de cet avoir dépasse le montant encore disponible sur la facture.' });
     }
@@ -475,8 +485,19 @@ router.post('/deposits', async (req, res, next) => {
       "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut != 'annule'",
       [uid, invoiceId]
     );
-    const available = Number(invoice.total) - Number(invoice.montant_paye) - Number(sum.total || 0);
-    if (amount > available + 0.001) {
+    const totalCents = accountingAmountToCents(invoice.total);
+    const paidCents = accountingAmountToCents(invoice.montant_paye);
+    const reservedCents = accountingAmountToCents(sum.total || 0);
+    const amountCents = accountingAmountToCents(amount);
+    if (totalCents === null || paidCents === null || reservedCents === null || amountCents === null) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Les montants enregistrés sur cette facture sont invalides. Aucun acompte n’a été créé.',
+        code: 'MONTANTS_FACTURE_INVALIDES'
+      });
+    }
+    const availableCents = totalCents - paidCents - reservedCents;
+    if (amountCents > availableCents) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant dépasse le solde qui peut encore être demandé en acompte.' });
     }
@@ -557,14 +578,29 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
         code: 'AVOIR_EN_ATTENTE'
       });
     }
-    const remaining = Math.max(0, Number(invoice.total) - Number(invoice.montant_paye));
-    if (Number(deposit.montant) > remaining + 0.001) { await conn.rollback(); return res.status(409).json({ error: 'Le solde de la facture est devenu inférieur au montant de cet acompte.' }); }
+    const totalCents = accountingAmountToCents(invoice.total);
+    const paidBeforeCents = accountingAmountToCents(invoice.montant_paye);
+    const depositCents = accountingAmountToCents(deposit.montant);
+    if (totalCents === null || paidBeforeCents === null || depositCents === null || depositCents <= 0n) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Les montants enregistrés sur cet acompte ou cette facture sont invalides.',
+        code: 'MONTANTS_FACTURE_INVALIDES'
+      });
+    }
+    const remainingCents = totalCents > paidBeforeCents ? totalCents - paidBeforeCents : 0n;
+    if (depositCents > remainingCents) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Le solde de la facture est devenu inférieur au montant de cet acompte.' });
+    }
+    const depositAmount = Number(depositCents) / 100;
+    const paidCents = paidBeforeCents + depositCents;
+    const paid = Number(paidCents) / 100;
+    const status = paidCents >= totalCents ? 'payee' : invoice.statut;
     const [paymentResult] = await conn.query(
       'INSERT INTO paiements (user_id, facture_id, montant, methode, reference) VALUES (?, ?, ?, ?, ?)',
-      [uid, invoice.id, deposit.montant, methode, reference || ('ACOMPTE-' + deposit.numero)]
+      [uid, invoice.id, depositAmount, methode, reference || ('ACOMPTE-' + deposit.numero)]
     );
-    const paid = Number(invoice.montant_paye) + Number(deposit.montant);
-    const status = paid >= Number(invoice.total) ? 'payee' : invoice.statut;
     await conn.query('UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?', [paid, status, invoice.id, uid]);
     await conn.query("UPDATE pro_acomptes SET statut = 'encaisse', methode = ?, reference_paiement = ?, encaisse_le = NOW() WHERE id = ? AND user_id = ?", [methode, reference, deposit.id, uid]);
     await appendAuditEvent({
@@ -582,14 +618,15 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
       metadata: {
         invoice_id: Number(invoice.id),
         payment_id: Number(paymentResult.insertId),
-        amount: Number(deposit.montant),
+        amount: depositAmount,
         currency: String(invoice.devise || 'FCFA').toUpperCase()
       }
     }, conn);
     await conn.commit();
-    await audit(req, 'acompte.encaisse', 'acompte', deposit.id, { facture_id: invoice.id, montant: deposit.montant, methode });
-    queueWebhookEvent(uid, 'payment.received', { invoice_id: invoice.id, montant: Number(deposit.montant), methode, type: 'acompte' }).catch(err => console.warn('Webhook acompte ignoré :', err.message));
-    res.json({ success: true, facture_id: invoice.id, montant_encaisse: Number(deposit.montant), solde_restant: Math.max(0, Number(invoice.total) - paid) });
+    await audit(req, 'acompte.encaisse', 'acompte', deposit.id, { facture_id: invoice.id, montant: depositAmount, methode });
+    queueWebhookEvent(uid, 'payment.received', { invoice_id: invoice.id, montant: depositAmount, methode, type: 'acompte' }).catch(err => console.warn('Webhook acompte ignoré :', err.message));
+    const remainingAfter = totalCents > paidCents ? Number(totalCents - paidCents) / 100 : 0;
+    res.json({ success: true, facture_id: invoice.id, montant_encaisse: depositAmount, solde_restant: remainingAfter });
   } catch (err) {
     try { await conn.rollback(); } catch (_) {}
     next(err);
@@ -677,7 +714,17 @@ router.post('/payments/:id/refunds', async (req, res, next) => {
     const payment = rows[0];
     if (!payment) { await conn.rollback(); return res.status(404).json({ error: 'Paiement introuvable.' }); }
     const [[sum]] = await conn.query("SELECT COALESCE(SUM(montant),0) AS total FROM pro_refund_requests WHERE user_id = ? AND paiement_id = ? AND statut IN ('a_traiter','approuve','rembourse')", [uid, payment.id]);
-    if (amount > Number(payment.montant) - Number(sum.total || 0) + 0.001) {
+    const paymentCents = accountingAmountToCents(payment.montant);
+    const requestedCents = accountingAmountToCents(sum.total || 0);
+    const amountCents = accountingAmountToCents(amount);
+    if (paymentCents === null || requestedCents === null || amountCents === null) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Les montants enregistrés sur ce paiement sont invalides. Aucune demande n’a été créée.',
+        code: 'MONTANTS_PAIEMENT_INVALIDES'
+      });
+    }
+    if (requestedCents + amountCents > paymentCents) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant dépasse le paiement non remboursé.' });
     }
@@ -804,7 +851,17 @@ router.put('/refunds/:id/status', async (req, res, next) => {
         [payment.facture_id, owner(req)]
       );
       const invoice = invoiceRows[0];
-      if (!invoice || Number(invoice.montant_paye) + 0.001 < Number(refund.montant)) {
+      const paidCents = invoice ? accountingAmountToCents(invoice.montant_paye) : null;
+      const totalCents = invoice ? accountingAmountToCents(invoice.total) : null;
+      const refundCents = accountingAmountToCents(refund.montant);
+      if (!invoice || paidCents === null || totalCents === null || refundCents === null || refundCents <= 0n) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Les montants enregistrés sur ce remboursement ou cette facture sont invalides.',
+          code: 'MONTANTS_REMBOURSEMENT_INVALIDES'
+        });
+      }
+      if (paidCents < refundCents) {
         await conn.rollback();
         return res.status(409).json({ error: 'Le montant remboursé dépasse les encaissements encore comptabilisés sur la facture.' });
       }
@@ -816,7 +873,8 @@ router.put('/refunds/:id/status', async (req, res, next) => {
           code: 'CHECKOUT_DEJA_ACTIF'
         });
       }
-      const remainingPaid = Math.max(0, Number(invoice.montant_paye) - Number(refund.montant));
+      const remainingPaidCents = paidCents > refundCents ? paidCents - refundCents : 0n;
+      const remainingPaid = Number(remainingPaidCents) / 100;
       const [accountRows] = await conn.query(
         'SELECT fuseau_horaire FROM users WHERE id = ? LIMIT 1',
         [owner(req)]
@@ -827,7 +885,7 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       await postRefundAccountingEntry(conn, owner(req), actor(req), payment, invoice, refund, today);
       const newInvoiceStatus = invoice.statut === 'annulee'
         ? 'annulee'
-        : (remainingPaid + 0.001 >= Number(invoice.total)
+        : (remainingPaidCents >= totalCents
           ? 'payee'
           : (invoice.date_echeance && String(invoice.date_echeance) < today ? 'en_retard' : 'en_attente'));
       await conn.query(
@@ -891,8 +949,18 @@ router.post('/payment-links', async (req, res, next) => {
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
     const invoice = invoiceRows[0];
     if (!invoice) { await conn.rollback(); return res.status(404).json({ error: 'Facture introuvable.' }); }
-    const remaining = Number(invoice.total) - Number(invoice.montant_paye);
-    if (amount > remaining + 0.001 || remaining <= 0) {
+    const totalCents = accountingAmountToCents(invoice.total);
+    const paidCents = accountingAmountToCents(invoice.montant_paye);
+    const amountCents = accountingAmountToCents(amount);
+    if (totalCents === null || paidCents === null || amountCents === null) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Les montants enregistrés sur cette facture sont invalides. Aucun lien de paiement n’a été créé.',
+        code: 'MONTANTS_FACTURE_INVALIDES'
+      });
+    }
+    const remainingCents = totalCents > paidCents ? totalCents - paidCents : 0n;
+    if (remainingCents <= 0n || amountCents > remainingCents) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant du lien dépasse le solde restant ou la facture est déjà réglée.' });
     }
@@ -1088,7 +1156,16 @@ router.post('/cash/registers/:id/operations', async (req, res, next) => {
     if (!rows.length) { await conn.rollback(); return res.status(404).json({ error: 'Caisse introuvable ou inactive.' }); }
     if (type === 'sortie') {
       const [[balance]] = await conn.query('SELECT ? + COALESCE(SUM(CASE WHEN type = ? THEN montant WHEN type = ? THEN -montant ELSE 0 END),0) AS solde FROM pro_caisse_operations WHERE caisse_id = ? AND user_id = ?', [rows[0].solde_initial, 'entree', 'sortie', req.params.id, owner(req)]);
-      if (montant > Number(balance.solde || 0) + 0.001) {
+      const balanceCents = accountingAmountToCents(balance.solde || 0);
+      const montantCents = accountingAmountToCents(montant);
+      if (balanceCents === null || montantCents === null) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Les montants enregistrés sur cette caisse sont invalides. Aucune opération n’a été créée.',
+          code: 'MONTANTS_CAISSE_INVALIDES'
+        });
+      }
+      if (montantCents > balanceCents) {
         await conn.rollback();
         return res.status(400).json({ error: 'Solde de caisse insuffisant.' });
       }

@@ -9,6 +9,7 @@ const {
   isLegacyVerificationCode,
   resolveConsultationAccess
 } = require('../services/public-document-tokens');
+const { accountingAmountToCents } = require('./professionnel/shared');
 
 const router = express.Router();
 
@@ -91,6 +92,14 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
     const facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou code de vérification invalide.' });
 
+    const factureTotalCents = accountingAmountToCents(facture.total || 0);
+    const facturePaidCents = accountingAmountToCents(facture.montant_paye || 0);
+    const soldeRestant = facture.type === 'devis'
+      ? null
+      : (factureTotalCents === null || facturePaidCents === null
+        ? null
+        : Number(factureTotalCents > facturePaidCents ? factureTotalCents - facturePaidCents : 0n) / 100);
+
     res.json({
       numero: facture.numero,
       type: facture.type,
@@ -99,7 +108,7 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
       devise: facture.devise || 'FCFA',
       statut: facture.statut,
       montant_paye: facture.montant_paye,
-      solde_restant: facture.type === 'devis' ? null : Math.max(0, Number(facture.total || 0) - Number(facture.montant_paye || 0)),
+      solde_restant: soldeRestant,
       verifie_le: new Date().toISOString(),
       entreprise: facture.entreprise_nom || facture.user_nom
     });
@@ -208,11 +217,19 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
      );
      if (!rows.length) return res.status(404).json({ error: 'Lien de paiement introuvable ou expiré.' });
      const item = rows[0];
-     const remaining = Math.max(0, Number(item.total) - Number(item.montant_paye));
-     if (remaining + 0.001 < Number(item.montant)) {
+     const totalCents = accountingAmountToCents(item.total || 0);
+     const paidCents = accountingAmountToCents(item.montant_paye || 0);
+     const linkCents = accountingAmountToCents(item.montant);
+     if (totalCents === null || paidCents === null || linkCents === null) {
        await pool.query("UPDATE pro_payment_links SET statut = 'expire' WHERE id = ? AND statut = 'actif'", [item.id]);
        return res.status(409).json({ error: 'Le solde de cette facture a changé. Demandez un nouveau lien de paiement à l’entreprise.' });
      }
+     const remainingCents = totalCents > paidCents ? totalCents - paidCents : 0n;
+     if (remainingCents < linkCents) {
+       await pool.query("UPDATE pro_payment_links SET statut = 'expire' WHERE id = ? AND statut = 'actif'", [item.id]);
+       return res.status(409).json({ error: 'Le solde de cette facture a changé. Demandez un nouveau lien de paiement à l’entreprise.' });
+     }
+     const remaining = Number(remainingCents) / 100;
      res.json({
        entreprise: item.entreprise_nom || item.user_nom,
        telephone: item.entreprise_telephone,
