@@ -468,6 +468,63 @@ test('annulation et réactivation contre-passent chaque écriture facture sans d
   assert.equal(retainedUnpostedInvoice.statut, 'annulee');
 });
 
+test('une facture entièrement encaissée reste payée après annulation et réactivation', async () => {
+  const invoice = await creerFacture({ amount: 1500, tax: 0 });
+  const payment = await request(app)
+    .post('/api/factures/' + invoice.id + '/paiements')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ montant: Number(invoice.total), methode: 'Espèces' });
+  assert.equal(payment.status, 201, payment.text);
+  assert.equal(payment.body.facture.statut, 'payee');
+
+  const downgrade = await request(app)
+    .put('/api/factures/' + invoice.id + '/statut')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'en_attente' });
+  assert.equal(downgrade.status, 200, downgrade.text);
+  assert.equal(downgrade.body.facture.statut, 'payee',
+    'un statut manuel ne doit pas transformer une facture soldée en facture en attente');
+  const overdueDowngrade = await request(app)
+    .put('/api/factures/' + invoice.id + '/statut')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'en_retard' });
+  assert.equal(overdueDowngrade.status, 200, overdueDowngrade.text);
+  assert.equal(overdueDowngrade.body.facture.statut, 'payee',
+    'un statut manuel ne doit pas transformer une facture soldée en facture en retard');
+
+  const cancelled = await request(app)
+    .put('/api/factures/' + invoice.id + '/statut')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'annulee' });
+  assert.equal(cancelled.status, 200, cancelled.text);
+  assert.equal(cancelled.body.facture.statut, 'annulee');
+  assert.equal(Number(cancelled.body.facture.montant_paye), Number(invoice.total),
+    'l’annulation ne doit pas effacer les encaissements existants');
+
+  const reactivated = await request(app)
+    .put('/api/factures/' + invoice.id + '/statut')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ statut: 'en_attente' });
+  assert.equal(reactivated.status, 200, reactivated.text);
+  assert.equal(reactivated.body.facture.statut, 'payee',
+    'la réactivation doit restaurer le statut payé lorsque le total est toujours encaissé');
+  assert.equal(Number(reactivated.body.facture.montant_paye), Number(invoice.total));
+
+  const [[stored]] = await pool.query(
+    'SELECT statut, montant_paye, total FROM factures WHERE id = ? AND user_id = ?',
+    [invoice.id, userId]
+  );
+  assert.equal(stored.statut, 'payee');
+  assert.equal(Number(stored.montant_paye), Number(stored.total));
+
+  const [[paymentCount]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM paiements WHERE user_id = ? AND facture_id = ?',
+    [userId, invoice.id]
+  );
+  assert.equal(Number(paymentCount.total), 1,
+    'la réactivation ne doit ni dupliquer ni supprimer le paiement initial');
+});
+
 test('les dépenses distinguent caisse et banque et deviennent immuables après comptabilisation', async () => {
   const createExpense = payload => request(app).post('/api/depenses')
     .set('Authorization', 'Bearer ' + token).send(payload);

@@ -1,6 +1,6 @@
 # Sauvegardes hors serveur — procédure opérateur
 
-**État actuel :** le backend crée des sauvegardes dans le volume Docker local `app_backups`. Cette procédure décrit comment copier les archives vers un stockage indépendant compatible S3 avec un outil installé sur l'hôte. Elle n'active pas à elle seule une réplication distante : l'administrateur doit configurer le stockage, les identifiants, la planification et tester la restauration.
+**État actuel :** le backend crée des sauvegardes chiffrées dans le volume Docker local `app_backups` et peut les répliquer automatiquement vers un stockage compatible S3 via le module `server/services/backup-offsite.js` (signature AWS SigV4 intégrée, sans dépendance externe). Chaque réplication est suivie d'une relecture complète de l'objet distant pour vérifier son empreinte SHA-256. La configuration réelle du bucket, des identifiants, de la rétention et la restauration depuis un bucket réel restent des actions opérateur : aucun bucket de production n'est configuré par cette PR et aucune restauration réelle n'a été exécutée.
 
 ## 1. Préconditions
 
@@ -10,10 +10,9 @@
 - [ ] Un bucket distant dans un compte/projet indépendant de l'hébergement de l'application.
 - [ ] Versioning / protection contre suppression et politique de rétention du fournisseur configurés côté stockage.
 - [ ] Un compte ou une clé d'accès limitée à l'envoi des sauvegardes dans le préfixe dédié, sans droit de supprimer les versions précédentes.
-- [ ] Un chemin de configuration rclone protégé sur le serveur, hors du dépôt Git.
-- [ ] Une image rclone avec une version explicite validée, puis son digest OCI immuable résolu localement. L'étiquette `latest` est interdite pour les transferts planifiés.
+- [ ] Les secrets S3 sont fournis par le gestionnaire de secrets de l'hébergement, jamais commités dans le dépôt.
 
-Les archives de production doivent porter l'extension `.sql.gz.enc`. Ne téléversez pas de dump non chiffré.
+Les archives de production doivent porter l'extension `.sql.gz.enc`. En production, l'application refuse de répliquer un dump non chiffré, refuse un point de terminaison HTTP et ne supprime jamais l'archive locale si la réplication échoue.
 
 ## 2. Identifier le volume local
 
@@ -36,9 +35,35 @@ Le processus Node s'exécute sous l'utilisateur non-root `samafacture`. Le répe
 
 ## 3. Configurer la destination S3-compatible
 
-Installez rclone sur l'hôte et configurez une destination distante avec `rclone config`. Les identifiants ne doivent pas être enregistrés dans le dépôt. Le fichier de configuration doit être lisible uniquement par l'administrateur (`chmod 600`).
+### Option A — réplication intégrée (recommandée)
 
-Exemple de variables à adapter dans un shell protégé :
+Renseignez dans `server/.env` (ou le gestionnaire de secrets du conteneur) les variables suivantes, sans jamais les committer :
+
+```bash
+BACKUP_OFFSITE_ENABLED=true
+BACKUP_S3_ENDPOINT=https://s3.eu-west-1.amazonaws.com
+BACKUP_S3_REGION=eu-west-1
+BACKUP_S3_BUCKET=nom-du-bucket-independant
+BACKUP_S3_PREFIX=samafacture/production
+BACKUP_S3_ACCESS_KEY_ID=...
+BACKUP_S3_SECRET_ACCESS_KEY=...
+BACKUP_S3_FORCE_PATH_STYLE=true   # false pour bucket.s3.region.amazonaws.com
+# Optionnel : BACKUP_S3_SERVER_SIDE_ENCRYPTION=AES256 (ou aws:kms + BACKUP_S3_KMS_KEY_ID)
+```
+
+Le module utilise HTTPS obligatoirement en production (HTTP local réservé aux tests ou via `BACKUP_OFFSITE_ALLOW_HTTP=true` hors production), signe les requêtes en SigV4 et stocke dans les métadonnées de l'objet `x-amz-meta-sha256`, la taille et la date de création. Après l'envoi (`PUT`), il effectue `HEAD` puis relit l'objet (`GET`) pour comparer le SHA-256 et la taille réels. En cas d'échec transitoire (5xx/429/réseau), il retente selon `BACKUP_OFFSITE_RETRIES` (3 par défaut).
+
+Lorsque `BACKUP_OFFSITE_ENABLED=true`, la sauvegarde quotidienne réplique et vérifie automatiquement l'archive après sa publication atomique. Si la réplication échoue, l'archive locale valide est conservée, la journée n'est pas marquée comme sauvegardée dans `backup_meta`, l'erreur est journalisée/remontée à la supervision et une nouvelle tentative est faite au contrôle horaire suivant.
+
+Vérifiez manuellement une réplication depuis `server/` :
+
+```bash
+npm run backup:offsite -- /app/server/backups/samafacture-ARCHIVE.sql.gz.enc
+```
+
+### Option B — copie par rclone depuis l'hôte
+
+Si vous préférez un transfert externe, installez rclone et configurez une destination distante avec `rclone config`. Le fichier de configuration doit être lisible uniquement par l'administrateur (`chmod 600`).
 
 ```bash
 export BACKUP_VOLUME='nom_exact_du_volume_app_backups'
@@ -51,9 +76,7 @@ export RCLONE_IMAGE_DIGEST="$(docker image inspect --format '{{index .RepoDigest
 test -n "$RCLONE_IMAGE_DIGEST" || { echo "Impossible de résoudre le digest de l'image rclone." >&2; exit 1; }
 ```
 
-## 4. Copier sans effacer les archives distantes
-
-Exécutez une copie depuis le volume en lecture seule. Remplacez le nom de l'image rclone par une version fixe, validée et approuvée par l'administrateur, plutôt que de garder `latest` dans une automatisation permanente.
+Copiez sans effacer les archives distantes depuis le volume en lecture seule :
 
 ```bash
 docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
@@ -65,7 +88,7 @@ docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   --immutable --checkers 4 --transfers 2
 ```
 
-Après la copie, vérifiez le contenu du bucket et comparez les archives avec exactement le même digest rclone :
+Vérifiez ensuite la copie avec exactement le même digest rclone :
 
 ```bash
 docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
@@ -78,9 +101,9 @@ docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
 
 N'utilisez pas `sync` comme première mise en place : il peut supprimer des objets distants absents de la source locale. La copie `copy --immutable` est volontairement non destructive.
 
-## 5. Planification
+## 4. Planification et supervision
 
-Après avoir vérifié manuellement une copie et un `check` réussis, programmez le transfert sur l'hôte après l'heure de sauvegarde locale (par exemple 03:00 si les sauvegardes locales sont prévues à 02:00). Enregistrez les logs et envoyez une alerte si le transfert échoue ou si aucune nouvelle archive n'a été copiée dans le délai attendu.
+Pour l'option A, la réplication est lancée par le planificateur de sauvegarde quotidien déjà actif ; vérifiez dans les journaux les lignes « Sauvegarde répliquée et vérifiée » et configurez une alerte sur les erreurs « réplication distante échouée » / « Sauvegarde quotidienne non validée ». Pour l'option B, programmez le transfert sur l'hôte après l'heure de sauvegarde locale (par exemple 03:00 si les sauvegardes locales sont prévues à 02:00) et alertez en cas d'échec ou d'absence de nouvelle archive copiée dans le délai attendu.
 
 Surveillez également :
 - date de la dernière sauvegarde locale réussie ;
@@ -91,29 +114,39 @@ Surveillez également :
 
 La politique de rétention du stockage distant doit être configurée indépendamment. Ne supprimez pas les anciennes versions avant d'avoir validé une restauration depuis une sauvegarde récente et une sauvegarde plus ancienne.
 
-## 6. Tester une restauration réelle
+## 5. Tester une restauration réelle
 
-Téléchargez une archive distante dans un répertoire temporaire, puis restaurez-la dans une base de test vide, jamais dans la base de production :
+Téléchargez une archive distante dans un répertoire temporaire, puis restaurez-la dans une base de test vide, jamais dans la base de production.
+
+Avec l'option A, le téléchargement vérifie le SHA-256 avant d'écrire le fichier final (aucun fichier partiel n'est conservé en cas de corruption) :
+
+```bash
+npm run backup:offsite:download -- samafacture/production/samafacture-ARCHIVE.sql.gz.enc /tmp/samafacture-restore-test/
+```
+
+Avec l'option B :
 
 ```bash
 rclone copy "$BACKUP_REMOTE/samafacture-ARCHIVE.sql.gz.enc" /tmp/samafacture-restore-test/
 ```
 
-Configurez un fichier d'environnement de test avec une base MySQL dédiée et la même `BACKUP_ENCRYPTION_KEY`, puis depuis `server/` :
+Configurez un fichier d'environnement de test avec une base MySQL dédiée (`DB_NAME` de test, jamais la production) et la même `BACKUP_ENCRYPTION_KEY`, puis depuis `server/` :
 
 ```bash
 npm run restore -- /tmp/samafacture-restore-test/samafacture-ARCHIVE.sql.gz.enc
 ```
 
-Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO). N'utilisez pas `RESTORE_ALLOW_NON_EMPTY=true` pour ce test.
+La restauration refuse une base cible non vide sans `RESTORE_ALLOW_NON_EMPTY=true`, vérifie l'authentification AES-256-GCM et le CRC gzip avant tout import. N'utilisez pas `RESTORE_ALLOW_NON_EMPTY=true` pour ce test : cette dérogation est de toute façon refusée lorsque `NODE_ENV=production`. Toute bascule vers la base de production doit être manuelle, contrôlée et précédée d'une vérification de la base isolée.
 
-## 7. Critère de sortie
+Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO).
+
+## 6. Critère de sortie
 
 La sauvegarde hors serveur n'est considérée active que lorsque :
 1. le transfert est planifié et supervisé ;
-2. une archive chiffrée est vérifiée dans le bucket indépendant ;
+2. une archive chiffrée est vérifiée par empreinte SHA-256 dans le bucket indépendant ;
 3. une restauration réelle depuis cette archive a réussi dans une base distincte ;
 4. la clé de chiffrement est récupérable séparément ;
 5. le responsable d'exploitation a accepté le RPO/RTO et la politique de conservation.
 
-**État de l'audit :** intégration distante non configurée par cette PR ; procédure opérateur fournie, exécution et preuve de restauration à réaliser par l'administrateur de l'hébergement.
+**État de l'audit :** le module S3 SigV4, la vérification d'intégrité distante, le téléchargement contrôlé et le refus des archives non chiffrées sont couverts par des tests locaux avec un serveur S3 simulé (`server/tests/backup-offsite.test.js`). Aucun bucket réel n'a été contacté, aucune restauration réelle n'a été exécutée dans cette mission ; la configuration du stockage et le test de restauration restent à réaliser par l'administrateur de l'hébergement.

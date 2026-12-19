@@ -17,7 +17,6 @@ const compression = require('compression');
 const morgan = require('morgan');
 const { sanitizeRequestTargetForLog, sanitizeReferrerForLog, sanitizeErrorForLog } = require('./utils/log-sanitizer');
 const rateLimit = require('express-rate-limit');
-const jwt = require('jsonwebtoken');
 const path = require('path');
 const http = require('http');
 const cluster = require('cluster');
@@ -51,6 +50,8 @@ const adminRoutes = require('./routes/admin');
 const { startScheduler } = require('./config/scheduler');
 const { startBackupScheduler } = require('./config/backup');
 const { getRuntimeConfig, validateProductionConfig } = require('./config/runtime');
+const { sessionUserId } = require('./utils/session-identity');
+const { createSecurityHeaders } = require('./middleware/security-headers');
 const crypto = require('crypto');
 
 validateProductionConfig();
@@ -99,66 +100,8 @@ if (process.env.NODE_ENV !== 'test') {
   }));
 }
 
-// En-têtes de sécurité HTTP (équivalent minimal de "helmet", sans dépendance
-// supplémentaire) : empêche le MIME-sniffing, le clickjacking (chargement de l'app dans
-// une <iframe> tierce), désactive certaines API navigateur sensibles, et force HTTPS en
-// production. N'affecte aucune fonctionnalité existante — uniquement des en-têtes de
-// réponse en plus.
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
-  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
-  res.setHeader('X-DNS-Prefetch-Control', 'off');
-  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
-  // Les réponses d'authentification contiennent un jeton dans le corps JSON
-  // (compatibilité mobile) et posent le cookie de session : elles ne doivent
-  // jamais être conservées par un navigateur, un proxy ou un cache disque.
-  if (req.path === '/api/auth' || req.path.startsWith('/api/auth/')) {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Pragma', 'no-cache');
-  }
-  // Content-Security-Policy — voir AUDIT_PRODUCTION.md §2.4 et SECURITY_REPORT.md pour le détail
-  // des choix ci-dessous. Autorise explicitement les 3 origines externes réellement chargées par
-  // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
-  // Chart.js) — tout le reste est bloqué par défaut (default-src 'self').
-  //
-  // ⚠️ 'unsafe-inline' reste nécessaire pour script-src ET style-src : le frontend actuel repose
-  // massivement sur des <script> inline par page et des attributs onclick="..."/style="..." (voir
-  // SECURITY_REPORT.md) — les retirer casserait l'interactivité de la quasi-totalité des pages.
-  // Cette CSP bloque déjà l'essentiel des scénarios d'exploitation réels (chargement de script
-  // depuis un domaine tiers non listé, cadrage dans une <iframe>, <object>/<embed>, changement de
-  // <base href>) ; le verrouillage complet de script-src est documenté comme prochaine étape dans
-  // SECURITY_REPORT.md plutôt que fait ici en une fois, ce qui casserait l'application.
-  //
-  // Exclue de /api/docs : swagger-ui-express charge ses propres assets d'une façon que je n'ai
-  // pas pu vérifier dans cet environnement (pas de navigateur) — outil de documentation interne,
-  // pas de risque à le laisser hors de cette politique plutôt que de deviner et casser la page.
-  if (!req.path.startsWith('/api/docs')) {
-    res.setHeader('Content-Security-Policy', [
-      "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "img-src 'self' data: https:",
-      "font-src 'self' data: https://fonts.gstatic.com",
-      // cdnjs.cloudflare.com est ajouté ici (en plus de script-src) car le navigateur récupère
-      // le sourcemap (.js.map) de socket.io.min.js via une requête soumise à connect-src, pas
-      // script-src — sans cette origine, DevTools loggue une erreur CSP bloquant ce fichier
-      // (inoffensif fonctionnellement, mais source de faux positifs lors d'un audit console).
-      "connect-src 'self' https://accounts.google.com https://cdnjs.cloudflare.com",
-      "frame-src https://accounts.google.com",
-      "object-src 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-      "frame-ancestors 'none'"
-    ].join('; '));
-  }
-  if (process.env.NODE_ENV === 'production') {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  }
-  next();
-});
+// En-têtes de sécurité HTTP centralisés et testés dans middleware/security-headers.js.
+app.use(createSecurityHeaders());
 
 // CORS : en production, restreint aux origines listées dans ALLOWED_ORIGINS (séparées par
 // des virgules dans .env, ex: "https://samafacturepro.com,https://www.samafacturepro.com").
@@ -269,19 +212,12 @@ const apiLimiter = rateLimit({
   // Vérification complète du jeton (jwt.verify), pas un simple décodage : un jeton signé avec
   // une clé différente ou modifié serait sinon un moyen facile d'épuiser le quota d'un autre
   // utilisateur (il suffirait de connaître/deviner son identifiant numérique et de le placer
-  // dans un jeton non vérifié) plutôt que le sien propre.
+  // dans un jeton non vérifié) plutôt que le sien propre. Le helper reconnaît aussi le cookie
+  // de session HttpOnly vérifié, pour que la future voie web sans Bearer local garde un quota
+  // par utilisateur derrière une IP partagée (NAT d'entreprise).
   keyGenerator: (req) => {
-    const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-    if (token) {
-      try {
-        const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-        return `user:${payload.id}`;
-      } catch {
-        // Jeton absent/invalide/expiré : repli sur l'IP, comme avant ce changement.
-      }
-    }
-    return req.ip;
+    const userId = sessionUserId(req);
+    return userId ? `user:${userId}` : req.ip;
   }
 });
 app.use('/api/', apiLimiter);

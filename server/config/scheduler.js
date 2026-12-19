@@ -69,15 +69,13 @@ async function purgerAnalyticsAnciennes() {
 
 async function verifierFacturesRecurrentes() {
   const { genererFactureDepuisModele } = require('../routes/factures-recurrentes');
-  const { envoyerFactureParEmail } = require('../routes/factures');
-  const baseUrl = (process.env.APP_URL || 'http://localhost:4000').replace(/\/$/, '');
   try {
     await withMysqlAdvisoryLock('samafacture:recurring-invoices', async () => {
       // Les dates d'échéance sont civiles et propres à chaque entreprise.
       // UTC_DATE()+1 inclut les comptes dont le jour local a déjà basculé ; le filtre
       // JS applique ensuite le vrai jour du fuseau du compte, sans dépendre des tz tables MySQL.
       const [candidates] = await pool.query(
-        `SELECT r.id, r.user_id, r.envoi_auto_email, r.prochaine_date, u.fuseau_horaire
+        `SELECT r.id, r.user_id, r.prochaine_date, u.fuseau_horaire
          FROM factures_recurrentes r
          JOIN users u ON u.id = r.user_id
          WHERE r.actif = 1 AND r.prochaine_date <= DATE_ADD(UTC_DATE(), INTERVAL 1 DAY)`
@@ -85,20 +83,13 @@ async function verifierFacturesRecurrentes() {
       const dues = candidates.filter(row =>
         String(row.prochaine_date).slice(0, 10) <= localDateString(row.fuseau_horaire)
       );
-      for (const { id, user_id, envoi_auto_email } of dues) {
+      for (const { id, user_id } of dues) {
         try {
           const facture = await genererFactureDepuisModele(id, user_id, { onlyIfDue: true });
           if (!facture) continue;
+          // La facture et l'email éventuel sont déjà persistés atomiquement par le générateur.
+          // Le worker outbox assure la remise SMTP et les reprises sans dépendre du scheduler.
           console.log(`🔁 Facture récurrente générée : ${facture.numero} (modèle #${id})`);
-          if (envoi_auto_email) {
-            try {
-              const resultat = await envoyerFactureParEmail(facture.id, user_id, baseUrl);
-              console.log(`📧 Facture ${facture.numero} envoyée automatiquement à ${resultat.sent_to}.`);
-            } catch (emailErr) {
-              console.error(`⚠️  Envoi automatique échoué pour ${facture.numero} :`, emailErr.message);
-              captureException(emailErr);
-            }
-          }
         } catch (err) {
           console.error(`⚠️  Échec de génération pour le modèle récurrent #${id} :`, err.message);
           captureException(err);

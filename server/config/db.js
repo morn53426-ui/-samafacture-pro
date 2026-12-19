@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 32;
+const CURRENT_SCHEMA_VERSION = 33;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -191,6 +191,7 @@ async function runMigrations(conn) {
   // v30 : date de fermeture de compte, nullable ; les comptes existants restent ouverts.
   // v31 : vérification d'adresse email (date, empreinte et expiration du jeton), nullable ; aucun compte existant n'est bloqué.
   // v32 : double authentification TOTP des administrateurs plateforme (secret chiffré), nullable ; aucun compte existant modifié.
+  // v33 : jetons de consultation publique hachés, expirables et révocables, séparés du code QR de vérification minimale.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -242,7 +243,7 @@ async function runMigrations(conn) {
     { table: 'users', column: 'entreprise_conditions_reglement', definition: 'TEXT' },
     { table: 'users', column: 'entreprise_mentions_legales', definition: 'TEXT' },
     { table: 'produits', column: 'prix_achat', definition: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER prix_ht' },
-    { table: 'factures', column: 'verification_code', definition: 'VARCHAR(10)' },
+    { table: 'factures', column: 'verification_code', definition: 'VARCHAR(64)' },
     { table: 'factures', column: 'idempotency_key', definition: 'VARCHAR(100)' },
     { table: 'factures', column: 'objet', definition: 'VARCHAR(190)' },
     { table: 'factures', column: 'reference_externe', definition: 'VARCHAR(100)' },
@@ -265,6 +266,31 @@ async function runMigrations(conn) {
     if (rows[0].n === 0) {
       await conn.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
     }
+  }
+
+  // v33 : élargit le code de vérification QR existant pour les nouveaux jetons de 32 octets.
+  const [verificationCodeColumn] = await conn.query(
+    `SELECT CHARACTER_MAXIMUM_LENGTH AS max_length FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'factures' AND COLUMN_NAME = 'verification_code'`
+  );
+  if (verificationCodeColumn.length && Number(verificationCodeColumn[0].max_length) < 64) {
+    await conn.query('ALTER TABLE factures MODIFY COLUMN verification_code VARCHAR(64)');
+  }
+
+  // v33 : les documents historiques gardent temporairement leur ancien lien de consultation
+  // à 10 caractères, uniquement tant qu'aucun nouveau jeton n'a été émis. Les nouveaux
+  // documents restent à 0 et ne peuvent jamais utiliser le code QR pour la consultation.
+  const [legacyConsultationColumn] = await conn.query(
+    `SELECT COUNT(*) AS n FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'factures' AND COLUMN_NAME = 'legacy_consultation_allowed'`
+  );
+  if (Number(legacyConsultationColumn[0].n) === 0) {
+    await conn.query(
+      'ALTER TABLE factures ADD COLUMN legacy_consultation_allowed TINYINT(1) NOT NULL DEFAULT 0 AFTER verification_code'
+    );
+    await conn.query(
+      "UPDATE factures SET legacy_consultation_allowed = 1 WHERE verification_code REGEXP '^[a-fA-F0-9]{10}$'"
+    );
   }
 
   // Le jour d'ancrage est initialisé depuis la prochaine échéance des modèles
@@ -634,6 +660,20 @@ async function runMigrations(conn) {
       );
       if (existingTriggers.length) continue;
     }
+    await conn.query(statement);
+  }
+
+  // v33 : jetons de consultation publique hachés, séparés du code QR de vérification minimale.
+  const publicDocumentTokensPath = path.join(__dirname, '..', 'database', 'migrations', '017_public_document_tokens.sql');
+  const publicDocumentTokensSql = fs.readFileSync(publicDocumentTokensPath, 'utf8');
+  const publicDocumentTokensStatements = publicDocumentTokensSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of publicDocumentTokensStatements) {
     await conn.query(statement);
   }
 

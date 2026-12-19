@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 const { pool } = require('./config/db');
-const { sendMail } = require('./config/mailer');
+const { sendMail, isSmtpConfigured } = require('./config/mailer');
 const { decryptEmailPayload } = require('./utils/email-outbox-crypto');
 
 const MAX_ATTEMPTS = 8;
@@ -22,20 +22,21 @@ function safeErrorCode(error) {
   return /^[A-Za-z0-9_-]{1,80}$/.test(code) ? code : 'email_delivery_failed';
 }
 
-async function claimPendingEmails(batchSize = DEFAULT_BATCH_SIZE) {
+async function claimPendingEmails(batchSize = DEFAULT_BATCH_SIZE, entityType = null) {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
     const [rows] = await conn.query(
-      `SELECT id, entity_type, entity_id, payload_enc, tentatives
+      `SELECT id, owner_user_id, entity_type, entity_id, payload_enc, tentatives
        FROM email_outbox
        WHERE
          ((statut IN ('queued', 'retry') AND prochaine_tentative <= NOW())
           OR (statut = 'processing' AND (verrouille_le IS NULL OR verrouille_le < DATE_SUB(NOW(), INTERVAL 5 MINUTE))))
+         AND (? IS NULL OR entity_type = ?)
        ORDER BY id ASC
        LIMIT ?
        FOR UPDATE SKIP LOCKED`,
-      [batchSize]
+      [entityType, entityType, batchSize]
     );
 
     const claimed = [];
@@ -74,6 +75,22 @@ function extractEmailVerificationToken(verificationUrl) {
 }
 
 async function isEmailJobDeliverable(job, message) {
+  if (job.entity_type === 'recurring_invoice') {
+    const [[invoice]] = await pool.query(
+      `SELECT f.id, c.email AS client_email
+       FROM factures f
+       JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
+       WHERE f.id = ? AND f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
+         AND c.email IS NOT NULL AND TRIM(c.email) <> ''
+         AND LOWER(TRIM(c.email)) = LOWER(TRIM(?))
+       LIMIT 1`,
+      [job.entity_id, job.owner_user_id, message?.to || '']
+    );
+    const queuedRecipient = String(message?.to || '').trim().toLowerCase();
+    const currentRecipient = String(invoice?.client_email || '').trim().toLowerCase();
+    return Boolean(invoice && queuedRecipient && queuedRecipient === currentRecipient);
+  }
+
   if (job.entity_type === 'team_invitation') {
     const [[invitation]] = await pool.query(
       "SELECT id FROM pro_team_invitations WHERE id = ? AND statut = 'envoyee' AND expire_at > NOW() LIMIT 1",
@@ -131,6 +148,42 @@ async function isEmailJobDeliverable(job, message) {
   return true;
 }
 
+async function attachRecurringInvoicePdf(job, message) {
+  const [rows] = await pool.query(
+    `SELECT f.numero, u.id AS user_id, u.email, u.role, u.nom
+     FROM factures f
+     JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
+     JOIN users u ON u.id = f.user_id
+     WHERE f.id = ? AND f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
+     LIMIT 1`,
+    [job.entity_id, job.owner_user_id]
+  );
+  const invoice = rows[0];
+  if (!invoice) return null;
+
+  try {
+    const { genererPdfFacture } = require('./utils/pdf');
+    const pdfBuffer = await genererPdfFacture(job.entity_id, {
+      id: invoice.user_id,
+      email: invoice.email,
+      role: invoice.role,
+      nom: invoice.nom
+    });
+    return {
+      ...message,
+      attachments: [{
+        filename: 'facture-' + invoice.numero + '.pdf',
+        content: pdfBuffer,
+        contentType: 'application/pdf'
+      }]
+    };
+  } catch (_) {
+    // Comme l'envoi manuel historique, un échec PDF ne doit pas bloquer le message.
+    console.warn('PDF de facture récurrente indisponible : email envoyé sans pièce jointe.');
+    return message;
+  }
+}
+
 async function markEmailCancelled(job) {
   await pool.query(
     `UPDATE email_outbox
@@ -183,24 +236,29 @@ async function markEmailFailure(job, error) {
  *
  * sender est injectable pour permettre des tests sans serveur SMTP réel.
  */
-async function dispatchPendingEmails({ sender = sendMail, batchSize = DEFAULT_BATCH_SIZE } = {}) {
+async function dispatchPendingEmails({ sender = sendMail, batchSize = DEFAULT_BATCH_SIZE, entityType = null } = {}) {
   if (typeof sender !== 'function') throw new TypeError('sender doit être une fonction.');
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100) {
     throw new RangeError('batchSize doit être compris entre 1 et 100.');
   }
 
-  const jobs = await claimPendingEmails(batchSize);
+  if (entityType !== null && (typeof entityType !== 'string' || !/^[a-z0-9_]{1,64}$/.test(entityType))) {
+    throw new TypeError('entityType doit être un type de message valide.');
+  }
+
+  const jobs = await claimPendingEmails(batchSize, entityType);
   const summary = { claimed: jobs.length, sent: 0, retried: 0, failed: 0, cancelled: 0 };
 
   for (const job of jobs) {
     try {
       // Déchiffre d'abord les preuves afin de lier la tâche à la version courante du jeton.
       // Un ancien email repris après une demande de renvoi ne doit pas livrer un lien déjà remplacé.
-      const needsVerificationPayload = [
+      const needsPayloadPreflight = [
         'company_group_invitation_verification',
-        'team_invitation_verification'
+        'team_invitation_verification',
+        'recurring_invoice'
       ].includes(job.entity_type);
-      const message = needsVerificationPayload ? decryptEmailPayload(job.payload_enc) : null;
+      const message = needsPayloadPreflight ? decryptEmailPayload(job.payload_enc) : null;
       if (!await isEmailJobDeliverable(job, message)) {
         await markEmailCancelled(job);
         summary.cancelled += 1;
@@ -218,7 +276,17 @@ async function dispatchPendingEmails({ sender = sendMail, batchSize = DEFAULT_BA
         console.warn('Email outbox #' + job.id + ' abandonné : ' + exhausted.code);
         continue;
       }
-      const deliveryMessage = message || decryptEmailPayload(job.payload_enc);
+      let deliveryMessage = message || decryptEmailPayload(job.payload_enc);
+      if (job.entity_type === 'recurring_invoice' && (sender !== sendMail || isSmtpConfigured())) {
+        // Ne pas rendre un PDF si le transport SMTP n'est pas configuré : le message sera
+        // repris plus tard, et le document sera construit au moment d'une vraie tentative.
+        deliveryMessage = await attachRecurringInvoicePdf(job, deliveryMessage);
+        if (!deliveryMessage) {
+          await markEmailCancelled(job);
+          summary.cancelled += 1;
+          continue;
+        }
+      }
       const result = await sender(deliveryMessage);
       if (!result || result.sent !== true) {
         const error = new Error('Email delivery was not confirmed.');

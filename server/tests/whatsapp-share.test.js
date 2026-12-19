@@ -5,6 +5,8 @@ const {
   construireLienWhatsApp
 } = require('../../public/js/whatsapp-share.js');
 
+const TOKEN = 'a'.repeat(64);
+
 describe('Partage de factures et devis par WhatsApp', () => {
   test('normalise un numéro sénégalais local vers le format international', () => {
     assert.equal(normaliserTelephoneWhatsApp('77 123 45 67', 'SN'), '221771234567');
@@ -21,7 +23,7 @@ describe('Partage de factures et devis par WhatsApp', () => {
 
     const share = construireLienWhatsApp({
       id: 43,
-      verification_code: 'a1b2c3d4e6',
+      consultation_url: 'https://samafacture.example/consulter.html?id=43&code=' + TOKEN,
       type: 'facture',
       numero: 'FAC-2026-0043',
       total: 10000,
@@ -35,7 +37,7 @@ describe('Partage de factures et devis par WhatsApp', () => {
   test('prépare un message de facture avec un lien de consultation protégé', () => {
     const share = construireLienWhatsApp({
       id: 42,
-      verification_code: 'a1b2c3d4e5',
+      consultation_url: 'https://samafacture.example/consulter.html?id=42&code=' + TOKEN,
       type: 'facture',
       numero: 'FAC-2026-0042',
       total: 177000,
@@ -51,14 +53,14 @@ describe('Partage de factures et devis par WhatsApp', () => {
     assert.equal(new URL(share.whatsappUrl).pathname, '/221771234567');
     assert.match(share.message, /votre facture FAC-2026-0042/);
     assert.match(share.message, /177[\u202f\u00a0 ]?000 FCFA/);
-    assert.match(share.message, /https:\/\/samafacture\.example\/consulter\.html\?id=42&code=a1b2c3d4e5/);
+    assert.ok(share.message.includes('https://samafacture.example/consulter.html?id=42&code=' + TOKEN));
     assert.equal(new URL(share.whatsappUrl).searchParams.get('text'), share.message);
   });
 
   test('identifie un devis et permet de choisir un destinataire si le téléphone est absent', () => {
     const share = construireLienWhatsApp({
       id: 7,
-      verification_code: '0123456789',
+      consultation_url: 'https://samafacture.example/consulter.html?id=7&code=' + TOKEN,
       type: 'devis',
       numero: 'DV-0007',
       total: 5000,
@@ -73,7 +75,7 @@ describe('Partage de factures et devis par WhatsApp', () => {
   test('utilise le téléphone principal si le champ WhatsApp est invalide', () => {
     const share = construireLienWhatsApp({
       id: 44,
-      verification_code: 'a1b2c3d4e7',
+      consultation_url: 'https://samafacture.example/consulter.html?id=44&code=' + TOKEN,
       type: 'facture',
       client_whatsapp: 'numéro non exploitable',
       client_telephone: '77 123 45 67',
@@ -84,9 +86,19 @@ describe('Partage de factures et devis par WhatsApp', () => {
     assert.equal(new URL(share.whatsappUrl).pathname, '/221771234567');
   });
 
-  test('refuse de créer un lien sans code de vérification', () => {
-    assert.throws(() => construireLienWhatsApp({ id: 8, type: 'facture' }, {
-      baseUrl: 'https://samafacture.example/factures.html'
-    }), /Lien sécurisé indisponible/);
+  test('refuse de créer un lien sans jeton de consultation dédié', () => {
+    assert.throws(() => construireLienWhatsApp({
+      id: 8,
+      type: 'facture',
+      verification_code: 'a1b2c3d4e5'
+    }, { baseUrl: 'https://samafacture.example/factures.html' }), /Lien sécurisé indisponible/);
+  });
+
+  test('refuse un lien de consultation provenant d’un autre domaine', () => {
+    assert.throws(() => construireLienWhatsApp({
+      id: 9,
+      type: 'facture',
+      consultation_url: 'https://attaquant.example/consulter.html?id=9&code=' + TOKEN
+    }, { baseUrl: 'https://samafacture.example/factures.html' }), /incohérent/);
   });
 });

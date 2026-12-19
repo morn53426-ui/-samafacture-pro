@@ -42,6 +42,7 @@ const TABLES_EXCLUES = [
   'users', // exportée à part, sous la clé « compte »
   'email_outbox', // contenu chiffré avec des liens d'accès à usage unique
   'idempotency_receipts', // cache technique des réponses de l'API
+  'facture_public_tokens', // empreintes de liens publics d'accès : jamais exportées
   'pro_audit_chain_heads',
   'pro_company_group_invitation_verifications', // jetons uniquement
   'pro_team_invitation_verifications' // jetons uniquement

@@ -17,6 +17,12 @@ const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
+const {
+  generateVerificationCode,
+  ensureVerificationCode,
+  createConsultationToken,
+  revokeConsultationTokens
+} = require('../services/public-document-tokens');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
 const paymentWebhooksRoutes = require('./payment-webhooks');
@@ -434,6 +440,7 @@ router.get('/', async (req, res, next) => {
     const factures = rows.map((row) => {
       const safeRow = { ...row };
       delete safeRow.verification_code;
+      delete safeRow.legacy_consultation_allowed;
       return safeRow;
     });
     res.json({ factures, pagination: buildPaginationMeta(page, limite, total) });
@@ -480,10 +487,8 @@ router.get('/:id', async (req, res, next) => {
 
     // Les factures créées avant l'ajout de cette fonctionnalité n'ont pas encore de code —
     // on le génère à la volée au premier affichage plutôt que de migrer toute la table.
-    if (!facture.verification_code) {
-      facture.verification_code = crypto.randomBytes(5).toString('hex');
-      await pool.query('UPDATE factures SET verification_code = ? WHERE id = ? AND user_id = ?', [facture.verification_code, facture.id, req.tenantId]);
-    }
+    facture.verification_code = await ensureVerificationCode(pool, req.tenantId, facture);
+    delete facture.legacy_consultation_allowed;
 
     const [[lignes], [paiements]] = await Promise.all([
       pool.query('SELECT * FROM facture_lignes WHERE facture_id = ?', [facture.id]),
@@ -642,9 +647,10 @@ router.post('/', async (req, res, next) => {
       computedLignes, sous_total, total_tva, total,
       remise: remiseAppliquee, frais_livraison: fraisLivraisonValides
     } = calculFacture;
-    // Code court utilisé pour la vérification publique de la facture (via QR code) : évite
-    // qu'un tiers puisse deviner l'URL de vérification d'une autre facture en changeant l'id.
-    const verificationCode = crypto.randomBytes(5).toString('hex');
+    // Code de vérification publique du QR (32 octets aléatoires) : ne donne accès qu'aux
+    // informations minimales de /public/verifier, jamais au détail client ni aux coordonnées
+    // bancaires. Les liens de consultation complète ont leur propre jeton séparé.
+    const verificationCode = generateVerificationCode();
 
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -778,7 +784,7 @@ router.post('/', async (req, res, next) => {
     // Réutiliser la connexion déjà acquise jusqu'au finally : si 10 requêtes concurrentes
     // gardent chacune une connexion du pool puis en redemandent une pour ce SELECT, le pool
     // (10 connexions par défaut) est entièrement occupé et toutes les réponses se bloquent.
-    const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ?', [factureId]);
+    const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ?', [factureId, req.tenantId]);
     res.status(201).json({ facture: factureRows[0] });
     if (docType === 'facture') {
       queueWebhookEvent(req.tenantId, 'invoice.created', { invoice_id: factureId, numero, total }).catch(err => console.warn('Webhook invoice.created ignoré :', err.message));
@@ -840,8 +846,8 @@ router.put('/:id/statut', async (req, res, next) => {
       return res.status(404).json({ error: 'Facture introuvable.' });
     }
 
-    const { statut } = req.body;
-    if (statut === 'annulee') {
+    const { statut: statutDemande } = req.body;
+    if (statutDemande === 'annulee') {
       const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
       if (activeCheckout) {
         await conn.rollback();
@@ -852,14 +858,14 @@ router.put('/:id/statut', async (req, res, next) => {
       }
     }
     const valides = ['en_attente', 'payee', 'en_retard', 'annulee'];
-    if (!valides.includes(statut)) {
+    if (!valides.includes(statutDemande)) {
       await conn.rollback();
       return res.status(400).json({ error: 'Statut invalide.' });
     }
 
     const existingPaidCents = decimalToCents(existing.montant_paye);
     const existingTotalCents = decimalToCents(existing.total);
-    if (statut === 'payee' &&
+    if (statutDemande === 'payee' &&
         (existing.type !== 'facture' ||
          existingPaidCents === null || existingTotalCents === null ||
          existingPaidCents < existingTotalCents)) {
@@ -869,6 +875,17 @@ router.put('/:id/statut', async (req, res, next) => {
         code: 'PAIEMENT_INCOMPLET'
       });
     }
+
+    // Le statut financier prime sur un statut manuel contradictoire :
+    // une facture dont le total est déjà encaissé reste payée, y compris après réactivation.
+    const factureEntierementReglee =
+      existing.type === 'facture' &&
+      existingPaidCents !== null &&
+      existingTotalCents !== null &&
+      existingPaidCents >= existingTotalCents;
+    const statut = factureEntierementReglee && statutDemande !== 'annulee'
+      ? 'payee'
+      : statutDemande;
 
     await conn.query(
       'UPDATE factures SET statut = ? WHERE id = ? AND user_id = ?',
@@ -1105,15 +1122,16 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       duplicatedWarehouseId = Number(warehouse.id);
     }
     const numero = await nextNumero(conn, req.tenantId, source.type, Number(accountLocalDate.slice(0, 4)));
+    const duplicatedVerificationCode = generateVerificationCode();
     const [result] = await conn.query(
-      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.tenantId, source.client_id, duplicatedWarehouseId, numero, source.type, accountLocalDate, source.date_echeance || null,
         source.date_validite || null, source.objet || null, source.reference_externe || null,
         source.conditions_reglement || null, source.devise || 'FCFA', source.remise,
         source.frais_livraison, source.mode_paiement, source.commentaires,
-        source.sous_total, source.total_tva, source.total
+        source.sous_total, source.total_tva, source.total, duplicatedVerificationCode
       ]
     );
     const nouvelId = result.insertId;
@@ -1279,12 +1297,13 @@ async function envoyerFactureParEmail(factureId, userId, baseUrl, destinataireFo
   const destinataire = destinataireForce || facture.client_email;
   if (!destinataire) throw new Error("Aucune adresse email pour ce client.");
 
-  if (!facture.verification_code) {
-    facture.verification_code = crypto.randomBytes(5).toString('hex');
-    await pool.query('UPDATE factures SET verification_code = ? WHERE id = ? AND user_id = ?', [facture.verification_code, facture.id, userId]);
-  }
-
-  const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${facture.verification_code}`;
+  await ensureVerificationCode(pool, userId, facture);
+  const { token: consultationToken, expiresInDays } = await createConsultationToken(
+    pool,
+    userId,
+    facture.id
+  );
+  const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${consultationToken}`;
   const emetteur = facture.entreprise_nom || facture.user_nom;
   const isDevis = facture.type === 'devis';
   const label = isDevis ? 'devis' : 'facture';
@@ -1326,8 +1345,57 @@ async function envoyerFactureParEmail(factureId, userId, baseUrl, destinataireFo
     throw error;
   }
 
-  return { success: true, sent_to: destinataire };
+  return { success: true, sent_to: destinataire, consultation_expires_in_days: expiresInDays };
 }
+
+// Émet un lien de consultation privé à usage de partage (WhatsApp, etc.) sans exposer
+// le code QR de vérification minimale. Seul le hash du jeton est conservé côté serveur.
+router.post('/:id/lien-consultation', async (req, res, next) => {
+  try {
+    if (!/^\d+$/.test(String(req.params.id || ''))) {
+      return res.status(404).json({ error: 'Document introuvable.' });
+    }
+    const [rows] = await pool.query(
+      'SELECT id FROM factures WHERE id = ? AND user_id = ? LIMIT 1',
+      [req.params.id, req.tenantId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Document introuvable.' });
+
+    const { token, expiresInDays } = await createConsultationToken(pool, req.tenantId, rows[0].id);
+    const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const consultationUrl = `${baseUrl}/consulter.html?id=${rows[0].id}&code=${token}`;
+    await appendAuditEvent({
+      tenantId: Number(req.tenantId),
+      actorUserId: Number(req.actorId || req.user?.id || req.tenantId),
+      eventType: 'invoice.consultation_link.created',
+      category: 'billing',
+      entityType: 'invoice',
+      entityId: rows[0].id,
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { expires_in_days: expiresInDays }
+    });
+    res.status(201).json({ consultation_url: consultationUrl, expires_in_days: expiresInDays });
+  } catch (err) { next(err); }
+});
+
+// Révoque tous les liens de consultation actifs d'un document sans supprimer d'historique.
+router.delete('/:id/liens-consultation', async (req, res, next) => {
+  try {
+    if (!/^\d+$/.test(String(req.params.id || ''))) {
+      return res.status(404).json({ error: 'Document introuvable.' });
+    }
+    const [rows] = await pool.query(
+      'SELECT id FROM factures WHERE id = ? AND user_id = ? LIMIT 1',
+      [req.params.id, req.tenantId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Document introuvable.' });
+    const revoked = await revokeConsultationTokens(pool, req.tenantId, rows[0].id);
+    res.json({ revoked });
+  } catch (err) { next(err); }
+});
 
 router.post('/:id/envoyer', async (req, res, next) => {
   try {
@@ -1384,13 +1452,15 @@ router.post('/:id/relancer', async (req, res, next) => {
     if (!destinataire) return res.status(400).json({ error: "Aucune adresse email pour ce client." });
     if (!isSmtpConfigured()) return res.status(503).json({ error: 'SMTP non configuré : email non envoyé.' });
 
-    if (!facture.verification_code) {
-      facture.verification_code = crypto.randomBytes(5).toString('hex');
-      await pool.query('UPDATE factures SET verification_code = ? WHERE id = ? AND user_id = ?', [facture.verification_code, facture.id, req.tenantId]);
-    }
+    await ensureVerificationCode(pool, req.tenantId, facture);
+    const { token: relanceConsultationToken } = await createConsultationToken(
+      pool,
+      req.tenantId,
+      facture.id
+    );
 
     const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-    const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${facture.verification_code}`;
+    const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${relanceConsultationToken}`;
     const emetteur = facture.entreprise_nom || facture.user_nom;
     const resteAPayer = Number(facture.total) - Number(facture.montant_paye);
     const resteAPayerFormate = formatAmountWithCurrency(resteAPayer, facture.devise);
