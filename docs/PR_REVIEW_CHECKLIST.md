@@ -1,8 +1,8 @@
 # Revue de la PR — Correctifs d’audit approfondi
 
-**Branche :** `fix/audit-approfondi-security-reliability`  
-**SHA poussé :** `4b289cd24516f34889e21183c4f71d9a34eb65fb`  
-**Base :** `main` @ `13782b340b87a8420ed84f4507f7bd0256a01c23`  
+**Branche :** `fix/audit-approfondi-security-reliability`
+**SHA poussé :** `4b289cd24516f34889e21183c4f71d9a34eb65fb`
+**Base :** `main` @ `13782b340b87a8420ed84f4507f7bd0256a01c23`
 **PR :** brouillon, à ouvrir depuis https://github.com/morn53426-ui/-samafacture-pro/pull/new/fix/audit-approfondi-security-reliability?base=main
 
 > Document de préparation de revue. Aucune approbation ni fusion n’est autorisée par ce document.
