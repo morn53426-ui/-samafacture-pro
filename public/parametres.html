@@ -1621,7 +1621,7 @@
     message.textContent = 'Préparation du fichier…';
     try {
       const res = await fetch(API_BASE + '/compte/export', {
-        headers: { 'Authorization': `Bearer ${Api.token()}` }
+        headers: Api.authHeaders({ csrf: false })
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

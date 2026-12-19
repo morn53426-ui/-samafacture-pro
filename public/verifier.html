@@ -87,10 +87,8 @@
     try {
       const headers = {
         'Accept': 'application/json',
-        'X-Requested-With': 'SamaFacturePro'
+        ...Api.authHeaders()
       };
-      const token = Api.token();
-      if (token) headers.Authorization = 'Bearer ' + token;
 
       // Cette route est déjà protégée par requireAuth + resolveTenant + requirePermission.
       // Un simple code QR public ne donne donc jamais accès au PDF original.
@@ -112,9 +110,7 @@
     button.disabled = true;
     button.textContent = 'Préparation du PDF…';
     try {
-      const headers = { 'Accept': 'application/pdf' };
-      const token = Api.token();
-      if (token) headers.Authorization = 'Bearer ' + token;
+      const headers = { 'Accept': 'application/pdf', ...Api.authHeaders({ csrf: false }) };
 
       const response = await fetch(`${API_BASE}/factures/${encodeURIComponent(id)}/pdf`, {
         method: 'GET',
