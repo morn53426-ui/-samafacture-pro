@@ -7,6 +7,7 @@ const { pipeline } = require('stream/promises');
 const { pool } = require('./db');
 const { buildMysqlCliSecurityArgs } = require('./mysql-security-options');
 const { captureException } = require('./monitoring');
+const { getOffsiteConfig, repliquerSauvegardeDistante } = require('../services/backup-offsite');
 
 const BACKUP_DIR = process.env.BACKUP_DIR
   ? path.resolve(process.env.BACKUP_DIR)
@@ -151,6 +152,7 @@ async function effectuerSauvegarde() {
   const fichier = path.join(BACKUP_DIR, `samafacture-${horodatage}-${suffixe}${extension}`);
   const fichierTemporaire = `${fichier}.tmp`;
 
+  const resultat = { path: fichier, size: 0 };
   try {
     // Le fichier définitif n'apparaît qu'après un dump, gzip et chiffrement terminés.
     await runMysqldump(fichierTemporaire, encryptionKey);
@@ -161,11 +163,11 @@ async function effectuerSauvegarde() {
     // une archive partielle sous son nom définitif.
     await fs.promises.rename(fichierTemporaire, fichier);
     const stat = await fs.promises.stat(fichier);
+    resultat.size = stat.size;
     console.log(`💾 Sauvegarde de la base effectuée : ${fichier} (${(stat.size / 1024).toFixed(0)} Ko)${encryptionKey ? ' — chiffrée AES-256-GCM' : ' — non chiffrée (développement uniquement)'}`);
     await nettoyerAnciennesSauvegardes().catch((err) => {
       console.warn('Nettoyage des anciennes sauvegardes ignoré :', err.message);
     });
-    return { path: fichier, size: stat.size };
   } catch (err) {
     console.error('⚠️  Échec de la sauvegarde :', err.message);
     captureException(err);
@@ -173,6 +175,23 @@ async function effectuerSauvegarde() {
     await fs.promises.unlink(fichier).catch(() => {});
     throw err;
   }
+
+  // La réplication hors site s'exécute après la publication atomique de l'archive locale :
+  // un échec S3 ne doit jamais supprimer une sauvegarde locale valide. L'erreur remonte
+  // pour que la journée ne soit pas marquée terminée et qu'une nouvelle tentative soit
+  // supervisée ; l'archive locale reste disponible pour un envoi manuel.
+  const offsiteConfig = getOffsiteConfig();
+  if (offsiteConfig.enabled) {
+    try {
+      resultat.offsite = await repliquerSauvegardeDistante(resultat.path);
+      console.log(`☁️  Sauvegarde répliquée et vérifiée : ${resultat.offsite.key} (SHA-256 ${resultat.offsite.sha256.slice(0, 12)}…)`);
+    } catch (err) {
+      console.error('⚠️  Sauvegarde locale conservée mais réplication distante échouée :', err.message);
+      captureException(err);
+      throw new Error(`Sauvegarde locale créée mais réplication distante échouée : ${err.message}`, { cause: err });
+    }
+  }
+  return resultat;
 }
 
 /** Verrou distribué : la date n'est mise à jour QU'APRÈS un dump terminé et non vide.
