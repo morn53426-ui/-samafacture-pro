@@ -88,14 +88,35 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
     assert.notEqual(res.headers['content-type'], 'application/pdf');
   });
 
-  test('GET /public/consulter/:id/:code ne renvoie plus verification_code, user_id ni client_id', async () => {
-    const res = await request(app).get(`/api/public/consulter/${factureId}/${factureCode}`);
-    assert.equal(res.status, 200);
-    assert.equal(res.body.facture.verification_code, undefined, 'verification_code ne doit plus apparaître dans la réponse publique');
+  test('le code QR ne donne pas accès à la consultation complète ; un jeton dédié est requis', async () => {
+    const refusQr = await request(app).get(`/api/public/consulter/${factureId}/${factureCode}`);
+    assert.equal(refusQr.status, 404, 'le code QR ne doit pas ouvrir /public/consulter');
+
+    const lien = await request(app)
+      .post(`/api/factures/${factureId}/lien-consultation`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    assert.equal(lien.status, 201, lien.text);
+    const consultationToken = new URL(lien.body.consultation_url).searchParams.get('code');
+    assert.match(consultationToken || '', /^[a-f0-9]{64}$/i);
+    assert.equal(consultationToken, lien.body.consultation_url.split('code=')[1]);
+    const [[storedToken]] = await pool.query(
+      'SELECT token_hash FROM facture_public_tokens WHERE facture_id = ? AND user_id = ? LIMIT 1',
+      [factureId, userId]
+    );
+    assert.ok(storedToken, 'le hash du jeton doit être conservé');
+    assert.notEqual(storedToken.token_hash, consultationToken, 'seul le hash doit être stocké, jamais le jeton en clair');
+
+    const res = await request(app).get(`/api/public/consulter/${factureId}/${consultationToken}`);
+    assert.equal(res.status, 200, res.text);
+    assert.match(res.headers['cache-control'] || '', /no-store/i);
+    assert.equal(res.body.facture.verification_code, undefined, 'verification_code ne doit pas apparaître dans la réponse publique');
     assert.equal(res.body.facture.user_id, undefined);
     assert.equal(res.body.facture.client_id, undefined);
     assert.equal(res.body.facture.id, undefined);
     assert.equal(res.body.facture.created_at, undefined);
+    assert.equal(res.body.facture.entreprise_banque, undefined, 'les coordonnées bancaires ne doivent jamais sortir de l’API publique');
+    assert.equal(res.body.facture.entreprise_rib, undefined, 'le RIB ne doit jamais sortir de l’API publique');
     // Les champs réellement utilisés par public/consulter.html doivent, eux, toujours être là.
     assert.ok(res.body.facture.numero, 'numero doit toujours être présent');
     assert.ok(res.body.facture.client_nom, 'client_nom doit toujours être présent');
@@ -106,10 +127,18 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
     assert.equal(res.body.lignes.length, 1);
     assert.equal(res.body.lignes[0].designation, 'Prestation test');
     assert.equal(res.body.lignes[0].id, undefined, 'les colonnes id/facture_id des lignes ne sont plus exposées non plus');
+    assert.equal(lien.body.consultation_url.includes(factureCode), false,
+      'le lien de consultation ne doit jamais réutiliser le code QR');
   });
 
   test('la consultation publique d’un devis expose sa validité et sa devise', async () => {
-    const res = await request(app).get(`/api/public/consulter/${devisId}/${devisCode}`);
+    const lien = await request(app)
+      .post(`/api/factures/${devisId}/lien-consultation`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    assert.equal(lien.status, 201, lien.text);
+    const devisConsultationToken = new URL(lien.body.consultation_url).searchParams.get('code');
+    const res = await request(app).get(`/api/public/consulter/${devisId}/${devisConsultationToken}`);
     assert.equal(res.status, 200, res.text);
     assert.equal(res.body.facture.type, 'devis');
     assert.equal(String(res.body.facture.date_validite).slice(0, 10), '2026-12-31');

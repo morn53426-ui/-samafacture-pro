@@ -67,7 +67,7 @@ describe('Protection de l’historique client', () => {
         lignes: [{ designation: 'Prestation protégée', quantite: 1, prix_unitaire: 1500, tva: 0 }]
       });
     assert.equal(createdInvoice.status, 201, createdInvoice.text);
-    assert.match(createdInvoice.body.facture.verification_code || '', /^[a-f0-9]{10}$/i);
+    assert.match(createdInvoice.body.facture.verification_code || '', /^[a-f0-9]{64}$/i);
 
     const response = await request(app)
       .get(`/api/clients/${client.id}`)

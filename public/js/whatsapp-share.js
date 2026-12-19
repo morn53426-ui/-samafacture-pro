@@ -19,14 +19,24 @@
     const doc = documentData || {};
     const opts = options || {};
     const id = String(doc.id || '');
-    const code = String(doc.verification_code || '');
+    const rawConsultationUrl = opts.consultationUrl || doc.consultation_url || '';
     if (!/^\d+$/.test(id)) throw new Error('Document invalide pour le partage.');
-    if (!/^[a-f0-9]{10,64}$/i.test(code)) throw new Error('Lien sécurisé indisponible. Ouvrez le document puis réessayez.');
-
+    let consultationUrl;
+    try {
+      consultationUrl = new URL(rawConsultationUrl);
+    } catch (_) {
+      throw new Error('Lien sécurisé indisponible. Ouvrez le document puis réessayez.');
+    }
+    const code = consultationUrl.searchParams.get('code') || '';
+    // Le lien de consultation est un jeton dédié, distinct du code QR de vérification minimale.
+    if (!/^(?:[a-f0-9]{10}|[a-f0-9]{64})$/i.test(code)) {
+      throw new Error('Lien sécurisé indisponible. Ouvrez le document puis réessayez.');
+    }
     const baseUrl = opts.baseUrl || (root.location && root.location.href) || 'https://example.com/';
-    const consultationUrl = new URL('consulter.html', baseUrl);
+    if (consultationUrl.origin !== new URL(baseUrl).origin) {
+      throw new Error('Lien de consultation incohérent avec le domaine de l’application.');
+    }
     consultationUrl.searchParams.set('id', id);
-    consultationUrl.searchParams.set('code', code);
 
     const typeLabel = doc.type === 'devis' ? 'devis' : 'facture';
     const client = String(doc.client_nom || '').trim();
@@ -70,16 +80,24 @@
       let doc = documentData;
       if (!doc || !doc.id) throw new Error('Document introuvable.');
 
-      // Les documents anciens peuvent ne pas encore avoir de code de consultation.
-      // Le détail le crée à la demande ; ouvrir la fenêtre pendant le clic évite son blocage.
-      if (!doc.verification_code) {
+      // Le lien de consultation privé est émis par le serveur (jeton aléatoire haché,
+      // expirant et révocable), jamais dérivé du code QR public de vérification.
+      if (!doc.consultation_url) {
         popup = root.open('about:blank', '_blank');
-        const detail = await root.Api.get('/factures/' + encodeURIComponent(doc.id));
-        if (!detail || !detail.facture) throw new Error('Impossible de préparer le lien sécurisé.');
-        doc = Object.assign({}, detail.facture, {
-          client_telephone: detail.facture.client_telephone || doc.client_telephone || '',
-          client_nom: detail.facture.client_nom || doc.client_nom || ''
-        });
+        const [linkResult, detail] = await Promise.all([
+          root.Api.post('/factures/' + encodeURIComponent(doc.id) + '/lien-consultation', {}),
+          root.Api.get('/factures/' + encodeURIComponent(doc.id))
+        ]);
+        if (!linkResult || !linkResult.consultation_url) {
+          throw new Error('Impossible de préparer le lien sécurisé.');
+        }
+        if (detail && detail.facture) {
+          doc = Object.assign({}, detail.facture, {
+            client_telephone: detail.facture.client_telephone || doc.client_telephone || '',
+            client_nom: detail.facture.client_nom || doc.client_nom || ''
+          });
+        }
+        doc.consultation_url = linkResult.consultation_url;
       }
 
       const user = root.Api && typeof root.Api.currentUser === 'function' ? root.Api.currentUser() || {} : {};

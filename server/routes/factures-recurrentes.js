@@ -8,6 +8,7 @@ const { computeTotals, insererLignesFacture, ajusterStockFacture, resoudreEntrep
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
+const { generateVerificationCode } = require('../services/public-document-tokens');
 
 const router = express.Router();
 function parseBooleanInput(value, fieldName, fallback) {
@@ -583,10 +584,11 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actor
       throw new Error('Le magasin principal est introuvable ou inactif pour cette entreprise.');
     }
 
+    const verificationCode = generateVerificationCode();
     const [result] = await conn.query(
-      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total)
-       VALUES (?, ?, ?, ?, 'facture', ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, modele.client_id, invoiceWarehouse.id, numero, documentDate, documentCurrency, remiseAppliquee, modele.frais_livraison, modele.mode_paiement, modele.commentaires, sous_total, total_tva, total]
+      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code)
+       VALUES (?, ?, ?, ?, 'facture', ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, modele.client_id, invoiceWarehouse.id, numero, documentDate, documentCurrency, remiseAppliquee, modele.frais_livraison, modele.mode_paiement, modele.commentaires, sous_total, total_tva, total, verificationCode]
     );
     const factureId = result.insertId;
 

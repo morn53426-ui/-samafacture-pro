@@ -2,11 +2,33 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const crypto = require('crypto');
 const { pool } = require('../config/db');
+const { createRateLimitStore } = require('../config/rate-limit-store');
+const {
+  isValidVerificationCode,
+  isPublicTokenFormat,
+  isLegacyVerificationCode,
+  resolveConsultationAccess
+} = require('../services/public-document-tokens');
 
 const router = express.Router();
 
+// Les réponses des API publiques ne doivent jamais être conservées par un cache,
+// un proxy ou l'historique partagé d'un poste, et ne doivent pas transmettre l'URL
+// contenant le jeton via le Referer.
+router.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  next();
+});
+
 // Limite les tentatives de vérification (évite qu'un script balaie des id/codes au hasard).
+// Avec Redis, le compteur est partagé entre tous les workers ; sans Redis (tests, petite
+// installation), express-rate-limit conserve son store mémoire local.
 const verifyLimiter = rateLimit({
+  ...createRateLimitStore('public-document'),
+  passOnStoreError: true,
   windowMs: 15 * 60 * 1000,
   max: 60,
   standardHeaders: true,
@@ -57,6 +79,9 @@ const verifyLimiter = rateLimit({
  */
 router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
   try {
+    if (!/^\d+$/.test(String(req.params.id || '')) || !isValidVerificationCode(req.params.code)) {
+      return res.status(404).json({ error: 'Document introuvable ou code de vérification invalide.' });
+    }
     const [rows] = await pool.query(
       `SELECT f.numero, f.type, f.date_emission, f.total, f.devise, f.statut, f.montant_paye, u.entreprise_nom, u.nom as user_nom
        FROM factures f JOIN users u ON u.id = f.user_id
@@ -89,8 +114,8 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
  * @openapi
  * /public/consulter/{id}/{code}:
  *   get:
- *     summary: Consultation complète d'une facture/devis via le lien envoyé par email (aucun compte requis)
- *     description: "Renvoie le détail complet (lignes, coordonnées du client et de l'entreprise) — protégée par le même code secret que /public/verifier, mais destinée au client légitime ayant reçu ce lien précis par email plutôt qu'à un simple contrôle d'authenticité."
+ *     summary: Consultation complète d'une facture/devis via un lien de consultation privé (aucun compte requis)
+ *     description: "Renvoie le détail complet (lignes, coordonnées du client et de l'entreprise) — nécessite un jeton de consultation dédié, aléatoire et stocké haché côté serveur, distinct du code QR de vérification minimale."
  *     tags: [Public]
  *     security: []
  *     parameters:
@@ -116,11 +141,21 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
  */
 router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
   try {
+    const { id } = req.params;
+    const token = String(req.params.code || '');
+    if (!/^\d+$/.test(String(id || '')) ||
+        (!isPublicTokenFormat(token) && !isLegacyVerificationCode(token))) {
+      return res.status(404).json({ error: 'Document introuvable ou lien invalide.' });
+    }
+    const autorise = await resolveConsultationAccess(pool, id, token);
+    if (!autorise) return res.status(404).json({ error: 'Document introuvable ou lien invalide.' });
+
     // Liste explicite de colonnes plutôt que `SELECT f.*` (voir AUDIT_PRODUCTION.md §2.1) :
     // l'ancienne requête renvoyait `verification_code` — le secret qui protège l'accès à cette
     // route — dans sa propre réponse publique, ainsi que les identifiants internes `user_id`/
-    // `client_id`. Chaque champ ci-dessous a été vérifié comme effectivement utilisé par
-    // public/consulter.html avant d'être gardé.
+    // `client_id`. Les coordonnées bancaires de l'entreprise ne sont jamais exposées par cette
+    // API publique : elles restent disponibles uniquement dans le PDF/envoyé au client et dans
+    // l'espace authentifié de l'entreprise.
     const [rows] = await pool.query(
       `SELECT f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,
               f.objet, f.reference_externe, f.conditions_reglement, f.devise, f.statut, f.remise,
@@ -129,14 +164,14 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
               c.nom as client_nom, c.email as client_email, c.telephone as client_telephone, c.adresse as client_adresse,
               u.entreprise_nom, u.nom as user_nom, u.entreprise_adresse, u.entreprise_telephone,
               u.entreprise_email, u.entreprise_logo, u.entreprise_ninea, u.entreprise_rccm,
-              u.entreprise_site_web, u.entreprise_banque, u.entreprise_rib,
+              u.entreprise_site_web,
               u.entreprise_conditions_reglement, u.entreprise_mentions_legales,
               u.signature_default, u.facture_template, u.facture_personnalisation
        FROM factures f
        JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
        JOIN users u ON u.id = f.user_id
-       WHERE f.id = ? AND f.verification_code = ?`,
-      [req.params.id, req.params.code]
+       WHERE f.id = ?`,
+      [id]
     );
     const facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou lien invalide.' });
@@ -148,9 +183,12 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
       facture.facture_personnalisation = null;
     }
 
-    // req.params.id reste un identifiant sûr pour cette deuxième requête : on ne l'utilise que
-    // parce que la première a déjà confirmé la correspondance id+code ci-dessus.
-    const [lignes] = await pool.query('SELECT designation, quantite, prix_unitaire, tva, total_ligne FROM facture_lignes WHERE facture_id = ?', [req.params.id]);
+    // req.params.id reste un identifiant sûr pour cette deuxième requête : la première a
+    // déjà confirmé que le jeton de consultation correspond à cette facture.
+    const [lignes] = await pool.query(
+      'SELECT designation, quantite, prix_unitaire, tva, total_ligne FROM facture_lignes WHERE facture_id = ?',
+      [id]
+    );
     res.json({ facture, lignes });
   } catch (err) { next(err); }
 });

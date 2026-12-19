@@ -105,7 +105,7 @@ describe('Factures : calcul et numérotation', () => {
     assert.equal(created.status, 201, created.text);
     const invoiceId = created.body.facture.id;
     const verificationCode = created.body.facture.verification_code;
-    assert.match(verificationCode || '', /^[a-f0-9]{10}$/i);
+    assert.match(verificationCode || '', /^[a-f0-9]{64}$/i);
 
     const list = await request(app)
       .get('/api/factures?limite=50')
@@ -125,9 +125,23 @@ describe('Factures : calcul et numérotation', () => {
     assert.ok(detail.body.verify_url.includes('verifier.html?id=' + invoiceId + '&code=' + verificationCode),
       'le lien QR doit continuer à porter le code de vérification');
 
-    const publicConsultation = await request(app)
+    const refusQr = await request(app)
       .get('/api/public/consulter/' + invoiceId + '/' + verificationCode);
+    assert.equal(refusQr.status, 404,
+      'le code QR de vérification minimale ne doit jamais ouvrir la consultation complète');
+
+    const lien = await request(app)
+      .post('/api/factures/' + invoiceId + '/lien-consultation')
+      .set('Authorization', 'Bearer ' + token)
+      .send({});
+    assert.equal(lien.status, 201, lien.text);
+    const consultationToken = new URL(lien.body.consultation_url).searchParams.get('code');
+    assert.match(consultationToken || '', /^[a-f0-9]{64}$/i);
+
+    const publicConsultation = await request(app)
+      .get('/api/public/consulter/' + invoiceId + '/' + consultationToken);
     assert.equal(publicConsultation.status, 200, publicConsultation.text);
+    assert.match(publicConsultation.headers['cache-control'] || '', /no-store/i);
     assert.equal(Object.hasOwn(publicConsultation.body.facture, 'verification_code'), false,
       'la réponse publique ne doit pas révéler le code qui protège la consultation');
   });
