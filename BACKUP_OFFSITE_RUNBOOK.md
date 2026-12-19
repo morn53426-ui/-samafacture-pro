@@ -1,6 +1,8 @@
 # Sauvegardes hors serveur — procédure opérateur
 
-**État actuel :** le backend crée des sauvegardes dans le volume Docker local `app_backups`. Cette procédure décrit comment copier les archives vers un stockage indépendant compatible S3 avec un outil installé sur l'hôte. Elle n'active pas à elle seule une réplication distante : l'administrateur doit configurer le stockage, les identifiants, la planification et tester la restauration.
+**Mise à jour :** la réplication S3 intégrée à l'application et la restauration vérifiée sont décrites dans `BACKUP_RESTORE_GUIDE.md` ; la procédure rclone ci-dessous reste une alternative côté hôte.
+
+**État historique :** le backend crée des sauvegardes dans le volume Docker local `app_backups`. Cette procédure décrit comment copier les archives vers un stockage indépendant compatible S3 avec un outil installé sur l'hôte. Elle n'active pas à elle seule une réplication distante : l'administrateur doit configurer le stockage, les identifiants, la planification et tester la restauration.
 
 ## 1. Préconditions
 

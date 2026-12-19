@@ -43,6 +43,7 @@ const TABLES_EXCLUES = [
   'email_outbox', // contenu chiffré avec des liens d'accès à usage unique
   'idempotency_receipts', // cache technique des réponses de l'API
   'pro_audit_chain_heads',
+  'facture_acces_publics', // empreintes de jetons privés de consultation uniquement
   'pro_company_group_invitation_verifications', // jetons uniquement
   'pro_team_invitation_verifications' // jetons uniquement
 ];

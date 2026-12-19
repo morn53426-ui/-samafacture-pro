@@ -11,6 +11,8 @@ const { queueWebhookEvent } = require('../../utils/pro-webhooks');
 const { sendMail } = require('../../config/mailer');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../../services/invoice-checkout-lifecycle');
 const { reconcileInvoiceCheckoutsForInvoice } = require('../payment-webhooks');
+const { resolveInvoiceStatus } = require('../../services/invoice-status');
+const { addAmounts, subtractAmountsFloor } = require('../../utils/money-cents');
 const {
   actor,
   audit,
@@ -563,8 +565,10 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
       'INSERT INTO paiements (user_id, facture_id, montant, methode, reference) VALUES (?, ?, ?, ?, ?)',
       [uid, invoice.id, deposit.montant, methode, reference || ('ACOMPTE-' + deposit.numero)]
     );
-    const paid = Number(invoice.montant_paye) + Number(deposit.montant);
-    const status = paid >= Number(invoice.total) ? 'payee' : invoice.statut;
+    const paid = addAmounts(invoice.montant_paye, deposit.montant);
+    const { statut: status } = resolveInvoiceStatus({
+      type: invoice.type, currentStatus: invoice.statut, requestedStatus: invoice.statut, montantPaye: paid, total: invoice.total
+    });
     await conn.query('UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?', [paid, status, invoice.id, uid]);
     await conn.query("UPDATE pro_acomptes SET statut = 'encaisse', methode = ?, reference_paiement = ?, encaisse_le = NOW() WHERE id = ? AND user_id = ?", [methode, reference, deposit.id, uid]);
     await appendAuditEvent({
@@ -816,7 +820,7 @@ router.put('/refunds/:id/status', async (req, res, next) => {
           code: 'CHECKOUT_DEJA_ACTIF'
         });
       }
-      const remainingPaid = Math.max(0, Number(invoice.montant_paye) - Number(refund.montant));
+      const remainingPaid = subtractAmountsFloor(invoice.montant_paye, refund.montant);
       const [accountRows] = await conn.query(
         'SELECT fuseau_horaire FROM users WHERE id = ? LIMIT 1',
         [owner(req)]
@@ -825,11 +829,15 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       // Enregistrer la sortie de trésorerie dans le même journal et le même compte
       // que l'encaissement initial, avant d'affirmer que le remboursement est effectué.
       await postRefundAccountingEntry(conn, owner(req), actor(req), payment, invoice, refund, today);
-      const newInvoiceStatus = invoice.statut === 'annulee'
-        ? 'annulee'
-        : (remainingPaid + 0.001 >= Number(invoice.total)
-          ? 'payee'
-          : (invoice.date_echeance && String(invoice.date_echeance) < today ? 'en_retard' : 'en_attente'));
+      const { statut: newInvoiceStatus } = resolveInvoiceStatus({
+        type: invoice.type,
+        currentStatus: invoice.statut,
+        requestedStatus: invoice.statut === 'annulee'
+          ? 'annulee'
+          : (invoice.date_echeance && String(invoice.date_echeance).slice(0, 10) < today ? 'en_retard' : 'en_attente'),
+        montantPaye: remainingPaid,
+        total: invoice.total
+      });
       await conn.query(
         'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
         [remainingPaid, newInvoiceStatus, invoice.id, owner(req)]

@@ -11,6 +11,8 @@ const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { confirmedTerminalCheckoutStatus } = require('../services/invoice-checkout-lifecycle');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { resolveInvoiceStatus } = require('../services/invoice-status');
+const { addAmounts } = require('../utils/money-cents');
 
 const router = express.Router();
 
@@ -82,8 +84,7 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
     // paiements : les anciennes installations peuvent contenir un montant_paye historique
     // sans ligne de paiement détaillée. Le verrou FOR UPDATE sur la facture sérialise les
     // checkouts concurrents ; affectedRows=0 signifie que cette référence était déjà payée.
-    const totalPaid = Math.round((Number(invoice.montant_paye) + (insertPayment.affectedRows ? paidAmount : 0)) * 100) / 100;
-    const isFullyPaid = totalPaid + 0.001 >= Number(invoice.total);
+    const totalPaid = addAmounts(invoice.montant_paye, insertPayment.affectedRows ? paidAmount : 0);
     let isOverdue = false;
     if (invoice.date_echeance) {
       const [[account]] = await conn.query(
@@ -93,7 +94,13 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
       const companyLocalDate = localDateString(account?.fuseau_horaire || 'Africa/Dakar');
       isOverdue = String(invoice.date_echeance).slice(0, 10) < companyLocalDate;
     }
-    const newStatus = isFullyPaid ? 'payee' : (isOverdue ? 'en_retard' : 'en_attente');
+    const { statut: newStatus } = resolveInvoiceStatus({
+      type: invoice.type || 'facture',
+      currentStatus: invoice.statut,
+      requestedStatus: isOverdue ? 'en_retard' : 'en_attente',
+      montantPaye: totalPaid,
+      total: invoice.total
+    });
     await conn.query(
       'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
       [totalPaid, newStatus, checkout.facture_id, checkout.user_id]

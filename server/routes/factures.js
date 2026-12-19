@@ -19,6 +19,7 @@ const { appendAuditEvent } = require('../utils/audit-ledger');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
+const { resolveInvoiceStatus } = require('../services/invoice-status');
 const { issueInvoiceAccess, revokeInvoiceAccess, buildConsultationUrl } = require('../services/invoice-access');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
@@ -841,8 +842,13 @@ router.put('/:id/statut', async (req, res, next) => {
       return res.status(404).json({ error: 'Facture introuvable.' });
     }
 
-    const { statut } = req.body;
-    if (statut === 'annulee') {
+    const { statut: statutDemande, statut_attendu: statutAttendu } = req.body;
+    if (statutAttendu !== undefined && statutAttendu !== existing.statut) {
+      // Protection contre les modifications concurrentes : l'état affiché n'est plus l'état réel.
+      await conn.rollback();
+      return res.status(409).json({ error: 'Cette facture a été modifiée entre-temps. Rechargez-la avant de changer son statut.', code: 'STATUT_MODIFIE', statut_actuel: existing.statut });
+    }
+    if (statutDemande === 'annulee') {
       const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
       if (activeCheckout) {
         await conn.rollback();
@@ -853,14 +859,14 @@ router.put('/:id/statut', async (req, res, next) => {
       }
     }
     const valides = ['en_attente', 'payee', 'en_retard', 'annulee'];
-    if (!valides.includes(statut)) {
+    if (!valides.includes(statutDemande)) {
       await conn.rollback();
       return res.status(400).json({ error: 'Statut invalide.' });
     }
 
     const existingPaidCents = decimalToCents(existing.montant_paye);
     const existingTotalCents = decimalToCents(existing.total);
-    if (statut === 'payee' &&
+    if (statutDemande === 'payee' &&
         (existing.type !== 'facture' ||
          existingPaidCents === null || existingTotalCents === null ||
          existingPaidCents < existingTotalCents)) {
@@ -870,6 +876,17 @@ router.put('/:id/statut', async (req, res, next) => {
         code: 'PAIEMENT_INCOMPLET'
       });
     }
+
+    // Règle centralisée (services/invoice-status.js) : le statut financier calculé à partir des
+    // montants prime sur une demande manuelle contradictoire (facture soldée jamais ramenée à
+    // « en_attente »/« en_retard »), y compris après annulation puis réactivation.
+    const { statut, forced: statutCorrige } = resolveInvoiceStatus({
+      type: existing.type,
+      currentStatus: existing.statut,
+      requestedStatus: statutDemande,
+      montantPaye: existing.montant_paye,
+      total: existing.total
+    });
 
     await conn.query(
       'UPDATE factures SET statut = ? WHERE id = ? AND user_id = ?',
@@ -924,9 +941,12 @@ router.put('/:id/statut', async (req, res, next) => {
       'SELECT * FROM factures WHERE id = ? AND user_id = ?',
       [existing.id, req.tenantId]
     );
-    return res.json({ facture: rows[0] });
+    return res.json({
+      facture: rows[0],
+      ...(statutCorrige ? { statut_corrige: true, avertissement: 'Cette facture est intégralement encaissée : son statut reste « payée ».' } : {})
+    });
   } catch (err) {
-    await conn.rollback().catch(() => {});
+    if (conn) await conn.rollback().catch(() => {});
     next(err);
   } finally {
     if (conn) conn.release();
@@ -1743,7 +1763,13 @@ router.post('/:id/paiements', async (req, res, next) => {
 
     const nouveauMontantPayeCents = montantDejaPayeCents + montantCents;
     const nouveauMontantPaye = centsToAmount(nouveauMontantPayeCents);
-    const nouveauStatut = nouveauMontantPayeCents >= factureTotalCents ? 'payee' : facture.statut;
+    const { statut: nouveauStatut } = resolveInvoiceStatus({
+      type: facture.type,
+      currentStatus: facture.statut,
+      requestedStatus: facture.statut,
+      montantPaye: nouveauMontantPaye,
+      total: facture.total
+    });
     await conn.query(
       'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
       [nouveauMontantPaye, nouveauStatut, facture.id, req.tenantId]

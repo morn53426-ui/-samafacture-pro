@@ -300,6 +300,22 @@ CREATE TABLE IF NOT EXISTS backup_meta (
   derniere_sauvegarde DATE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Journal des exécutions de sauvegarde (réussies et échouées), avec statut de la copie distante.
+CREATE TABLE IF NOT EXISTS backup_runs (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  started_at DATETIME NOT NULL,
+  finished_at DATETIME NULL,
+  statut VARCHAR(20) NOT NULL,
+  file_name VARCHAR(255) NULL,
+  size_bytes BIGINT UNSIGNED NULL,
+  sha256 CHAR(64) NULL,
+  offsite_statut VARCHAR(20) NOT NULL DEFAULT 'non_configure',
+  offsite_key VARCHAR(512) NULL,
+  error_message VARCHAR(1000) NULL,
+  alerted_at DATETIME NULL,
+  KEY idx_backup_runs_started (started_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ---------------------------------------------------------------------------
 -- Assistant Comptable (IA) — conversations et messages. Une conversation appartient à
 -- un seul utilisateur (pas de partage). Les messages sont conservés en clair (contenu

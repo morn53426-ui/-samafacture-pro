@@ -12,7 +12,7 @@ const archivePath = path.join(tempRoot, 'backup.sql.gz');
 const importLog = path.join(tempRoot, 'mysql-import.log');
 const envKeys = [
   'MYSQL_PATH', 'DB_NAME', 'DB_HOST', 'DB_PORT', 'DB_USER',
-  'DB_PASSWORD', 'RESTORE_ALLOW_NON_EMPTY', 'RESTORE_TABLE_COUNT',
+  'DB_PASSWORD', 'RESTORE_ALLOW_NON_EMPTY', 'RESTORE_CONFIRM_DB', 'RESTORE_TABLE_COUNT',
   'RESTORE_IMPORT_LOG'
 ];
 const previousEnv = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
@@ -96,11 +96,18 @@ describe('Protection de la restauration', () => {
   test('un remplacement de base non vide exige le consentement explicite', { skip: skipSpawnPosix }, async () => {
     process.env.RESTORE_TABLE_COUNT = '8';
     process.env.RESTORE_ALLOW_NON_EMPTY = 'true';
+    delete process.env.RESTORE_CONFIRM_DB;
     await fs.promises.unlink(importLog).catch(() => {});
 
+    // Sans confirmation explicite du nom de la base : refus, aucun import.
+    await assert.rejects(restaurer(archivePath), /RESTORE_CONFIRM_DB/);
+    await assert.rejects(fs.promises.readFile(importLog, 'utf8'));
+
+    process.env.RESTORE_CONFIRM_DB = process.env.DB_NAME || 'samafacture';
     await restaurer(archivePath);
 
     assert.equal(await fs.promises.readFile(importLog, 'utf8'), 'import\n');
     delete process.env.RESTORE_ALLOW_NON_EMPTY;
+    delete process.env.RESTORE_CONFIRM_DB;
   });
 });

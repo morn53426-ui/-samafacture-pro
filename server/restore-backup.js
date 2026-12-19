@@ -13,6 +13,7 @@ const { pipeline } = require('stream/promises');
 const { Writable } = require('stream');
 
 const { buildMysqlCliSecurityArgs } = require('./config/mysql-security-options');
+const offsite = require('./config/backup-offsite');
 
 const MAGIC = Buffer.from('SFBK1');
 
@@ -60,9 +61,86 @@ async function preparerFluxGzip(sourcePath) {
   }
 }
 
+
+/** Empreinte SHA-256 hexadécimale d'un fichier. */
+async function empreinteFichier(filePath) {
+  const hash = crypto.createHash('sha256');
+  await pipeline(fs.createReadStream(filePath), hash);
+  return hash.digest('hex');
+}
+
+/**
+ * Vérifie l'intégrité de l'archive avant tout déchiffrement : empreinte fournie (--sha256)
+ * ou, à défaut, marqueur `.offsite.json` écrit à la sauvegarde. Retourne true si une
+ * empreinte de référence a été comparée.
+ */
+async function verifierEmpreinteReference(absolutePath, expectedSha256) {
+  let expected = expectedSha256 || null;
+  if (!expected) {
+    const marker = await offsite.readOffsiteMarker(absolutePath);
+    expected = marker && marker.sha256 ? marker.sha256 : null;
+  }
+  if (!expected) {
+    console.warn('⚠️ Aucune empreinte SHA-256 de référence (--sha256 ou marqueur .offsite.json) : seule l’authentification AES-GCM et le CRC gzip protègent l’archive.');
+    return false;
+  }
+  const actual = await empreinteFichier(absolutePath);
+  if (actual !== String(expected).toLowerCase()) {
+    throw new Error('Empreinte SHA-256 de l’archive différente de la référence : archive corrompue ou altérée. Restauration interrompue.');
+  }
+  console.log('✅ Empreinte SHA-256 conforme à la référence.');
+  return true;
+}
+
+/** Lit la version de schéma inscrite dans le dump (table _samafacture_schema_meta), ou null. */
+async function lireVersionSchemaDuDump(gzipPath) {
+  const motif = /INSERT INTO `_samafacture_schema_meta` VALUES \(1,(\d+),/;
+  let reste = '';
+  let version = null;
+  const sink = new Writable({
+    write(chunk, _enc, cb) {
+      if (version === null) {
+        const texte = reste + chunk.toString('utf8');
+        const m = motif.exec(texte);
+        if (m) version = Number(m[1]);
+        reste = texte.slice(-200);
+      }
+      cb();
+    }
+  });
+  await pipeline(fs.createReadStream(gzipPath), zlib.createGunzip(), sink);
+  return version;
+}
+
+/** Refuse une sauvegarde produite par une version plus récente de l'application. */
+function verifierCompatibiliteSchema(versionDump, versionCourante) {
+  if (versionDump === null) {
+    console.warn('⚠️ Version de schéma introuvable dans la sauvegarde : compatibilité non vérifiée.');
+    return;
+  }
+  if (versionDump > versionCourante) {
+    throw new Error(`La sauvegarde est au schéma v${versionDump}, plus récent que cette application (v${versionCourante}). Déployez d’abord la version correspondante de l’application.`);
+  }
+  console.log(`✅ Schéma de la sauvegarde v${versionDump} compatible (application v${versionCourante}).`);
+}
+
+function lireOptions(argv) {
+  const options = { positional: [] };
+  for (const arg of argv) {
+    const m = /^--([a-z0-9-]+)(?:=(.*))?$/.exec(arg);
+    if (m) options[m[1]] = m[2] === undefined ? true : m[2];
+    else options.positional.push(arg);
+  }
+  return options;
+}
+
 async function verifierBaseRestaurationVide(mysqlBin, connectionArgs, databaseName) {
   if (process.env.RESTORE_ALLOW_NON_EMPTY === 'true') {
-    console.warn('⚠️ RESTORE_ALLOW_NON_EMPTY=true : la vérification de la base cible non vide est désactivée.');
+    // Opération potentiellement destructive : confirmation explicite par le nom exact de la base.
+    if (process.env.RESTORE_CONFIRM_DB !== databaseName) {
+      throw new Error(`RESTORE_ALLOW_NON_EMPTY=true exige aussi RESTORE_CONFIRM_DB=${databaseName} (nom exact de la base cible) : validation explicite avant toute opération destructive.`);
+    }
+    console.warn('⚠️ RESTORE_ALLOW_NON_EMPTY=true et RESTORE_CONFIRM_DB confirmée : la vérification de la base cible non vide est désactivée.');
     return;
   }
 
@@ -132,10 +210,12 @@ async function verifierArchiveGzipValide(gzipPath) {
   );
 }
 
-async function restaurer(sourcePath) {
+async function restaurer(sourcePath, options = {}) {
   if (!sourcePath) throw new Error('Indiquez le chemin du fichier de sauvegarde.');
   const absolutePath = path.resolve(sourcePath);
   await fs.promises.access(absolutePath, fs.constants.R_OK);
+  // 1. Intégrité du fichier, avant tout déchiffrement.
+  await verifierEmpreinteReference(absolutePath, options.sha256);
 
   const mysqlBin = process.env.MYSQL_PATH || 'mysql';
   const databaseName = process.env.DB_NAME || 'samafacture';
@@ -153,6 +233,9 @@ async function restaurer(sourcePath) {
   const prepared = await preparerFluxGzip(absolutePath);
   try {
     await verifierArchiveGzipValide(prepared.gzipPath);
+    // 2. Compatibilité : refuser une sauvegarde plus récente que l'application.
+    const { CURRENT_SCHEMA_VERSION } = require('./config/db');
+    verifierCompatibiliteSchema(await lireVersionSchemaDuDump(prepared.gzipPath), CURRENT_SCHEMA_VERSION);
     const args = [...connectionArgs, `--database=${databaseName}`];
     const mysql = spawn(mysqlBin, args, {
       env: { ...process.env, MYSQL_PWD: process.env.DB_PASSWORD || '' },
@@ -182,12 +265,29 @@ async function restaurer(sourcePath) {
   }
 }
 if (require.main === module) {
-  restaurer(process.argv[2])
-    .then(() => console.log('Restauration terminée.'))
+  (async () => {
+    const options = lireOptions(process.argv.slice(2));
+    // Base cible distincte : permet un test de restauration sans toucher la base de production.
+    if (typeof options['target-db'] === 'string') process.env.DB_NAME = options['target-db'];
+    let source = options.positional[0];
+    let temporaire = null;
+    if (typeof options['from-s3'] === 'string') {
+      temporaire = path.join(os.tmpdir(), `samafacture-s3-${crypto.randomBytes(8).toString('hex')}${options['from-s3'].endsWith('.enc') ? '.sql.gz.enc' : '.sql.gz'}`);
+      const got = await offsite.downloadBackup(options['from-s3'], temporaire, { expectedSha256: options.sha256 });
+      console.log(`☁️  Archive distante téléchargée et vérifiée (SHA-256 ${got.sha256.slice(0, 12)}…).`);
+      source = temporaire;
+    }
+    try {
+      await restaurer(source, { sha256: typeof options.sha256 === 'string' ? options.sha256 : undefined });
+    } finally {
+      if (temporaire) await fs.promises.unlink(temporaire).catch(() => {});
+    }
+  })()
+    .then(() => { console.log('Restauration terminée.'); process.exit(0); })
     .catch((err) => {
       console.error('Restauration échouée :', err.message);
-      process.exitCode = 1;
+      process.exit(1);
     });
 }
 
-module.exports = { restaurer, preparerFluxGzip };
+module.exports = { restaurer, preparerFluxGzip, verifierEmpreinteReference, lireVersionSchemaDuDump, verifierCompatibiliteSchema, lireOptions };

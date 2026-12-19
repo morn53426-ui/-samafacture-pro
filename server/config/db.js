@@ -192,6 +192,23 @@ async function runMigrations(conn) {
   // v31 : vérification d'adresse email (date, empreinte et expiration du jeton), nullable ; aucun compte existant n'est bloqué.
   // v32 : double authentification TOTP des administrateurs plateforme (secret chiffré), nullable ; aucun compte existant modifié.
   // v33 : jetons privés de consultation détaillée des factures (empreinte seule, expiration, révocation) ; table additive, aucun code QR existant modifié.
+  // v33 (suite) : journal des sauvegardes (réussies/échouées, copie distante, alertes).
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS backup_runs (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      started_at DATETIME NOT NULL,
+      finished_at DATETIME NULL,
+      statut VARCHAR(20) NOT NULL,
+      file_name VARCHAR(255) NULL,
+      size_bytes BIGINT UNSIGNED NULL,
+      sha256 CHAR(64) NULL,
+      offsite_statut VARCHAR(20) NOT NULL DEFAULT 'non_configure',
+      offsite_key VARCHAR(512) NULL,
+      error_message VARCHAR(1000) NULL,
+      alerted_at DATETIME NULL,
+      KEY idx_backup_runs_started (started_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_acces_publics (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -657,4 +674,4 @@ async function runMigrations(conn) {
 
 }
 
-module.exports = { pool, initDatabase };
+module.exports = { pool, initDatabase, CURRENT_SCHEMA_VERSION };
