@@ -77,7 +77,7 @@ function extractEmailVerificationToken(verificationUrl) {
 async function isEmailJobDeliverable(job, message) {
   if (job.entity_type === 'recurring_invoice') {
     const [[invoice]] = await pool.query(
-      `SELECT f.id
+      `SELECT f.id, c.email AS client_email
        FROM factures f
        JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
        WHERE f.id = ? AND f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
@@ -86,7 +86,9 @@ async function isEmailJobDeliverable(job, message) {
        LIMIT 1`,
       [job.entity_id, job.owner_user_id, message?.to || '']
     );
-    return Boolean(invoice);
+    const queuedRecipient = String(message?.to || '').trim().toLowerCase();
+    const currentRecipient = String(invoice?.client_email || '').trim().toLowerCase();
+    return Boolean(invoice && queuedRecipient && queuedRecipient === currentRecipient);
   }
 
   if (job.entity_type === 'team_invitation') {
@@ -251,12 +253,12 @@ async function dispatchPendingEmails({ sender = sendMail, batchSize = DEFAULT_BA
     try {
       // Déchiffre d'abord les preuves afin de lier la tâche à la version courante du jeton.
       // Un ancien email repris après une demande de renvoi ne doit pas livrer un lien déjà remplacé.
-      const needsVerificationPayload = [
+      const needsPayloadPreflight = [
         'company_group_invitation_verification',
         'team_invitation_verification',
         'recurring_invoice'
       ].includes(job.entity_type);
-      const message = needsVerificationPayload ? decryptEmailPayload(job.payload_enc) : null;
+      const message = needsPayloadPreflight ? decryptEmailPayload(job.payload_enc) : null;
       if (!await isEmailJobDeliverable(job, message)) {
         await markEmailCancelled(job);
         summary.cancelled += 1;

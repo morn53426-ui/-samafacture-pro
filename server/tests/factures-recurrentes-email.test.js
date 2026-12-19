@@ -176,6 +176,114 @@ describe('Envoi automatique optionnel des factures récurrentes', () => {
     assert.ok(sentRow.envoye_le);
   });
 
+  test('un email en attente est annulé si la facture est annulée avant livraison', async () => {
+    const modele = await request(app)
+      .post('/api/factures-recurrentes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        libelle: 'Abonnement annulé avant remise email',
+        frequence: 'mensuelle',
+        prochaine_date: new Date().toISOString().slice(0, 10),
+        envoi_auto_email: true,
+        lignes: [{ designation: 'Service annulable', quantite: 1, prix_unitaire: 7777, tva: 0 }]
+      });
+    assert.equal(modele.status, 201, modele.text);
+
+    await assert.doesNotReject(verifierFacturesRecurrentes());
+
+    const [[outbox]] = await pool.query(
+      "SELECT id, entity_id FROM email_outbox " +
+      "WHERE owner_user_id = ? AND entity_type = 'recurring_invoice' AND statut = 'queued' " +
+      "ORDER BY id DESC LIMIT 1",
+      [userId]
+    );
+    assert.ok(outbox, 'la génération doit enregistrer le message avant sa livraison');
+
+    const cancelled = await request(app)
+      .put(`/api/factures/${outbox.entity_id}/statut`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'annulee' });
+    assert.equal(cancelled.status, 200, cancelled.text);
+
+    let senderCalled = false;
+    const delivery = await dispatchPendingEmails({
+      entityType: 'recurring_invoice',
+      sender: async () => {
+        senderCalled = true;
+        return { sent: true };
+      }
+    });
+
+    assert.equal(delivery.claimed, 1);
+    assert.equal(delivery.cancelled, 1);
+    assert.equal(delivery.sent, 0);
+    assert.equal(senderCalled, false, 'une facture annulée ne doit jamais être transmise au client');
+
+    const [[cancelledOutbox]] = await pool.query(
+      'SELECT statut, dernier_code_erreur FROM email_outbox WHERE id = ?',
+      [outbox.id]
+    );
+    assert.equal(cancelledOutbox.statut, 'cancelled');
+    assert.equal(cancelledOutbox.dernier_code_erreur, 'entity_inactive');
+  });
+
+  test('un email en attente est annulé si l’adresse du client change avant livraison', async () => {
+    const emailInitial = 'client-recurrent@exemple-test.com';
+    const modele = await request(app)
+      .post('/api/factures-recurrentes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        libelle: 'Abonnement adresse modifiée',
+        frequence: 'mensuelle',
+        prochaine_date: new Date().toISOString().slice(0, 10),
+        envoi_auto_email: true,
+        lignes: [{ designation: 'Service changement email', quantite: 1, prix_unitaire: 8888, tva: 0 }]
+      });
+    assert.equal(modele.status, 201, modele.text);
+
+    await assert.doesNotReject(verifierFacturesRecurrentes());
+    const [[outbox]] = await pool.query(
+      "SELECT id, entity_id FROM email_outbox " +
+      "WHERE owner_user_id = ? AND entity_type = 'recurring_invoice' AND statut = 'queued' " +
+      "ORDER BY id DESC LIMIT 1",
+      [userId]
+    );
+    assert.ok(outbox, 'la génération doit enregistrer le message en file');
+
+    const changement = await request(app)
+      .put(`/api/clients/${clientId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ email: 'client-recurrent-nouveau@exemple-test.com' });
+    assert.equal(changement.status, 200, changement.text);
+
+    let senderCalled = false;
+    const delivery = await dispatchPendingEmails({
+      entityType: 'recurring_invoice',
+      sender: async () => {
+        senderCalled = true;
+        return { sent: true };
+      }
+    });
+    assert.equal(delivery.claimed, 1);
+    assert.equal(delivery.cancelled, 1);
+    assert.equal(delivery.sent, 0);
+    assert.equal(senderCalled, false, 'l’ancien destinataire ne doit pas recevoir le message après changement d’adresse');
+    const [[cancelledOutbox]] = await pool.query(
+      'SELECT statut, dernier_code_erreur FROM email_outbox WHERE id = ?',
+      [outbox.id]
+    );
+    assert.equal(cancelledOutbox.statut, 'cancelled');
+    assert.equal(cancelledOutbox.dernier_code_erreur, 'entity_inactive');
+
+    const restauration = await request(app)
+      .put(`/api/clients/${clientId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ email: emailInitial });
+    assert.equal(restauration.status, 200, restauration.text);
+  });
+
   test('activer/désactiver envoi_auto_email via PUT fonctionne', async () => {
     const modele = await request(app)
       .post('/api/factures-recurrentes')
