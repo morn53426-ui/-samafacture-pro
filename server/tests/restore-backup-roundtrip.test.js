@@ -94,6 +94,9 @@ test('sauvegarde chiffrée et restauration complète via les vrais clients MySQL
     await connection.query('DROP DATABASE IF EXISTS ??', [sourceDb]).catch(() => {});
     await connection.query('DROP DATABASE IF EXISTS ??', [targetDb]).catch(() => {});
     await connection.end();
+    // Le journal backup_runs ouvre une connexion du pool applicatif : on la ferme
+    // pour que le processus de test puisse se terminer.
+    await require('../config/db').pool.end().catch(() => {});
     await fs.rm(tempRoot, { recursive: true, force: true });
   }
 });
