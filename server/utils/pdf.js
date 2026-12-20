@@ -122,6 +122,9 @@ async function genererPdfFacture(factureId, user) {
     });
     await page.evaluateOnNewDocument((t, apiUrl) => {
       localStorage.setItem('sf_token', t);
+      // Contexte de rendu interne : ce Chromium isolé n'a pas de cookie de session, il
+      // utilise donc explicitement le mode Bearer (jeton éphémère de 2 minutes).
+      window.SAMAFACTURE_INTERNAL_RENDER = true;
       window.SAMAFACTURE_API_URL = apiUrl;
     }, token, apiBaseUrl);
 

@@ -68,7 +68,7 @@
     const theme = themeActuel();
     const info = INFOS[theme];
     const id = `theme-toggle-btn${idSuffixe || ''}`;
-    return `<button type="button" class="theme-toggle-btn" id="${id}" onclick="SamaTheme.suivant()" aria-label="Thème : ${info.label} — cliquer pour changer" title="Thème : ${info.label} — cliquer pour changer">` +
+    return `<button type="button" class="theme-toggle-btn" id="${id}" data-sf-click="SamaTheme.suivant" aria-label="Thème : ${info.label} — cliquer pour changer" title="Thème : ${info.label} — cliquer pour changer">` +
       `<span class="theme-toggle-icone" aria-hidden="true">${window.Icon ? Icon(info.icone) : ''}</span>` +
       `<span class="theme-toggle-texte">${info.label}</span>` +
       `</button>`;

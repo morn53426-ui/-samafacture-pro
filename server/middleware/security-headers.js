@@ -31,13 +31,12 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
     // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
     // Chart.js) — tout le reste est bloqué par défaut (default-src 'self').
     //
-    // ⚠️ 'unsafe-inline' reste nécessaire pour script-src ET style-src : le frontend actuel repose
-    // massivement sur des <script> inline par page et des attributs onclick="..."/style="..." (voir
-    // SECURITY_REPORT.md) — les retirer casserait l'interactivité de la quasi-totalité des pages.
-    // Cette CSP bloque déjà l'essentiel des scénarios d'exploitation réels (chargement de script
-    // depuis un domaine tiers non listé, cadrage dans une <iframe>, <object>/<embed>, changement de
-    // <base href>) ; le verrouillage complet de script-src est documenté comme prochaine étape dans
-    // SECURITY_REPORT.md plutôt que fait ici en une fois, ce qui casserait l'application.
+    // ⚠️ 'unsafe-inline' reste nécessaire uniquement pour style-src (attributs style="..." et
+    // styles inline hérités du frontend). Les scripts inline ont été externalisés dans
+    // public/js/pages/*.js et les attributs onclick="..."/onchange="..." remplacés par des
+    // attributs data-sf-* traités par public/js/ui-actions.js : script-src n'a plus besoin
+    // d''unsafe-inline' et script-src-attr 'none' interdit explicitement les gestionnaires
+    // d'événements inline. Test de non-régression : server/tests/csp-no-inline.test.js.
     //
     // Exclue de /api/docs : swagger-ui-express charge ses propres assets d'une façon qui n'a pas pu
     // être vérifiée dans cet environnement (pas de navigateur) — outil de documentation interne,
@@ -45,7 +44,8 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
     if (!requestPath.startsWith('/api/docs')) {
       res.setHeader('Content-Security-Policy', [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
+        "script-src 'self' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
+        "script-src-attr 'none'",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "img-src 'self' data: https:",
         "font-src 'self' data: https://fonts.gstatic.com",

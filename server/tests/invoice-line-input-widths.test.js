@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 const publicDir = path.join(__dirname, '..', '..', 'public');
 // Normalise les fins de ligne : le dépôt est développé sous Windows (CRLF avec
@@ -11,7 +12,7 @@ function lireTexte(chemin) {
   return fs.readFileSync(chemin, 'utf8').replace(/\r\n/g, '\n');
 }
 const css = lireTexte(path.join(publicDir, 'css', 'style.css'));
-const html = lireTexte(path.join(publicDir, 'nouvelle-facture.html'));
+const html = readPageWithScripts('nouvelle-facture.html').replace(/\r\n/g, '\n');
 
 function cssRule(selector) {
   const start = css.indexOf(selector);

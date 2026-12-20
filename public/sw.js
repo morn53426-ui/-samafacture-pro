@@ -1,9 +1,9 @@
-// v13 : ajout du routeur des vues métier au shell hors ligne. v12 : decimal-input.js. v11 : cache des pages et ressources.
+// v14 : scripts de page externalisés (CSP sans unsafe-inline) + ui-actions.js.
 // Incrémenter cette version à chaque déploiement qui modifie un fichier du SHELL_FILES :
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v13';
+const CACHE_NAME = 'sunupilot-shell-v14';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
@@ -19,6 +19,7 @@ const SHELL_FILES = [
   '/css/workspace-polish.css',
   '/css/enterprise-workspace.css',
   '/js/api.js',
+  '/js/ui-actions.js',
   '/js/sidebar.js',
   '/js/workspace-views.js',
   '/js/icons.js',
@@ -39,7 +40,47 @@ const SHELL_FILES = [
   '/images/icon-512.png',
   '/images/icon-maskable-512.png',
   '/images/sunupilot-mark.svg',
-  '/offline.html'
+  '/offline.html',
+  '/js/pages/abonnement-retour.js',
+  '/js/pages/abonnement.js',
+  '/js/pages/achats.js',
+  '/js/pages/aide.js',
+  '/js/pages/assistant-ia.js',
+  '/js/pages/automatisations.js',
+  '/js/pages/clients.js',
+  '/js/pages/comptabilite.js',
+  '/js/pages/consulter.js',
+  '/js/pages/crm.js',
+  '/js/pages/dashboard.js',
+  '/js/pages/depenses.js',
+  '/js/pages/devis.js',
+  '/js/pages/facture-detail.js',
+  '/js/pages/facture-ia.js',
+  '/js/pages/factures-recurrentes.js',
+  '/js/pages/factures.js',
+  '/js/pages/finances.js',
+  '/js/pages/groupe-entreprise.js',
+  '/js/pages/index.js',
+  '/js/pages/internationalisation.js',
+  '/js/pages/invitation.js',
+  '/js/pages/login.js',
+  '/js/pages/mot-de-passe-oublie.js',
+  '/js/pages/nouvelle-facture.js',
+  '/js/pages/offline-theme.js',
+  '/js/pages/offline.js',
+  '/js/pages/paiement-retour.js',
+  '/js/pages/paiement.js',
+  '/js/pages/paiements-professionnels.js',
+  '/js/pages/parametres.js',
+  '/js/pages/portail-client.js',
+  '/js/pages/produits.js',
+  '/js/pages/professionnel.js',
+  '/js/pages/rapports.js',
+  '/js/pages/register.js',
+  '/js/pages/reinitialiser-mot-de-passe.js',
+  '/js/pages/support.js',
+  '/js/pages/verifier-email.js',
+  '/js/pages/verifier.js'
 ];
 
 // Pages métier préchargées « au mieux » : un échec n'empêche pas l'installation (contrairement au

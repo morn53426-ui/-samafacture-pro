@@ -740,6 +740,9 @@ async function preparePage(browser, baseUrl, fixtures, reduceMotion, apiFailures
   // Le réinjecter sur chaque nouveau document évite une API cross-origin et son préflight CORS.
   await page.evaluateOnNewDocument(() => {
     window.SAMAFACTURE_API_URL = location.origin + '/api';
+    // La recette visuelle simule un client à jeton local (interception des requêtes avec un
+    // jeton fictif) ; le navigateur web réel, lui, utilise le cookie HttpOnly sans jeton lisible.
+    window.SAMAFACTURE_INTERNAL_RENDER = true;
   });
   return page;
 }

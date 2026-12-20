@@ -14,18 +14,8 @@
       <p><a href="login.html" style="color:var(--emerald); font-weight:600;">Aller à la connexion</a></p>
     </div>
   </main>
+<script src="js/ui-actions.js"></script>
 <script src="js/api.js"></script>
-<script>
-  (async () => {
-    const msg = document.getElementById('msg');
-    const token = new URLSearchParams(location.search).get('token') || '';
-    try {
-      const { message } = await Api.post('/auth/verifier-email', { token });
-      msg.textContent = message;
-    } catch (err) {
-      msg.textContent = err.message;
-    }
-  })();
-</script>
+<script src="js/pages/verifier-email.js"></script>
 </body>
 </html>

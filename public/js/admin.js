@@ -118,5 +118,6 @@ async function load(){
 byId('period-form').addEventListener('submit',event=>{event.preventDefault();if(byId('period-from').value>byId('period-to').value){state('La date de début doit être antérieure ou égale à la date de fin.',true);return;}load();});
 byId('reconciliation-refresh').addEventListener('click',()=>loadReconciliation(true));
 byId('reconciliation-more').addEventListener('click',()=>loadReconciliation(false));
-if(!Api.token()){window.location.href='login.html';return;}initializeDates();load();
+requireAuthPage();
+if(!Api.utiliseBearer() || Api.token()){initializeDates();load();}
 })();

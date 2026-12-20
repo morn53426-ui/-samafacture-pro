@@ -5,18 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const page = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'public', 'groupe-entreprise.html'),
-  'utf8'
-);
-const invitationPage = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'public', 'invitation.html'),
-  'utf8'
-);
-const professionalPage = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'public', 'professionnel.html'),
-  'utf8'
-);
+const { readPageWithScripts } = require('./helpers/page-source');
+
+const page = readPageWithScripts('groupe-entreprise.html');
+const invitationPage = readPageWithScripts('invitation.html');
+const professionalPage = readPageWithScripts('professionnel.html');
 const enterpriseStylesheet = fs.readFileSync(
   path.join(__dirname, '..', '..', 'public', 'css', 'enterprise-workspace.css'),
   'utf8'

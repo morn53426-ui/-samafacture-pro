@@ -5,10 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const page = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'public', 'professionnel.html'),
-  'utf8'
-);
+const { readPageWithScripts } = require('./helpers/page-source');
+
+const page = readPageWithScripts('professionnel.html');
 
 test('l’espace professionnel utilise le nouveau registre d’audit avec filtres et pagination', () => {
   for (const id of [

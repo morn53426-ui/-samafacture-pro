@@ -96,9 +96,11 @@ function htmlResponse(status) {
   };
 }
 
-function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token = 'jeton-test' } = {}) {
+function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token = 'jeton-test', native = false } = {}) {
   const store = new Map();
-  if (token) store.set('sf_token', token);
+  // Web same-origin : pas de jeton lisible par JS (session dans le cookie HttpOnly). Le mode
+  // natif Capacitor (testé explicitement) conserve le jeton Bearer dans localStorage.
+  if (token && native) store.set('sf_token', token);
   if (user) store.set('sf_user', JSON.stringify(user));
   const localStorage = {
     getItem: (key) => (store.has(key) ? store.get(key) : null),
@@ -117,11 +119,15 @@ function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token 
     // Dans un navigateur, `window` est l'objet global : indexedDB y est donc aussi présent.
     indexedDB: fakeIndexedDb,
     crypto: globalThis.crypto,
-    location: { hostname: 'app.example.com', port: '', pathname: '/factures.html' },
+    location: {
+      hostname: 'app.example.com', port: '', pathname: '/factures.html',
+      href: 'https://app.example.com/factures.html', origin: 'https://app.example.com'
+    },
     addEventListener() {},
     dispatchEvent: (event) => { events.push(event); },
     confirm: () => true
   };
+  if (native) windowStub.SAMAFACTURE_NATIVE_APP = true;
   class CustomEvent { constructor(type, init) { this.type = type; this.detail = init && init.detail; } }
 
   const context = vm.createContext({
@@ -132,6 +138,7 @@ function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token 
     localStorage,
     indexedDB: fakeIndexedDb,
     AbortController,
+    URL,
     URLSearchParams,
     CustomEvent,
     setTimeout,
@@ -421,10 +428,23 @@ describe('Mode hors ligne — création en ligne et coupure pendant l’envoi', 
     const headers = h.fetchCalls[0].options.headers;
     const key = headers['Idempotency-Key'];
     assert.ok(key && key.length >= 8 && key.length <= 100);
-    // Baseline de migration : le client web/PWA utilise encore le Bearer local.
-    assert.equal(headers.Authorization, 'Bearer jeton-test');
+    // Web same-origin : la session vit dans le cookie HttpOnly, aucun Bearer lisible n'est envoyé.
+    assert.equal(headers.Authorization, undefined);
     assert.equal(headers['X-Requested-With'], 'SamaFacturePro');
+    assert.equal(headers['X-SF-Client'], 'web');
+    assert.equal(h.fetchCalls[0].options.credentials, 'same-origin');
     assert.equal(h.Offline.state.pending, 0);
+  });
+
+  test('le client natif Capacitor continue d’envoyer son jeton Bearer', async () => {
+    const natif = createHarness({ native: true });
+    await tick();
+    natif.fetchImpl = async () => jsonResponse(201, { client: { id: 12, nom: 'Awa' } });
+    await natif.Api.post('/clients', { nom: 'Awa' });
+    const headers = natif.fetchCalls[0].options.headers;
+    assert.equal(headers.Authorization, 'Bearer jeton-test');
+    assert.equal(headers['X-SF-Client'], 'native');
+    assert.equal(natif.fetchCalls[0].options.credentials, 'omit');
   });
 
   test('si le réseau tombe pendant l’envoi, la création est mise en file avec la MÊME clé (pas de doublon au renvoi)', async () => {
@@ -475,10 +495,13 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.ok(h.fetchCalls[1].url.endsWith('/factures'));
     assert.equal(JSON.parse(h.fetchCalls[1].options.body).client_id, 42);
     assert.deepEqual([h.fetchCalls[0].options.headers['Idempotency-Key'], h.fetchCalls[1].options.headers['Idempotency-Key']], queuedKeys);
-    // La file hors ligne doit garder le transport authentifié jusqu'à sa migration dédiée.
+    // Synchronisation web : le cookie HttpOnly est joint automatiquement, l'en-tête anti-CSRF
+    // est présent et aucun jeton Bearer n'est fabriqué côté page.
     for (const call of h.fetchCalls) {
-      assert.equal(call.options.headers.Authorization, 'Bearer jeton-test');
+      assert.equal(call.options.headers.Authorization, undefined);
       assert.equal(call.options.headers['X-Requested-With'], 'SamaFacturePro');
+      assert.equal(call.options.headers['X-SF-Client'], 'web');
+      assert.equal(call.options.credentials, 'same-origin');
     }
     assert.equal(h.Offline.state.pending, 0);
     assert.match(h.toasts.at(-1).message, /2 éléments synchronisés/);
@@ -684,14 +707,29 @@ describe('Mode hors ligne — synchronisation', () => {
     assert.equal(JSON.parse(h.fetchCalls[before].options.body).client_id, 42, 'le client_id doit rester remplacé par le vrai identifiant');
   });
 
-  test('la déconnexion transmet le Bearer au serveur avant de nettoyer la session locale', async () => {
+  test('la déconnexion web appelle /auth/logout avec l’en-tête anti-CSRF, sans Bearer, puis nettoie la session locale', async () => {
+    h.localStorage.setItem('sf_token', 'jeton-historique');
     h.Api.clearSession();
-    assert.equal(h.localStorage.getItem('sf_token'), null);
+    assert.equal(h.localStorage.getItem('sf_token'), null, 'un ancien jeton local doit être purgé');
     assert.equal(h.localStorage.getItem('sf_user'), null);
     const logout = h.fetchCalls.find(call => call.url.endsWith('/auth/logout'));
     assert.ok(logout, 'la route de déconnexion doit être appelée');
+    assert.equal(logout.options.headers.Authorization, undefined);
+    assert.equal(logout.options.headers['X-Requested-With'], 'SamaFacturePro');
+    assert.equal(logout.options.credentials, 'same-origin');
+  });
+
+  test('la déconnexion native transmet le Bearer au serveur avant de nettoyer la session locale', async () => {
+    const natif = createHarness({ native: true });
+    await tick();
+    await natif.Api.logout();
+    assert.equal(natif.localStorage.getItem('sf_token'), null);
+    assert.equal(natif.localStorage.getItem('sf_user'), null);
+    const logout = natif.fetchCalls.find(call => call.url.endsWith('/auth/logout'));
+    assert.ok(logout, 'la route de déconnexion doit être appelée');
     assert.equal(logout.options.headers.Authorization, 'Bearer jeton-test');
     assert.equal(logout.options.headers['X-Requested-With'], 'SamaFacturePro');
+    assert.equal(logout.options.credentials, 'omit');
   });
 
   test('une session expirée (401) met la synchronisation en pause sans rien supprimer', async () => {
@@ -701,7 +739,8 @@ describe('Mode hors ligne — synchronisation', () => {
     await h.Offline.sync();
     assert.equal(h.Offline.state.authNeeded, true);
     assert.equal(h.Offline.state.pending, 1);
-    assert.equal(h.localStorage.getItem('sf_token'), 'jeton-test', 'la synchronisation ne doit pas fermer la session');
+    assert.equal(h.localStorage.getItem('sf_user'), JSON.stringify({ id: 7, devise: 'FCFA' }),
+      'la synchronisation ne doit pas fermer la session');
   });
 
   test('une réservation d’idempotence encore en cours côté serveur (409) est réessayée plus tard', async () => {

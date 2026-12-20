@@ -16,16 +16,37 @@ const METHODES_SENSIBLES = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const EN_TETE_ANTI_CSRF = 'x-requested-with';
 const VALEUR_ANTI_CSRF = 'SamaFacturePro';
 
+// Défense en profondeur CSRF pour les requêtes authentifiées par cookie : si le navigateur
+// envoie un en-tête Origin (cas de toute requête fetch/XHR cross-origin ou POST same-origin
+// moderne), il doit désigner le même hôte que la requête ou une origine explicitement autorisée.
+// Un site tiers ne peut donc pas déclencher de mutation même si l'en-tête personnalisé venait
+// à être contourné. Les clients sans Origin (tests, outils) restent soumis à l'en-tête anti-CSRF.
+function origineAutoriseePourCookie(req) {
+  const origin = req.headers && req.headers.origin;
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const allowed = String(process.env.ALLOWED_ORIGINS || '')
+      .split(',').map(o => o.trim()).filter(Boolean);
+    if (allowed.includes(origin)) return true;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+    return Boolean(host) && parsed.host.toLowerCase() === host;
+  } catch (_) {
+    return false;
+  }
+}
+
 async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const bearerToken = header.startsWith('Bearer ') ? header.slice(7) : null;
 
-  // Migration progressive vers un cookie HttpOnly (voir SECURITY_REPORT.md et
+  // Migration progressive vers un cookie HttpOnly (voir docs/SECURITE_ET_AUTHENTIFICATION.md et
   // server/routes/auth.js, definirCookieSession) : l'en-tête Authorization reste la source
-  // d'authentification prioritaire et inchangée — c'est toujours elle qui authentifie le
-  // frontend web actuel (localStorage) et l'app mobile Capacitor (cross-origin, un cookie n'y
-  // fonctionnerait pas). Le cookie sf_token n'est utilisé qu'en repli, si aucun en-tête
-  // Authorization n'est fourni — ce qui ne change rien au comportement observable aujourd'hui.
+  // d'authentification prioritaire et inchangée — c'est le contrat des clients natifs
+  // Capacitor, des intégrations API et du rendu PDF interne. Le frontend web same-origin
+  // n'envoie plus de Bearer : il s'authentifie uniquement par le cookie de session
+  // (`__Host-sf_token` en production, `sf_token` en développement), utilisé ici en repli
+  // quand aucun en-tête Authorization n'est fourni.
   const cookieToken = readSessionToken(req.cookies);
   const token = bearerToken || cookieToken;
   const viaCookie = !bearerToken && !!cookieToken;
@@ -39,8 +60,13 @@ async function requireAuth(req, res, next) {
   // ce domaine — y compris déclenchée depuis un site tiers. SameSite=Lax (voir
   // definirCookieSession) bloque déjà la plupart des cas ; ceci ajoute une seconde couche pour
   // les requêtes qui modifient des données et ne sont authentifiées que par ce cookie.
-  if (viaCookie && METHODES_SENSIBLES.has(req.method) && req.headers[EN_TETE_ANTI_CSRF] !== VALEUR_ANTI_CSRF) {
-    return res.status(403).json({ error: 'Requête refusée (protection CSRF) — en-tête requis manquant.' });
+  if (viaCookie && METHODES_SENSIBLES.has(req.method)) {
+    if (req.headers[EN_TETE_ANTI_CSRF] !== VALEUR_ANTI_CSRF) {
+      return res.status(403).json({ error: 'Requête refusée (protection CSRF) — en-tête requis manquant.' });
+    }
+    if (!origineAutoriseePourCookie(req)) {
+      return res.status(403).json({ error: 'Requête refusée (protection CSRF) — origine non autorisée.' });
+    }
   }
 
   let payload;
@@ -77,4 +103,4 @@ async function requireAuth(req, res, next) {
   next();
 }
 
-module.exports = { requireAuth };
+module.exports = { requireAuth, origineAutoriseePourCookie };

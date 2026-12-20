@@ -77,6 +77,7 @@ describe('Impression de facture depuis un écran étroit', () => {
       });
       await page.evaluateOnNewDocument((t, apiUrl) => {
         localStorage.setItem('sf_token', t);
+        window.SAMAFACTURE_INTERNAL_RENDER = true;
         window.SAMAFACTURE_API_URL = apiUrl;
       }, token, `${baseUrl}/api`);
       await page.goto(`${baseUrl}/facture-detail.html?id=${factureId}`, { waitUntil: 'domcontentloaded', timeout: 20000 });

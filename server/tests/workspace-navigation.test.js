@@ -31,9 +31,10 @@ const sidebarStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'style.css'),
 const enterpriseStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'enterprise-workspace.css'), 'utf8');
 const iconCatalogue = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'icons.js'), 'utf8');
 const visualRecipeSource = fs.readFileSync(path.join(__dirname, 'visual', 'recette-visuelle.js'), 'utf8');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 function readPage(file) {
-  return fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
+  return readPageWithScripts(file);
 }
 
 describe('Navigation et structure des pages métier', () => {

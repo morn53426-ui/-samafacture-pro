@@ -5,9 +5,9 @@ const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { OAuth2Client } = require('google-auth-library');
 const { pool } = require('../config/db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, origineAutoriseePourCookie } = require('../middleware/auth');
 const { createRateLimitStore } = require('../config/rate-limit-store');
-const { setSessionCookie, clearSessionCookie } = require('../utils/session-cookie');
+const { setSessionCookie, clearSessionCookie, readSessionToken } = require('../utils/session-cookie');
 const { isValidImageDataUrl } = require('../utils/validation');
 const { isProPlan, isEnterprisePlan, PRO_TEMPLATES, ENTERPRISE_TEMPLATES } = require('../utils/plans');
 const { sendMail } = require('../config/mailer');
@@ -264,13 +264,26 @@ function dureeEnMs(duree) {
   return n * multiplicateurs[unite];
 }
 
-// Cookie de session HttpOnly — migration progressive depuis le seul jeton en localStorage (voir
-// SECURITY_REPORT.md). Posé EN PLUS du jeton renvoyé dans le corps JSON (inchangé) : le frontend
-// web/mobile actuel continue de fonctionner à l'identique sans aucune modification, l'en-tête
-// Authorization restant la source d'authentification prioritaire (voir
-// server/middleware/auth.js). Ce cookie n'est donc pas encore utilisé activement par le frontend
-// aujourd'hui — il prépare le terrain pour un futur basculement, sans rien changer au
-// comportement actuel ni exiger que web et mobile migrent en même temps.
+// Contrat de réponse d'authentification (migration cookie, docs/SECURITE_ET_AUTHENTIFICATION.md) :
+// - navigateur web : le frontend envoie `X-SF-Client: web`. La session est alors portée
+//   uniquement par le cookie HttpOnly ; le JWT n'est jamais renvoyé dans le corps JSON, donc
+//   aucun script de la page (y compris un script injecté) ne peut le lire ou le stocker.
+// - application native Capacitor, intégrations API et tests : en-tête absent ou
+//   `X-SF-Client: native` → le jeton Bearer reste renvoyé dans le corps JSON, comme avant.
+function estClientWeb(req) {
+  return String(req.headers['x-sf-client'] || '').trim().toLowerCase() === 'web';
+}
+
+function chargeReponseAuth(req, token, user) {
+  const charge = { user: sanitizeUser(user) };
+  if (!estClientWeb(req)) charge.token = token;
+  return charge;
+}
+
+// Cookie de session HttpOnly. Le web utilise désormais ce cookie comme unique support de
+// session (aucun JWT en localStorage) ; le jeton Bearer reste le contrat des clients natifs
+// Capacitor et des intégrations API. Le cookie est toujours posé, même pour les clients
+// natifs, sans effet sur leur mode d'authentification.
 function definirCookieSession(res, token) {
   // En production, le helper utilise `__Host-sf_token` (préfixe sécurisé) et
   // efface l'ancien cookie `sf_token` ; en développement, il conserve
@@ -405,7 +418,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     definirCookieSession(res, token);
     // L'échec d'un envoi ne doit jamais empêcher l'inscription : le renvoi reste possible.
     await envoyerVerificationEmail(user).catch(() => {});
-    res.status(201).json({ token, user: sanitizeUser(user) });
+    res.status(201).json(chargeReponseAuth(req, token, user));
   } catch (err) { next(err); }
 });
 
@@ -567,7 +580,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       metadata: { auth_method: 'password' }
     }));
     definirCookieSession(res, authResult.token);
-    res.json({ token: authResult.token, user: sanitizeUser(authResult.user) });
+    res.json(chargeReponseAuth(req, authResult.token, authResult.user));
   } catch (err) { next(err); }
 });
 
@@ -705,25 +718,31 @@ router.post('/google', async (req, res, next) => {
     }
 
     definirCookieSession(res, authResult.token);
-    res.json({ token: authResult.token, user: sanitizeUser(authResult.user) });
+    res.json(chargeReponseAuth(req, authResult.token, authResult.user));
   } catch (err) { next(err); }
 });
 /**
  * @openapi
  * /auth/logout:
  *   post:
- *     summary: Efface le cookie de session HttpOnly (voir SECURITY_REPORT.md)
- *     description: "N'invalide pas le jeton lui-même (JWT sans état, révocation non implémentée) — se contente de retirer le cookie posé lors de la connexion. Le frontend continue par ailleurs de vider son propre stockage local (voir Api.clearSession() dans public/js/api.js), ce qui suffisait déjà avant l'introduction du cookie ; cette route complète ce nettoyage côté cookie."
+ *     summary: Révoque la session et efface le cookie de session HttpOnly
+ *     description: "Incrémente users.token_version (toutes les sessions de ce compte, web comme natives, deviennent invalides immédiatement) puis efface le cookie de session. Une requête authentifiée par cookie doit fournir l'en-tête X-Requested-With: SamaFacturePro (protection CSRF)."
  *     tags: [Auth]
  *     responses:
- *       204: { description: "Cookie effacé." }
+ *       204: { description: "Session révoquée et cookie effacé." }
+ *       401: { description: "Jeton absent, expiré ou déjà révoqué (le cookie est tout de même effacé)." }
+ *       403: { description: "En-tête anti-CSRF manquant pour une requête authentifiée par cookie." }
  */
 router.post('/logout', (req, res, next) => {
   // Le cookie est effacé même si le jeton est expiré : le navigateur ne doit pas
-  // conserver une session cookie inutilisable après la déconnexion. Le helper
-  // efface à la fois le nom courant (`__Host-sf_token` en production) et
-  // l'ancien `sf_token`.
-  clearSessionCookie(res);
+  // conserver une session cookie inutilisable après la déconnexion. En revanche, une
+  // requête par cookie refusée par la protection CSRF (403) ne doit pas effacer la
+  // session : sinon un simple POST intersite déconnecterait l'utilisateur.
+  const viaBearer = String(req.headers.authorization || '').startsWith('Bearer ');
+  const viaCookie = !viaBearer && !!readSessionToken(req.cookies);
+  const csrfValide = req.headers['x-requested-with'] === 'SamaFacturePro'
+    && origineAutoriseePourCookie(req);
+  if (!viaCookie || csrfValide) clearSessionCookie(res);
   next();
 }, requireAuth, async (req, res, next) => {
   try {
