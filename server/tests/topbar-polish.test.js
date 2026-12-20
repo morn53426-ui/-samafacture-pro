@@ -17,14 +17,14 @@ test('la barre Sunupilot conserve les contrôles et leurs comportements existant
   for (const contract of [
     'class="app-topbar-search"',
     'id="workspace-search"',
-    'onsubmit="return submitWorkspaceSearch(event)"',
+    'data-sf-submit="submitWorkspaceSearch"',
     'id="workspace-notification-toggle"',
-    'onclick="toggleWorkspaceNotifications(event)"',
+    'data-sf-click="toggleWorkspaceNotifications"',
     'id="workspace-notification-panel"',
     'SamaTheme.boutonHtml(\'-topbar\')',
     'href="internationalisation.html"',
     'class="app-topbar-logout"',
-    'Api.clearSession(); location.href=\'login.html\';'
+    'data-sf-click="seDeconnecter"'
   ]) {
     assert.ok(template.includes(contract), 'Contrat barre d’outils manquant : ' + contract);
   }
