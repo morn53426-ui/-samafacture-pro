@@ -459,6 +459,16 @@ test('l’évolution comptable agrège les totaux par mois et isole les entrepri
     .set('Authorization', 'Bearer ' + token);
   assert.equal(invalidPeriod.status, 400, invalidPeriod.text);
 
+  const tooLongPeriod = await request(app)
+    .get('/api/pro/accounting/evolution?from=2020-01-01&to=2027-12-31')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(tooLongPeriod.status, 400, tooLongPeriod.text);
+
+  const maxPeriod = await request(app)
+    .get('/api/pro/accounting/evolution?from=2026-01-01&to=2027-12-31')
+    .set('Authorization', 'Bearer ' + token);
+  assert.equal(maxPeriod.status, 200, maxPeriod.text);
+
   const other = await request(app)
     .post('/api/auth/register')
     .send({
