@@ -819,7 +819,7 @@ const Api = {
       const routesPubliquesAuth = new Set([
         '/auth/login', '/auth/register', '/auth/google',
         '/auth/mot-de-passe-oublie', '/auth/reinitialiser-mot-de-passe',
-        '/auth/verifier-email'
+        '/auth/verifier-email', '/auth/renvoyer-verification-public'
       ]);
       const estRouteAuth = routesPubliquesAuth.has(path);
       if (!estRouteAuth) {

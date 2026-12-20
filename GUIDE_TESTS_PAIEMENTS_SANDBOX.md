@@ -1,13 +1,13 @@
-# Guide de test des paiements — environnement sandbox
+# Guide de test des paiements de facture — environnement sandbox
 
-Ce guide concerne uniquement les paiements d'abonnement en **mode test**. Il ne configure aucun prélèvement automatique et ne doit pas être utilisé pour mettre le compte en production.
+Ce guide concerne les paiements **ponctuels de factures** en sandbox. Ils sont distincts des abonnements SaaS mensuels. Les abonnements payants restent indisponibles : `/api/abonnement/moyens-disponibles` expose `disponible: false` et `/api/abonnement/payer` renvoie HTTP 503 sans lancer de paiement. Ne configurez pas les clés décrites ici pour tenter d'activer les abonnements et ne simulez pas de mandat récurrent.
 
-## 1. Préparer les clés PayDunya de test
+## 1. Préparer les clés PayDunya de test pour les factures
 
-1. Connectez-vous à votre compte PayDunya Business.
-2. Ouvrez la section d'intégration API et créez une application dédiée à SamaFacture Pro.
-3. Activez le mode test et récupérez les clés de test de cette application.
-4. Vérifiez que les moyens suivants sont activés dans la configuration de l'intégration : carte (`card`), Wave Sénégal (`wave-senegal`) et Orange Money Sénégal (`orange-money-senegal`).
+1. Connectez-vous à un compte PayDunya Business de test.
+2. Créez une application dédiée à l'environnement de test.
+3. Activez le mode sandbox et récupérez uniquement les clés de test.
+4. Vérifiez les canaux autorisés pour le checkout ponctuel de facture : carte (`card`), Wave Sénégal (`wave-senegal`) et Orange Money Sénégal (`orange-money-senegal`). Leur disponibilité dépend de la configuration du compte marchand.
 
 Les identifiants des canaux et le champ `invoice.channels` sont documentés ici :
 - https://developers.paydunya.com/doc/FR/http_json
@@ -34,7 +34,7 @@ Ne placez jamais ces valeurs dans un commit, une capture d’écran, un ticket p
 
 ## 3. Lancer SamaFacture Pro localement
 
-Depuis le dossier `server` :
+Depuis le dossier `server`, dans un environnement local isolé et sans clés live :
 
 ```bash
 npm install
@@ -42,22 +42,21 @@ npm test
 npm start
 ```
 
-Le test `tests/paydunya-channels.test.js` vérifie sans appel réseau que chaque choix transmet le bon tableau `invoice.channels` :
+Le test `tests/paydunya-channels.test.js` vérifie sans appel réseau que chaque choix de paiement de facture transmet le bon tableau `invoice.channels` :
 - Wave Sénégal : `wave-senegal`
 - Orange Money Sénégal : `orange-money-senegal`
 - Carte bancaire : `card`
 
-## 4. Vérifier le parcours sandbox dans le navigateur
+## 4. Vérifier le parcours sandbox des factures dans le navigateur
 
-1. Connectez-vous avec un compte de test local.
-2. Ouvrez la page Abonnement.
-3. Choisissez un plan Starter ou Pro.
-4. Lancez séparément un paiement Wave, un paiement Orange Money et un paiement par carte.
-5. Sur la page hébergée PayDunya, vérifiez que seul le moyen choisi est proposé (pour les parcours PayDunya).
-6. Terminez les transactions avec les comptes fictifs / scénarios sandbox fournis par PayDunya.
-7. Vérifiez le retour dans SamaFacture, le statut du paiement et le plan activé.
+1. Connectez-vous avec une entreprise de test et créez une facture fictive en XOF/FCFA.
+2. Depuis les actions de cette facture, démarrez un checkout ponctuel avec un seul moyen activé par le compte sandbox.
+3. Vérifiez que le montant, la devise et la référence correspondent à la facture et à son solde restant.
+4. Sur la page hébergée PayDunya, vérifiez le canal choisi.
+5. Terminez uniquement avec les comptes fictifs / scénarios sandbox fournis par le prestataire.
+6. Vérifiez le retour, le statut du checkout, le paiement unique et le solde de la facture.
 
-Pour Wave direct, exécutez aussi le parcours sandbox du compte Wave Business si les clés correspondantes sont configurées.
+Pour Wave direct, exécutez aussi le parcours sandbox de facture du compte marchand si les clés correspondantes sont configurées. N'utilisez pas la page Abonnement pour ces essais : le paiement des abonnements est désactivé et aucun plan ne doit être activé par un checkout de facture.
 
 ## 5. Limites et sécurité
 

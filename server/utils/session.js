@@ -22,6 +22,7 @@ async function getSessionContext(payload) {
 
   const [rows] = await pool.query(
     `SELECT token_version, closed_at, plan, trial_plan, trial_status, trial_started_at, trial_ends_at,
+            email_verification_required_at, email_verified_at,
             CASE
               WHEN trial_status = 'trialing'
                AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())

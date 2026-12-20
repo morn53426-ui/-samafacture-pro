@@ -163,9 +163,10 @@ describe('Route OAuth Google : courses d’inscription réelles sur MySQL', () =
       restoreQuery();
     }
     assert.deepEqual(responses.map(response => response.status).sort(), [200, 200]);
-    const [rows] = await pool.query('SELECT id, google_id FROM users WHERE email = ?', [email]);
+    const [rows] = await pool.query('SELECT id, google_id, email_verified_at FROM users WHERE email = ?', [email]);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].google_id, googleId);
+    assert.ok(rows[0].email_verified_at, 'Google peut ouvrir une session uniquement avec une adresse vérifiée par Google');
 
     const userId = Number(rows[0].id);
     const [started] = await pool.query(

@@ -1,7 +1,6 @@
 # SECURITY_REPORT.md — Phase 3 : Sécurité critique
 
-**Portée :** JWT_SECRET obligatoire, cookie HttpOnly progressif, CSP, en-têtes HTTP. Rien d'autre
-n'a été touché (Phase 4 — API publiques/DTO — reste à faire séparément).
+**Portée historique :** durcissement JWT_SECRET, cookies HttpOnly, CSP et en-têtes HTTP. Les sections initiales décrivent l'état au moment de leur rédaction ; voir l'addendum du 20 décembre 2026 pour l'état courant vérifié.
 
 ---
 
@@ -132,3 +131,13 @@ Corrections :
 inclure la ligne de requête. Pour éliminer entièrement ce risque, une évolution ultérieure pourra
 déplacer les codes publics hors des URL (fragment côté navigateur puis POST du code dans le corps),
 tout en conservant la compatibilité des anciens liens.
+
+## Addendum — état vérifié le 20 décembre 2026
+
+- **Session web same-origin :** `public/js/api.js` n'envoie pas de Bearer en navigateur ; l'authentification web repose sur le cookie HttpOnly de session. Le stockage Bearer reste réservé au client natif/API et au rendu interne. Les cookies de mutation sont protégés par `X-Requested-With` et le contrôle d'origine.
+- **CSP :** `script-src` ne contient plus `unsafe-inline`, `script-src-attr 'none'` est appliqué et les actions déclaratives `data-sf-*` remplacent les gestionnaires inline. `style-src 'unsafe-inline'` demeure pour les styles historiques.
+- **Confirmation email :** les nouvelles inscriptions email/mot de passe requièrent une confirmation avant accès métier ; les comptes créés avant la politique restent compatibles. Google ne passe que lorsque `payload.email_verified` est vrai. Le renvoi non authentifié répond de façon uniforme et est limité par IP ainsi que par compte.
+- **MFA plateforme :** TOTP est implémenté pour les administrateurs plateforme (enrôlement, anti-rejeu et preuve de session) ; ne pas le confondre avec le rôle administrateur d'une entreprise.
+- **Sauvegardes :** la réplication S3 et le contrôle SHA-256 sont implémentés, mais aucune destination distante réelle n'a été configurée ou testée dans cette revue.
+
+Les tests ciblés d'authentification/cookie/email ont réussi (37 tests) et les tests UI de confirmation email ont réussi (2 tests). La suite complète, les contrôles Redis/Docker et la recette manuelle staging restent à part ; voir `RISK_REGISTER.md` et `RECETTE_PREPRODUCTION.md` pour leur état exact.

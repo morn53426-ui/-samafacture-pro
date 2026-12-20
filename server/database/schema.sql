@@ -42,8 +42,10 @@ CREATE TABLE IF NOT EXISTS users (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   closed_at DATETIME NULL, -- compte fermé par son titulaire, aucune pièce n'est supprimée
   email_verified_at DATETIME NULL, -- NULL tant que l'adresse n'est pas confirmée
+  email_verification_required_at DATETIME NULL, -- NULL pour les comptes historiques exemptés de la nouvelle politique
   email_verify_token_hash CHAR(64) NULL,
   email_verify_expires DATETIME NULL,
+  email_verify_last_sent_at DATETIME NULL,
   admin_totp_secret_enc VARCHAR(255) NULL, -- secret TOTP chiffré (administrateurs plateforme)
   admin_totp_enabled_at DATETIME NULL,
   admin_totp_last_step BIGINT NULL,

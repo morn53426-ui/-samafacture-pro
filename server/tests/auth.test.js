@@ -1,7 +1,7 @@
 const { test, before, after, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
-const { app, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
+const { app, setupTestDatabase, emailDeTest, confirmerEmailCompteTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 
 async function sansCleAudit(callback) {
   const names = [
@@ -53,6 +53,7 @@ describe('Authentification', () => {
     assert.equal(res.body.user.reset_token_hash, undefined, 'le hash de réinitialisation ne doit jamais être renvoyé');
     assert.equal(res.body.user.reset_token_expires, undefined, 'la date d’expiration interne ne doit jamais être renvoyée');
     userId = res.body.user.id;
+    await confirmerEmailCompteTest(userId);
 
     const { pool } = require('../config/db');
     const [[audit]] = await pool.query(
@@ -400,6 +401,7 @@ describe('Authentification', () => {
       });
     assert.equal(registration.status, 201, registration.text);
     const resetUserId = registration.body.user.id;
+    await confirmerEmailCompteTest(resetUserId);
 
     try {
       const [clientResult] = await pool.query(
@@ -459,6 +461,7 @@ describe('Authentification', () => {
       });
     assert.equal(registration.status, 201, registration.text);
     const resetUserId = registration.body.user.id;
+    await confirmerEmailCompteTest(resetUserId);
 
     try {
       const [clientResult] = await pool.query(

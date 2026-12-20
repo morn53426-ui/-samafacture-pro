@@ -28,6 +28,13 @@
         <h2>Créer votre compte</h2>
         <p style="color:var(--ink-soft); margin-bottom:26px;">Commencez gratuitement dès aujourd'hui.</p>
         <div id="error-box"></div>
+        <section id="verification-pending" hidden aria-live="polite">
+          <p>Votre compte est créé. Confirmez votre adresse email pour ouvrir votre espace.</p>
+          <p>Un lien a été demandé pour <strong id="verification-email" class="email-verification-address"></strong>. Vérifiez aussi vos courriers indésirables.</p>
+          <p id="verification-resend-result" role="status"></p>
+          <button id="resend-verification" class="btn btn-primary" type="button">Renvoyer le lien</button>
+          <p><a href="login.html">Retour à la connexion</a></p>
+        </section>
 
         <div id="google-btn" style="display:none; margin-bottom:18px;">
           <div class="gsi-slot"></div>
