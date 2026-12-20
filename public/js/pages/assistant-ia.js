@@ -77,7 +77,7 @@
     }
     box.innerHTML = conv.messages.map(m => `
       <div class="ia-msg ${m.role}">
-        <div class="ia-avatar-sm">${m.role === 'assistant' ? Icon('sparkles') : (initials(Api.currentUser()?.nom) || Icon('users'))}</div>
+        <div class="ia-avatar-sm">${m.role === 'assistant' ? Icon('sparkles') : (escapeHtml(initials(Api.currentUser()?.nom)) || Icon('users'))}</div>
         <div>
           <div class="ia-bubble">${escapeHtml(m.text)}</div>
           <div class="ia-msg-time">${escapeHtml(m.time)}</div>

@@ -23,7 +23,7 @@
           ${sfClick('editClient', c.id)}${sfKeydown('editClient', c.id)}>
         <td data-label="Client">
           <div class="client-cell">
-            <div class="avatar" style="width:32px;height:32px;font-size:0.72rem;">${initials(c.nom)}</div>
+            <div class="avatar" style="width:32px;height:32px;font-size:0.72rem;">${escapeHtml(initials(c.nom))}</div>
             <div class="client-name">${escapeHtml(c.nom)}</div>
           </div>
         </td>

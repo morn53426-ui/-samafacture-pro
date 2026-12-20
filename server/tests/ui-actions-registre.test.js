@@ -70,3 +70,16 @@ test('tous les noms d’action utilisés dans public/ figurent dans le registre'
   const manquants = [...utilises].filter((n) => n && !registre.has(n) && !systeme.has(n));
   assert.deepEqual(manquants, []);
 });
+
+test('les initiales issues d’un nom saisi sont échappées avant insertion dans le HTML', () => {
+  for (const [fichier, motif] of [
+    ['pages/clients.js', /initials\(c\.nom\)/],
+    ['pages/assistant-ia.js', /initials\(Api\.currentUser\(\)\?\.nom\)/],
+    ['sidebar.js', /initials\(displayName\)/]
+  ]) {
+    const s = fs.readFileSync(path.join(PUBLIC, 'js', fichier), 'utf8');
+    const m = s.match(motif);
+    assert.ok(m, fichier);
+    assert.ok(s.slice(Math.max(0, m.index - 12), m.index).includes('escapeHtml('), `${fichier} : initiales non échappées`);
+  }
+});
