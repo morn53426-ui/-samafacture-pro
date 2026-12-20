@@ -201,7 +201,6 @@
     const modePaiement =
       /wave/i.test(text) ? 'Wave' :
       /orange\s*money/i.test(text) ? 'Orange Money' :
-      /paydunya/i.test(text) ? 'PayDunya' :
       /virement/i.test(text) ? 'Virement bancaire' :
       /esp[eè]ces/i.test(text) ? 'Espèces' : '';
 
@@ -285,7 +284,6 @@
                 <option ${data.modePaiement === 'Espèces' ? 'selected' : ''}>Espèces</option>
                 <option ${data.modePaiement === 'Wave' ? 'selected' : ''}>Wave</option>
                 <option ${data.modePaiement === 'Orange Money' ? 'selected' : ''}>Orange Money</option>
-                <option ${data.modePaiement === 'PayDunya' ? 'selected' : ''}>PayDunya</option>
                 <option ${data.modePaiement === 'Virement bancaire' ? 'selected' : ''}>Virement bancaire</option>
               </select>
             </div>
