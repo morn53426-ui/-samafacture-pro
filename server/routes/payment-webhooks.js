@@ -11,6 +11,7 @@ const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { confirmedTerminalCheckoutStatus } = require('../services/invoice-checkout-lifecycle');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { accountingAmountToCents } = require('./professionnel/shared');
 
 const router = express.Router();
 
@@ -56,13 +57,19 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
     if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') {
       throw new Error('Facture absente ou annulée : paiement refusé.');
     }
-    const paidAmount = Math.round(Number(amount) * 100) / 100;
-    const expected = Math.round(Number(checkout.montant) * 100) / 100;
-    if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - expected) > 0.001) {
+    const paidCents = accountingAmountToCents(amount);
+    const expectedCents = accountingAmountToCents(checkout.montant);
+    if (paidCents === null || paidCents <= 0n || expectedCents === null || expectedCents <= 0n || paidCents !== expectedCents) {
       throw new Error('Montant confirmé par le prestataire différent du montant attendu.');
     }
-    const remaining = Math.round((Number(invoice.total) - Number(invoice.montant_paye)) * 100) / 100;
-    if (paidAmount > remaining + 0.001) {
+    const paidAmount = Number(paidCents) / 100;
+    const totalCents = accountingAmountToCents(invoice.total);
+    const previousPaidCents = accountingAmountToCents(invoice.montant_paye);
+    if (totalCents === null || previousPaidCents === null) {
+      throw new Error('Les montants enregistrés sur la facture sont invalides.');
+    }
+    const remainingCents = totalCents - previousPaidCents;
+    if (paidCents > remainingCents) {
       throw new Error('Le paiement dépasse le solde restant de la facture.');
     }
 
@@ -82,8 +89,9 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
     // paiements : les anciennes installations peuvent contenir un montant_paye historique
     // sans ligne de paiement détaillée. Le verrou FOR UPDATE sur la facture sérialise les
     // checkouts concurrents ; affectedRows=0 signifie que cette référence était déjà payée.
-    const totalPaid = Math.round((Number(invoice.montant_paye) + (insertPayment.affectedRows ? paidAmount : 0)) * 100) / 100;
-    const isFullyPaid = totalPaid + 0.001 >= Number(invoice.total);
+    const totalPaidCents = previousPaidCents + (insertPayment.affectedRows ? paidCents : 0n);
+    const totalPaid = Number(totalPaidCents) / 100;
+    const isFullyPaid = totalPaidCents >= totalCents;
     let isOverdue = false;
     if (invoice.date_echeance) {
       const [[account]] = await conn.query(
@@ -106,8 +114,8 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
       [checkout.user_id, checkout.facture_id]
     );
     await conn.query(
-      "UPDATE pro_invoice_checkouts SET statut = 'payee', paiement_id = ?, paid_at = NOW(), updated_at = NOW() WHERE id = ?",
-      [paymentRows[0].id, checkout.id]
+      "UPDATE pro_invoice_checkouts SET statut = 'payee', paiement_id = ?, paid_at = NOW(), updated_at = NOW() WHERE id = ? AND user_id = ?",
+      [paymentRows[0].id, checkout.id, checkout.user_id]
     );
     if (eventId) {
       await conn.query(
@@ -176,10 +184,12 @@ async function reconcileCheckoutRecord(checkout) {
       if (matches.length > 1) return false;
     }
 
+    const sessionAmountCents = session ? accountingAmountToCents(session.amount) : null;
+    const expectedAmountCents = accountingAmountToCents(checkout.montant);
     if (!session ||
         String(session.client_reference || '') !== String(checkout.reference_interne) ||
         String(session.currency || '').toUpperCase() !== String(checkout.devise || '').toUpperCase() ||
-        Math.abs(Number(session.amount) - Number(checkout.montant)) > 0.001 ||
+        sessionAmountCents === null || expectedAmountCents === null || sessionAmountCents !== expectedAmountCents ||
         (checkout.reference_prestataire && String(session.id) !== String(checkout.reference_prestataire))) {
       return false;
     }

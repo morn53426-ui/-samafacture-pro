@@ -63,6 +63,8 @@ on:
       - 'server/routes/auth.js'
       - 'server/routes/depenses.js'
       - 'server/routes/factures-recurrentes.js'
+      - 'server/services/recurring-invoice-email.js'
+      - 'server/tests/factures-recurrentes-email.test.js'
       - 'server/routes/factures.js'
       - 'server/routes/produits.js'
       - 'server/routes/public-api.js'
@@ -205,6 +207,9 @@ jobs:
           server/routes/auth.js
           server/routes/depenses.js
           server/routes/factures-recurrentes.js
+          server/email-outbox.js
+          server/services/recurring-invoice-email.js
+          server/tests/factures-recurrentes-email.test.js
           server/routes/factures.js
           server/routes/produits.js
           server/routes/public-api.js

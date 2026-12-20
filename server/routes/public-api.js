@@ -8,6 +8,7 @@ const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
+const { generateVerificationCode } = require('../services/public-document-tokens');
 
 const router = express.Router();
 
@@ -158,7 +159,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     const numero = genererNumeroFactureApi(dateEmission.slice(0, 4));
     const [result] = await conn.query(
       'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, Number(req.body.frais_livraison) || 0, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, crypto.randomBytes(4).toString('hex').toUpperCase(), idempotencyKey]
+      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, Number(req.body.frais_livraison) || 0, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey]
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await ajusterStockFacture(conn, result.insertId, uid, -1);

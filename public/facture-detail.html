@@ -143,7 +143,7 @@
     const restore = setButtonLoading(btn, 'Génération du PDF…');
     try {
       const res = await fetch(`${API_BASE}/factures/${id}/pdf`, {
-        headers: { Authorization: `Bearer ${Api.token()}` }
+        headers: Api.authHeaders({ csrf: false })
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));

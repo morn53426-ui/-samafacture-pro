@@ -577,6 +577,20 @@ const Api = {
   token() {
     return localStorage.getItem('sf_token');
   },
+  // Point unique de construction des en-têtes d'authentification (phase A du plan de migration
+  // cookie, docs/security/COOKIE_SESSION_MIGRATION_PLAN.md). Comportement actuel : Bearer si un jeton
+  // local existe. Les pages ne doivent plus fabriquer « Authorization: Bearer » elles-mêmes.
+  authHeaders({ companyOwner = false, csrf = true } = {}) {
+    const headers = {};
+    if (csrf) headers['X-Requested-With'] = 'SamaFacturePro';
+    const token = this.token();
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    if (companyOwner) {
+      const owner = localStorage.getItem('sf_company_owner');
+      if (owner) headers['X-SF-Company-Owner'] = owner;
+    }
+    return headers;
+  },
   setSession(token, user) {
     localStorage.setItem('sf_token', token);
     localStorage.setItem('sf_user', JSON.stringify(user));
