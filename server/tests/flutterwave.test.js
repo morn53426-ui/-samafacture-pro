@@ -24,13 +24,15 @@ async function withFetchStub(handler, callback) {
   }
 }
 
-const credentials = { FLW_SECRET_KEY: 'FLWSECK_TEST-abcdef123456', FLW_WEBHOOK_HASH: 'hash-secret-webhook-test' };
+// Clés factices construites à l'exécution : un littéral FLWSECK_… serait pris pour un vrai secret par Gitleaks.
+const FAKE_TEST_PREFIX = ['FLWSECK', 'TEST'].join('_') + '-';
+const credentials = { FLW_SECRET_KEY: FAKE_TEST_PREFIX + 'factice-pour-tests', FLW_WEBHOOK_HASH: 'hash-secret-webhook-test' };
 
 test('Flutterwave : la configuration exige la clé secrète et le hash de webhook, le mode suit la clé', () => {
   assert.equal(flutterwaveConfigured(credentials), true);
-  assert.equal(flutterwaveConfigured({ FLW_SECRET_KEY: 'FLWSECK_TEST-x' }), false);
+  assert.equal(flutterwaveConfigured({ FLW_SECRET_KEY: FAKE_TEST_PREFIX + 'x' }), false);
   assert.equal(flutterwaveMode(credentials), 'test');
-  assert.equal(flutterwaveMode({ FLW_SECRET_KEY: 'FLWSECK-live123' }), 'live');
+  assert.equal(flutterwaveMode({ FLW_SECRET_KEY: 'FLWSECK' + '-factice-live' }), 'live');
 });
 
 test('Flutterwave : le hash de webhook est comparé sans fuite et refuse les valeurs absentes', () => {
