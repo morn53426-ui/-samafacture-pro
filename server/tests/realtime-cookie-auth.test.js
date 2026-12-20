@@ -12,14 +12,14 @@ const http = require('node:http');
 const jwt = require('jsonwebtoken');
 
 const sessionPath = require.resolve('../utils/session');
-const etatSession = { valide: true };
+const etatSession = { valide: true, compte: { token_version: 0, closed_at: null, email_verification_required_at: null, email_verified_at: null } };
 require.cache[sessionPath] = {
   id: sessionPath,
   filename: sessionPath,
   loaded: true,
   exports: {
     jetonEstValide: async () => etatSession.valide,
-    getSessionContext: async () => null
+    getSessionContext: async () => (etatSession.valide ? etatSession.compte : null)
   }
 };
 
@@ -132,5 +132,32 @@ test('aucun jeton ou session révoquée : handshake refusé', async () => {
     assert.ok(revoque.err, 'un jeton révoqué doit être refusé');
   } finally {
     etatSession.valide = true;
+  }
+});
+
+test('un compte email non confirmé ne peut pas ouvrir de Socket.IO avant vérification', async () => {
+  const compteInitial = etatSession.compte;
+  try {
+    etatSession.compte = {
+      token_version: 0,
+      closed_at: null,
+      email_verification_required_at: '2026-12-20 10:00:00',
+      email_verified_at: null
+    };
+    const avant = await handshake(middleware, {
+      token: jeton({ id: 12 }),
+      host: 'app.sunupilot.test'
+    });
+    assert.ok(avant.err, 'le jeton d’inscription non confirmé ne doit pas ouvrir de socket');
+
+    etatSession.compte = { ...etatSession.compte, email_verified_at: '2026-12-20 10:05:00' };
+    const apres = await handshake(middleware, {
+      token: jeton({ id: 12 }),
+      host: 'app.sunupilot.test'
+    });
+    assert.equal(apres.err, undefined);
+    assert.equal(apres.socket.userId, 12);
+  } finally {
+    etatSession.compte = compteInitial;
   }
 });

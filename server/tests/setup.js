@@ -66,6 +66,15 @@ function emailDeTest(prefixe = 'test') {
   return `${prefixe}-${Date.now()}-${Math.floor(Math.random() * 100000)}@exemple-test.com`;
 }
 
+/** Marque un compte créé par un scénario d'intégration comme confirmé sans invalider son JWT fixture. */
+async function confirmerEmailCompteTest(userId) {
+  await pool.query(
+    'UPDATE users SET email_verified_at = UTC_TIMESTAMP(), email_verify_token_hash = NULL, ' +
+    'email_verify_expires = NULL, email_verify_last_sent_at = NULL WHERE id = ?',
+    [userId]
+  );
+}
+
 /**
  * Supprime un utilisateur de test et tout ce qui lui est rattaché (cascade via les clés
  * étrangères : clients, produits, factures, dépenses...). À appeler dans un `after()`
@@ -161,6 +170,7 @@ module.exports = {
   pool,
   setupTestDatabase,
   emailDeTest,
+  confirmerEmailCompteTest,
   nettoyerUtilisateur,
   neutraliserDonneesAvantMigration,
   teardownTestEnvironment

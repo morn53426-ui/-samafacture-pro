@@ -139,7 +139,11 @@ async function initSocket(httpServer) {
         return next(new Error('Origine non autorisée pour la session cookie.'));
       }
       const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
-      if (!(await require('./utils/session').jetonEstValide(payload))) throw new Error('révoqué');
+      const account = await require('./utils/session').getSessionContext(payload);
+      if (!account) throw new Error('révoqué');
+      if (account.email_verification_required_at && !account.email_verified_at) {
+        throw new Error('email non confirmé');
+      }
       socket.userId = Number(payload.id);
       socket.tenantId = await resolveSocketTenant(socket.userId, socket.handshake.auth?.companyOwner);
       next();

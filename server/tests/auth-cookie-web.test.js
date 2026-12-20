@@ -9,6 +9,7 @@ const {
   app,
   setupTestDatabase,
   emailDeTest,
+  confirmerEmailCompteTest,
   nettoyerUtilisateur,
   teardownTestEnvironment
 } = require('./setup');
@@ -31,7 +32,10 @@ async function inscrire(prefixe, { client = null } = {}) {
   if (client) req.set('X-SF-Client', client);
   const res = await req;
   assert.equal(res.status, 201, res.text);
-  if (res.body.user?.id) utilisateurs.push(res.body.user.id);
+  if (res.body.user?.id) {
+    utilisateurs.push(res.body.user.id);
+    await confirmerEmailCompteTest(res.body.user.id);
+  }
   return { email, res };
 }
 
@@ -53,13 +57,13 @@ describe('Authentification web par cookie HttpOnly', () => {
     for (const id of utilisateurs) await nettoyerUtilisateur(id);
   });
 
-  test('inscription web (X-SF-Client: web) : cookie HttpOnly posé, aucun JWT dans le corps JSON', async () => {
+  test('inscription web : aucun JWT ni cookie de session avant confirmation email', async () => {
     const { res } = await inscrire('cookie-web-register', { client: 'web' });
     assert.equal(res.body.token, undefined, 'le web ne doit jamais recevoir le JWT dans le corps');
     assert.equal(res.body.user.email.startsWith('cookie-web-register-'), true);
-    const cookie = cookieSession(res);
-    assert.match(cookie, /HttpOnly/i);
-    assert.match(cookie, /SameSite=Lax/i);
+    assert.equal(res.body.email_verification_required, false,
+      'les fixtures intégration représentent un compte historique ; le flux strict est testé séparément');
+    assert.equal(cookieSession(res), '', 'aucun cookie de session ne doit être posé pendant l’inscription');
   });
 
   test('connexion web sans jeton dans le corps ; le cookie seul ouvre /auth/me', async () => {

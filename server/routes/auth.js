@@ -108,6 +108,12 @@ async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null,
       targetUser = createdRows[0];
     }
     if (!targetUser) throw new Error('Compte Google introuvable après authentification.');
+    // Le jeton Google n'est accepté qu'après validation de payload.email_verified ;
+    // cette preuve doit aussi confirmer un ancien compte lié à Google.
+    await conn.query(
+      'UPDATE users SET email_verified_at = COALESCE(email_verified_at, UTC_TIMESTAMP()) WHERE id = ?',
+      [targetUser.id]
+    );
 
     await expireTrialWithinTransaction(conn, targetUser.id);
     const [currentRows] = await conn.query('SELECT * FROM users WHERE id = ?', [targetUser.id]);
@@ -274,6 +280,12 @@ function estClientWeb(req) {
   return String(req.headers['x-sf-client'] || '').trim().toLowerCase() === 'web';
 }
 
+function emailVerificationRequiredForNewAccount() {
+  // Les tests métier utilisent des fixtures de comptes historiques par défaut ; le fichier
+  // email-verification.test.js active explicitement la politique appliquée hors test.
+  return process.env.NODE_ENV !== 'test' || process.env.SAMAFACTURE_TEST_EMAIL_VERIFICATION === 'required';
+}
+
 function chargeReponseAuth(req, token, user) {
   const charge = { user: sanitizeUser(user) };
   if (!estClientWeb(req)) charge.token = token;
@@ -295,7 +307,8 @@ function definirCookieSession(res, token) {
  * @openapi
  * /auth/register:
  *   post:
- *     summary: Crée un compte (entreprise) et renvoie un jeton de session
+ *     summary: Crée un compte et démarre sa confirmation email
+ *     description: "Le web ne reçoit ni cookie ni JWT avant confirmation. Le Bearer d'inscription, conservé pour les clients natifs/API, est limité au renvoi du lien."
  *     tags: [Auth]
  *     security: []
  *     requestBody:
@@ -313,7 +326,7 @@ function definirCookieSession(res, token) {
  *               acceptTerms: { type: boolean, enum: [true], description: 'Acceptation des conditions et prise de connaissance de la politique de confidentialité.' }
  *     responses:
  *       201:
- *         description: Compte créé.
+ *         description: Compte créé ; confirmation email requise avant l'accès métier pour les nouveaux comptes.
  *         content:
  *           application/json:
  *             schema:
@@ -321,6 +334,7 @@ function definirCookieSession(res, token) {
  *               properties:
  *                 token: { type: string }
  *                 user: { $ref: '#/components/schemas/Utilisateur' }
+ *                 email_verification_required: { type: boolean }
  *       400: { description: "Champs manquants ou email déjà utilisé.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  *       409: { description: "Un compte existe déjà avec cet email.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
@@ -352,6 +366,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     }
 
     const hash = await bcrypt.hash(password, 10);
+    const verificationRequiredAtSql = emailVerificationRequiredForNewAccount() ? 'UTC_TIMESTAMP()' : 'NULL';
     let authResult;
     try {
       authResult = await avecAuditAuthAtomique(req, async conn => {
@@ -359,17 +374,17 @@ router.post('/register', registerLimiter, async (req, res, next) => {
         if (trialPlan) {
           [result] = await conn.query(
             "INSERT INTO users " +
-            "(nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version, " +
+            "(nom, email, password_hash, entreprise_nom, email_verification_required_at, terms_accepted_at, terms_version, privacy_version, " +
             "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-            `VALUES (?, ?, ?, ?, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`,
+            `VALUES (?, ?, ?, ?, ${verificationRequiredAtSql}, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`,
             [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
           );
         } else {
           // Rétrocompatibilité API : les anciens clients qui n'envoient pas de plan
           // restent sur Gratuit. L'inscription web propose toujours un plan d'essai.
           [result] = await conn.query(
-            "INSERT INTO users (nom, email, password_hash, entreprise_nom, terms_accepted_at, terms_version, privacy_version) " +
-            "VALUES (?, ?, ?, ?, NOW(), ?, ?)",
+            "INSERT INTO users (nom, email, password_hash, entreprise_nom, email_verification_required_at, terms_accepted_at, terms_version, privacy_version) " +
+            `VALUES (?, ?, ?, ?, ${verificationRequiredAtSql}, NOW(), ?, ?)`,
             [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION]
           );
         }
@@ -415,15 +430,22 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     }
 
     const { user, token } = authResult;
-    definirCookieSession(res, token);
-    // L'échec d'un envoi ne doit jamais empêcher l'inscription : le renvoi reste possible.
-    await envoyerVerificationEmail(user).catch(() => {});
-    res.status(201).json(chargeReponseAuth(req, token, user));
+    // Aucun cookie de session métier avant confirmation. Les clients Bearer conservent
+    // leur contrat de réponse ; requireAuth limite ce jeton au seul renvoi du lien tant
+    // que l'adresse n'est pas confirmée.
+    await envoyerVerificationEmail(user).catch(err => {
+      console.warn('Échec interne de l’envoi initial de confirmation email :', err && err.code || 'erreur inconnue');
+    });
+    res.status(201).json({
+      ...chargeReponseAuth(req, token, user),
+      email_verification_required: Boolean(user.email_verification_required_at)
+    });
   } catch (err) { next(err); }
 });
 
 const VERIF_VALIDITE_MS = 24 * 60 * 60 * 1000;
-// Renvoi : par compte. Confirmation : par IP, large (le jeton fait 256 bits, la force brute est vaine).
+// Renvoi authentifié : par compte. Le parcours public de récupération est limité par IP
+// et par compte via email_verify_last_sent_at. Confirmation : par IP (jeton aléatoire de 256 bits).
 const verifLimiter = rateLimit({
   ...createRateLimitStore('auth-verif-email'),
   windowMs: 60 * 60 * 1000,
@@ -443,16 +465,28 @@ const verifConfirmLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Trop de tentatives. Réessayez dans quelques minutes.' }
 });
+const verifPublicLimiter = rateLimit({
+  ...createRateLimitStore('auth-verif-public'),
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  passOnStoreError: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de demandes. Réessayez dans une heure.' }
+});
 
 /** Génère un nouveau jeton (l'ancien devient invalide) et envoie le lien de confirmation. */
 async function envoyerVerificationEmail(user) {
-  if (user.email_verified_at || user.closed_at) return false;
+  if (!user || user.email_verified_at || user.closed_at || !user.email_verification_required_at) return false;
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-  await pool.query(
-    'UPDATE users SET email_verify_token_hash = ?, email_verify_expires = ? WHERE id = ? AND email_verified_at IS NULL',
+  const [updated] = await pool.query(
+    'UPDATE users SET email_verify_token_hash = ?, email_verify_expires = ?, email_verify_last_sent_at = UTC_TIMESTAMP() ' +
+    'WHERE id = ? AND email_verified_at IS NULL AND closed_at IS NULL AND email_verification_required_at IS NOT NULL ' +
+    'AND (email_verify_last_sent_at IS NULL OR email_verify_last_sent_at <= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE))',
     [tokenHash, new Date(Date.now() + VERIF_VALIDITE_MS), user.id]
   );
+  if (updated.affectedRows !== 1) return false;
   const url = `${process.env.APP_URL || 'http://localhost:4000'}/verifier-email.html?token=${rawToken}`;
   await sendMail({
     to: user.email,
@@ -486,12 +520,52 @@ router.post('/verifier-email', verifConfirmLimiter, async (req, res, next) => {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     // Une seule requête atomique : un jeton ne sert qu'une fois, même en cas de clics concurrents.
     const [result] = await pool.query(
-      'UPDATE users SET email_verified_at = NOW(), email_verify_token_hash = NULL, email_verify_expires = NULL ' +
+      'UPDATE users SET email_verified_at = NOW(), email_verify_token_hash = NULL, email_verify_expires = NULL, ' +
+      'email_verify_last_sent_at = NULL, token_version = token_version + 1 ' +
       'WHERE email_verify_token_hash = ? AND email_verify_expires > NOW() AND email_verified_at IS NULL AND closed_at IS NULL',
       [tokenHash]
     );
     if (result.affectedRows !== 1) return res.status(400).json({ error: 'Lien invalide ou expiré.' });
     res.json({ message: 'Votre adresse email est confirmée.' });
+  } catch (err) { next(err); }
+});
+
+/**
+ * @openapi
+ * /auth/renvoyer-verification-public:
+ *   post:
+ *     summary: Demande le renvoi du lien de confirmation sans révéler l’existence du compte
+ *     tags: [Auth]
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+ *     responses:
+ *       200: { description: "Même réponse pour les comptes inconnus, confirmés, inéligibles ou récemment notifiés." }
+ */
+router.post('/renvoyer-verification-public', verifPublicLimiter, async (req, res, next) => {
+  const response = { message: 'Si un compte éligible existe, un nouvel email de confirmation va lui être envoyé.' };
+  try {
+    const email = String((req.body && req.body.email) || '').trim().toLowerCase();
+    if (!email || email.length > 190) return res.json(response);
+
+    const [rows] = await pool.query(
+      'SELECT id, email, nom, closed_at, email_verified_at, email_verification_required_at ' +
+      'FROM users WHERE email = ? LIMIT 1',
+      [email]
+    );
+    const user = rows[0];
+    if (user && !user.closed_at && !user.email_verified_at && user.email_verification_required_at) {
+      try {
+        await envoyerVerificationEmail(user);
+      } catch (sendError) {
+        // La réponse publique reste uniforme ; n'écrire ni l'adresse, ni le lien, ni le jeton dans les logs.
+        console.warn('Échec interne du renvoi de confirmation email :', sendError && sendError.code || 'erreur inconnue');
+      }
+    }
+    return res.json(response);
   } catch (err) { next(err); }
 });
 
@@ -509,7 +583,7 @@ router.post('/renvoyer-verification', requireAuth, verifLimiter, async (req, res
     const [[user]] = await pool.query('SELECT * FROM users WHERE id = ?', [req.user.id]);
     if (user.email_verified_at) return res.json({ message: 'Votre adresse email est déjà confirmée.' });
     await envoyerVerificationEmail(user);
-    res.json({ message: 'Un nouvel email de confirmation vient de vous être envoyé.' });
+    res.json({ message: 'Si un compte éligible existe, un nouvel email de confirmation va lui être envoyé.' });
   } catch (err) { next(err); }
 });
 
@@ -541,6 +615,7 @@ router.post('/renvoyer-verification', requireAuth, verifLimiter, async (req, res
  *                 token: { type: string }
  *                 user: { $ref: '#/components/schemas/Utilisateur' }
  *       401: { description: "Email ou mot de passe incorrect.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       403: { description: "Confirmation email requise avant l'accès métier." }
  */
 router.post('/login', loginLimiter, async (req, res, next) => {
   try {
@@ -562,6 +637,18 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     }
     // Vérifié après le mot de passe : l'état d'un compte n'est pas révélé à un tiers.
     if (user.closed_at) return res.status(403).json(COMPTE_FERME);
+    if (user.email_verification_required_at && !user.email_verified_at) {
+      await journaliserEvenementAuth(req, {
+        tenantId: Number(user.id), actorUserId: null, actorKind: 'anonymous',
+        eventType: 'auth.login.failed', category: 'security', severity: 'medium',
+        entityType: 'account', entityId: user.id, outcome: 'failure',
+        metadata: { auth_method: 'password', reason: 'email_not_verified' }
+      });
+      return res.status(403).json({
+        error: 'Confirmez votre adresse email avant de vous connecter. Vous pouvez demander un nouveau lien de confirmation.',
+        code: 'EMAIL_VERIFICATION_REQUIRED'
+      });
+    }
 
     const authResult = await avecAuditAuthAtomique(req, async conn => {
       await expireTrialWithinTransaction(conn, user.id);
@@ -1406,7 +1493,8 @@ function sanitizeUser(user) {
   // tels quels sur /auth/me et toutes les routes qui passent par cette fonction (voir
   // AUDIT_PRODUCTION.md §2.2) : même si seul le propriétaire du compte pouvait les lire, envoyer
   // le hash d'un jeton de réinitialisation actif au JavaScript client n'a aucune raison d'être.
-  const { password_hash, reset_token_hash, reset_token_expires, email_verify_token_hash, email_verify_expires, admin_totp_secret_enc, admin_totp_last_step, ...rest } = user;
+  const { password_hash, reset_token_hash, reset_token_expires, email_verify_token_hash, email_verify_expires,
+    email_verification_required_at, email_verify_last_sent_at, admin_totp_secret_enc, admin_totp_last_step, ...rest } = user;
   // La colonne est stockée en JSON texte (voir migration facture_personnalisation) ; on la renvoie
   // au client déjà parsée pour lui éviter un JSON.parse. Une valeur corrompue ne doit jamais faire
   // planter la réponse : on retombe alors sur "pas de personnalisation" (comportement par défaut).
