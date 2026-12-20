@@ -51,7 +51,7 @@ test('la page abonnement garde les fournisseurs en attente et le renouvellement 
 
 test('la politique de confidentialité garde ses mentions de prestataire et de validation', () => {
   const privacy = read('public/confidentialite.html');
-  assert.match(privacy, /prestataire effectivement choisi et configuré \(Wave ou PayDunya\)/);
+  assert.match(privacy, /prestataire effectivement choisi et configuré \(Wave, Orange Money ou carte bancaire selon le prestataire retenu\)/);
   assert.match(privacy, /aucun checkout Stripe n'est intégré/);
   assert.match(privacy, /Modèle à valider avant publication/);
   assert.match(privacy, /Dans l'offre hébergée, l'infrastructure est administrée par l'exploitant du service/);
