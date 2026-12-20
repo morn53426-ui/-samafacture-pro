@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 
 const { getSessionContext } = require('../utils/session');
 const { readSessionToken } = require('../utils/session-cookie');
+const { originesAutorisees, hoteAttendu, origineCorrespond } = require('../utils/origin-check');
 const { expireTrialIfDue } = require('../services/free-trial-lifecycle');
 
 // Méthodes qui modifient un état côté serveur — précisément celles qu'une requête intersites
@@ -24,16 +25,7 @@ const VALEUR_ANTI_CSRF = 'SamaFacturePro';
 function origineAutoriseePourCookie(req) {
   const origin = req.headers && req.headers.origin;
   if (!origin) return true;
-  try {
-    const parsed = new URL(origin);
-    const allowed = String(process.env.ALLOWED_ORIGINS || '')
-      .split(',').map(o => o.trim()).filter(Boolean);
-    if (allowed.includes(origin)) return true;
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
-    return Boolean(host) && parsed.host.toLowerCase() === host;
-  } catch (_) {
-    return false;
-  }
+  return origineCorrespond(origin, hoteAttendu(req.headers), originesAutorisees());
 }
 
 async function requireAuth(req, res, next) {

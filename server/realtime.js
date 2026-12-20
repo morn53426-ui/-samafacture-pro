@@ -5,6 +5,7 @@ const { pool } = require('./config/db');
 const { getRedisClient, isRedisConfigured, isRedisReady } = require('./config/redis');
 const { isEnterprisePlan } = require('./utils/plans');
 const { readSessionToken } = require('./utils/session-cookie');
+const { originesAutorisees, hoteAttendu, origineCorrespond } = require('./utils/origin-check');
 
 function parseCookieHeader(header) {
   const cookies = {};
@@ -23,16 +24,8 @@ function parseCookieHeader(header) {
 // Le handshake Socket.IO authentifié par cookie est une requête initiée par le navigateur :
 // sans contrôle d'origine, un site tiers pourrait ouvrir une connexion avec le cookie de la
 // victime (CSWSH). On n'accepte donc que l'hôte courant ou une origine explicitement autorisée.
-function origineSocketAutorisee(origin, host, allowedOrigins) {
-  if (!origin) return false;
-  try {
-    const parsed = new URL(origin);
-    if (allowedOrigins.includes(origin)) return true;
-    const expectedHost = String(host || '').split(',')[0].trim().toLowerCase();
-    return Boolean(expectedHost) && parsed.host.toLowerCase() === expectedHost;
-  } catch (_) {
-    return false;
-  }
+function origineSocketAutorisee(origin, host, allowedOrigins, forwardedHost) {
+  return origineCorrespond(origin, hoteAttendu({ host, 'x-forwarded-host': forwardedHost }), allowedOrigins);
 }
 
 let io = null;
@@ -87,8 +80,7 @@ function getSocketRecoveryOptions({ clusterWorker = cluster.isWorker, redisAdapt
 }
 
 async function initSocket(httpServer) {
-  const allowedOrigins = (process.env.ALLOWED_ORIGINS || process.env.APP_URL || '')
-    .split(',').map(o => o.trim()).filter(Boolean);
+  const allowedOrigins = originesAutorisees();
   const production = process.env.NODE_ENV === 'production';
   const redisAdapterEnabled = isRedisConfigured() && isRedisReady();
   io = new Server(httpServer, {
@@ -141,7 +133,8 @@ async function initSocket(httpServer) {
       if (viaCookie && !origineSocketAutorisee(
         socket.handshake.headers?.origin,
         socket.handshake.headers?.host,
-        allowedOrigins
+        allowedOrigins,
+        socket.handshake.headers?.['x-forwarded-host']
       )) {
         return next(new Error('Origine non autorisée pour la session cookie.'));
       }
