@@ -3,6 +3,9 @@ const crypto = require('crypto');
 function waveConfigured(credentials = process.env) {
   return !!(credentials.WAVE_API_KEY && credentials.WAVE_SIGNING_SECRET);
 }
+function flutterwaveConfigured(credentials = process.env) {
+  return !!(credentials.FLW_SECRET_KEY && credentials.FLW_WEBHOOK_HASH);
+}
 function paydunyaConfigured(credentials = process.env) {
   return !!(credentials.PAYDUNYA_MASTER_KEY && credentials.PAYDUNYA_PRIVATE_KEY && credentials.PAYDUNYA_TOKEN);
 }
@@ -214,8 +217,99 @@ async function confirmerFacturePaydunya(token, credentials = process.env) {
   return res.json();
 }
 
+// ---------------------------------------------------------------------------
+// Flutterwave (carte bancaire) — https://developer.flutterwave.com/docs/flutterwave-standard
+// Le mode sandbox est déterminé par la clé (FLWSECK_TEST-...) : même API, clés de test.
+// ---------------------------------------------------------------------------
+
+const FLUTTERWAVE_BASE_URL = 'https://api.flutterwave.com/v3';
+
+/** « test » si la clé secrète est une clé de test Flutterwave, sinon « live ». */
+function flutterwaveMode(credentials = process.env) {
+  return /^FLWSECK_TEST/i.test(String(credentials.FLW_SECRET_KEY || '')) ? 'test' : 'live';
+}
+
+function flutterwaveHeaders(credentials = process.env) {
+  return {
+    Authorization: `Bearer ${credentials.FLW_SECRET_KEY}`,
+    'Content-Type': 'application/json'
+  };
+}
+
+/** Crée un lien de paiement par carte (Flutterwave Standard). tx_ref = notre référence interne. */
+async function creerPaiementFlutterwave({ amount, currency = 'XOF', reference, description, customerEmail, customerName, redirectUrl, credentials = process.env }) {
+  const res = await fetch(`${FLUTTERWAVE_BASE_URL}/payments`, {
+    method: 'POST',
+    headers: flutterwaveHeaders(credentials),
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({
+      tx_ref: reference,
+      amount: Math.round(amount),
+      currency,
+      redirect_url: redirectUrl,
+      payment_options: 'card',
+      customer: { email: customerEmail, name: customerName || 'Client' },
+      customizations: { title: 'Paiement de facture', description: description || 'Paiement de facture' }
+    })
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    // Le statut HTTP reste exploitable même si le corps n'est pas du JSON valide.
+  }
+  if (!res.ok || data?.status !== 'success') {
+    const error = new Error(data?.message || 'Impossible de créer le paiement par carte Flutterwave.');
+    // Même règle que Wave : seul un rejet 4xx explicite libère la réservation.
+    error.providerRejected = res.status >= 400 && res.status < 500 &&
+      ![408, 409, 425, 429].includes(res.status);
+    error.providerStatus = res.status;
+    throw error;
+  }
+  const link = data?.data?.link;
+  if (typeof link !== 'string' || !link.startsWith('https://')) {
+    const error = new Error('Réponse Flutterwave invalide lors de la création du paiement.');
+    error.providerRejected = false;
+    error.providerStatus = res.status;
+    throw error;
+  }
+  return { checkoutUrl: link, providerRef: reference };
+}
+
+/** Vérifie l'en-tête « verif-hash » du webhook : égal au hash secret saisi dans le tableau de bord Flutterwave. */
+function verifierHashFlutterwave(headerValue, secretHash = process.env.FLW_WEBHOOK_HASH) {
+  if (!headerValue || !secretHash) return false;
+  const digest = value => crypto.createHash('sha256').update(String(value)).digest();
+  return crypto.timingSafeEqual(digest(headerValue), digest(secretHash));
+}
+
+/**
+ * Interroge Flutterwave pour confirmer une transaction par notre tx_ref.
+ * Renvoie { found: false } si aucune transaction n'existe encore, null si l'état est indéterminé.
+ */
+async function verifierTransactionFlutterwave(reference, credentials = process.env) {
+  const url = new URL(`${FLUTTERWAVE_BASE_URL}/transactions/verify_by_reference`);
+  url.searchParams.set('tx_ref', String(reference));
+  const res = await fetch(url, {
+    headers: flutterwaveHeaders(credentials),
+    signal: AbortSignal.timeout(15000)
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    return null;
+  }
+  if (res.status === 404 || (data?.status === 'error' && /no transaction/i.test(String(data?.message || '')))) {
+    return { found: false };
+  }
+  if (!res.ok || data?.status !== 'success' || !data.data || typeof data.data !== 'object') return null;
+  return { found: true, ...data.data };
+}
+
 module.exports = {
-  waveConfigured, paydunyaConfigured,
+  waveConfigured, paydunyaConfigured, flutterwaveConfigured,
   creerSessionWave, verifierSignatureWave, consulterSessionWave, chercherSessionsWave,
-  creerFacturePaydunya, verifierHashPaydunya, confirmerFacturePaydunya
+  creerFacturePaydunya, verifierHashPaydunya, confirmerFacturePaydunya,
+  flutterwaveMode, creerPaiementFlutterwave, verifierHashFlutterwave, verifierTransactionFlutterwave
 };
