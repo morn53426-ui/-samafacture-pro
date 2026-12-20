@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <script src="js/theme.js"></script>
+<script src="js/ui-actions.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/tooltip.js"></script>
 <meta charset="UTF-8" />
@@ -158,31 +159,6 @@
 
 <script src="js/api.js"></script>
 <script src="js/landing-slider.js"></script>
-<script>
-  // Un visiteur déjà connecté est redirigé directement vers son tableau de bord.
-  // Les visiteurs anonymes (et les moteurs de recherche) voient cette page normalement.
-  if (Api.token()) location.replace('dashboard.html');
-
-  // Animation légère : apparition des cartes au scroll. Aucune dépendance, respecte
-  // prefers-reduced-motion, et se dégrade sans erreur si IntersectionObserver est absent
-  // (les éléments restent visibles grâce au fallback CSS ci-dessous).
-  (function () {
-    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var items = document.querySelectorAll('.lp-reveal');
-    if (reduceMotion || !('IntersectionObserver' in window)) {
-      items.forEach(function (el) { el.classList.add('is-visible'); });
-      return;
-    }
-    var observer = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('is-visible');
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
-    items.forEach(function (el) { observer.observe(el); });
-  })();
-</script>
+<script src="js/pages/index.js"></script>
 </body>
 </html>

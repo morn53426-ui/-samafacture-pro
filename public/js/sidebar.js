@@ -128,7 +128,7 @@ function renderSidebar(activePage) {
   const navHtml = nav.map(section => {
     if (!section.group) {
       return section.items.map(item => `
-        <a href="${item.href}" class="nav-item ${itemIsCurrent(item) ? 'active' : ''}" title="${item.label}" aria-label="${item.label}" ${itemIsCurrent(item) ? 'aria-current="page"' : ''} onclick="closeSidebar()">
+        <a href="${item.href}" class="nav-item ${itemIsCurrent(item) ? 'active' : ''}" title="${item.label}" aria-label="${item.label}" ${itemIsCurrent(item) ? 'aria-current="page"' : ''} data-sf-click="closeSidebar">
           <span class="ic" aria-hidden="true">${Icon(item.icon)}</span><span class="nav-label">${item.label}</span>
         </a>
       `).join('');
@@ -148,7 +148,7 @@ function renderSidebar(activePage) {
         </button>
         <div class="nav-group-items" id="${groupId}" ${expanded ? '' : 'hidden'}>
           ${section.items.map(item => `
-            <a href="${item.href}" class="nav-item ${itemIsCurrent(item) ? 'active' : ''}" title="${item.label}" aria-label="${item.label}" ${itemIsCurrent(item) ? 'aria-current="page"' : ''} onclick="closeSidebar()">
+            <a href="${item.href}" class="nav-item ${itemIsCurrent(item) ? 'active' : ''}" title="${item.label}" aria-label="${item.label}" ${itemIsCurrent(item) ? 'aria-current="page"' : ''} data-sf-click="closeSidebar">
               <span class="ic" aria-hidden="true">${Icon(item.icon)}</span><span class="nav-label">${item.label}</span>
             </a>
           `).join('')}
@@ -165,20 +165,20 @@ function renderSidebar(activePage) {
           <div class="name">SUNU<span class="brand-pro">PILOT</span></div>
           <div class="sub">Gestion commerciale</div>
         </div>
-        <button type="button" class="sidebar-collapse-toggle" id="sidebar-collapse-toggle" onclick="toggleDesktopSidebar()" aria-controls="app-navigation" aria-label="${sidebarCollapsed ? 'Élargir le menu' : 'Réduire le menu'}" aria-expanded="${String(!sidebarCollapsed)}" title="${sidebarCollapsed ? 'Élargir le menu' : 'Réduire le menu'}">${Icon(sidebarCollapsed ? 'arrow-right' : 'arrow-left')}</button>
-        <button type="button" class="mobile-toggle" id="mobile-toggle-btn" onclick="toggleSidebar()" aria-label="Ouvrir le menu" aria-controls="app-navigation" aria-expanded="false">${Icon('menu')}</button>
+        <button type="button" class="sidebar-collapse-toggle" id="sidebar-collapse-toggle" data-sf-click="toggleDesktopSidebar" aria-controls="app-navigation" aria-label="${sidebarCollapsed ? 'Élargir le menu' : 'Réduire le menu'}" aria-expanded="${String(!sidebarCollapsed)}" title="${sidebarCollapsed ? 'Élargir le menu' : 'Réduire le menu'}">${Icon(sidebarCollapsed ? 'arrow-right' : 'arrow-left')}</button>
+        <button type="button" class="mobile-toggle" id="mobile-toggle-btn" data-sf-click="toggleSidebar" aria-label="Ouvrir le menu" aria-controls="app-navigation" aria-expanded="false">${Icon('menu')}</button>
       </div>
       <nav class="sidebar-nav" id="app-navigation" aria-label="Navigation principale">${navHtml}</nav>
       <div class="sidebar-foot">
-        <button type="button" class="install-app-btn" style="display:none;" onclick="installApp()"><span class="ic">${Icon('smartphone')}</span> Installer l'application</button>
+        <button type="button" class="install-app-btn" style="display:none;" data-sf-click="installApp"><span class="ic">${Icon('smartphone')}</span> Installer l'application</button>
         <div class="sidebar-user-info">
           <div class="plan-badge">${user?.trial_status === 'trialing' ? `Essai ${planLabels[user?.trial_plan || user?.plan]?.replace(/^Plan /, '') || 'Standard'}` : (planLabels[user?.plan] || 'Plan Gratuit')}</div>
           <div class="sidebar-user-name">${escapeHtml(user?.entreprise_nom || user?.nom || 'Mon compte')}</div>
         </div>
-        <button type="button" class="sidebar-logout" onclick="Api.clearSession(); location.href='login.html';" aria-label="Se déconnecter" title="Se déconnecter"><span class="ic" aria-hidden="true">${Icon('log-out')}</span><span class="sidebar-logout-label">Se déconnecter</span></button>
+        <button type="button" class="sidebar-logout" data-sf-click="seDeconnecter" aria-label="Se déconnecter" title="Se déconnecter"><span class="ic" aria-hidden="true">${Icon('log-out')}</span><span class="sidebar-logout-label">Se déconnecter</span></button>
       </div>
     </aside>
-    <div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+    <div class="sidebar-overlay" id="sidebar-overlay" data-sf-click="closeSidebar"></div>
   `;
   const sidebarRoot = document.getElementById('sidebar-root');
   if (sidebarRoot) sidebarRoot.outerHTML = html;
@@ -281,7 +281,7 @@ function renderTopbar(title, subtitle) {
   el.outerHTML = `
     <header class="app-topbar${isEnterpriseConsole ? ' enterprise-console-topbar' : ''}" aria-label="Barre d'outils">
       ${isEnterpriseConsole ? `
-        <button type="button" class="enterprise-console-menu-toggle" onclick="toggleSidebar()" aria-label="Ouvrir la navigation" aria-controls="app-navigation" aria-expanded="false">
+        <button type="button" class="enterprise-console-menu-toggle" data-sf-click="toggleSidebar" aria-label="Ouvrir la navigation" aria-controls="app-navigation" aria-expanded="false">
           ${Icon('menu')}
         </button>
         <a class="enterprise-console-brand" href="dashboard.html" aria-label="Sunupilot, tableau de bord">
@@ -294,7 +294,7 @@ function renderTopbar(title, subtitle) {
           ${Icon('chevron-down')}
         </div>
       ` : `
-        <form class="app-topbar-search" role="search" onsubmit="return submitWorkspaceSearch(event)">
+        <form class="app-topbar-search" role="search" data-sf-submit="submitWorkspaceSearch" data-sf-args='["$event"]'>
           <span class="ic" aria-hidden="true">${Icon('search')}</span>
           <input id="workspace-search" type="search"
             placeholder="Rechercher un client (nom, email, téléphone)..."
@@ -303,7 +303,7 @@ function renderTopbar(title, subtitle) {
         </form>
       `}
       ${isEnterpriseConsole ? `
-        <form class="app-topbar-search enterprise-console-search" role="search" onsubmit="return submitWorkspaceSearch(event)">
+        <form class="app-topbar-search enterprise-console-search" role="search" data-sf-submit="submitWorkspaceSearch" data-sf-args='["$event"]'>
           <span class="ic" aria-hidden="true">${Icon('search')}</span>
           <input id="workspace-search" type="search"
             placeholder="Rechercher dans SUNUPILOT..." aria-label="Rechercher dans Sunupilot" />
@@ -322,7 +322,7 @@ function renderTopbar(title, subtitle) {
         </div>
         <div class="app-notification">
           <button type="button" class="app-notification-toggle" id="workspace-notification-toggle"
-            onclick="toggleWorkspaceNotifications(event)" aria-label="Notifications" aria-controls="workspace-notification-panel"
+            data-sf-click="toggleWorkspaceNotifications" data-sf-args='["$event"]' aria-label="Notifications" aria-controls="workspace-notification-panel"
             aria-expanded="false" title="Notifications">
             <span class="ic" aria-hidden="true">${Icon('bell')}</span>
             <span class="app-notification-badge" id="workspace-notification-badge" hidden></span>
@@ -331,7 +331,7 @@ function renderTopbar(title, subtitle) {
             aria-label="Centre de notifications" hidden>
             <header class="app-notification-panel-head">
               <div><strong>Notifications</strong><small id="workspace-notification-summary">Aucune nouvelle notification</small></div>
-              <button type="button" class="app-notification-clear" onclick="clearWorkspaceNotifications()">Effacer</button>
+              <button type="button" class="app-notification-clear" data-sf-click="clearWorkspaceNotifications">Effacer</button>
             </header>
             <div class="app-notification-list" id="workspace-notification-list" aria-live="polite">
               <div class="app-notification-empty">Aucune notification reçue pendant cette session.</div>
@@ -347,7 +347,7 @@ function renderTopbar(title, subtitle) {
           </a>
         </div>
         <button type="button" class="app-topbar-logout"
-          onclick="Api.clearSession(); location.href='login.html';"
+          data-sf-click="seDeconnecter"
           aria-label="Se déconnecter" title="Se déconnecter">
           ${Icon('log-out')} <span>Déconnexion</span>
         </button>
@@ -576,7 +576,11 @@ function submitWorkspaceSearch(event) {
 // -----------------------------------------------------------------------------
 function initRealtime() {
   const token = Api.token();
-  if (!token || window.__samafactureSocketLoading) return;
+  // Web (cookie HttpOnly) : aucune preuve locale de session n'est lisible, donc on tente la
+  // connexion ; le serveur refuse le handshake si le cookie est absent ou expiré, et
+  // socket.on('connect_error') gère ce cas sans bloquer l'application.
+  if (Api.utiliseBearer() && !token) return;
+  if (window.__samafactureSocketLoading) return;
   window.__samafactureSocketLoading = true;
 
   const script = document.createElement('script');
@@ -589,7 +593,11 @@ function initRealtime() {
       // Recréer le socket force une nouvelle validation d'adhésion et un changement de salle.
       if (socket) socket.disconnect();
       const companyOwner = localStorage.getItem('sf_company_owner');
-      socket = io({ auth: { token, companyOwner: companyOwner || null } });
+      const auth = { companyOwner: companyOwner || null };
+      // Natif Capacitor / API cross-origin : Bearer explicite. Web same-origin : le cookie
+      // HttpOnly est joint automatiquement au handshake, le serveur vérifie alors l'origine.
+      if (token) auth.token = token;
+      socket = io({ auth });
 
       socket.on('facture_payee', (data) => {
         const numero = data.facture?.numero || '';

@@ -740,6 +740,9 @@ async function preparePage(browser, baseUrl, fixtures, reduceMotion, apiFailures
   // Le réinjecter sur chaque nouveau document évite une API cross-origin et son préflight CORS.
   await page.evaluateOnNewDocument(() => {
     window.SAMAFACTURE_API_URL = location.origin + '/api';
+    // La recette visuelle simule un client à jeton local (interception des requêtes avec un
+    // jeton fictif) ; le navigateur web réel, lui, utilise le cookie HttpOnly sans jeton lisible.
+    window.SAMAFACTURE_INTERNAL_RENDER = true;
   });
   return page;
 }
@@ -872,7 +875,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     const bottomControls = await page.evaluate(() => {
       const panel = document.querySelector('#modal > .card');
       const submit = document.querySelector('#recurrente-form button[type="submit"]');
-      const cancel = document.querySelector('#recurrente-form button[onclick="closeModal()"]');
+      const cancel = document.querySelector('#recurrente-form button[data-sf-click="closeModal"]');
       if (!panel || !submit || !cancel) return { found: false };
       const panelRect = panel.getBoundingClientRect();
       const submitRect = submit.getBoundingClientRect();
@@ -914,7 +917,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       path: path.join(screenshots, 'factures-recurrentes-create-modal-' + viewport.name + '-' + DATASET + '.png'),
       fullPage: false
     });
-    await page.click('#modal button[onclick="closeModal()"]');
+    await page.click('#modal button[data-sf-click="closeModal"]');
     await page.waitForFunction(() => getComputedStyle(document.getElementById('modal')).display === 'none');
   }
 

@@ -4,6 +4,36 @@ const { Server } = require('socket.io');
 const { pool } = require('./config/db');
 const { getRedisClient, isRedisConfigured, isRedisReady } = require('./config/redis');
 const { isEnterprisePlan } = require('./utils/plans');
+const { readSessionToken } = require('./utils/session-cookie');
+
+function parseCookieHeader(header) {
+  const cookies = {};
+  if (!header || typeof header !== 'string') return cookies;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const name = part.slice(0, idx).trim();
+    if (!name) continue;
+    const value = part.slice(idx + 1).trim();
+    try { cookies[name] = decodeURIComponent(value); } catch (_) { cookies[name] = value; }
+  }
+  return cookies;
+}
+
+// Le handshake Socket.IO authentifié par cookie est une requête initiée par le navigateur :
+// sans contrôle d'origine, un site tiers pourrait ouvrir une connexion avec le cookie de la
+// victime (CSWSH). On n'accepte donc que l'hôte courant ou une origine explicitement autorisée.
+function origineSocketAutorisee(origin, host, allowedOrigins) {
+  if (!origin) return false;
+  try {
+    const parsed = new URL(origin);
+    if (allowedOrigins.includes(origin)) return true;
+    const expectedHost = String(host || '').split(',')[0].trim().toLowerCase();
+    return Boolean(expectedHost) && parsed.host.toLowerCase() === expectedHost;
+  } catch (_) {
+    return false;
+  }
+}
 
 let io = null;
 let redisSub = null;
@@ -97,8 +127,24 @@ async function initSocket(httpServer) {
 
   io.use(async (socket, next) => {
     try {
-      const token = socket.handshake.auth?.token;
+      // Authentification : Bearer explicite (app native Capacitor, intégrations) prioritaire ;
+      // à défaut, cookie de session HttpOnly pour le web same-origin, avec contrôle strict de
+      // l'origine car le navigateur joint le cookie automatiquement.
+      let token = socket.handshake.auth?.token;
+      let viaCookie = false;
+      if (!token) {
+        const cookies = parseCookieHeader(socket.handshake.headers?.cookie);
+        token = readSessionToken(cookies);
+        viaCookie = Boolean(token);
+      }
       if (!token) return next(new Error('Authentification requise.'));
+      if (viaCookie && !origineSocketAutorisee(
+        socket.handshake.headers?.origin,
+        socket.handshake.headers?.host,
+        allowedOrigins
+      )) {
+        return next(new Error('Origine non autorisée pour la session cookie.'));
+      }
       const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
       if (!(await require('./utils/session').jetonEstValide(payload))) throw new Error('révoqué');
       socket.userId = Number(payload.id);
@@ -131,4 +177,4 @@ function notifierUtilisateur(userId, event, payload) {
   io.to(`user:${userId}`).emit(event, payload);
 }
 
-module.exports = { initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant, getSocketRecoveryOptions };
+module.exports = { initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant, getSocketRecoveryOptions, parseCookieHeader, origineSocketAutorisee };

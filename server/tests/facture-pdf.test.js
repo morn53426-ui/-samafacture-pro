@@ -320,6 +320,7 @@ describe('Génération PDF de facture', () => {
       await page.evaluateOnNewDocument((token, apiBaseUrl) => {
         localStorage.setItem('sf_token', token);
         localStorage.setItem('sf_theme', 'auto');
+        window.SAMAFACTURE_INTERNAL_RENDER = true;
         window.SAMAFACTURE_API_URL = apiBaseUrl;
       }, tokenA, `${baseUrl}/api`);
 

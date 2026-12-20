@@ -2,9 +2,10 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
-const dashboard = fs.readFileSync(path.join(PUBLIC_DIR, 'dashboard.html'), 'utf8');
+const dashboard = readPageWithScripts('dashboard.html');
 const sidebar = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'sidebar.js'), 'utf8');
 const styles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'style.css'), 'utf8');
 

@@ -6,8 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
+const { readPageWithScripts } = require('./helpers/page-source');
 const clientsHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'clients.html'), 'utf8');
-const recurringHtml = fs.readFileSync(path.join(PUBLIC_DIR, 'factures-recurrentes.html'), 'utf8');
+const recurringHtml = readPageWithScripts('factures-recurrentes.html');
 const workspaceStyles = fs.readFileSync(path.join(PUBLIC_DIR, 'css', 'workspace-polish.css'), 'utf8');
 
 test('la recherche Clients conserve une hauteur naturelle sur mobile', () => {

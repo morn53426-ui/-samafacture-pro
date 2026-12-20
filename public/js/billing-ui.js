@@ -5,6 +5,12 @@
     return Math.max(0, Number(facture.total || 0) - Number(facture.montant_paye || 0));
   }
 
+  window.partagerFactureBilling = function (id) {
+    const doc = (window.__sfBillingInvoices || []).find(item => Number(item.id) === Number(id));
+    if (doc) return window.partagerDocumentWhatsApp(doc);
+    return null;
+  };
+
   window.renderBillingRows = function (factures) {
     const tbody = document.getElementById('factures-body');
     const rows = Array.isArray(factures) ? factures : [];
@@ -35,52 +41,50 @@
       const numero = escapeHtml(f.numero || '');
       const client = escapeHtml(f.client_nom || 'Client non renseigné');
       const restant = montantRestant(f);
-      const emailArg = escapeHtml(JSON.stringify(f.client_email || ''));
       const actions = [];
 
       if (f.statut !== 'payee') {
         actions.push(
           '<button type="button" class="billing-icon-action is-primary" aria-label="Encaisser la facture ' + numero +
-          '" title="Enregistrer un règlement" onclick="event.stopPropagation(); openPayModal(' + id + ')">' +
+          '" title="Enregistrer un règlement""' + sfClick('openPayModal', id) + '>' +
           Icon('hand-coins') + '</button>'
         );
       }
 
       actions.push(
         '<button type="button" class="billing-icon-action" aria-label="Consulter ou imprimer la facture ' + numero +
-        '" title="Consulter / imprimer" onclick="event.stopPropagation(); printFacture(' + id + ')">' +
+        '" title="Consulter / imprimer""' + sfClick('printFacture', id) + '>' +
         Icon('printer') + '</button>'
       );
 
       actions.push(
         '<button type="button" class="billing-icon-action" aria-label="Envoyer la facture ' + numero +
-        '" title="Envoyer par email" onclick=\'event.stopPropagation(); openSendModal(' + id + ', ' + emailArg + ', "envoyer")\'>' +
+        '" title="Envoyer par email""' + sfClick('openSendModal', id, f.client_email || '', 'envoyer') + '>' +
         Icon('mail') + '</button>'
       );
 
       actions.push(
         '<button type="button" class="billing-icon-action is-whatsapp" aria-label="Partager la facture ' + numero + ' par WhatsApp" ' +
-        'title="Partager par WhatsApp" onclick="event.stopPropagation(); partagerDocumentWhatsApp(window.__sfBillingInvoices.find(item => Number(item.id) === ' + id + '))">' +
+        'title="Partager par WhatsApp""' + sfClick('partagerFactureBilling', id) + '>' +
         Icon('message-circle') + '</button>'
       );
 
       if (f.statut === 'en_attente' || f.statut === 'en_retard') {
         actions.push(
           '<button type="button" class="billing-icon-action" aria-label="Relancer la facture ' + numero +
-          '" title="Envoyer une relance" onclick=\'event.stopPropagation(); openSendModal(' + id + ', ' + emailArg + ', "relancer")\'>' +
+          '" title="Envoyer une relance""' + sfClick('openSendModal', id, f.client_email || '', 'relancer') + '>' +
           Icon('refresh-cw') + '</button>'
         );
       }
 
       actions.push(
         '<button type="button" class="billing-icon-action" aria-label="Dupliquer la facture ' + numero +
-        '" title="Dupliquer" onclick="event.stopPropagation(); dupliquerFacture(' + id + ')">' +
+        '" title="Dupliquer""' + sfClick('dupliquerFacture', id) + '>' +
         Icon('copy') + '</button>'
       );
 
       return '<tr class="billing-invoice-row row-clickable" tabindex="0" role="button" data-invoice-id="' + id +
-        '" aria-label="Consulter la facture ' + numero + '" onclick="printFacture(' + id +
-        ')" onkeydown="if(event.key===&quot;Enter&quot;) printFacture(' + id + ')">' +
+        '" aria-label="Consulter la facture ' + numero + '"' + sfClick('printFacture', id) + sfKeydown('printFacture', id) + '>' +
         '<td data-label="Référence"><span class="billing-reference">' + numero + '</span></td>' +
         '<td data-label="Client"><span class="billing-client-name">' + client + '</span></td>' +
         '<td data-label="Émission">' + formatDate(f.date_emission) + '</td>' +
@@ -89,7 +93,7 @@
         '<td data-label="Reste dû" class="mono ' + (restant > 0 ? 'billing-balance-due' : 'billing-balance-clear') + '">' +
         formatMontant(restant) + '</td>' +
         '<td data-label="Statut">' + statutBadge(f.statut) + '</td>' +
-        '<td data-label="Actions" class="billing-actions-cell" onclick="event.stopPropagation();">' +
+        '<td data-label="Actions" class="billing-actions-cell" data-sf-stop="true">' +
         '<div class="billing-row-actions">' + actions.join('') + '</div></td></tr>';
     }).join('');
   };

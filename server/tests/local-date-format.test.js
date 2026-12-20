@@ -92,11 +92,11 @@ test('la date par défaut des formulaires suit le fuseau de l’entreprise', () 
 });
 
 test('les formulaires de facture, dépense, récurrence et achat utilisent la date civile partagée', () => {
-  const root = path.join(__dirname, '..', '..', 'public');
-  const invoice = fs.readFileSync(path.join(root, 'nouvelle-facture.html'), 'utf8');
-  const expense = fs.readFileSync(path.join(root, 'depenses.html'), 'utf8');
-  const recurring = fs.readFileSync(path.join(root, 'factures-recurrentes.html'), 'utf8');
-  const purchasing = fs.readFileSync(path.join(root, 'achats.html'), 'utf8');
+  const { readPageWithScripts } = require('./helpers/page-source');
+  const invoice = readPageWithScripts('nouvelle-facture.html');
+  const expense = readPageWithScripts('depenses.html');
+  const recurring = readPageWithScripts('factures-recurrentes.html');
+  const purchasing = readPageWithScripts('achats.html');
 
   assert.match(invoice, /date_emission'\)\.value = dateCivileAujourdhui\(\)/);
   assert.match(expense, /date_depense'\)\.value = dateCivileAujourdhui\(\)/);

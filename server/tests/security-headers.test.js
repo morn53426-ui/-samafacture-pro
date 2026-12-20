@@ -34,8 +34,10 @@ test('les en-têtes de sécurité de base et la CSP bloquent cadrage, objets et 
   assert.match(csp, /form-action 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.match(csp, /script-src [^;]*'self'/);
-  // Limite connue et documentée : les scripts/styles inline ne peuvent pas encore être retirés.
-  assert.match(csp, /script-src [^;]*'unsafe-inline'/);
+  // Verrouillage CSP : script-src n'autorise plus les scripts inline (externalises dans js/pages/).
+  assert.doesNotMatch(csp, /script-src [^;]*'unsafe-inline'/);
+  assert.match(csp, /script-src-attr 'none'/);
+  assert.match(csp, /style-src [^;]*'unsafe-inline'/);
 });
 
 test('toutes les réponses d’API interdisent la mise en cache, y compris les données métier', () => {

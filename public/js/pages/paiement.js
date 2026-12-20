@@ -1,0 +1,12 @@
+(async function(){
+  const target=document.getElementById('payment-content');
+  const token=new URLSearchParams(location.search).get('token')||'';
+  if(!/^[a-f0-9]{64}$/i.test(token)){target.innerHTML='<h2>Lien invalide</h2><p>Cette demande de paiement est incomplète ou invalide.</p>';return;}
+  try{
+    const data=await Api.get('/public/paiement/'+token);
+    const amount=Number(data.montant||0).toLocaleString('fr-FR',{maximumFractionDigits:2});
+    const phone=String(data.telephone||'').replace(/[^0-9]/g,'');
+    const wa=phone?'https://wa.me/'+phone+'?text='+encodeURIComponent('Bonjour, je vous contacte au sujet de la demande de paiement de la facture '+data.facture+'.'):'';
+    target.innerHTML='<span class="badge" style="background:var(--emerald-light);color:var(--emerald-text)">DEMANDE DE PAIEMENT</span><h1 style="margin-top:16px">'+escapeHtml(data.entreprise||'Entreprise')+'</h1><p>Facture <strong>'+escapeHtml(data.facture)+'</strong></p><div class="payment-amount"><small>Montant demandé</small><strong>'+amount+' '+escapeHtml(data.devise)+'</strong></div><div class="payment-info"><div><span>Entreprise</span><strong>'+escapeHtml(data.entreprise||'—')+'</strong></div><div><span>Référence</span><strong>'+escapeHtml(data.facture)+'</strong></div><div><span>Solde de la facture</span><strong>'+Number(data.solde_facture||0).toLocaleString('fr-FR')+' '+escapeHtml(data.devise)+'</strong></div><div><span>Expire le</span><strong>'+escapeHtml(data.expiration?formatDate(data.expiration):'Sans expiration')+'</strong></div></div><div class="payment-note"><strong>Comment payer ?</strong><p style="margin:6px 0 0">Contactez l’entreprise pour obtenir les instructions de règlement par le moyen convenu. Ce lien et son QR code affichent une demande de paiement ; ils ne déclenchent pas un débit automatique.</p></div>'+(data.telephone?'<p style="margin-top:18px">Téléphone : <strong>'+escapeHtml(data.telephone)+'</strong></p>':'')+(data.email?'<p>Email : <strong>'+escapeHtml(data.email)+'</strong></p>':'')+(wa?'<a class="btn btn-primary" style="width:100%;margin-top:18px" href="'+wa+'" target="_blank" rel="noopener">Contacter l’entreprise sur WhatsApp</a>':'')+'<p class="pro-muted" style="margin-top:18px;font-size:.78rem">Conservez la référence de la facture et vérifiez toujours la confirmation du paiement auprès du bénéficiaire.</p>';
+  }catch(err){target.innerHTML='<h2>Demande indisponible</h2><p>'+escapeHtml(err.message)+'</p>';}
+})();

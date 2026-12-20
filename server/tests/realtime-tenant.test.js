@@ -18,8 +18,9 @@ describe('Reconnexion des notifications lors du changement d’entreprise', () =
   test('la page Professionnel déclenche un changement de salle et le sidebar recrée le socket', () => {
     const fs = require('node:fs');
     const path = require('node:path');
+    const { readPageWithScripts } = require('./helpers/page-source');
     const sidebar = fs.readFileSync(path.resolve(__dirname, '../../public/js/sidebar.js'), 'utf8');
-    const professional = fs.readFileSync(path.resolve(__dirname, '../../public/professionnel.html'), 'utf8');
+    const professional = readPageWithScripts('professionnel.html');
     assert.match(professional, /dispatchEvent\(new Event\('sf-company-changed'\)\)/);
     assert.match(sidebar, /addEventListener\('sf-company-changed', connecterNotifications\)/);
     assert.match(sidebar, /if \(socket\) socket\.disconnect\(\)/);

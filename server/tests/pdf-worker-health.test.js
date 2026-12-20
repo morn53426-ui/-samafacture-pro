@@ -48,6 +48,29 @@ test('un battement de cœur absent ou trop ancien est signalé comme non sain', 
 
   await writeHeartbeat(file);
   assert.equal(await isHeartbeatFresh({ file, maxAgeMs: 60000 }), true);
+  // Date fixée à une demi-seconde : mtimeMs est alors fractionnaire et Math.floor(mtimeMs)
+  // vaut exactement `now`. Sans troncature, now - mtimeMs vaudrait -0,5 ms et la sonde
+  // déclarerait ce battement frais périmé (test déterministe, indépendant de la précision du FS).
+  const demiSeconde = 1_800_000_000.5;
+  await fsp.utimes(file, demiSeconde, demiSeconde);
+  assert.equal(
+    await isHeartbeatFresh({ file, maxAgeMs: 60000, now: Math.floor(demiSeconde * 1000) }),
+    true,
+    'un mtime fractionnaire ne doit pas faire passer un battement frais pour périmé'
+  );
+  // Horloge système légèrement en retard sur l'horodatage du fichier (observé sous Windows) :
+  // un écart de quelques millisecondes vers le futur ne doit pas invalider un battement frais.
+  assert.equal(
+    await isHeartbeatFresh({ file, maxAgeMs: 60000, now: Math.floor(demiSeconde * 1000) - 2 }),
+    true,
+    'un léger décalage d’horloge vers le futur ne doit pas invalider un battement frais'
+  );
+  // Un mtime lointainement dans le futur (horloge fausse) ne doit pas masquer un worker bloqué.
+  assert.equal(
+    await isHeartbeatFresh({ file, maxAgeMs: 60000, now: Math.floor(demiSeconde * 1000) - 3_600_000 }),
+    false,
+    'un mtime lointainement dans le futur doit être refusé'
+  );
   assert.equal(await isHeartbeatFresh({ file, maxAgeMs: 1000, now: Date.now() + 5000 }), false);
 
   await removeHeartbeat(file);

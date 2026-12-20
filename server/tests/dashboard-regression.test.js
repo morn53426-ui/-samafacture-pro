@@ -2,6 +2,7 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 describe('Dashboard — régression et scalabilité', () => {
   const file = path.join(__dirname, '..', 'routes', 'dashboard.js');
@@ -67,7 +68,7 @@ describe('Dashboard — régression et scalabilité', () => {
   });
 
   test('le formulaire de facture permet de choisir un entrepôt et masque ce choix pour un devis', () => {
-    const invoiceForm = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'nouvelle-facture.html'), 'utf8');
+    const invoiceForm = readPageWithScripts('nouvelle-facture.html');
     assert.match(invoiceForm, /id="invoice-warehouse-field"/);
     assert.match(invoiceForm, /id="entrepot_id"/);
     assert.match(invoiceForm, /Api\.get\('\/pro\/warehouses'\)/);
@@ -77,7 +78,7 @@ describe('Dashboard — régression et scalabilité', () => {
   });
 
   test('une panne du service entrepôts ne bloque pas la création des devis', () => {
-    const invoiceForm = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'nouvelle-facture.html'), 'utf8');
+    const invoiceForm = readPageWithScripts('nouvelle-facture.html');
     assert.ok(invoiceForm.includes("const [{ clients: c }, { produits: p }] = await Promise.all(["));
     assert.ok(invoiceForm.includes("const { entrepots } = await Api.get('/pro/warehouses');"));
     assert.ok(invoiceForm.includes("catch {"));
@@ -87,7 +88,7 @@ describe('Dashboard — régression et scalabilité', () => {
   });
 
   test('la conversion d’un devis demande un entrepôt et transmet son identifiant à l’API', () => {
-    const quotePage = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'devis.html'), 'utf8');
+    const quotePage = readPageWithScripts('devis.html');
     assert.match(quotePage, /id="quote-warehouse-modal"/);
     assert.ok(quotePage.indexOf('<div id="quote-warehouse-modal"') < quotePage.indexOf('<script src="js/workspace-modals.js"></script>'),
       'la modale de conversion doit exister avant l’initialisation du gestionnaire de focus');

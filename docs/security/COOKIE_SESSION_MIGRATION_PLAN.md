@@ -192,3 +192,31 @@ Ce plan initial a été rédigé sur `0fb59c7b625e7705c0fcd19783e6071f1336f321`.
 5. Garder chaque phase réversible et sur une branche dédiée ; aucune révocation massive ni invalidation de sessions.
 
 **Statut :** plan documentaire uniquement. Cet addendum ne modifie aucun comportement d'authentification, aucune session, aucun compte ni aucune donnée.
+
+## Addendum — livraison du durcissement préproduction (20 décembre 2026)
+
+**Branche :** `fix/sunupilot-preproduction-hardening-20261220`
+**Base :** `origin/main` @ `f227a754863a88ffe76dd645886c7c1b3d29b5ff`
+**Commit :** `53157c2a` (authentification cookie HttpOnly + CSP sans script inline), complété par `3cea32b4` et `99b5b688` (adaptation des tests UI et de la recette visuelle)
+**Statut :** migration livrée en code et testée localement ; **non déployée**, **non fusionnée**, PR brouillon uniquement. Aucune session existante n'a été invalidée et aucune donnée de production n'a été touchée.
+
+### Phases livrées
+
+- **Phase A (déjà sur `main`)** : centralisation des en-têtes d'authentification (`Api.authHeaders()`, appels directs et téléchargements centralisés) et reconnaissance de l'identité cookie par le limiteur de débit.
+- **Phase B (livrée dans `53157c2a`)** : le frontend web same-origin envoie `X-SF-Client: web` ; le serveur omet le JWT du JSON d'authentification et la session repose uniquement sur le cookie HttpOnly. `public/js/api.js` ne lit plus, n'écrit plus et n'envoie plus de Bearer en mode web ; les redirections et vérifications de session passent par `/api/auth/me` (avec repli cache hors ligne). Les clients natifs Capacitor, API et rendu PDF interne conservent le contrat Bearer.
+- **Phase C (livrée dans `53157c2a`)** : Socket.IO accepte le cookie de session en repli du Bearer explicite, avec `Origin` obligatoire et validée (même hôte ou `ALLOWED_ORIGINS`) ; la file hors ligne et les téléchargements utilisent la stratégie d'authentification centralisée (`credentials: 'same-origin'`, en-tête anti-CSRF) ; les clés d'idempotence, le tenant et l'ordre de rejeu sont inchangés.
+- **Phase D (livrée dans `53157c2a`, partiellement)** : le navigateur web n'utilise plus le chemin Bearer local ; le Bearer reste documenté et supporté pour Capacitor et les intégrations API. La CSP `'unsafe-inline'` a été traitée dans le même commit : scripts de page externalisés dans `public/js/pages/`, gestionnaires inline remplacés par `data-sf-*` + `public/js/ui-actions.js`, `script-src` sans `'unsafe-inline'`, `script-src-attr 'none'`. `style-src 'unsafe-inline'` reste nécessaire.
+
+### Durcissements complémentaires
+
+- Contrôle d'origine sur les mutations authentifiées par cookie (`origineAutoriseePourCookie`).
+- Déconnexion : le cookie n'est effacé que si la requête n'est pas cookie-only ou si CSRF + origine sont valides ; la révocation `users.token_version` et l'événement d'audit restent atomiques.
+- Tests de non-régression ajoutés : `auth-cookie-web.test.js` (5 tests, base MySQL de test), `realtime-cookie-auth.test.js`, `csp-no-inline.test.js` (6 tests), mises à jour de `csrf-cookie-auth.test.js`, `offline-mode.test.js`, `frontend-auth-centralisation.test.js`, `security-headers.test.js` et des tests UI statiques.
+
+### Limites et validations restantes
+
+- Aucun essai dans un vrai navigateur, ni sur Safari iOS/Chrome Android réel : la recette de `RECETTE_PREPRODUCTION.md` reste obligatoire (console CSP, Google Identity, CDN, Socket.IO cookie, service worker `v14`, proxy inverse conservant `Host`/`X-Forwarded-Host`).
+- Les tests locaux utilisent MySQL WAMP sous Windows ; la CI GitHub Actions sur le SHA exact de la PR reste à confirmer.
+- `style-src 'unsafe-inline'`, les origines CDN externes et l'absence de nonce/`report-uri` restent des limites CSP documentées.
+- Le jeton natif Capacitor reste dans `localStorage` (hors périmètre de cette migration web).
+- Rollback : annuler les commits dans l'ordre inverse (`git revert 99b5b688`, `git revert 3cea32b4`, puis `git revert 53157c2a`), sans migration de base ni invalidation de session.

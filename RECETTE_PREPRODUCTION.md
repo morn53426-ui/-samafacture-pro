@@ -112,6 +112,22 @@ SAMAFACTURE_BASE_URL=https://staging.votre-domaine.tld EXPECT_STAGING_REDIS=true
 
 Le script vérifie aussi qu'une route métier protégée refuse une requête sans jeton. Il ne crée ni ne modifie de données. Pour vérifier en plus une session propriétaire, fournir un jeton de test via `SAMAFACTURE_STAGING_TOKEN` dans l'environnement du shell sans l'écrire dans le dépôt ni dans une commande conservée dans l'historique. La recette métier manuelle reste obligatoire.
 
+### Contrôle dédié — session cookie HttpOnly, CSP et temps réel
+
+Effectuer ces contrôles sur le staging HTTPS avec un navigateur desktop réel (outils de développement ouverts) et un compte fictif. Ne jamais utiliser de compte de production.
+
+1. **Connexion web sans jeton lisible** : se connecter avec `login.html` puis vérifier dans l'onglet Réseau que la réponse de `/api/auth/login` contient `user` mais **aucun champ `token`**, que le cookie de session est `HttpOnly`, `Secure`, `SameSite=Lax` et nommé `__Host-sf_token` en production, et que `localStorage` ne contient plus de `sf_token` ni de JWT (seul le profil `sf_user` peut être mis en cache).
+2. **Cookie invisible au JavaScript** : dans la console, vérifier que `document.cookie` ne contient pas le cookie de session et que `localStorage.getItem('sf_token')` vaut `null`.
+3. **Requêtes API web** : vérifier que les appels API partent en same-origin avec le cookie et `X-Requested-With: SamaFacturePro`, **sans** en-tête `Authorization` ; qu'une mutation (`POST`/`PUT`/`DELETE`) fonctionne et qu'une requête avec cookie mais sans en-tête anti-CSRF ou avec une origine étrangère est refusée en HTTP 403.
+4. **Déconnexion** : cliquer sur « Se déconnecter » ; vérifier la révocation côté serveur (l'ancien cookie ne permet plus d'appeler `/api/auth/me`, réponse 401), l'effacement du cookie et la redirection vers `login.html`. Tenter un `POST` intersite vers `/api/auth/logout` avec le cookie : il doit être refusé sans déconnecter la session.
+5. **Expiration/révocation** : invalider la session (ou attendre l'expiration) et vérifier qu'un appel API renvoie 401, nettoie l'état local et redirige vers la connexion.
+6. **Contrat natif/API inchangé** : avec `curl` sans `X-SF-Client` ou avec `X-SF-Client: native`, vérifier que la connexion renvoie bien `token` et que `Authorization: Bearer <token>` fonctionne.
+7. **CSP sans erreur** : parcourir accueil, connexion, tableau de bord, factures, paramètres et espace professionnel avec la console ouverte ; aucune violation CSP ne doit apparaître. Vérifier que Google Identity, Chart.js (CDN), Socket.IO et les actions déclaratives (menu, modales, thème, déconnexion) fonctionnent, et qu'aucun script inline ni attribut `onclick` n'est requis.
+8. **Service worker** : vérifier que le service worker passe en cache `v14`, précharge `js/ui-actions.js` et `js/pages/*.js`, et qu'une ancienne version en cache ne sert pas une page sans ses scripts.
+9. **Temps réel** : vérifier que Socket.IO se connecte avec le cookie en same-origin (sans jeton dans `auth.token`), qu'un handshake avec une origine tierce est refusé, et que les notifications arrivent après changement de société puis cessent après déconnexion.
+10. **Hors ligne** : couper le réseau, créer un élément fictif mis en file, reconnecter et vérifier le rejeu par cookie avec la même clé d'idempotence et sans doublon ; vérifier aussi qu'un rejeu avec jeton natif/Bearer fonctionne toujours.
+
+Les résultats de ces contrôles ne peuvent pas être déduits des seuls tests unitaires locaux : consigner le navigateur, la version, le SHA testé, les observations et les éventuelles violations CSP.
 
 ## 5. Parcours métier à réaliser dans le navigateur
 
@@ -200,12 +216,16 @@ Limites opérationnelles à respecter :
 
 La recette est acceptée uniquement si :
 - les services Docker sont sains et `/api/ready` est stable ;
-- les tests automatisés GitHub Actions sont verts ;
+- les tests automatisés GitHub Actions sont verts sur le SHA exact ;
+- la recette navigateur cookie HttpOnly / CSP sans script inline / Socket.IO cookie est terminée sans violation ni régression (voir le contrôle dédié ci-dessus) ;
 - les parcours métier prioritaires sont terminés sans erreur bloquante ;
 - les permissions et l'isolation entre entreprises ont été vérifiées avec deux comptes ;
 - les PDFs sont de vrais fichiers lisibles ;
 - les emails et webhooks de test fonctionnent sans contacter de destinataires réels ;
-- une sauvegarde a été restaurée avec succès dans une base distincte ;
+- une sauvegarde a été restaurée avec succès dans une base distincte (voir `docs/VALIDATION_SAUVEGARDES.md`) ;
+- les paiements sandbox ont été validés sans paiement réel (voir `docs/VALIDATION_PAIEMENTS.md`) ;
+- le traitement comptable a été validé par un expert-comptable SYSCOHADA/OHADA compétent, sans revendication de certification non prouvée (voir `docs/VALIDATION_COMPTABLE_SYSCOHADA.md`) ;
+- les marqueurs `[À FOURNIR]` des pages légales ont été remplacés par les informations réelles et validés par un professionnel du droit ;
 - les limites fonctionnelles décrites dans `MODULES_PROFESSIONNELS.md` sont acceptées et ne sont pas présentées comme des fonctions déjà intégrées.
 
 Consigner le SHA de la branche, les appareils/navigateurs testés, les résultats, les anomalies ouvertes et le nom de la personne qui a validé. Ne fusionner qu'après fermeture des anomalies bloquantes et validation explicite de la recette.

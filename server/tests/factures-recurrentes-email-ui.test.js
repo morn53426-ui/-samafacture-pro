@@ -1,10 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const { readPageWithScripts } = require('./helpers/page-source');
 
-const pagePath = path.join(__dirname, '..', '..', 'public', 'factures-recurrentes.html');
-const page = fs.readFileSync(pagePath, 'utf8');
+const page = readPageWithScripts('factures-recurrentes.html');
 
 test("le réglage d'email automatique est explicite et désactivé par défaut", () => {
   assert.match(page, /type="checkbox" id="envoi_auto_email"/);
@@ -19,7 +17,7 @@ test("l'interface indique le prérequis SMTP et l'absence de reprise automatique
 });
 
 test("un modèle existant peut être rouvert et modifié depuis la liste", () => {
-  assert.match(page, /onclick="modifierRecurrente\(\$\{r\.id\}\)"/);
+  assert.match(page, /sfClick\('modifierRecurrente', r\.id\)/);
   assert.match(page, /function modifierRecurrente\(id\)/);
   assert.match(page, /Api\.put\(\`\/factures-recurrentes\/\$\{id\}\`, payload\)/);
   assert.match(page, /document\.getElementById\('envoi_auto_email'\)\.checked = Number\(modele\.envoi_auto_email\) === 1/);

@@ -10,9 +10,10 @@ const invoices = fs.readFileSync(path.join(root, 'routes', 'factures.js'), 'utf8
 const professional = require('./helpers/professional-source').readProfessionalSource();
 const migration = fs.readFileSync(path.join(root, 'config', 'db.js'), 'utf8');
 const schema = fs.readFileSync(path.join(root, 'database', 'schema.sql'), 'utf8');
-const page = fs.readFileSync(path.join(root, '..', 'public', 'produits.html'), 'utf8');
-const purchasesPage = fs.readFileSync(path.join(root, '..', 'public', 'achats.html'), 'utf8');
-const invoicePage = fs.readFileSync(path.join(root, '..', 'public', 'nouvelle-facture.html'), 'utf8');
+const { readPageWithScripts } = require('./helpers/page-source');
+const page = readPageWithScripts('produits.html');
+const purchasesPage = readPageWithScripts('achats.html');
+const invoicePage = readPageWithScripts('nouvelle-facture.html');
 
 describe('Catalogue — distinction produit/service', () => {
   test('les types acceptés sont explicites et normalisés', () => {

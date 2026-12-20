@@ -23,6 +23,36 @@ const API_BASE = window.SAMAFACTURE_API_URL || (() => {
   return '/api';
 })();
 
+// ---------- Stratégie d'authentification du client courant ----------
+// Web / PWA same-origin : la session est portée par le cookie HttpOnly posé par le serveur.
+// Aucun JWT n'est lu, écrit ou envoyé depuis le JavaScript de la page.
+// Restent en mode Bearer (jeton en localStorage, en-tête Authorization) :
+//  - l'application native Capacitor (window.Capacitor) ;
+//  - une API servie sur une autre origine que la page (window.SAMAFACTURE_API_URL cross-origin),
+//    où un cookie same-origin ne peut pas fonctionner ;
+//  - le rendu PDF interne (server/utils/pdf.js), contexte Chromium isolé et éphémère qui reçoit
+//    un jeton de 2 minutes via window.SAMAFACTURE_INTERNAL_RENDER.
+function estClientNative() {
+  try {
+    const cap = window.Capacitor;
+    if (cap && ((typeof cap.isNativePlatform === 'function' && cap.isNativePlatform() === true)
+      || cap.platform === 'ios' || cap.platform === 'android')) return true;
+  } catch (_) { /* ignore */ }
+  return window.SAMAFACTURE_NATIVE_APP === true;
+}
+
+function apiEstCrossOrigin() {
+  try {
+    return new URL(API_BASE, location.href).origin !== location.origin;
+  } catch (_) {
+    return false;
+  }
+}
+
+function clientUtiliseBearer() {
+  return window.SAMAFACTURE_INTERNAL_RENDER === true || estClientNative() || apiEstCrossOrigin();
+}
+
 // Vrai en développement local uniquement (voir AUDIT_QUALITE.md §2.1) : sert à choisir entre un
 // message d'erreur technique (utile pendant le développement) et un message neutre adapté à un
 // vrai utilisateur, quand le serveur ne répond pas.
@@ -327,8 +357,11 @@ const Offline = (() => {
   }
 
   async function runSync() {
-    const token = Api.token();
-    if (!token || !userId()) return { synced: 0, failed: 0 };
+    // Web : la session est dans le cookie HttpOnly (non lisible par JS) ; c'est l'utilisateur
+    // en cache qui indique qu'une session existe. Un 401 pendant le rejeu positionne
+    // authNeeded et interrompt la file, comme avant.
+    const bearer = clientUtiliseBearer();
+    if ((bearer && !Api.token()) || !userId()) return { synced: 0, failed: 0 };
     const items = (await queueItems()).filter((item) => item.status === 'pending');
     if (!items.length) return { synced: 0, failed: 0 };
     const idmaps = await loadIdMap();
@@ -353,16 +386,20 @@ const Offline = (() => {
         failed++;
         continue;
       }
-      const headers = {
+      const headers = Object.assign({
         'Content-Type': 'application/json',
-        'X-Requested-With': 'SamaFacturePro',
-        'Authorization': 'Bearer ' + token,
-        'Idempotency-Key': item.idempotencyKey
-      };
+        'Idempotency-Key': item.idempotencyKey,
+        'X-SF-Client': bearer ? 'native' : 'web'
+      }, Api.authHeaders());
       if (item.companyOwner) headers['X-SF-Company-Owner'] = item.companyOwner;
       let res;
       try {
-        res = await fetchWithTimeout(API_BASE + item.path, { method: item.method, headers, body: JSON.stringify(remap(item.body, idmap)) }, REQUEST_TIMEOUT_MS);
+        res = await fetchWithTimeout(API_BASE + item.path, {
+          method: item.method,
+          headers,
+          credentials: bearer ? 'omit' : 'same-origin',
+          body: JSON.stringify(remap(item.body, idmap))
+        }, REQUEST_TIMEOUT_MS);
       } catch (_) {
         state.reachable = false;
         break; // réseau ou serveur indisponible : on réessaiera plus tard, dans le même ordre
@@ -574,12 +611,20 @@ const Offline = (() => {
 })();
 
 const Api = {
+  // Vrai uniquement pour les clients qui doivent conserver un jeton Bearer lisible :
+  // application native Capacitor, API servie sur une autre origine, rendu PDF interne.
+  // Toujours faux dans le navigateur web same-origin, où la session vit dans le cookie HttpOnly.
+  utiliseBearer() {
+    return clientUtiliseBearer();
+  },
   token() {
+    // En mode web, le JWT est dans le cookie HttpOnly : il n'est volontairement pas lisible ici.
+    if (!clientUtiliseBearer()) return null;
     return localStorage.getItem('sf_token');
   },
-  // Point unique de construction des en-têtes d'authentification (phase A du plan de migration
-  // cookie, docs/security/COOKIE_SESSION_MIGRATION_PLAN.md). Comportement actuel : Bearer si un jeton
-  // local existe. Les pages ne doivent plus fabriquer « Authorization: Bearer » elles-mêmes.
+  // Point unique de construction des en-têtes d'authentification. Le jeton Bearer n'est
+  // ajouté qu'en mode natif / rendu interne ; l'en-tête anti-CSRF accompagne toutes les
+  // requêtes, car le serveur l'exige pour toute mutation authentifiée par cookie.
   authHeaders({ companyOwner = false, csrf = true } = {}) {
     const headers = {};
     if (csrf) headers['X-Requested-With'] = 'SamaFacturePro';
@@ -591,23 +636,54 @@ const Api = {
     }
     return headers;
   },
+  // Enregistre le profil (cache d'affichage, non secret). Le jeton n'est conservé que pour
+  // les clients Bearer (Capacitor) ; en web, tout jeton résiduel d'une ancienne version est
+  // purgé du localStorage — la session est portée par le cookie HttpOnly posé par le serveur.
   setSession(token, user) {
-    localStorage.setItem('sf_token', token);
-    localStorage.setItem('sf_user', JSON.stringify(user));
+    if (clientUtiliseBearer() && token) localStorage.setItem('sf_token', token);
+    else localStorage.removeItem('sf_token');
+    if (user) localStorage.setItem('sf_user', JSON.stringify(user));
   },
-  clearSession() {
-    const sessionToken = this.token();
+  updateUser(user) {
+    if (user) localStorage.setItem('sf_user', JSON.stringify(user));
+  },
+  clearSession({ remote = true } = {}) {
+    const bearer = clientUtiliseBearer();
+    const sessionToken = bearer ? localStorage.getItem('sf_token') : null;
     localStorage.removeItem('sf_token');
     localStorage.removeItem('sf_user');
     localStorage.removeItem('sf_company_owner');
     // Les copies de lecture des données de l'entreprise ne restent pas sur l'appareil après
     // déconnexion ; la file des saisies non envoyées est conservée (voir Offline.clearReadCache).
     Offline.clearReadCache();
-    // Best-effort : la déconnexion locale reste immédiate. Le jeton est capturé avant
-    // effacement du stockage pour que le serveur puisse aussi révoquer les sessions Bearer.
+    if (!remote) return;
+    // Best-effort : la déconnexion locale reste immédiate. En web, le cookie HttpOnly est
+    // effacé et le jeton révoqué côté serveur (users.token_version incrémenté).
     const headers = { 'X-Requested-With': 'SamaFacturePro' };
     if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
-    fetch(API_BASE + '/auth/logout', { method: 'POST', headers }).catch(() => {});
+    fetch(API_BASE + '/auth/logout', {
+      method: 'POST',
+      headers,
+      credentials: bearer ? 'omit' : 'same-origin'
+    }).catch(() => {});
+  },
+  // Déconnexion explicite : attend la révocation serveur (cookie effacé + token_version
+  // incrémenté) avant de vider l'état local, pour qu'une navigation immédiate n'interrompe
+  // pas la requête. used by the logout button and account closure.
+  async logout() {
+    const bearer = clientUtiliseBearer();
+    const sessionToken = bearer ? localStorage.getItem('sf_token') : null;
+    const headers = { 'X-Requested-With': 'SamaFacturePro' };
+    if (sessionToken) headers.Authorization = 'Bearer ' + sessionToken;
+    try {
+      await fetch(API_BASE + '/auth/logout', {
+        method: 'POST',
+        headers,
+        credentials: bearer ? 'omit' : 'same-origin',
+        keepalive: true
+      });
+    } catch (_) { /* la session locale est tout de même effacée */ }
+    this.clearSession({ remote: false });
   },
   currentUser() {
     const raw = localStorage.getItem('sf_user');
@@ -616,22 +692,47 @@ const Api = {
       return JSON.parse(raw);
     } catch (error) {
       // Une session locale corrompue ne doit jamais casser l'initialisation de la page.
-      this.clearSession();
+      this.clearSession({ remote: false });
       return null;
     }
   },
+  // Vérifie auprès du serveur qu'une session valide existe (cookie HttpOnly en web, jeton
+  // local en natif) et rafraîchit le profil en cache. Hors ligne (réseau injoignable), le
+  // cache local fait foi pour ne pas casser la consultation hors ligne.
+  async hasSession() {
+    if (clientUtiliseBearer()) return Boolean(localStorage.getItem('sf_token'));
+    try {
+      const res = await fetch(API_BASE + '/auth/me', {
+        headers: { 'X-Requested-With': 'SamaFacturePro' },
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      if (res.status === 401 || res.status === 403) return false;
+      if (!res.ok) return Boolean(this.currentUser());
+      const data = await res.json();
+      if (data && data.user) this.updateUser(data.user);
+      return true;
+    } catch (_) {
+      return Boolean(this.currentUser());
+    }
+  },
+  // Utilisé par les pages de connexion / inscription / accueil : redirige seulement si une
+  // session valide est réellement ouverte (côté serveur en web, jeton local en natif).
+  async redirectIfAuthenticated(callback) {
+    if (clientUtiliseBearer()) {
+      if (this.token()) { callback(); return true; }
+      return false;
+    }
+    const ok = await this.hasSession();
+    if (ok) { callback(); return true; }
+    return false;
+  },
   async request(path, { method = 'GET', body } = {}) {
-    const headers = {
-      'Content-Type': 'application/json',
-      // Signale au serveur que cette requête vient bien du JavaScript de l'application (un
-      // <form>/<img> forgé depuis un autre site ne peut pas ajouter d'en-tête personnalisé) —
-      // seconde protection CSRF pour la migration progressive vers un cookie de session, voir
-      // server/middleware/auth.js. Sans effet sur le comportement actuel (l'en-tête Authorization
-      // ci-dessous reste la source d'authentification utilisée dans tous les cas aujourd'hui).
-      'X-Requested-With': 'SamaFacturePro'
-    };
-    const token = this.token();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    const bearer = clientUtiliseBearer();
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, this.authHeaders());
+    // Contrat de réponse d'authentification : le web ne reçoit jamais le JWT dans le corps
+    // JSON (il reste dans le cookie HttpOnly) ; les clients natifs gardent le champ token.
+    headers['X-SF-Client'] = bearer ? 'native' : 'web';
     const companyOwner = localStorage.getItem('sf_company_owner');
     if (companyOwner) headers['X-SF-Company-Owner'] = companyOwner;
 
@@ -659,6 +760,7 @@ const Api = {
       res = await Offline.fetchWithTimeout(API_BASE + path, {
         method,
         headers,
+        credentials: bearer ? 'omit' : 'same-origin',
         body: body ? JSON.stringify(body) : undefined
       }, (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0);
     } catch (networkErr) {
@@ -712,9 +814,19 @@ const Api = {
     }
 
     if (res.status === 401) {
-      this.clearSession();
-      if (!location.pathname.endsWith('login.html')) {
-        location.href = 'login.html';
+      // Un échec de connexion (mauvais identifiants) ou une route publique d'authentification
+      // n'est pas une fin de session : on ne vide pas l'état local ni ne redirige pour elles.
+      const routesPubliquesAuth = new Set([
+        '/auth/login', '/auth/register', '/auth/google',
+        '/auth/mot-de-passe-oublie', '/auth/reinitialiser-mot-de-passe',
+        '/auth/verifier-email'
+      ]);
+      const estRouteAuth = routesPubliquesAuth.has(path);
+      if (!estRouteAuth) {
+        this.clearSession();
+        if (!location.pathname.endsWith('login.html')) {
+          location.href = 'login.html';
+        }
       }
     }
     if (!res.ok) {
@@ -729,10 +841,29 @@ const Api = {
   del(path) { return this.request(path, { method: 'DELETE' }); }
 };
 
+// Déconnexion depuis n'importe quel bouton de l'interface : attend la révocation serveur
+// puis redirige vers la page de connexion.
+function seDeconnecter() {
+  return Api.logout().finally(() => { location.href = 'login.html'; });
+}
+
 function requireAuthPage() {
-  if (!Api.token()) {
-    location.href = 'login.html';
+  if (clientUtiliseBearer()) {
+    if (!Api.token()) {
+      location.href = 'login.html';
+    }
+    return;
   }
+  // Web : le cookie HttpOnly est invisible pour JavaScript ; la présence du profil en cache
+  // n'est qu'un indice d'affichage et ne prouve pas que la session est encore valide. On
+  // interroge le serveur (/auth/me) sans bloquer le rendu : les appels API redirigent aussi
+  // vers la connexion en cas de 401. Hors ligne, hasSession() s'appuie sur le cache local.
+  const verification = Api.hasSession().then((ok) => {
+    if (!ok && !location.pathname.endsWith('login.html')) location.href = 'login.html';
+    return ok;
+  });
+  window.__sfSessionCheck = verification;
+  return verification;
 }
 
 function formatMontant(n, devise, userOverride) {

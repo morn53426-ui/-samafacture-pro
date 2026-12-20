@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createFactureTemplates } = require('../../public/js/facture-templates.js');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 // Test unitaire pur : ne touche ni la base de test ni le serveur HTTP, contrairement aux
 // autres fichiers de ce dossier. Il exerce directement le moteur de rendu partagé par
@@ -24,7 +25,7 @@ const TEMPLATES_ATTENDUS = [
 
 describe('Galerie de sélection des modèles (public/parametres.html)', () => {
   test('les cinq nouveaux modèles apparaissent dans la galerie et restent accessibles à tous les plans', () => {
-    const source = fs.readFileSync(path.resolve(__dirname, '../../public/parametres.html'), 'utf8');
+    const source = readPageWithScripts('parametres.html');
     for (const id of ['nova', 'nordique', 'luxe', 'tech', 'horizon']) {
       assert.match(source, new RegExp("id: '" + id + "', name:"), id + ' doit être dans la galerie');
       assert.ok(source.includes('<option value="' + id + '">'), id + ' doit être dans le sélecteur natif');
@@ -33,8 +34,7 @@ describe('Galerie de sélection des modèles (public/parametres.html)', () => {
   });
 
   test('présente les trente et un rendus réels et affiche clairement les restrictions de formule', () => {
-    const settingsPath = path.resolve(__dirname, '../../public/parametres.html');
-    const source = fs.readFileSync(settingsPath, 'utf8');
+    const source = readPageWithScripts('parametres.html');
     const declaration = source.match(/const INVOICE_TEMPLATE_META = \[([\s\S]*?)\n  \];/);
 
     assert.ok(declaration, 'La page Paramètres doit déclarer son catalogue visuel de modèles.');
@@ -133,7 +133,7 @@ const lignesDeTest = [
 
 describe('Consultation publique des factures et devis', () => {
   test('la page publique utilise le moteur partagé et la personnalisation enregistrée', () => {
-    const source = fs.readFileSync(path.resolve(__dirname, '../../public/consulter.html'), 'utf8');
+    const source = readPageWithScripts('consulter.html');
     const route = fs.readFileSync(path.resolve(__dirname, '../routes/public.js'), 'utf8');
     assert.match(source, /js\/facture-templates\.js/);
     assert.match(source, /templates\.renderInvoiceHtml\(/);
@@ -420,7 +420,7 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
 
 
 describe('Impression et génération PDF', () => {
-  const pageSource = fs.readFileSync(path.resolve(__dirname, '../../public/facture-detail.html'), 'utf8');
+  const pageSource = readPageWithScripts('facture-detail.html');
   const pdfSource = fs.readFileSync(path.resolve(__dirname, '../utils/pdf.js'), 'utf8');
   const visualSource = fs.readFileSync(path.resolve(__dirname, 'visual/recette-visuelle.js'), 'utf8');
   const cssSource = fs.readFileSync(path.resolve(__dirname, '../../public/css/style.css'), 'utf8');

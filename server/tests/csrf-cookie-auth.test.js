@@ -25,17 +25,19 @@ require.cache[sessionPath] = {
     }) : null
   }
 };
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, origineAutoriseePourCookie } = require('../middleware/auth');
 
 function jetonValide() {
   return jwt.sign({ id: 1, email: 'test@test.sn', role: 'user', nom: 'Test' }, process.env.JWT_SECRET, { expiresIn: '1h' });
 }
 
 /** Construit un faux req/res minimal, dans le même style que ce que Express passerait. */
-function fauxeRequete({ method = 'GET', authorization = null, cookies = {}, xRequestedWith = null } = {}) {
+function fauxeRequete({ method = 'GET', authorization = null, cookies = {}, xRequestedWith = null, host = null, origin = null } = {}) {
   const headers = {};
   if (authorization) headers.authorization = authorization;
   if (xRequestedWith) headers['x-requested-with'] = xRequestedWith;
+  if (host) headers.host = host;
+  if (origin) headers.origin = origin;
   return { method, headers, cookies };
 }
 
@@ -100,6 +102,58 @@ describe('requireAuth — repli sur le cookie sf_token (migration progressive)',
     assert.equal(appele, true);
   });
 
+  test("POST via cookie avec en-tête anti-CSRF mais origine tierce → refusé (403)", async () => {
+    const req = fauxeRequete({
+      method: 'POST',
+      cookies: { sf_token: jetonValide() },
+      xRequestedWith: 'SamaFacturePro',
+      host: 'app.sunupilot.test',
+      origin: 'https://site-malveillant.example'
+    });
+    const res = fauxeReponse();
+    let appele = false;
+    await requireAuth(req, res, () => { appele = true; });
+    assert.equal(appele, false);
+    assert.equal(res.statusCode, 403);
+    assert.match(res.body.error, /origine/i);
+  });
+
+  test('POST via cookie avec origine du même hôte ou origine autorisée explicitement → autorisé', async () => {
+    for (const origin of ['https://app.sunupilot.test', 'https://admin.sunupilot.test']) {
+      const req = fauxeRequete({
+        method: 'POST',
+        cookies: { sf_token: jetonValide() },
+        xRequestedWith: 'SamaFacturePro',
+        host: 'app.sunupilot.test',
+        origin
+      });
+      const res = fauxeReponse();
+      let appele = false;
+      const previous = process.env.ALLOWED_ORIGINS;
+      process.env.ALLOWED_ORIGINS = 'https://admin.sunupilot.test';
+      try {
+        await requireAuth(req, res, () => { appele = true; });
+      } finally {
+        if (previous === undefined) delete process.env.ALLOWED_ORIGINS;
+        else process.env.ALLOWED_ORIGINS = previous;
+      }
+      assert.equal(appele, true, origin + ' doit être acceptée');
+    }
+  });
+
+  test("GET via cookie depuis une origine tierce reste autorisé (lecture seule, pas de CSRF)", async () => {
+    const req = fauxeRequete({
+      method: 'GET',
+      cookies: { sf_token: jetonValide() },
+      host: 'app.sunupilot.test',
+      origin: 'https://site-malveillant.example'
+    });
+    const res = fauxeReponse();
+    let appele = false;
+    await requireAuth(req, res, () => { appele = true; });
+    assert.equal(appele, true);
+  });
+
   test("un en-tête Authorization présent est TOUJOURS prioritaire sur le cookie (pas de vérif CSRF dans ce cas)", async () => {
     // Si jamais le cookie contenait un jeton invalide/périmé mais que Authorization est valide,
     // le comportement actuel (celui de tout le frontend aujourd'hui) doit continuer à passer.
@@ -112,6 +166,35 @@ describe('requireAuth — repli sur le cookie sf_token (migration progressive)',
     let appele = false;
     await requireAuth(req, res, () => { appele = true; });
     assert.equal(appele, true);
+  });
+});
+
+describe('origineAutoriseePourCookie — défense en profondeur CSRF', () => {
+  test('absence d’Origin, hôte identique, hôte autorisé et origine invalide', () => {
+    const previous = process.env.ALLOWED_ORIGINS;
+    process.env.ALLOWED_ORIGINS = 'https://admin.example.test, https://autre.example.test';
+    try {
+      assert.equal(origineAutoriseePourCookie({ headers: { host: 'app.example.test' } }), true);
+      assert.equal(origineAutoriseePourCookie({
+        headers: { host: 'app.example.test', origin: 'https://app.example.test' }
+      }), true);
+      assert.equal(origineAutoriseePourCookie({
+        headers: { host: 'app.example.test', origin: 'https://admin.example.test' }
+      }), true);
+      assert.equal(origineAutoriseePourCookie({
+        headers: { 'x-forwarded-host': 'app.example.test', host: 'interne:4000', origin: 'https://app.example.test' }
+      }), true);
+      assert.equal(origineAutoriseePourCookie({
+        headers: { host: 'app.example.test', origin: 'https://evil.example' }
+      }), false);
+      assert.equal(origineAutoriseePourCookie({
+        headers: { host: 'app.example.test', origin: 'null' }
+      }), false);
+      assert.equal(origineAutoriseePourCookie({ headers: {} }), true);
+    } finally {
+      if (previous === undefined) delete process.env.ALLOWED_ORIGINS;
+      else process.env.ALLOWED_ORIGINS = previous;
+    }
   });
 });
 
