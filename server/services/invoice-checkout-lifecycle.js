@@ -130,14 +130,14 @@ async function reserveInvoiceCheckout(connection, {
   }
   if (Math.abs(remaining - Math.round(remaining)) > 0.001) {
     throw checkoutConflict(
-      'Le solde XOF doit être un montant entier avant de créer un lien Wave ou PayDunya.',
+      'Le solde XOF doit être un montant entier avant de créer un lien de paiement en ligne.',
       'SOLDE_CHECKOUT_NON_ENTIER'
     );
   }
 
   // Les durées natives sont différentes : Wave expire après 30 min ; une
   // facture PayDunya PENDING peut devenir CANCELLED après 24 h.
-  const expiresInMinutes = provider === 'paydunya' ? 24 * 60 : 30;
+  const expiresInMinutes = ['paydunya', 'flutterwave'].includes(provider) ? 24 * 60 : 30;
   const [inserted] = await connection.query(
     `INSERT INTO pro_invoice_checkouts
       (user_id, facture_id, fournisseur, reference_interne, montant, devise, statut, expire_at)

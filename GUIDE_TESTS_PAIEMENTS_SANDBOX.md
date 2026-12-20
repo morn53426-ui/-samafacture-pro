@@ -66,3 +66,17 @@ Pour Wave direct, exécutez aussi le parcours sandbox du compte Wave Business si
 - Ne testez jamais avec les clés de production ni avec un moyen de paiement réel.
 - Les paiements restent actuellement **ponctuels** : aucun mandat, aucune échéance mensuelle automatique et aucun débit futur ne sont créés par cette intégration.
 - Le renouvellement automatique sera une fonctionnalité distincte, activée uniquement si le client donne son consentement explicite et si le prestataire confirme la prise en charge des débits récurrents pour le canal choisi.
+## Flutterwave (carte bancaire) — sandbox
+
+Flutterwave est le prestataire carte bancaire des paiements de factures. Chaque entreprise renseigne ses propres identifiants dans « Paiements en ligne » :
+
+- **Clé secrète** : `FLWSECK_TEST-…` pour le sandbox (aucun vrai paiement) ou `FLWSECK-…` pour la production. Le mode (`test` / `live`) est déduit du préfixe de la clé.
+- **Hash secret du webhook** : valeur choisie dans le tableau de bord Flutterwave, à saisir identique dans Sunupilot. Il est comparé à l'en-tête `verif-hash`.
+- **URL du webhook** à déclarer chez Flutterwave : `https://<votre-domaine>/api/payment-webhooks/flutterwave`.
+
+Principes de sécurité identiques à Wave :
+
+1. Le webhook n'est jamais cru sur parole : après vérification du hash, l'état réel est relu via `GET /v3/transactions/verify_by_reference` ; référence (`tx_ref`), devise et montant doivent correspondre exactement à la session attendue.
+2. Un rejeu de webhook ne crée jamais un second paiement.
+3. Un lien Flutterwave n'ayant pas d'état « expiré » natif, la facture n'est libérée qu'après l'échéance interne (24 h) et seulement si Flutterwave ne confirme aucun paiement réussi.
+4. Les paiements en ligne restent limités aux factures en XOF/FCFA. La disponibilité de la carte en XOF sur le compte marchand est à confirmer avec Flutterwave avant la mise en production.

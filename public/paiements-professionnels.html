@@ -14,16 +14,15 @@
   <div class="page-header workspace-page-header"><div><div class="pro-eyebrow">ENCAISSEMENTS PROFESSIONNELS</div><h1>Paiements en ligne</h1><p>Connectez les comptes marchands de votre entreprise et envoyez un lien de règlement sécurisé avec chaque facture.</p></div></div><section id="payments-access-denied" class="card" role="alert" hidden><h2>Accès restreint</h2><p>Votre rôle ne dispose pas des permissions nécessaires pour gérer les paiements en ligne.</p></section>
   <section id="payment-gateway-section" class="card" style="margin-bottom:20px" hidden>
     <h2 style="margin-top:0">1. Connecter votre compte marchand</h2>
-    <p class="pro-note">Les clés sont chiffrées avant stockage. Chaque entreprise doit renseigner ses propres identifiants Wave ou PayDunya. Les clés d’abonnement Sunupilot ne sont jamais utilisées pour encaisser vos clients.</p>
+    <p class="pro-note">Les clés sont chiffrées avant stockage. Chaque entreprise doit renseigner ses propres identifiants Wave (paiement mobile) ou Flutterwave (carte bancaire). Les clés d’abonnement Sunupilot ne sont jamais utilisées pour encaisser vos clients.</p>
     <form id="gateway-form" class="form-grid">
-      <div class="field"><label for="gateway-provider">Prestataire</label><select id="gateway-provider"><option value="wave">Wave Business</option><option value="paydunya">PayDunya (Orange Money, Wave et cartes selon votre compte)</option></select></div>
+      <div class="field"><label for="gateway-provider">Prestataire</label><select id="gateway-provider"><option value="wave">Wave Business</option><option value="flutterwave">Flutterwave (carte bancaire)</option></select></div>
       <div id="wave-fields" class="field"><label for="wave-key">Clé API Wave</label><input id="wave-key" type="password" autocomplete="new-password" placeholder="Clé API marchande"></div>
       <div id="wave-secret-field" class="field"><label for="wave-secret">Secret de signature du webhook Wave</label><input id="wave-secret" type="password" autocomplete="new-password" placeholder="Secret Wave webhook"></div>
-      <div id="paydunya-fields" hidden>
-        <div class="field"><label for="pd-master">PayDunya Master Key</label><input id="pd-master" type="password" autocomplete="new-password"></div>
-        <div class="field"><label for="pd-private">PayDunya Private Key</label><input id="pd-private" type="password" autocomplete="new-password"></div>
-        <div class="field"><label for="pd-token">PayDunya Token</label><input id="pd-token" type="password" autocomplete="new-password"></div>
-        <div class="field"><label for="pd-mode">Mode</label><select id="pd-mode"><option value="test">Test / Sandbox</option><option value="live">Production</option></select></div>
+      <div id="flutterwave-fields" hidden>
+        <div class="field"><label for="flw-secret">Clé secrète Flutterwave</label><input id="flw-secret" type="password" autocomplete="new-password" placeholder="FLWSECK_TEST-… (sandbox) ou FLWSECK-… (production)"></div>
+        <div class="field"><label for="flw-hash">Hash secret du webhook Flutterwave</label><input id="flw-hash" type="password" autocomplete="new-password" placeholder="Hash saisi dans le tableau de bord Flutterwave"></div>
+        <p class="pro-note">Dans Flutterwave, définissez l’URL du webhook sur <code>/api/payment-webhooks/flutterwave</code> de votre serveur et le même hash secret. Une clé de test (FLWSECK_TEST-…) ne déclenche aucun vrai paiement.</p>
       </div>
       <div><button class="btn btn-primary" type="submit">Enregistrer les identifiants</button></div>
     </form>
@@ -34,7 +33,7 @@
     <p class="pro-note">Le client est redirigé vers le prestataire marchand de votre entreprise. La facture n’est déclarée payée qu’après confirmation serveur-à-serveur du prestataire.</p>
     <form id="checkout-form" class="form-grid">
       <div class="field"><label for="checkout-invoice">Facture à régler</label><select id="checkout-invoice" required><option value="">Chargement des factures…</option></select></div>
-      <div class="field"><label for="checkout-provider">Prestataire</label><select id="checkout-provider"><option value="wave">Wave</option><option value="paydunya">PayDunya</option></select></div>
+      <div class="field"><label for="checkout-provider">Prestataire</label><select id="checkout-provider"><option value="wave">Wave</option><option value="flutterwave">Carte bancaire (Flutterwave)</option></select></div>
       <div><button class="btn btn-primary" type="submit">Créer le lien de paiement</button></div>
     </form>
     <div id="checkout-result" class="pro-list" aria-live="polite"></div>
@@ -66,7 +65,7 @@ function showGatewayFields() {
   const wave = $('gateway-provider').value === 'wave';
   $('wave-fields').hidden = !wave;
   $('wave-secret-field').hidden = !wave;
-  $('paydunya-fields').hidden = wave;
+  $('flutterwave-fields').hidden = $('gateway-provider').value !== 'flutterwave';
 }
 $('gateway-provider').addEventListener('change', showGatewayFields);
 showGatewayFields();
@@ -85,7 +84,7 @@ $('gateway-form').addEventListener('submit', async event => {
   const provider = $('gateway-provider').value;
   const payload = provider === 'wave'
     ? { api_key: $('wave-key').value, signing_secret: $('wave-secret').value }
-    : { master_key: $('pd-master').value, private_key: $('pd-private').value, token: $('pd-token').value, mode: $('pd-mode').value };
+    : { secret_key: $('flw-secret').value, webhook_hash: $('flw-hash').value };
   try {
     await Api.put('/pro/payment-gateways/' + provider, payload);
     $('gateway-form').reset(); showGatewayFields(); await loadGateways();

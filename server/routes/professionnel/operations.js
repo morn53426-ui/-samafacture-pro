@@ -1,5 +1,8 @@
 const { SUPPORTED_CURRENCIES } = require('../../config/localization');
-const { creerFacturePaydunya, creerSessionWave, paydunyaConfigured, waveConfigured } = require('../../config/payments');
+const {
+  creerFacturePaydunya, creerSessionWave, creerPaiementFlutterwave,
+  paydunyaConfigured, waveConfigured, flutterwaveConfigured, flutterwaveMode
+} = require('../../config/payments');
 const crypto = require('crypto');
 const { decryptSecret, encryptSecret } = require('../../utils/pro-webhooks');
 const { localDateString } = require('../../utils/local-date');
@@ -292,7 +295,7 @@ router.put('/payment-gateways/:provider', async (req, res, next) => {
   let conn;
   try {
     const uid = owner(req), provider = String(req.params.provider || '').toLowerCase();
-    if (!['wave', 'paydunya'].includes(provider)) return res.status(400).json({ error: 'Prestataire non pris en charge.' });
+    if (!['wave', 'paydunya', 'flutterwave'].includes(provider)) return res.status(400).json({ error: 'Prestataire non pris en charge.' });
     if (!process.env.DATA_ENCRYPTION_KEY) return res.status(503).json({ error: 'DATA_ENCRYPTION_KEY doit être configurée avant d’enregistrer des clés marchandes.' });
 
     conn = await pool.getConnection();
@@ -316,6 +319,19 @@ router.put('/payment-gateways/:provider', async (req, res, next) => {
         await conn.rollback();
         return res.status(400).json({ error: 'Les identifiants Wave semblent incomplets.' });
       }
+    } else if (provider === 'flutterwave') {
+      const secretKey = String(req.body.secret_key || '').trim();
+      const webhookHash = String(req.body.webhook_hash || '').trim();
+      if (secretKey) { credentials.FLW_SECRET_KEY = secretKey; credentialFieldsUpdated.push('secret_key'); }
+      if (webhookHash) { credentials.FLW_WEBHOOK_HASH = webhookHash; credentialFieldsUpdated.push('webhook_hash'); }
+      if (!credentials.FLW_SECRET_KEY || !credentials.FLW_WEBHOOK_HASH) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'La clé secrète Flutterwave et le hash secret de webhook sont obligatoires.' });
+      }
+      if (!/^FLWSECK(_TEST)?-/i.test(credentials.FLW_SECRET_KEY) || credentials.FLW_WEBHOOK_HASH.length < 12) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'Les identifiants Flutterwave semblent invalides (clé FLWSECK-… et hash de webhook d’au moins 12 caractères).' });
+      }
     } else {
       const master = String(req.body.master_key || '').trim();
       const privateKey = String(req.body.private_key || '').trim();
@@ -333,7 +349,9 @@ router.put('/payment-gateways/:provider', async (req, res, next) => {
       }
     }
 
-    const mode = provider === 'paydunya' ? String(req.body.mode || existingRows[0]?.mode || 'test') : 'live';
+    const mode = provider === 'paydunya'
+      ? String(req.body.mode || existingRows[0]?.mode || 'test')
+      : provider === 'flutterwave' ? flutterwaveMode(credentials) : 'live';
     if (provider === 'paydunya' && !['test', 'live'].includes(mode)) {
       await conn.rollback();
       return res.status(400).json({ error: 'Mode PayDunya invalide.' });
@@ -376,9 +394,9 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
   let conn;
   try {
     const uid = owner(req), provider = String(req.body.fournisseur || '').toLowerCase();
-    if (!['wave', 'paydunya'].includes(provider)) return res.status(400).json({ error: 'Choisissez Wave ou PayDunya.' });
+    if (!['wave', 'paydunya', 'flutterwave'].includes(provider)) return res.status(400).json({ error: 'Choisissez un prestataire de paiement pris en charge.' });
     const credentials = await lireGateway(uid, provider);
-    if (!credentials || (provider === 'wave' ? !waveConfigured(credentials) : !paydunyaConfigured(credentials))) {
+    if (!credentials || (provider === 'wave' ? !waveConfigured(credentials) : provider === 'flutterwave' ? !flutterwaveConfigured(credentials) : !paydunyaConfigured(credentials))) {
       return res.status(409).json({ error: 'Ce prestataire n’est pas configuré pour cette entreprise. Renseignez d’abord ses clés marchandes.' });
     }
 
@@ -416,6 +434,26 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
         });
         checkoutUrl = session.checkoutUrl;
         providerRef = session.sessionId;
+      } else if (provider === 'flutterwave') {
+        const [[client]] = await pool.query(
+          `SELECT c.email AS client_email, c.nom AS client_nom, u.email AS owner_email
+             FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
+             JOIN users u ON u.id = f.user_id
+            WHERE f.id = ? AND f.user_id = ? LIMIT 1`,
+          [invoice.id, uid]
+        );
+        const created = await creerPaiementFlutterwave({
+          amount: remaining,
+          currency: 'XOF',
+          reference,
+          description: 'Facture ' + invoice.numero,
+          customerEmail: client?.client_email || client?.owner_email,
+          customerName: client?.client_nom,
+          redirectUrl: returnUrl,
+          credentials
+        });
+        checkoutUrl = created.checkoutUrl;
+        providerRef = created.providerRef;
       } else {
         const created = await creerFacturePaydunya({
           amount: remaining,
@@ -467,7 +505,7 @@ router.post('/invoices/:invoiceId/checkout', async (req, res, next) => {
   } catch (err) {
     if (conn) await conn.rollback().catch(() => {});
     if (err?.status && err?.code) return res.status(err.status).json({ error: err.message, code: err.code });
-    if (/Impossible|prestataire|Wave|PayDunya|session/i.test(err.message || '')) return res.status(502).json({ error: err.message });
+    if (/Impossible|prestataire|Wave|PayDunya|Flutterwave|session/i.test(err.message || '')) return res.status(502).json({ error: err.message });
     next(err);
   } finally {
     if (conn) conn.release();
