@@ -21,10 +21,37 @@
 (function () {
   'use strict';
 
-  const ACTIONS_INTERDITES = new Set([
-    'eval', 'Function', 'setTimeout', 'setInterval', 'fetch', 'alert', 'confirm', 'prompt',
-    'open', 'location', 'document', 'window', 'globalThis', 'localStorage', 'sessionStorage'
+  // Registre explicite des actions que le balisage a le droit de déclencher. Un attribut
+  // `data-sf-*` injecté dans la page (HTML non échappé) ne peut ainsi pas invoquer une fonction
+  // globale arbitraire comme `Api.del` ou `Api.request`. Toute nouvelle action utilisée dans
+  // le HTML doit être ajoutée ici ; tests/ui-actions-registre.test.js vérifie que chaque nom
+  // utilisé dans `public/` figure dans la liste.
+  const ACTIONS_AUTORISEES = new Set([
+    'SamaTheme.suivant', 'actualiserConfirmationPaiement', 'actualiserGroupe', 'addFiaLigne',
+    'addLigne', 'appliquerRapport', 'applyProduit', 'changePlan', 'changeTrialPlan',
+    'clearWorkspaceNotifications', 'closeModal', 'closePayModal', 'closeQuoteWarehouseModal',
+    'closeResetModal', 'closeSendModal', 'closeSidebar', 'confirmReset', 'confirmerFacture',
+    'confirmerPaiement', 'copyPaymentLink', 'createDelivery', 'deleteClient', 'deleteDepense',
+    'deleteProduit', 'deleteRecurrente', 'deleteWebhook', 'downloadDocument', 'dupliquerDevis',
+    'dupliquerFacture', 'editClient', 'editDepense', 'editProduit', 'exportCsv', 'exportExcel',
+    'exporterMesDonnees', 'fermerClotureModal', 'fermerMonCompte', 'fermerPaiement', 'fiaRecalc',
+    'filterStatut', 'generateFacture', 'genererMaintenant', 'handleLogoUpload',
+    'handleSignatureUpload', 'installApp', 'loadConversation', 'loadCustomReport', 'loadForecast',
+    'loadMargins', 'loadWorkspace', 'modifierRecurrente', 'openModal', 'openPayModal',
+    'openResetModal', 'openSendModal', 'ouvrirClotureModal', 'partagerDevis',
+    'partagerFactureBilling', 'partagerFactureCourante', 'preparerPaiement', 'printFacture',
+    'recalc', 'receiveDeposit', 'removeFiaLigne', 'removeLigne', 'removeLogo', 'removeMember',
+    'removeSignature', 'renvoyerVerificationEmail', 'requestRefund', 'revokeKey', 'saveObjectif',
+    'seDeconnecter', 'sendMessage', 'sendReminder', 'setPeriode', 'startNewConversation',
+    'submitFacture', 'submitWorkspaceSearch', 'telechargerPdf', 'testWebhook', 'toggle',
+    'toggleActif', 'toggleAutomation', 'toggleDesktopSidebar', 'toggleHistoryPanel',
+    'togglePersoColor', 'toggleSidebar', 'toggleWorkspaceNotifications', 'transformer',
+    'updateCredit', 'updatePersoColorValue', 'updateRefund', 'useExample', 'useSuggestion',
   ]);
+  const SEGMENTS_INTERDITS = new Set(['constructor', 'prototype', '__proto__']);
+  Object.defineProperty(window, 'sfActionsAutorisees', {
+    value: Object.freeze(Array.from(ACTIONS_AUTORISEES)), enumerable: false
+  });
 
   const ACTIONS_SYSTEME = {
     imprimer() { window.print(); },
@@ -43,10 +70,11 @@
     if (typeof nom !== 'string') return null;
     const parties = nom.trim().split('.');
     if (!parties.length || parties.some((p) => !/^[A-Za-z_$][\w$]*$/.test(p))) return null;
-    if (ACTIONS_INTERDITES.has(parties[0])) return null;
+    if (parties.some((p) => SEGMENTS_INTERDITS.has(p))) return null;
     if (parties.length === 1 && Object.prototype.hasOwnProperty.call(ACTIONS_SYSTEME, parties[0])) {
       return { fn: ACTIONS_SYSTEME[parties[0]], owner: null };
     }
+    if (!ACTIONS_AUTORISEES.has(parties.join('.'))) return null;
     let owner = null;
     let cible = window;
     for (const partie of parties) {
