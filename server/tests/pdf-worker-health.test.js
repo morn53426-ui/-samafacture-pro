@@ -58,6 +58,19 @@ test('un battement de cœur absent ou trop ancien est signalé comme non sain', 
     true,
     'un mtime fractionnaire ne doit pas faire passer un battement frais pour périmé'
   );
+  // Horloge système légèrement en retard sur l'horodatage du fichier (observé sous Windows) :
+  // un écart de quelques millisecondes vers le futur ne doit pas invalider un battement frais.
+  assert.equal(
+    await isHeartbeatFresh({ file, maxAgeMs: 60000, now: Math.floor(demiSeconde * 1000) - 2 }),
+    true,
+    'un léger décalage d’horloge vers le futur ne doit pas invalider un battement frais'
+  );
+  // Un mtime lointainement dans le futur (horloge fausse) ne doit pas masquer un worker bloqué.
+  assert.equal(
+    await isHeartbeatFresh({ file, maxAgeMs: 60000, now: Math.floor(demiSeconde * 1000) - 3_600_000 }),
+    false,
+    'un mtime lointainement dans le futur doit être refusé'
+  );
   assert.equal(await isHeartbeatFresh({ file, maxAgeMs: 1000, now: Date.now() + 5000 }), false);
 
   await removeHeartbeat(file);

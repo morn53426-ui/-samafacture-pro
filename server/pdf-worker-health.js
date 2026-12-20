@@ -6,6 +6,11 @@ const path = require('path');
 
 const DEFAULT_HEARTBEAT_FILENAME = 'samafacture-pdf-worker-heartbeat';
 const DEFAULT_MAX_AGE_MS = 180000;
+// Sur certains systèmes (granularité de l'horloge Windows, arrondi du système de
+// fichiers), l'horodatage d'un fichier fraîchement écrit peut être légèrement en
+// avance sur Date.now(). On tolère ce décalage borné, sans accepter un mtime
+// lointainement dans le futur qui masquerait un worker réellement bloqué.
+const FUTURE_CLOCK_TOLERANCE_MS = 5000;
 
 function resolveHeartbeatFile(env = process.env) {
   const configured = typeof env.PDF_WORKER_HEARTBEAT_FILE === 'string'
@@ -41,9 +46,10 @@ async function isHeartbeatFresh({
     if (!stat.isFile()) return false;
     // stat.mtimeMs peut être fractionnaire (précision nanoseconde) alors que Date.now()
     // est entier : juste après l'écriture, l'âge calculé peut valoir -0,5 ms et la sonde
-    // déclarerait à tort un battement frais comme périmé. On tronque donc le mtime.
+    // déclarerait à tort un battement frais comme périmé. On tronque donc le mtime et on
+    // tolère un léger décalage d'horloge vers le futur.
     const age = now - Math.floor(stat.mtimeMs);
-    return age >= 0 && age <= maxAgeMs;
+    return age <= maxAgeMs && age >= -FUTURE_CLOCK_TOLERANCE_MS;
   } catch (_) {
     return false;
   }
