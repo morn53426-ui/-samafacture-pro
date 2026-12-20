@@ -22,7 +22,7 @@ function showGatewayFields() {
   const wave = $('gateway-provider').value === 'wave';
   $('wave-fields').hidden = !wave;
   $('wave-secret-field').hidden = !wave;
-  $('paydunya-fields').hidden = wave;
+  $('flutterwave-fields').hidden = $('gateway-provider').value !== 'flutterwave';
 }
 $('gateway-provider').addEventListener('change', showGatewayFields);
 showGatewayFields();
@@ -41,7 +41,7 @@ $('gateway-form').addEventListener('submit', async event => {
   const provider = $('gateway-provider').value;
   const payload = provider === 'wave'
     ? { api_key: $('wave-key').value, signing_secret: $('wave-secret').value }
-    : { master_key: $('pd-master').value, private_key: $('pd-private').value, token: $('pd-token').value, mode: $('pd-mode').value };
+    : { secret_key: $('flw-secret').value, webhook_hash: $('flw-hash').value };
   try {
     await Api.put('/pro/payment-gateways/' + provider, payload);
     $('gateway-form').reset(); showGatewayFields(); await loadGateways();

@@ -6,3 +6,6 @@ b76c93529dd5e76b4adc442dce51188b5129fdd0:server/tests/audit-ledger-auth-password
 b76c93529dd5e76b4adc442dce51188b5129fdd0:server/tests/audit-ledger-auth-password-reset-events.test.js:generic-api-key:160
 # Vecteur de test public RFC 6238 (secret ASCII 12345678901234567890), pas un secret.
 ffa336d49274bd1af175eaa7b1b0977398b4e224:server/tests/admin-mfa.test.js:generic-api-key:34
+# PR Flutterwave : fausses clés de test du premier commit (remplacées ensuite par des valeurs construites à l'exécution).
+ce6b2e689a3f1873ee01c48abd3db048911771d4:server/tests/flutterwave.test.js:generic-api-key:33
+ce6b2e689a3f1873ee01c48abd3db048911771d4:server/tests/flutterwave.test.js:flutterwave-encryption-key:27

@@ -3,7 +3,8 @@ const crypto = require('crypto');
 const { pool } = require('../config/db');
 const {
   verifierSignatureWave, consulterSessionWave, chercherSessionsWave,
-  verifierHashPaydunya, confirmerFacturePaydunya
+  verifierHashPaydunya, confirmerFacturePaydunya,
+  verifierHashFlutterwave, verifierTransactionFlutterwave
 } = require('../config/payments');
 const { decryptSecret } = require('../utils/pro-webhooks');
 const { notifierUtilisateur } = require('../realtime');
@@ -165,6 +166,30 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
   return { ignored: true };
 }
 
+/**
+ * Confirme une transaction Flutterwave auprès de Flutterwave et l'applique si — et seulement si —
+ * la référence, la devise et le montant correspondent exactement à la session attendue.
+ * Renvoie { applied, result } ou { applied: false, reason }.
+ */
+async function appliquerTransactionFlutterwave(checkout, credentials, eventId, payload) {
+  const tx = await verifierTransactionFlutterwave(checkout.reference_interne, credentials);
+  if (!tx) return { applied: false, reason: 'indetermine' };
+  if (!tx.found) return { applied: false, reason: 'introuvable' };
+  const status = String(tx.status || '').toLowerCase();
+  if (status !== 'successful') return { applied: false, reason: status || 'inconnu', tx };
+  const paidCents = accountingAmountToCents(tx.amount);
+  const expectedCents = accountingAmountToCents(checkout.montant);
+  if (String(tx.tx_ref || '') !== String(checkout.reference_interne) ||
+      String(tx.currency || '').toUpperCase() !== String(checkout.devise || '').toUpperCase() ||
+      paidCents === null || expectedCents === null || paidCents !== expectedCents) {
+    return { applied: false, reason: 'incoherent', tx };
+  }
+  const result = await applySuccessfulCheckout(
+    checkout.id, String(tx.id || tx.flw_ref || checkout.reference_interne), Number(tx.amount), 'carte bancaire', eventId, payload || tx
+  );
+  return { applied: true, result };
+}
+
 async function reconcileCheckoutRecord(checkout) {
   if (!checkout || !['creation', 'en_attente'].includes(checkout.statut)) return false;
   const credentials = await credentialsFor(checkout.user_id, checkout.fournisseur);
@@ -255,6 +280,22 @@ async function reconcileCheckoutRecord(checkout) {
       await pool.query(
         "UPDATE pro_invoice_checkouts SET statut = ?, updated_at = NOW() WHERE id = ? AND user_id = ? AND statut IN ('creation', 'en_attente')",
         [terminalStatus, checkout.id, checkout.user_id]
+      );
+      return true;
+    }
+    return false;
+  }
+
+  if (checkout.fournisseur === 'flutterwave') {
+    const outcome = await appliquerTransactionFlutterwave(checkout, credentials, null, null);
+    if (outcome.applied) return true;
+    // Un lien Flutterwave n'a pas d'état « expiré » natif : on ne libère la facture
+    // qu'après l'échéance interne, quand Flutterwave ne confirme aucun paiement réussi.
+    const expired = checkout.expire_at && new Date(checkout.expire_at).getTime() < Date.now();
+    if (expired && ['introuvable', 'failed', 'cancelled'].includes(outcome.reason)) {
+      await pool.query(
+        "UPDATE pro_invoice_checkouts SET statut = 'expiree', updated_at = NOW() WHERE id = ? AND user_id = ? AND statut IN ('creation', 'en_attente')",
+        [checkout.id, checkout.user_id]
       );
       return true;
     }
@@ -412,6 +453,41 @@ router.post('/paydunya', async (req, res) => {
   } catch (err) {
     console.error('IPN PayDunya facture échoué :', err.message);
     res.status(500).json({ error: 'Notification PayDunya non traitée ; le prestataire peut réessayer.' });
+  }
+});
+
+router.post('/flutterwave', async (req, res) => {
+  try {
+    const data = req.body?.data;
+    const reference = String(data?.tx_ref || '');
+    if (!reference) return res.status(400).json({ error: 'Référence Flutterwave absente.' });
+    const [rows] = await pool.query(
+      "SELECT * FROM pro_invoice_checkouts WHERE fournisseur = 'flutterwave' AND reference_interne = ? LIMIT 1",
+      [reference]
+    );
+    const checkout = rows[0];
+    if (!checkout) return res.status(404).json({ error: 'Session Flutterwave inconnue.' });
+    const credentials = await credentialsFor(checkout.user_id, 'flutterwave');
+    if (!credentials || !verifierHashFlutterwave(req.get('verif-hash'), credentials.FLW_WEBHOOK_HASH)) {
+      return res.status(401).json({ error: 'Signature Flutterwave invalide.' });
+    }
+    // Le corps du webhook n'est jamais cru sur parole : l'état réel vient de l'API Flutterwave.
+    const eventId = 'flutterwave-' + reference;
+    await pool.query(
+      "INSERT IGNORE INTO pro_payment_webhook_events (fournisseur, event_id, payload_hash) VALUES ('flutterwave', ?, ?)",
+      [eventId, crypto.createHash('sha256').update(JSON.stringify(req.body)).digest('hex')]
+    );
+    const outcome = await appliquerTransactionFlutterwave(checkout, credentials, eventId, req.body);
+    if (!outcome.applied) {
+      if (outcome.reason === 'incoherent') {
+        return res.status(409).json({ error: 'Transaction Flutterwave incohérente avec la session attendue.' });
+      }
+      return res.json({ received: true, ignored: true, provider_status: outcome.reason });
+    }
+    res.json(outcome.result);
+  } catch (err) {
+    console.error('Webhook Flutterwave facture échoué :', err.message);
+    res.status(500).json({ error: 'Notification Flutterwave non traitée ; le prestataire peut réessayer.' });
   }
 });
 
