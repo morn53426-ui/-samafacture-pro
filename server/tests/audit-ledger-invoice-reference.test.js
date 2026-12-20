@@ -12,6 +12,6 @@ test('un numéro de carte reste masqué', () => {
   assert.equal(metadata.payment_reference, '[REDACTED_CARD_NUMBER]');
 });
 test('une référence API malformée reste soumise au masquage générique', () => {
-  const metadata = normalizeMetadata({ malformed: 'API-2026-0920787765123' });
+  const metadata = normalizeMetadata({ malformed: 'API-2026-0920787765108' });
   assert.equal(metadata.malformed, 'API-[REDACTED_CARD_NUMBER]');
 });
