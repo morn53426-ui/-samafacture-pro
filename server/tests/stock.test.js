@@ -430,7 +430,7 @@ describe('Décompte et restitution automatique du stock', () => {
 
 
   test('la réception ne recalcule que les produits déjà verrouillés pour cette opération', () => {
-    const routeSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'professionnel.js'), 'utf8');
+    const routeSource = fs.readFileSync(path.join(__dirname, '..', 'routes', 'professionnel', 'operations.js'), 'utf8');
     const updateStart = routeSource.indexOf('const receivedProductIds = [...new Set(itemsToReceive');
     assert.ok(updateStart >= 0, 'la réception doit dériver la liste depuis les seules lignes réceptionnées');
 
