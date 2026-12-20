@@ -273,6 +273,14 @@ router.put('/:id', async (req, res, next) => {
   try {
     conn = await pool.getConnection();
     await conn.beginTransaction();
+    // Même ordre de verrouillage que le générateur : compte, puis modèle récurrent.
+    // Sans ce verrou, un PUT qui lit l'ancienne échéance avant une génération peut
+    // réécrire cette date après le scheduler et provoquer une seconde facture.
+    const [[company]] = await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.tenantId]);
+    if (!company) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Entreprise introuvable.' });
+    }
     const [existingRows] = await conn.query(
       'SELECT * FROM factures_recurrentes WHERE id = ? AND user_id = ? FOR UPDATE',
       [req.params.id, req.tenantId]
