@@ -48,6 +48,16 @@ test('un battement de cœur absent ou trop ancien est signalé comme non sain', 
 
   await writeHeartbeat(file);
   assert.equal(await isHeartbeatFresh({ file, maxAgeMs: 60000 }), true);
+  // Date fixée à une demi-seconde : mtimeMs est alors fractionnaire et Math.floor(mtimeMs)
+  // vaut exactement `now`. Sans troncature, now - mtimeMs vaudrait -0,5 ms et la sonde
+  // déclarerait ce battement frais périmé (test déterministe, indépendant de la précision du FS).
+  const demiSeconde = 1_800_000_000.5;
+  await fsp.utimes(file, demiSeconde, demiSeconde);
+  assert.equal(
+    await isHeartbeatFresh({ file, maxAgeMs: 60000, now: Math.floor(demiSeconde * 1000) }),
+    true,
+    'un mtime fractionnaire ne doit pas faire passer un battement frais pour périmé'
+  );
   assert.equal(await isHeartbeatFresh({ file, maxAgeMs: 1000, now: Date.now() + 5000 }), false);
 
   await removeHeartbeat(file);

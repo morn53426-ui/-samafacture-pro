@@ -39,7 +39,10 @@ async function isHeartbeatFresh({
   try {
     const stat = await fs.stat(file);
     if (!stat.isFile()) return false;
-    const age = now - stat.mtimeMs;
+    // stat.mtimeMs peut être fractionnaire (précision nanoseconde) alors que Date.now()
+    // est entier : juste après l'écriture, l'âge calculé peut valoir -0,5 ms et la sonde
+    // déclarerait à tort un battement frais comme périmé. On tronque donc le mtime.
+    const age = now - Math.floor(stat.mtimeMs);
     return age >= 0 && age <= maxAgeMs;
   } catch (_) {
     return false;
