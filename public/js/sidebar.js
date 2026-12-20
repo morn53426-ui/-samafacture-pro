@@ -274,7 +274,7 @@ function renderTopbar(title, subtitle) {
   const roleLabel = user.role === 'admin' || user.role === 'owner'
     ? 'Administrateur'
     : 'Espace de travail';
-  const avatar = typeof initials === 'function' ? initials(displayName) : 'SF';
+  const avatar = typeof initials === 'function' ? escapeHtml(initials(displayName)) : 'SF';
   const isLocalizationPage = location.pathname.endsWith('/internationalisation.html');
   const isEnterpriseConsole = location.pathname.endsWith('/groupe-entreprise.html');
 
