@@ -2,12 +2,13 @@ const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 const root = path.join(__dirname, '..', '..');
 
 describe('Contrat de sauvegarde des paramètres — régression bouton Enregistrer', () => {
   test('la page Paramètres possède un bouton submit identifiable et un handler de formulaire', () => {
-    const html = fs.readFileSync(path.join(root, 'public', 'parametres.html'), 'utf8');
+    const html = readPageWithScripts('parametres.html');
     assert.match(html, /id="entreprise-save-button"/);
     assert.match(html, /id="entreprise-form"/);
     assert.match(html, /addEventListener\('submit'/);
@@ -17,7 +18,7 @@ describe('Contrat de sauvegarde des paramètres — régression bouton Enregistr
   });
 
   test('PERSO_COULEURS est déclarée avant fill() et son premier appel', () => {
-    const html = fs.readFileSync(path.join(root, 'public', 'parametres.html'), 'utf8');
+    const html = readPageWithScripts('parametres.html');
     const declaration = html.indexOf('const PERSO_COULEURS =');
     const functionFill = html.indexOf('function fill()');
     const callFill = html.indexOf('\n  fill();');

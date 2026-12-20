@@ -1,12 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-
-const html = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'public', 'factures-recurrentes.html'),
-  'utf8'
-);
+const { readPageWithScripts } = require('./helpers/page-source');
+const html = readPageWithScripts('factures-recurrentes.html');
 
 const labelledFields = [
   'libelle',

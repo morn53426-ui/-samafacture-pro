@@ -69,10 +69,10 @@ describe('Facturation — cohérence de l’iconographie SVG', () => {
   });
 
   test('les filtres de factures conservent leur icône et leur action', () => {
-    assert.match(facturesPage, /data-filter=""[^>]*onclick="filterStatut\(''\)"/);
-    assert.match(facturesPage, /data-filter="en_attente"[^>]*onclick="filterStatut\('en_attente'\)"/);
-    assert.match(facturesPage, /data-filter="payee"[^>]*onclick="filterStatut\('payee'\)"/);
-    assert.match(facturesPage, /data-filter="en_retard"[^>]*onclick="filterStatut\('en_retard'\)"/);
+    assert.match(facturesPage, /data-filter=""[^>]*data-sf-click="filterStatut"[^>]*data-sf-args='\[""\]'/);
+    assert.match(facturesPage, /data-filter="en_attente"[^>]*data-sf-click="filterStatut"[^>]*data-sf-args='\["en_attente"\]'/);
+    assert.match(facturesPage, /data-filter="payee"[^>]*data-sf-click="filterStatut"[^>]*data-sf-args='\["payee"\]'/);
+    assert.match(facturesPage, /data-filter="en_retard"[^>]*data-sf-click="filterStatut"[^>]*data-sf-args='\["en_retard"\]'/);
     assert.match(facturesPage, /data-icon="file-stack"/);
     assert.match(facturesPage, /data-icon="check-circle"/);
     assert.match(facturesPage, /data-icon="alert-circle"/);

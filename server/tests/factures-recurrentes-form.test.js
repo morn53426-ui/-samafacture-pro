@@ -2,9 +2,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 const publicRoot = path.join(__dirname, '..', '..', 'public');
-const page = fs.readFileSync(path.join(publicRoot, 'factures-recurrentes.html'), 'utf8');
+const page = readPageWithScripts('factures-recurrentes.html');
 const api = fs.readFileSync(path.join(publicRoot, 'js', 'api.js'), 'utf8');
 
 test("le formulaire charge le fuseau horaire enregistré pour le compte", () => {

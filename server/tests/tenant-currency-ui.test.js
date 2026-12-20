@@ -1,29 +1,25 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
-
-const publicDir = path.join(__dirname, '..', '..', 'public');
+const { readPageHtml, readPageWithScripts, pageScriptPaths } = require('./helpers/page-source');
 
 for (const page of ['produits.html', 'nouvelle-facture.html']) {
-  test(page + ' : le JavaScript intégré est syntaxiquement valide', () => {
-    const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
-    const inlineScripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
-      .map(match => match[1])
-      .filter(source => source.trim().length > 0);
-
-    assert.ok(inlineScripts.length > 0, 'la page doit contenir son script applicatif');
-    inlineScripts.forEach((source, index) => {
+  test(page + ' : le JavaScript de la page est syntaxiquement valide', () => {
+    const html = readPageHtml(page);
+    const scripts = pageScriptPaths(html, page);
+    assert.ok(scripts.length > 0, 'la page doit référencer son script applicatif externalisé');
+    scripts.forEach(target => {
+      const source = fs.readFileSync(target, 'utf8');
       assert.doesNotThrow(
-        () => new vm.Script(source, { filename: page + '#inline-' + index }),
-        'le script inline doit pouvoir être analysé'
+        () => new vm.Script(source, { filename: target }),
+        'le script de page doit pouvoir être analysé'
       );
     });
   });
 
   test(page + ' : la devise vient du contexte entreprise actif', () => {
-    const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
+    const html = readPageWithScripts(page);
     assert.match(html, /Api\.get\(['"]\/pro\/company-context['"]\)/);
     assert.match(html, /context\?\.devise/);
     if (page === 'nouvelle-facture.html') {

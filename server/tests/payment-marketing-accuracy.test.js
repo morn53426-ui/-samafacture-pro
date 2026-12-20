@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..', '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const { readPageWithScripts } = require('./helpers/page-source');
 
 test('la page publique distingue les règlements de factures des abonnements indisponibles', () => {
   const home = read('public/index.html');
@@ -34,7 +35,7 @@ test("le README décrit l'état indisponible des abonnements et le renouvellemen
 });
 
 test('la page abonnement garde les fournisseurs en attente et le renouvellement désactivé par défaut', () => {
-  const subscription = read('public/abonnement.html');
+  const subscription = readPageWithScripts('abonnement.html');
   const billingRoute = read('server/routes/abonnement.js');
   assert.match(subscription, /Moyens de paiement prévus/i);
   assert.ok(subscription.includes('<strong>Wave</strong>'));
