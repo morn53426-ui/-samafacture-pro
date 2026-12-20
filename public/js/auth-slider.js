@@ -25,7 +25,7 @@ function renderAuthSide() {
     { icon: 'check-circle', text: 'Facturation rapide et professionnelle.' },
     { icon: 'users', text: 'Gérez vos clients en quelques clics.' },
     { icon: 'file-text', text: 'Devis et factures conformes.' },
-    { icon: 'credit-card', text: 'Paiement via Wave, Orange Money, PayDunya et Stripe.' },
+    { icon: 'credit-card', text: 'Paiement via Wave, Orange Money et carte bancaire.' },
     { icon: 'bar-chart', text: 'Tableau de bord intelligent.' }
   ];
   const marqueeItems = messages
@@ -52,7 +52,7 @@ function renderAuthSide() {
     + '  <div class="auth-marquee-group">'
     + '    <div class="auth-marquee"><div class="auth-marquee-track">' + marqueeItems + '</div></div>'
     + '    <div class="auth-slider-controls"><div class="auth-slider-dots" aria-label="Choisir une diapositive">' + dotsHtml + '</div><button type="button" class="auth-slider-toggle" aria-label="Mettre le diaporama en pause" aria-pressed="false">Ⅱ</button></div>'
-    + '    <div style="font-size:0.82rem;color:#D4DBEA;margin-top:10px;">Wave · Orange Money · PayDunya · Stripe</div>'
+    + '    <div style="font-size:0.82rem;color:#D4DBEA;margin-top:10px;">Wave · Orange Money · Carte bancaire</div>'
     + '  </div>'
     + '</div></section>';
 }
