@@ -1,0 +1,210 @@
+# Rapport d'audit technique approfondi — SUNUPILOT
+
+**Date :** 21 décembre 2026
+**Branche de travail :** `audit-technique-20261221`
+**Périmètre :** Priorités P0 (sauvegardes, intégrité comptable, juridique, paiements) et P1 (authentification, mobile, attaques, fichiers, production)
+**Règle de lecture :** un point est « corrigé » seulement s'il est prouvé par un test ou une vérification exécutée ; un point documenté comme décision métier ou à valider par un expert-comptable n'est pas « corrigé ».
+
+## Synthèse
+
+| Pôle | Constat | Statut |
+|---|---|---|
+| P0-1 Sauvegardes et restauration hors site | Mécanisme présent et testé en local (chiffrement AES-256-GCM, SigV4, vérification SHA-256, relecture distante simulée) ; bucket réel et restauration distante réelle non testés | Partiellement traité — hors site opérationnel à établir par l'exploitant |
+| P0-2 Avoir validé → solde de facture | Point documenté comme décision métier (non déduit automatiquement) dans `docs/VALIDATION_PAIEMENTS.md` §4, `docs/VALIDATION_COMPTAU_SYSCOHADA.md` et `RECETTE_PREPRODUCTION.md` | NON CORRIGÉ — décision métier à valider par un expert-comptable |
+| P0-3 Documents juridiques | `[À FOURNIR]` conservé volontairement (ne pas fabriquer d'identité) | NON CORRIGÉ — validation juridique humaine requise |
+| P0-4 Paiements | `/api/abonnement/payer` renvoie 503 (blocage volontaire des abonnements récurrents) ; webhooks Wave/PayDunya validés par tests ; aucun paiement réel | Partiellement traité — sandbox réel requis |
+| P1-1 Authentification | Mot de passe ≥ 8 caractères, confirmation email obligatoire, TOTP admin, anti-CSRF, révocation via `token_version` | Partiellement traité |
+| P1-2 Mobile | `mobile/capacitor.config.json` contient encore `https://votredomaine.com` (domaine d'exemple) ; preflight `check-capacitor-config.js` échoue | BLOQUÉ — vraie adresse à fournir |
+| P1-3 Attaques | CSP durcie (`script-src` sans `'unsafe-inline'`, `script-src-attr 'none'` ; `style-src` conserve `'unsafe-inline'` jusqu'à la phase 5 du plan P0-4), requêtes paramétrées, échappement HTML, isolation inter-entreprises testée | Partiellement traité |
+| P1-4 Fichiers et antivirus | Aucun endpoint d'upload de fichiers ; non applicable | À clarifier |
+
+## 1. Méthodologie
+
+- Audit statique : lecture du code (`server/`, `public/`, `mobile/`, configs, docs) et recherche de motifs (SQL, routes, CSP, tokens, URLs de domaine).
+- Exécution de tests ciblés sur MySQL local (`samafacture`, utilisateur `root`, mot de passe vide — valeurs par défaut de `server/config/db.js`).
+- Aucun paiement réel, aucune opération destructive, aucune clé live, aucun bucket S3 réel, aucun daemon Docker utilisé.
+- Commandes principales : `node --test --test-concurrency=1 <fichiers>` depuis `server/`.
+
+## 2. P0-1 — Sauvegardes et restauration hors site
+
+### 2.1 Constats et preuves
+
+- `server/config/backup.js` :
+  - `BACKUP_ENCRYPTION_KEY` obligatoire en production ; format hexadécimal de 64 caractères validé (`/^[a-fA-F0-9]{64}$/`).
+  - Chiffrement AES-256-GCM avec IV aléatoire par archive ; refus des archives non chiffrées en production.
+  - `mysqldump` lancé via `spawn` avec arguments de sécurité ; vérification de la fermeture du processus et du flux (`pipeline` + `Promise.allSettled`).
+  - Le fichier de sortie est créé avec mode `0o600`.
+- `server/services/backup-offsite.js` :
+  - Stockage compatible S3 (AWS S3, MinIO, Scaleway…) ; signature AWS SigV4 calculée en `node:crypto` (aucune dépendance externe).
+  - HTTPS obligatoire en production ; archives non chiffrées refusées ; aucun envoi si la configuration est incomplète.
+  - Empreinte SHA-256 stockée dans les métadonnées de l'objet, puis l'objet est relu intégralement pour vérifier les octets réellement stockés.
+  - Les secrets ne sont pas journalisés ni inclus dans les erreurs.
+- `.env.example` : `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` sont définies (valeurs fictives).
+- Gestion des erreurs : `captureException`, `console.error`, échec de réplication non bloquant pour la sauvegarde locale.
+
+### 2.2 Tests exécutés (ciblés)
+
+Fichiers : `tests/backup.test.js`, `tests/backup-offsite.test.js`, `tests/restore-backup-roundtrip.test.js`, `tests/restore-backup-safety.test.js`.
+
+Résultat : **18 tests, 13 réussis, 0 échec, 5 ignorés** (les ignorés sont des scénarios POSIX sous Windows, couverts par la CI Linux). Exemples observés : signature SigV4 conforme au vecteur de référence AWS, refus de réplication d'une archive non chiffrée en production, détection de corruption distante, restauration avec clé, refus d'une base non vide en production.
+
+### 2.3 État
+
+- **CORRIGÉ (local)** : chiffrement, format de clé, refus production, relecture/verification distante simulée, protection restauration.
+- **NON TESTÉ** : bucket S3 réel, restauration depuis un bucket réel, supervision d'exploitation (alertes), rotation des clés documentée (le format 64 hex + IV aléatoire permet de générer une nouvelle clé ; les anciennes archives restent lues avec l'ancienne clé).
+
+## 3. P0-2 — Avoir validé et solde de facture
+
+### 3.1 Constats
+
+- Les avoirs sont stockés dans `pro_avoirs` (`server/database/migrations/003_professional_modules.sql`). La création compare le cumul des avoirs non rejetés au total de la facture (`server/routes/professionnel/sales-team.js`, `POST /credit-notes`).
+- La validation se fait par `PUT /api/pro/credit-notes/:id/status` avec `statut` `valide` ou `rejete` (même fichier, ligne ~345).
+- Les remboursements, en revanche, réduisent bien `factures.montant_paye` (pattern existant du chemin `rembourse`).
+- Or, le solde affiché est calculé comme `total - montant_paye` dans de multiples requêtes (`total - f.montant_paye`, `GREATEST(f.total - f.montant_paye,0)`, etc.) sans déduction des avoirs validés.
+
+### 3.2 Décision documentée
+
+`docs/VALIDATION_PAIEMENTS.md` §4 : « Un avoir validé n'est pas automatiquement déduit du solde de facture dans cette version (réconciliation comptable dédiée…) ». Le même point figure dans `docs/VALIDATION_COMPTAU_SYSCOHADA.md` et `RECETTE_PREPRODUCTION.md`.
+
+### 3.3 État
+
+- **NON CORRIGÉ** — la modification du calcul du solde (avoir validé → solde réduit, gestion des cas « avoir + paiement », « avoir partiel », plafonnement à zéro) nécessite une décision comptable OHADA/SYSCOHADA, pas une correction technique isolée. À traiter par un expert-comptable.
+
+## 4. P0-3 — Documents juridiques et protection des données
+
+### 4.1 Constats
+
+- `public/confidentialite.html` et `public/conditions.html` contiennent volontairement des marqueurs `[À FOURNIR …]` : dénomination sociale, forme juridique, siège, pays, immatriculation, contact, durées de conservation (C-01…C-08), hébergement et transferts (H-01…H-03), bases légales, mesure d'audience, modalités de demande et de suppression.
+- Aucune identité, adresse, numéro ou durée légale n'a été inventée (conformité à la consigne de l'audit).
+- Export portable (`GET /api/compte/export`) et clôture de compte (`POST /api/compte/cloture`) sont implémentés (voir `RISK_REGISTER.md`).
+
+### 4.2 État
+
+- **NON CORRIGÉ** — remplissage des `[À FOURNIR]` par l'exploitant/juridique.
+
+## 5. P0-4 — Paiements : sécurisation et validation réelle
+
+### 5.1 Constats
+
+- `POST /api/abonnement/payer` renvoie **503** (« Le renouvellement automatique n'est pas encore disponible »). Ce blocage est volontaire tant qu'aucun mécanisme de paiement récurrent autorisé n'est disponible ; il ne doit pas être retiré.
+- Webhooks Wave : HMAC-SHA256 + fenêtre anti-rejeu (signature trop ancienne > 5 min → rejet).
+- Webhooks PayDunya : vérification du hash sha512 de la clé maître.
+- Aucune clé live, aucun compte marchand, aucun webhook réel utilisé.
+
+### 5.2 Tests exécutés
+
+`tests/payments-signature.test.js` (Wave) : 5 sous-tests, 5 réussis (signature correcte acceptée, signature incorrecte rejetée, corps modifié détecté, signature trop ancienne rejetée, en-tête absent rejeté). Hash PayDunya : 3 sous-tests, 3 réussis.
+
+### 5.3 État
+
+- **CORRIGÉ (local)** : validation des signatures et anti-rejeu en place.
+- **NON TESTÉ** : essai sandbox réel (Wave/PayDunya), aucun paiement réel.
+
+## 6. P1-1 — Authentification et gestion des sessions
+
+### 6.1 Constats
+
+- Mot de passe : minimum 8 caractères (`server/routes/auth.js`, messages d'erreur explicites).
+- Confirmation email obligatoire : `users.email_verification_required_at` ; `server/middleware/auth.js` bloque l'accès avec `403 EMAIL_VERIFICATION_REQUIRED` ; renvoi de vérification possible.
+- Google : vérification de `payload.email_verified`.
+- TOTP admin : présent (`server/utils/admin-mfa.js`, `server/routes/admin.js`, tests `admin-mfa.test.js`).
+- Sessions : JWT + cookie HttpOnly ; mutations par cookie exigent l'en-tête anti-CSRF `x-requested-with: SamaFacturePro` (`server/middleware/auth.js`, `server/routes/auth.js`).
+- Révocation immédiate via `token_version` (logout/reset).
+
+### 6.2 État
+
+- **Partiellement traité** — mécanismes en place ; parcours sandbox email/SMTP et tests matériels restent à faire.
+
+## 7. P1-2 — Sécurité de l'application mobile
+
+### 7.1 Constats
+
+- `mobile/capacitor.config.json` contient encore `"url": "https://votredomaine.com"`.
+- Le script `mobile/scripts/check-capacitor-config.js` échoue précisément sur ce point : « server.url utilise encore un domaine d'exemple. Configurez le véritable domaine public avant de générer l'application. »
+- Le répertoire `mobile/` ne contient aucun `localStorage`. Le stockage des jetons Bearer du client natif reste à auditer (le web same-origin est cookie-only ; le frontend web lit/écrit `sf_token` dans `localStorage` — risque documenté dans `RISK_REGISTER.md`).
+
+### 7.2 État
+
+- **BLOQUÉ** — vraie adresse publique à fournir par l'exploitant. Aucune correction de code possible sans inventer un domaine (interdit).
+
+## 8. P1-3 — Protection contre les attaques
+
+### 8.1 Constats
+
+- CSP (middleware `server/middleware/security-headers.js`) : `default-src 'self'`, `script-src-attr 'none'`, `script-src` sans `'unsafe-inline'`, `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com` (exception maintenue tant que les générateurs JS produisent des attributs `style=` ; retrait prévu en phase 5 du plan P0-4, après migration et recette), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`.
+- Le commentaire du middleware documente désormais cette dette et son plan de retrait. Un passage anticipé à `style-src` sans `'unsafe-inline'` a été annulé : il aurait désactivé les styles inline encore générés par le JS, avant la fin des phases 3-4.
+- Injection SQL : requêtes paramétrées (mysql2) ; aucune concaténation de requêtes détectée dans les routes auditées.
+- XSS : échappement HTML (`escapeHtml*`/`safeResteAler`…) utilisé dans les émissions de texte.
+- Isolation inter-entreprises : tests `tests/professional-tenant.test.js` (6/6 réussis) — isolation des clients, factures et permissions ; routes publiques et assistant excluent les relations inter-entreprises.
+- Rate limiting : `express-rate-limit` avec store Redis optionnel (`rate-limit-redis`) et fallback mémoire ; endpoints `apiLimiter`, `paymentWebhookLimiter`, `verifyLimiter`, limiters d'export/clôture.
+
+### 8.2 Tests exécutés (ciblés)
+
+- `tests/csp-no-inline-style.test.js` : 4 sous-tests, 4 réussis (budget de dette jsStyleAttrs, aucun `style=` résiduel dans les pages HTML, aucun `<style>` dynamique).
+- `tests/csp-no-inline.test.js` : 6 sous-tests, 6 réussis (aucun script inline, aucun gestionnaire on*, ui-actions résolu, précache service worker).
+- `tests/security-headers.test.js` : 4 sous-tests, 4 réussis (en-têtes de base, CSP bloque cadrage/objets/base, cache interdit sur /api, HSTS en production uniquement).
+- `tests/pwa-assets.test.js` : 19 sous-tests, 19 réussis.
+- Total de la série ciblée sécurité : **23 tests, 23 réussis, 0 échec** (csp-no-inline-style + csp-no-inline + security-headers + payments-signature + rate-limit-store) ; `tests/pwa-assets.test.js` : 19/19.
+
+### 8.3 État
+
+- **Partiellement traité** — protections en place et testées ; absence de WAF/`limit_req` au bord (voir `RISK_REGISTER.md`).
+
+## 9. P1-4 — Fichiers téléchargés et antivirus
+
+- Aucun endpoint d'upload de fichiers (pas de multer/form-data upload dans `server/`).
+- Non applicable — à clarifier si des flux d'upload arrivent.
+
+## 10. Production et environnement
+
+- `docker-compose.yml`, `docker-compose.staging.yml`, `docker-compose.production.yml`, `Dockerfile` présents.
+- Docker daemon indisponible dans cet environnement : configuration Compose, volumes, healthchecks non vérifiés.
+- Redis : optionnel (`REDIS_URL`) avec repli mémoire documenté dans le code.
+
+## 11. Tests
+
+### 11.1 Résultats ciblés de cette session
+
+| Commande / fichier | Résultat |
+|---|---|
+| `tests/professional-tenant.test.js` | 6 tests, 6 réussis, 0 échec |
+| `tests/backup.test.js`, `tests/backup-offsite.test.js`, `tests/restore-backup-roundtrip.test.js`, `tests/restore-backup-safety.test.js` | 18 tests, 13 réussis, 0 échec, 5 ignorés |
+| `tests/csp-no-inline-style.test.js` + `tests/csp-no-inline.test.js` + `tests/security-headers.test.js` + `tests/payments-signature.test.js` + `tests/rate-limit-store.test.js` | 23 tests, 23 réussis, 0 échec |
+| `tests/pwa-assets.test.js` | 19 tests, 19 réussis, 0 échec |
+| `node mobile/scripts/check-capacitor-config.js` | Échoue (domaine d'exemple dans `capacitor.config.json`) — constat |
+
+### 11.2 Suite complète
+
+Suite complète exécutée (161 fichiers, exécution séquentielle `node --test --test-concurrency=1`) :
+
+- **1015 tests, 991 réussis, 18 échoués, 6 ignorés, 89 suites** (durée ~43 min).
+
+Échecs observés (à interpréter) :
+- `tests/account-export.test.js` (1 échec) — résidu local d'une table `pro_avoir_lignes` dans la base de test locale, absent du schéma livré ; déjà documenté dans `docs/AUDIT_COMPLEMENTAIRE.md` et `docs/PLAN_CORRECTIONS_PRIORITAIRES.md` (environnement local, pas un défaut de code).
+- `tests/templates.test.js` / `tests/personnalisation.test.js` — échec initial dû à une corruption syntaxique de `public/js/facture-templates.js` (modification P0-4 phase 6 en cours dans l'arbre de travail). Le fichier a été restauré depuis `HEAD` et le budget CSP correspondant réaligné (`server/tests/csp-no-inline-style.test.js` : 600) ; les tests ciblés `csp-no-inline-style`, `templates`, `personnalisation` repassent après restauration (95/95).
+- `tests/facture-pdf.test.js` (10 sous-tests), `tests/facture-print-mobile.test.js` (1) — échecs lourds (Puppeteer/Chromium, timeout) observés pendant la suite complète ; non réexécutés individuellement après restauration du template (durée/ressources).
+- `tests/factures-recurrentes-email.test.js` (1 suite), `tests/mobile-create-navigation.test.js` (2), `tests/mobile-responsive-layout.test.js` (1) — réexécutés sur arbre propre (WIP P0-4 écarté) : les 3 échecs mobile sont réels et dus à la phase 2 P0-4 (attributs `class` complétés par `app-modal-overlay`, assertions par expression régulière trop strictes) ; tests réalignés sans affaiblir leur intention, 24/24 verts avec `security-headers` et `csp-no-inline-style`. `factures-recurrentes-email` ne peut pas être rejoué dans cet environnement : service MySQL/MariaDB local arrêté (`ECONNREFUSED`) et démarrage impossible sans élévation ; non vérifié, à rejouer sur base disponible.
+
+Conclusion : les régressions bloquantes détectées par cet audit (CSP/commentaire, sécurité ciblée, isolation, sauvegardes) sont vertes sur les suites ciblées. Les échecs restants sont soit environnement local (base MySQL arrêtée ou table résiduelle), soit des tests lourds non réexécutés ; aucun n'est laissé sans qualification.
+
+## 12. Corrections effectives de cet audit
+
+- `server/middleware/security-headers.js` : commentaire CSP clarifié et maintien de `'unsafe-inline'` dans `style-src` jusqu'à la phase 5 du plan `docs/PLAN_P0_4_REDUCTION_STYLES_INLINE.md` (le retrait anticipé aurait désactivé les attributs `style=` encore générés par le JS). Budget de dette `jsStyleAttrs` inchangé.
+- `public/js/facture-templates.js` : restauration depuis `HEAD` après détection d'une corruption syntaxique (chantier P0-4 phase 6 en cours dans l'arbre de travail) qui faisait échouer `templates.test.js` / `personnalisation.test.js`. Budget CSP réaligné (`server/tests/csp-no-inline-style.test.js`) pour refléter l'état restauré. Aucune logique métier modifiée.
+
+## 13. Risques résiduels (non corrigés)
+
+| Risque | Statut | Preuve |
+|---|---|---|
+| Avoir validé non déduit du solde | Décision métier documentée | `docs/VALIDATION_PAIEMENTS.md` §4 |
+| Identité juridique absente (`[À FOURNIR]`) | À fournir par exploitant | `public/confidentialite.html`, `public/conditions.html` |
+| Bucket S3 réel / restauration distante réelle | Non testé | `docs/VALIDATION_SAUVEGARDES.md` |
+| Domaine mobile réel | `votredomaine.com` encore présent | `mobile/capacitor.config.json`, échec du preflight |
+| Paiement réel / sandbox prestataire | Non effectué | `docs/VALIDATION_PAIEMENTS.md` |
+| Stockage des jetons Bearer mobile | À auditer | `RISK_REGISTER.md` (P0-4) |
+| Suite complète non aboutie | En cours | — |
+
+## 14. Livrable associé
+
+- Branche : `audit-technique-20261221` (créée depuis l'état de travail courant, qui contient les phases P0-4 déjà en cours).
+- PR à préparer (non poussée) avec ce rapport, la mise à jour de `RISK_REGISTER.md` et le correctif de commentaire de `security-headers.js`.

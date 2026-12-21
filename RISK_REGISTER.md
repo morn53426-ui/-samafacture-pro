@@ -1,6 +1,6 @@
 # Registre des risques — Sunupilot
 
-**Dernière mise à jour :** 20 décembre 2026
+**Dernière mise à jour :** 21 décembre 2026
 **Périmètre :** mise en production commerciale.  
 **Règle :** un risque n'est clos que lorsque la preuve est archivée (test, capture, rapport, ticket).
 
@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|
 | P0-1 | CGU, confidentialité, sous-traitants et durées non validés | Sanction CDP/RGPD, litige, refus de paiement | _à nommer_ | _à fixer_ | Ouvert | Documents datés, revus juridiquement, publiés |
 | P0-2 | Règles de conservation et d'effacement final à valider | Risque de rétention ou suppression incompatible avec les obligations applicables | _à nommer_ | _à fixer_ | Partiellement traité — export portable et clôture de compte implémentés et testés ; la clôture conserve les données | Validation DPO/juridique des durées, pièces comptables, sauvegardes et anonymisation ; recette opérateur |
-| P0-3 | Sauvegarde locale quotidienne chiffrée présente ; copie hors site et restauration depuis le bucket non opérationnelles | Perte définitive si l'hébergement local est perdu | _à nommer_ | _à fixer_ | Ouvert — restauration AES-256-GCM vérifiée en CI, hors site non configuré | Bucket indépendant, transfert planifié et supervisé, test réel de restauration distante et rapport RPO/RTO |
+| P0-3 | Sauvegarde locale quotidienne chiffrée présente ; copie hors site et restauration depuis le bucket non opérationnelles | Perte définitive si l'hébergement local est perdu | _à nommer_ | _à fixer_ | **Ouvert** — code de réplication et contrôle SHA-256 présents, restauration locale chiffrée vérifiée en CI ; aucun bucket réel ni restauration distante établis | Bucket indépendant, transfert planifié et supervisé, test réel de restauration distante et rapport RPO/RTO |
 | P0-4 | Surface mobile Bearer et styles inline encore présents ; le web same-origin est cookie-only | Vol de session en cas de XSS sur un client natif ; défense en profondeur CSP partielle | _à nommer_ | _à fixer_ | Partiellement traité — web HttpOnly + CSRF et `script-src` sans `unsafe-inline` ; mobile conserve le Bearer | Revue stockage mobile, recette physique iOS/Android, réduction de `style-src 'unsafe-inline'` et recette CSP staging |
 | P0-5 | Confirmation email des nouveaux comptes et MFA plateforme | Usurpation d'adresse et compromission d'un compte d'administration | _à nommer_ | _à fixer_ | Partiellement traité — confirmation obligatoire pour nouveaux comptes email/mot de passe ; anciens comptes préservés ; TOTP plateforme en place | Recette email/SMPP sandbox, parcours de récupération TOTP et validation opérateur sur staging |
 
@@ -26,7 +26,7 @@
 | P1-6 | Observabilité et alerting insuffisants | Panne silencieuse | _à nommer_ | _à fixer_ | Ouvert |
 | P1-7 | Pas de staging ni de workflow de déploiement | Livraison manuelle risquée | _à nommer_ | _à fixer_ | Staging ajouté, workflow à créer |
 | P1-8 | Lint partiel, couverture non bloquante, pas de SAST | Régression non détectée | _à nommer_ | _à fixer_ | Lint élargi ; seuils et SAST à ajouter |
-| P1-9 | Pas de rotation versionnée des clés de sauvegarde | Archives illisibles après rotation | _à nommer_ | _à fixer_ | Ouvert |
+| P1-9 | Pas de rotation versionnée des clés de sauvegarde | Archives illisibles après rotation | _à nommer_ | _à fixer_ | Partiellement traité — trousseau versionné (`BACKUP_ENCRYPTION_KEYRING`, format SFBK2 avec identifiant de clé authentifié) et procédure documentée (`BACKUP_OFFSITE_RUNBOOK.md`, section 5 bis) ; pas de rechiffrement automatique ; preuve de rotation et de restauration à exécuter en préproduction |
 | P1-10 | Pas de `limit_req`/WAF au bord | Déni de service applicatif | _à nommer_ | _à fixer_ | Ouvert |
 | P1-11 | Application mobile non finalisée | Blocage stores, jeton non sécurisé | _à nommer_ | _à fixer_ | Ouvert |
 | P1-12 | Politique de mot de passe faible | Compromission de compte | _à nommer_ | _à fixer_ | Ouvert |
@@ -115,3 +115,54 @@ Le P0-3 reste **ouvert** : le code de réplication distante et sa vérification 
 - **Sauvegardes distantes :** `server/services/backup-offsite.js` sait répliquer, relire et contrôler l'empreinte ; l'activation réelle reste opérateur, sans configuration inventée.
 - **Vérifications exécutées :** tests ciblés d'authentification/cookie/email : 37 réussis, 0 échec ; tests UI de confirmation email : 2 réussis, 0 échec. La suite complète séquentielle est en cours ; aucun résultat global n'est revendiqué ici.
 - **Limites d'environnement :** SMTP et clés de prestataires non configurés ; Redis n'écoute pas sur `localhost:6379` ; Docker daemon indisponible. Aucune sauvegarde distante ou recette matérielle n'a été exécutée.
+
+## État de revue technique — 21 décembre 2026
+
+**Branche :** `audit-technique-20261221` (créée depuis l'état de travail courant).
+**Preuve principale :** `docs/RAPPORT_AUDIT_TECHNIQUE.md`.
+
+- **P0-1 (sauvegardes) :** code de réplication distante et vérification SHA-256 en place et testés en local (13 réussis, 0 échec, 5 ignorés sur les 4 fichiers de sauvegarde) ; bucket réel, restauration distante réelle et supervision d exploitation non établis — le risque reste partiellement ouvert.
+- **P0-2 (avoir / solde) :** point documenté comme décision métier (`docs/VALIDATION_PAIEMENTS.md` §4) ; non déduit automatiquement du solde — décision à valider par un expert-comptable.
+- **P0-3 (juridique) :** marqueurs `[À FOURNIR]` conservés volontairement dans `public/confidentialite.html` et `public/conditions.html` ; validation juridique humaine requise.
+- **P0-4 (paiements) :** `/api/abonnement/payer` renvoie 503 (blocage volontaire) ; signatures Wave/PayDunya validées par tests ; aucun paiement réel.
+- **P0-4 (mobile) :** `mobile/capacitor.config.json` contient encore `https://votredomaine.com` ; le preflight `check-capacitor-config.js` échoue — vrai domaine à fournir.
+- **P1-1 (auth) :** mot de passe ≥ 8 caractères, confirmation email obligatoire, TOTP admin, anti-CSRF et révocation `token_version` en place et testés ciblés.
+- **P1-3 (attaques) :** `script-src` sans `'unsafe-inline'`, `script-src-attr 'none'` ; `style-src` conserve `'unsafe-inline'` jusqu'à la phase 5 du plan P0-4 (migration des styles JS inachevée). Tests ciblés verts (csp-no-inline-style, csp-no-inline, security-headers, pwa-assets, payments-signature).
+
+Limites de cet audit : suite complète non aboutie dans la fenêtre ; Docker daemon indisponible ; aucun sandbox prestataire ni bucket S3 réel.
+
+## État de revue post-fusion — 21 décembre 2026
+
+**Base de travail :** fusion de la PR #466 (`main` au commit `5adfad72300b57a82ce145733b21a44724f7a1c9`) ; `main` a depuis avancé jusqu'à `92c0992` (PR #467 et #468, hors périmètre de ce relevé). Ce relevé complète celui du 20 décembre ; il ne remplace aucune preuve antérieure.
+
+### P0-3 — Sauvegarde hors site
+
+- **Prouvé :** sauvegarde locale quotidienne chiffrée AES-256-GCM, restauration automatisée d'une archive chiffrée dans une base de test distincte en CI (PR #372), et code de réplication S3-compatible avec relecture distante et contrôle SHA-256 (`server/services/backup-offsite.js`).
+- **Non prouvé :** aucun bucket indépendant réel, aucune clé de production, aucune supervision d'exploitation et aucune restauration depuis une copie distante n'ont été établis dans cet environnement. `BACKUP_OFFSITE_ENABLED` reste désactivé par défaut.
+- **Statut :** **ouvert**. Le risque de perte définitive demeure si l'hébergement local est perdu.
+- **Actions de clôture :**
+  1. Provisionner un bucket S3-compatible indépendant de l'hébergeur applicatif, avec rétention et versioning.
+  2. Configurer les secrets hors dépôt, puis activer `BACKUP_OFFSITE_ENABLED=true` en préproduction avant la production.
+  3. Superviser la réplication : alerte sur échec, contrôle d'empreinte et âge de la dernière copie.
+  4. Restaurer réellement une archive depuis le bucket vers une base séparée et archiver le rapport RPO/RTO.
+  5. Documenter la rotation des clés sans rendre les archives existantes illisibles (voir P1-9).
+
+### Vérifications locales du 21 décembre 2026
+
+- Suite locale exécutée sur le poste de travail : **156 tests réussis et 3 échecs** (lignes `ok`/`not ok` du rapporteur Node). Les trois échecs sont attribués à l'environnement local :
+  - `audit-ledger-professional-events.test.js` : réponse HTTP 500, clé HMAC du journal d'audit absente en local (`AUDIT_LOG_HMAC_KEYRING`) ;
+  - `facture-pdf.test.js` (2 tests) : réponse HTTP 502, worker PDF/Chromium et Redis indisponibles sur cette machine.
+- Ces résultats ne constituent pas une validation CI. L'état réel des contrôles doit être lu dans l'onglet **Actions** du dépôt pour le commit de `main` concerné (`5adfad72` pour la PR #466, `92c0992` pour l'état actuel).
+- Tests ciblés d'authentification, de cookie, de vérification e-mail et de Socket.IO exécutés séparément : réussis dans la limite des mêmes dépendances d'environnement.
+
+### Limites d'environnement constatées
+
+- Redis n'écoute pas sur `localhost:6379` : limiteurs distribués, sessions Socket.IO multi-instances et files PDF non testables localement.
+- Docker daemon indisponible : `docker compose config`, construction d'image et healthchecks non exécutés ici.
+- SMTP non configuré : aucun envoi réel d'e-mail ; les parcours sont couverts par des mocks et `SAMAFACTURE_TEST_EMAIL_VERIFICATION`.
+- Aucune clé sandbox Wave / PayDunya / Orange Money : les parcours prestataires restent à valider en staging (voir `docs/VALIDATION_PAIEMENTS.md`).
+- Aucune recette matérielle iOS/Android : P0-4 et P1-11 restent partiels.
+
+### Conclusion de revue
+
+La plateforme est **techniquement viable pour une préproduction avec réserves**. Elle n'est **pas déclarée prête pour une ouverture commerciale** tant que P0-1 et P0-3 ne sont pas clos, que les validations DPO/juridique de P0-2 ne sont pas obtenues et que la recette de staging (Redis, SMTP, sandbox paiements, restauration distante, appareils physiques) n'a pas été exécutée et archivée.

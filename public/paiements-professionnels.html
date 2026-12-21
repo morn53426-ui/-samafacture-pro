@@ -13,8 +13,8 @@
 <a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a>
 <div class="app-shell"><div id="sidebar-root"></div><main class="main-content workspace-page page-paiements-pro" id="main-content" tabindex="-1">
   <div class="page-header workspace-page-header"><div><div class="pro-eyebrow">ENCAISSEMENTS PROFESSIONNELS</div><h1>Paiements en ligne</h1><p>Connectez les comptes marchands de votre entreprise et envoyez un lien de règlement sécurisé avec chaque facture.</p></div></div><section id="payments-access-denied" class="card" role="alert" hidden><h2>Accès restreint</h2><p>Votre rôle ne dispose pas des permissions nécessaires pour gérer les paiements en ligne.</p></section>
-  <section id="payment-gateway-section" class="card" style="margin-bottom:20px" hidden>
-    <h2 style="margin-top:0">1. Connecter votre compte marchand</h2>
+  <section id="payment-gateway-section" class="card u-mb-20" hidden>
+    <h2 class="u-mt-0">1. Connecter votre compte marchand</h2>
     <p class="pro-note">Les clés sont chiffrées avant stockage. Chaque entreprise doit renseigner ses propres identifiants Wave (paiement mobile) ou Flutterwave (carte bancaire). Les clés d’abonnement Sunupilot ne sont jamais utilisées pour encaisser vos clients.</p>
     <form id="gateway-form" class="form-grid">
       <div class="field"><label for="gateway-provider">Prestataire</label><select id="gateway-provider"><option value="wave">Wave Business</option><option value="flutterwave">Flutterwave (carte bancaire)</option></select></div>
@@ -30,7 +30,7 @@
     <div id="gateway-status" class="pro-list" aria-live="polite"></div>
   </section>
   <section id="payment-checkout-section" class="card" hidden>
-    <h2 style="margin-top:0">2. Créer un lien de paiement pour une facture</h2>
+    <h2 class="u-mt-0">2. Créer un lien de paiement pour une facture</h2>
     <p class="pro-note">Le client est redirigé vers le prestataire marchand de votre entreprise. La facture n’est déclarée payée qu’après confirmation serveur-à-serveur du prestataire.</p>
     <form id="checkout-form" class="form-grid">
       <div class="field"><label for="checkout-invoice">Facture à régler</label><select id="checkout-invoice" required><option value="">Chargement des factures…</option></select></div>

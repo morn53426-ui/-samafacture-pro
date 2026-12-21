@@ -38,7 +38,7 @@
       <div class="workspace-search-control"><i class="ic" data-icon="search" aria-hidden="true"></i><input type="search" id="search" placeholder="Rechercher un client..." aria-label="Rechercher un client par nom, téléphone ou email" /></div>
     </section>
 
-    <div class="card workspace-data-card" style="padding:0;">
+    <div class="card workspace-data-card u-p-0">
       <div class="workspace-data-heading">
         <div><h2>Répertoire clients</h2><p>Coordonnées, encours et suivi commercial de votre portefeuille</p></div>
         <span class="workspace-data-type"><i class="ic" data-icon="file-stack"></i> Données du compte</span>
@@ -46,10 +46,10 @@
       <table class="table-stack clients-table">
         <thead><tr><th>Client</th><th>Contact</th><th>Montant dû</th><th>Total facturé</th><th></th></tr></thead>
         <tbody id="clients-body">
-          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
-          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
-          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
-          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar u-w-full"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar u-w-full"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar u-w-full"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="5"><div class="skeleton-bar u-w-full"></div></td></tr>
         </tbody>
       </table>
     </div>
@@ -58,8 +58,8 @@
 </div>
 
 <!-- Modal client -->
-<div id="modal" class="workspace-create-modal" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="modal-title" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
-  <div class="card workspace-modal-panel" tabindex="-1" style="width:440px; max-width:92vw;">
+<div id="modal" class="workspace-create-modal app-modal-overlay" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="modal-title">
+  <div class="card workspace-modal-panel u-w-440 u-max-w-92vw" tabindex="-1">
     <h3 id="modal-title">Nouveau client</h3>
     <div id="modal-error" role="alert" aria-live="assertive"></div>
     <form id="client-form">
@@ -70,7 +70,7 @@
       <div class="field"><label for="email">Email</label><input type="email" id="email" /></div>
       <div class="field"><label for="adresse">Adresse</label><input type="text" id="adresse" /></div>
       <div class="field"><label for="notes">Notes</label><textarea id="notes"></textarea></div>
-      <div class="workspace-modal-actions" style="display:flex; gap:10px; justify-content:flex-end;">
+      <div class="workspace-modal-actions u-d-flex u-gap-10 u-justify-end">
         <button type="button" class="btn btn-outline" data-modal-close data-sf-click="closeModal">Annuler</button>
         <button type="submit" class="btn btn-primary">Enregistrer</button>
       </div>

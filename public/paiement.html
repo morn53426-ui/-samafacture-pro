@@ -9,25 +9,12 @@
 <script src="js/ui-actions.js"></script>
 <link rel="stylesheet" href="css/style.css" />
 <link rel="icon" type="image/png" href="images/icon-192.png" />
-<style>
-body{min-height:100vh;background:var(--cream);display:grid;place-items:center;padding:24px}
-.payment-public{width:min(100%,560px);background:var(--paper);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow-xl);padding:clamp(24px,5vw,44px);position:relative;overflow:hidden}
-.payment-public:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--emerald),var(--gold))}
-.payment-brand{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:700;color:var(--navy-900)}
-.payment-brand img{width:38px;height:38px;border-radius:10px}
-.payment-amount{margin:24px 0;padding:22px;border-radius:18px;background:var(--emerald-light);text-align:center}
-.payment-amount small{display:block;color:var(--ink-soft);font-weight:600}
-.payment-amount strong{display:block;color:var(--emerald-text);font:800 clamp(2rem,8vw,3rem) var(--font-display);margin-top:6px}
-.payment-info{display:grid;gap:12px;margin:20px 0}
-.payment-info div{display:flex;justify-content:space-between;gap:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
-.payment-info span{color:var(--ink-soft)}
-.payment-note{background:var(--gold-light);padding:14px;border-radius:12px;color:var(--ink);font-size:.88rem}
-</style>
+<link rel="stylesheet" href="css/paiement.css" />
 </head>
 <body>
 <main class="payment-public">
   <div class="payment-brand"><img src="images/icon-192.png" alt="" /> Sunupilot</div>
-  <div id="payment-content" style="padding-top:26px;text-align:center;color:var(--ink-soft)">Chargement de la demande…</div>
+  <div id="payment-content" class="u-pt-26 u-text-center u-color-ink-soft">Chargement de la demande…</div>
 </main>
 <script src="js/api.js"></script>
 <script src="js/pages/paiement.js"></script>

@@ -29,7 +29,7 @@ describe('Actions de création et navigation de retour sur mobile', () => {
         'Le libellé de création doit rester explicite.');
       assert.match(html, /aria-haspopup="dialog" aria-controls="modal"/,
         'L’action doit annoncer la fenêtre qu’elle ouvre.');
-      assert.match(html, /id="modal" class="workspace-create-modal" data-workspace-modal/,
+      assert.match(html, /id="modal" class="workspace-create-modal[^"]*" data-workspace-modal/,
         'La modale doit utiliser le comportement mobile commun.');
       assert.match(html, /data-modal-close/,
         'Un bouton d’annulation/fermeture doit rester disponible.');

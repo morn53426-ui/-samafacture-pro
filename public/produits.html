@@ -33,7 +33,7 @@
       <button type="button" class="btn btn-primary" data-sf-click="openModal" aria-haspopup="dialog" aria-controls="modal"><i class="ic" data-icon="plus" aria-hidden="true"></i> Nouvelle fiche du catalogue</button>
     </div>
 
-    <div class="card workspace-data-card" style="padding:0;">
+    <div class="card workspace-data-card u-p-0">
       <div class="workspace-data-heading">
         <div><h2>Catalogue produits & services</h2><p>Tarifs, références et fiscalité ; stock pour les biens physiques</p></div>
         <span class="workspace-data-type"><i class="ic" data-icon="file-stack"></i> Données du compte</span>
@@ -41,10 +41,10 @@
       <table class="table-stack products-table">
         <thead><tr><th>Nom</th><th>Type</th><th>Référence</th><th>Prix HT</th><th>Prix d'achat</th><th>TVA</th><th>Stock</th><th></th></tr></thead>
         <tbody id="produits-body">
-          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
-          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
-          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
-          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar" style="width:100%;"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar u-w-full"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar u-w-full"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar u-w-full"></div></td></tr>
+          <tr class="row-skeleton"><td colspan="8"><div class="skeleton-bar u-w-full"></div></td></tr>
         </tbody>
       </table>
     </div>
@@ -52,8 +52,8 @@
   </main>
 </div>
 
-<div id="modal" class="workspace-create-modal" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="modal-title" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
-  <div class="card workspace-modal-panel" tabindex="-1" style="width:440px; max-width:92vw;">
+<div id="modal" class="workspace-create-modal app-modal-overlay" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="modal-title">
+  <div class="card workspace-modal-panel u-w-440 u-max-w-92vw" tabindex="-1">
     <h3 id="modal-title">Nouveau produit</h3>
     <div id="modal-error" role="alert" aria-live="assertive"></div>
     <form id="produit-form">
@@ -69,9 +69,9 @@
       </div>
       <div class="field"><label for="nom">Nom *</label><input type="text" id="nom" required /></div>
       <div class="field"><label for="reference">Référence</label><input type="text" id="reference" /></div>
-      <div class="workspace-modal-fields" style="display:flex; gap:12px;">
-        <div class="field" style="flex:1;"><label for="prix_ht">Prix de vente HT (<span id="currency-prix-ht">FCFA</span>) *</label><input type="number" id="prix_ht" min="0" step="1" required /></div>
-        <div class="field" style="flex:1;"><label for="tva">TVA (%)</label><input type="number" id="tva" min="0" max="100" step="1" value="0" /></div>
+      <div class="workspace-modal-fields u-d-flex u-gap-12">
+        <div class="field u-flex-1"><label for="prix_ht">Prix de vente HT (<span id="currency-prix-ht">FCFA</span>) *</label><input type="number" id="prix_ht" min="0" step="1" required /></div>
+        <div class="field u-flex-1"><label for="tva">TVA (%)</label><input type="number" id="tva" min="0" max="100" step="1" value="0" /></div>
       </div>
       <div class="field"><label for="prix_achat">Prix d’achat (<span id="currency-prix-achat">FCFA</span>)</label><input type="number" id="prix_achat" min="0" step="1" value="0" /><small class="helper">Utilisé pour estimer la marge. Laissez 0 si le coût est inconnu.</small></div>
       <div id="stock-fields">
@@ -80,7 +80,7 @@
       </div>
       <div class="field"><label for="categorie">Catégorie</label><input type="text" id="categorie" /></div>
       <div class="field"><label for="description">Description</label><textarea id="description"></textarea></div>
-      <div class="workspace-modal-actions" style="display:flex; gap:10px; justify-content:flex-end;">
+      <div class="workspace-modal-actions u-d-flex u-gap-10 u-justify-end">
         <button type="button" class="btn btn-outline" data-modal-close data-sf-click="closeModal">Annuler</button>
         <button type="submit" class="btn btn-primary">Enregistrer</button>
       </div>

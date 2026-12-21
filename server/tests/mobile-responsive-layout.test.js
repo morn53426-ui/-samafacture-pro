@@ -21,7 +21,7 @@ test('la recherche Clients conserve une hauteur naturelle sur mobile', () => {
 });
 
 test('les lignes de factures récurrentes utilisent un tableau identifié pour le responsive', () => {
-  assert.match(recurringHtml, /<div id="modal" class="recurrent-invoice-modal"/);
+  assert.match(recurringHtml, /<div id="modal" class="recurrent-invoice-modal[^"]*"/);
   assert.match(workspaceStyles, /body > \.recurrent-invoice-modal\s*\{[\s\S]*?z-index:\s*1300\s*!important/);
   assert.match(recurringHtml, /<table class="recurrent-lines-table">/);
   assert.match(recurringHtml, /class="recurrent-line-article"/);

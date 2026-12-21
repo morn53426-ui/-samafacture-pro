@@ -421,6 +421,8 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
 
 describe('Impression et génération PDF', () => {
   const pageSource = readPageWithScripts('facture-detail.html');
+  const detailCssSource = fs.readFileSync(path.resolve(__dirname, '../../public/css/facture-detail.css'), 'utf8');
+  const pageWithStyles = pageSource + '\n' + detailCssSource;
   const pdfSource = fs.readFileSync(path.resolve(__dirname, '../utils/pdf.js'), 'utf8');
   const visualSource = fs.readFileSync(path.resolve(__dirname, 'visual/recette-visuelle.js'), 'utf8');
   const cssSource = fs.readFileSync(path.resolve(__dirname, '../../public/css/style.css'), 'utf8');
@@ -490,8 +492,10 @@ describe('Impression et génération PDF', () => {
   });
 
   test("l'impression A4 utilise une seule marge, une taille lisible et une pagination ciblée", () => {
-    assert.match(pageSource, /@page\s*\{\s*size:\s*A4 portrait;\s*margin:\s*12mm 12mm 14mm;/);
-    assert.match(pageSource, /padding:\s*0 !important/);
+    assert.match(pageSource, /<link rel="stylesheet" id="sf-print-page-identity" href="css\/facture-detail\.css"/,
+      'facture-detail.html doit charger la feuille externe qui porte @page.');
+    assert.match(pageWithStyles, /@page\s*\{\s*size:\s*A4 portrait;\s*margin:\s*12mm 12mm 14mm;/);
+    assert.match(pageWithStyles, /padding:\s*0 !important/);
     assert.match(cssSource, /@media print[\s\S]*?\.invoice-doc[\s\S]*?font-size:\s*10pt !important/);
     assert.match(cssSource, /font-size:\s*9pt !important/);
     assert.match(cssSource, /\.invoice-doc \.sf-document-table thead\s*\{\s*display:\s*table-header-group !important;/);

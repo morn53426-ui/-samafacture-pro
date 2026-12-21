@@ -1,0 +1,4 @@
+/* Styles propres à la page public/automatisations.html
+   Externalisés du bloc <style> inline (P0-4 phase 1, CSP style-src). */
+
+.automation-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}.automation-row:last-child{border:0}.automation-actions{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:620px){.automation-row{flex-direction:column}}

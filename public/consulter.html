@@ -15,60 +15,19 @@
 <meta name="theme-color" content="#29265E" />
 <link rel="icon" type="image/png" href="images/icon-192.png" />
 <link rel="apple-touch-icon" href="images/icon-192.png" />
-<style>
-  body { background: var(--cream); position: relative; overflow-x: hidden; }
-  body::before {
-    content: '';
-    position: absolute; top: -180px; left: 50%; transform: translateX(-50%);
-    width: 520px; height: 380px;
-    background:
-      radial-gradient(circle at 30% 30%, rgba(14,169,128,0.14), transparent 60%),
-      radial-gradient(circle at 75% 20%, rgba(221,165,63,0.12), transparent 55%);
-    filter: blur(10px);
-    pointer-events: none;
-  }
-  .wrap { max-width: 800px; margin: 30px auto; padding: 0 16px; position: relative; }
-  .toolbar {
-    display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:16px;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    padding: 10px 16px;
-  }
-  .invoice-doc, .invoice-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  /* Additif uniquement (nouvelle classe) : ne touche pas .invoice-doc, réutilisée telle
-     quelle par les modèles internes de facture-detail.html — cette page publique a son
-     propre habillage, sans modifier ce qui est partagé. */
-  .invoice-doc--public {
-    position: relative;
-    overflow: hidden;
-  }
-  .invoice-doc--public::before {
-    content: '';
-    position: absolute; top: 0; left: 0; right: 0; height: 3px;
-    background: linear-gradient(90deg, var(--emerald), var(--gold));
-  }
-  @media print {
-    html, body { background: #fff !important; }
-    body::before { display: none; }
-    .toolbar { display: none; }
-    .wrap { margin: 0; max-width: none; }
-    .invoice-doc { border: none; }
-    .invoice-doc--public::before { display: none; }
-  }
-</style>
+<link rel="stylesheet" href="css/consulter.css" />
 </head>
 <body>
   <div class="wrap">
     <div class="toolbar">
-      <div style="display:flex; align-items:center; gap:10px;">
-        <img src="images/icon-192.png" alt="Sunupilot" style="width:30px; height:30px; border-radius:8px; box-shadow:var(--shadow-sm);" />
-        <span style="font-family:var(--font-display); font-weight:700; color:var(--navy-950);">Sunupilot</span>
+      <div class="u-d-flex u-items-center u-gap-10">
+        <img src="images/icon-192.png" alt="Sunupilot" class="u-w-30 u-h-30 u-rounded-8 u-shadow-sm" />
+        <span class="u-font-display u-fw-700 u-color-navy-950">Sunupilot</span>
       </div>
       <button class="btn btn-primary" data-sf-click="imprimer"><i class="ic" data-icon="printer"></i> Imprimer / Enregistrer en PDF</button>
     </div>
     <div class="invoice-doc invoice-doc--public" id="doc">
-      <div id="loading" style="text-align:center; padding:60px 20px; color:var(--ink-soft);">Chargement du document…</div>
+      <div id="loading" class="u-text-center u-p-60-20 u-color-ink-soft">Chargement du document…</div>
     </div>
   </div>
 

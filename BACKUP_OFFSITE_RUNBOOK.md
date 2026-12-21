@@ -140,6 +140,32 @@ La restauration refuse une base cible non vide sans `RESTORE_ALLOW_NON_EMPTY=tru
 
 Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO).
 
+## 5 bis. Rotation de la clé de chiffrement des sauvegardes (P1-9)
+
+**Deux formats d'archive.**
+- `SFBK1` (historique) : chiffré avec `BACKUP_ENCRYPTION_KEY`, **sans identifiant de clé**. Écrit tant que `BACKUP_ENCRYPTION_KEYRING` n'est pas défini ; le comportement existant est inchangé.
+- `SFBK2` : l'en-tête contient l'identifiant de la clé, authentifié par GCM (le modifier invalide l'archive). Écrit dès que `BACKUP_ENCRYPTION_KEYRING` est défini.
+
+**Trousseau.** `BACKUP_ENCRYPTION_KEYRING` est un objet JSON : `{"current":"2026-12","keys":{"2026-12":"<64 hex>","2026-06":"<64 hex>","legacy":"<64 hex>"}}`. Les identifiants font 1 à 32 caractères parmi `A-Z a-z 0-9 . _ -`. `current` désigne la clé d'écriture ; les autres servent uniquement à la lecture. La clé nommée `legacy` relit les archives `SFBK1` une fois `BACKUP_ENCRYPTION_KEY` retirée de la configuration. En production, la validation de démarrage refuse un trousseau invalide.
+
+**Ce que le code ne fait pas.** Pas de rechiffrement automatique des archives anciennes, pas de gestion du coffre de secrets, pas d'alerte sur une clé manquante avant une restauration. Une archive dont la clé est perdue est définitivement irrécupérable.
+
+Procédure (en préproduction d'abord, jamais directement en production) :
+
+1. **Inventaire.** Notez la date de début d'usage de la clé actuelle et la date de l'archive la plus ancienne encore conservée (locale et distante, rétention comprise).
+2. **Preuve avant rotation.** Restaurez l'archive la plus récente dans une base de test vide avec la configuration actuelle (section 5). Ne continuez pas si cette restauration échoue.
+3. **Mise en coffre.** Copiez la clé actuelle dans un coffre de secrets **hors du VPS et hors dépôt**, avec une étiquette : date de début, date de fin d'usage, plage d'archives concernées.
+4. **Nouvelle clé.** Générez-la avec `openssl rand -hex 32` et enregistrez-la dans le même coffre.
+5. **Trousseau.** Première rotation depuis une configuration à clé unique : définissez `BACKUP_ENCRYPTION_KEYRING` avec la nouvelle clé comme `current` **et l'ancienne clé sous l'identifiant `legacy`**, puis retirez `BACKUP_ENCRYPTION_KEY` (ou laissez-la : elle reste prioritaire pour relire `SFBK1`). Rotations suivantes : ajoutez la nouvelle clé, changez `current`, **conservez** les précédentes. Redémarrez le service.
+6. **Preuve après rotation.** Déclenchez une sauvegarde : le journal indique `(clé <id>)`. Restaurez-la dans une base de test. Restaurez aussi une archive antérieure à la rotation et archivez les deux rapports.
+7. **Fin de vie d'une clé.** Elle n'est retirée du trousseau et du coffre qu'après expiration de la dernière archive qu'elle protège (rétention locale et distante), avec une trace écrite de la décision. Toute suppression d'archive ou de clé exige une autorisation explicite. Une archive dont la clé a été retirée échoue avec un message « Clé de sauvegarde « <id> » introuvable ».
+
+**Retour arrière.** Un code antérieur à ce trousseau ne sait pas lire les archives `SFBK2` : avant tout retour arrière, restaurez ou conservez les archives `SFBK1` et ne supprimez aucune archive `SFBK2`. Pour rester en `SFBK1`, ne définissez pas `BACKUP_ENCRYPTION_KEYRING`.
+
+**Compromission d'une clé.** Générez une nouvelle clé sans attendre, mais sachez que les archives déjà copiées restent lisibles par quiconque détient l'ancienne clé. Ne supprimez ni archive ni clé sans décision écrite : évaluez d'abord l'impact (RPO, obligations de conservation) avec le responsable des données.
+
+**Limites.** La preuve de restauration à froid depuis un bucket réel n'a pas été exécutée dans cet environnement ; voir P0-3 et l'issue #469.
+
 ## 6. Critère de sortie
 
 La sauvegarde hors serveur n'est considérée active que lorsque :

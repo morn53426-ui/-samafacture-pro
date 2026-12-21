@@ -8,7 +8,7 @@
 </head><body>
 <a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a><div class="app-shell"><div id="sidebar-root"></div><main class="main-content workspace-page page-internationalisation" id="main-content" tabindex="-1">
 <div class="page-header"><div><div class="pro-eyebrow">PARAMÈTRES DE L’ENTREPRISE</div><h1>Internationalisation</h1><p>Définissez le pays, la langue, la devise, le fuseau horaire et les formats utilisés dans l’application.</p></div></div>
-<section class="card" style="max-width:880px">
+<section class="card u-max-w-880">
   <div class="grid grid-2">
     <div class="field"><label for="pays_code">Pays de l’entreprise</label><select id="pays_code"></select></div>
     <div class="field"><label for="langue">Langue préférée (assistant et formats)</label><select id="langue"><option value="fr">Français</option><option value="en">English</option></select></div>
@@ -17,11 +17,11 @@
     <div class="field"><label for="format_date">Format de date</label><select id="format_date"></select></div>
     <div class="field"><label for="regime_fiscal">Régime fiscal (paramètre indicatif)</label><select id="regime_fiscal"></select></div>
   </div>
-  <div class="pro-note" style="margin:18px 0">La devise est verrouillée après l’enregistrement d’un document, d’un produit tarifé, d’un modèle récurrent ou d’un mouvement financier afin d’éviter de mélanger des montants non convertis. Les anciens documents conservent leur devise d’origine. Le changement de devise nécessite un processus de migration comptable. Les paramètres fiscaux ne calculent ni ne certifient les taxes : les règles locales doivent être configurées et validées par un professionnel habilité.</div>
-  <div style="display:flex;justify-content:flex-end"><button id="save-localization" class="btn btn-primary" type="button">Enregistrer les paramètres</button></div>
-  <div id="localization-status" aria-live="polite" class="pro-list" style="margin-top:14px"></div>
+  <div class="pro-note u-my-18">La devise est verrouillée après l’enregistrement d’un document, d’un produit tarifé, d’un modèle récurrent ou d’un mouvement financier afin d’éviter de mélanger des montants non convertis. Les anciens documents conservent leur devise d’origine. Le changement de devise nécessite un processus de migration comptable. Les paramètres fiscaux ne calculent ni ne certifient les taxes : les règles locales doivent être configurées et validées par un professionnel habilité.</div>
+  <div class="u-d-flex u-justify-end"><button id="save-localization" class="btn btn-primary" type="button">Enregistrer les paramètres</button></div>
+  <div id="localization-status" aria-live="polite" class="pro-list u-mt-14"></div>
 </section>
-<section class="card" style="max-width:880px;margin-top:18px">
+<section class="card u-max-w-880 u-mt-18">
   <h2>Formats appliqués dans l’application</h2>
   <div class="grid grid-2"><div><span class="pro-muted">Exemple de date</span><strong id="sample-date">—</strong></div><div><span class="pro-muted">Exemple de montant</span><strong id="sample-money">—</strong></div></div>
 </section>
