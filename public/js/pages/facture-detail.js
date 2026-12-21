@@ -6,6 +6,55 @@
     return partagerDocumentWhatsApp(window.__sfCurrentInvoice);
   }
 
+  // Découpe une suite de règles CSS de premier niveau (ex. @page { ... } @page:first { ... })
+  // en conservant les chaînes CSS et leurs échappements.
+  function decouperReglesCss(css) {
+    const regles = [];
+    let debut = 0;
+    let profondeur = 0;
+    let guillemet = null;
+    let echappe = false;
+    for (let i = 0; i < css.length; i += 1) {
+      const caractere = css[i];
+      if (echappe) { echappe = false; continue; }
+      if (guillemet) {
+        if (caractere === '\\') echappe = true;
+        else if (caractere === guillemet) guillemet = null;
+        continue;
+      }
+      if (caractere === '"' || caractere === "'") { guillemet = caractere; continue; }
+      if (caractere === '{') profondeur += 1;
+      else if (caractere === '}') {
+        profondeur -= 1;
+        if (profondeur === 0) {
+          const regle = css.slice(debut, i + 1).trim();
+          if (regle) regles.push(regle);
+          debut = i + 1;
+        }
+      }
+    }
+    return regles;
+  }
+
+  // Les marges @page sont propres à l'entreprise et au document : leurs règles sont insérées
+  // via CSSOM dans la feuille externe (css/facture-detail.css), sans bloc <style> injecté,
+  // pour rester compatibles avec une CSP style-src sans 'unsafe-inline'.
+  function appliquerIdentiteImpression(css) {
+    const link = document.getElementById('sf-print-page-identity');
+    const sheet = link && link.sheet;
+    if (!sheet) {
+      console.warn('Feuille de style d’impression introuvable : identité de page non répétée.');
+      return;
+    }
+    for (const regle of decouperReglesCss(css)) {
+      try {
+        sheet.insertRule(regle, sheet.cssRules.length);
+      } catch (err) {
+        console.warn('Règle d’impression ignorée : ' + err.message);
+      }
+    }
+  }
+
   // L'impression doit conserver la palette papier du modèle choisi, indépendamment du thème
   // de l'application. Le thème utilisateur est restauré lorsque l'aperçu d'impression se ferme.
   let themeAvantImpression = null;
@@ -80,14 +129,8 @@
     const template = user.facture_template || 'classique';
 
     // Les zones de marge @page sont rendues par Chromium sur chaque feuille imprimée.
-    // Elles sont injectées après le chargement des données, sans modifier l'aperçu écran.
-    let printIdentityStyle = document.getElementById('sf-print-page-identity');
-    if (!printIdentityStyle) {
-      printIdentityStyle = document.createElement('style');
-      printIdentityStyle.id = 'sf-print-page-identity';
-      document.head.appendChild(printIdentityStyle);
-    }
-    printIdentityStyle.textContent = templates.printPageIdentityCss({ user, facture, isDevis });
+    // Elles sont appliquées après le chargement des données, sans modifier l'aperçu écran.
+    appliquerIdentiteImpression(templates.printPageIdentityCss({ user, facture, isDevis }));
 
     document.getElementById('doc').innerHTML = templates.renderInvoiceHtml({
       user, facture, lignes, isDevis, qrCode: qr_code, template,

@@ -1,0 +1,10 @@
+/* Styles propres à la page public/crm.html
+   Externalisés du bloc <style> inline (P0-4 phase 1, CSP style-src). */
+
+.crm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,.72fr);gap:18px}
+.crm-stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.crm-task{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
+.crm-task:last-child{border-bottom:0}.crm-task small{display:block;color:var(--ink-soft);margin-top:4px}
+.portal-link-box{padding:12px;background:var(--cream);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+@media(max-width:850px){.crm-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.crm-stat{grid-template-columns:1fr}}

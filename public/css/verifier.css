@@ -1,0 +1,10 @@
+/* Styles propres à la page public/verifier.html
+   Externalisés du bloc <style> inline (P0-4 phase 1, CSP style-src). */
+
+  /* Le sélecteur de thème reste hors de la carte de vérification, même sur mobile. */
+  .theme-toggle-flottant {
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
+    bottom: auto;
+    left: auto;
+  }
