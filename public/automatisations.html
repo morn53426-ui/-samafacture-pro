@@ -9,8 +9,8 @@
 </head><body>
 <a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a><div class="app-shell"><div id="sidebar-root"></div><main class="main-content workspace-page page-automatisations" id="main-content" tabindex="-1">
 <div class="page-header"><div><div class="pro-eyebrow">RÈGLES MÉTIER AUTOMATIQUES</div><h1>Automatisations</h1><p>Programmez des relances de factures, des rappels de devis et des alertes internes de stock.</p></div><button id="refresh" class="btn btn-outline">Actualiser</button></div><section id="automation-access-denied" class="card" role="alert" hidden><h2>Accès restreint</h2><p>Votre rôle ne dispose pas de la permission de consultation des automatisations.</p></section>
-<section id="automation-create-section" class="card" style="max-width:850px;margin-bottom:18px">
-<h2 style="margin-top:0">Créer une automatisation</h2>
+<section id="automation-create-section" class="card u-max-w-850 u-mb-18">
+<h2 class="u-mt-0">Créer une automatisation</h2>
 <form id="automation-form">
 <div class="grid grid-2">
   <div class="field"><label for="type">Scénario</label><select id="type"><option value="relance_impayes_email">Relancer les factures impayées par email</option><option value="relance_devis_email">Rappeler les devis proches de l’expiration</option><option value="alerte_stock_email">Alerter l’entreprise sur les stocks faibles</option></select></div>
@@ -28,12 +28,12 @@
 <button class="btn btn-primary" type="submit">Créer la règle</button>
 </form>
 </section>
-<section id="automation-list-section" class="card" style="max-width:850px" hidden>
-<div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Mes automatisations</h2><p>Le moteur vérifie les règles environ toutes les heures.</p></div></div>
+<section id="automation-list-section" class="card u-max-w-850" hidden>
+<div class="page-header u-mb-12"><div><h2 class="u-m-0">Mes automatisations</h2><p>Le moteur vérifie les règles environ toutes les heures.</p></div></div>
 <div id="automation-list"><p class="pro-muted">Chargement…</p></div>
 </section>
-<section class="card" style="max-width:850px;margin-top:18px">
-<h3 style="margin-top:0">Conditions et limites</h3>
+<section class="card u-max-w-850 u-mt-18">
+<h3 class="u-mt-0">Conditions et limites</h3>
 <ul>
 <li>Les emails nécessitent la configuration SMTP du serveur.</li>
 <li>Les rappels de devis ne ciblent que les devis non décidés dont l’échéance approche.</li>

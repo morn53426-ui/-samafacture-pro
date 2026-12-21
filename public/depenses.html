@@ -30,7 +30,7 @@
       <button class="btn btn-primary" data-sf-click="openModal"><i class="ic" data-icon="plus"></i> Nouvelle dépense</button>
     </div>
 
-    <div class="card workspace-data-card" style="padding:0;">
+    <div class="card workspace-data-card u-p-0">
       <div class="workspace-data-heading">
         <div><h2>Journal des dépenses</h2><p>Retrouvez les charges enregistrées et leurs justificatifs</p></div>
         <span class="workspace-data-type"><i class="ic" data-icon="file-stack"></i> Données du compte</span>
@@ -43,21 +43,21 @@
   </main>
 </div>
 
-<div id="modal" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
-  <div class="card" style="width:420px; max-width:92vw;">
+<div id="modal" class="app-modal-overlay">
+  <div class="card u-w-420 u-max-w-92vw">
     <h3 id="modal-title">Nouvelle dépense</h3>
     <div id="modal-error"></div>
     <form id="depense-form">
       <input type="hidden" id="depense-id" />
       <div class="field"><label>Libellé *</label><input type="text" id="libelle" required placeholder="Achat de fournitures" /></div>
-      <div style="display:flex; gap:12px;">
-        <div class="field" style="flex:1;"><label>Montant *</label><input type="number" id="montant" min="0" step="1" required /></div>
-        <div class="field" style="flex:1;"><label>Date *</label><input type="date" id="date_depense" required /></div>
+      <div class="u-d-flex u-gap-12">
+        <div class="field u-flex-1"><label>Montant *</label><input type="number" id="montant" min="0" step="1" required /></div>
+        <div class="field u-flex-1"><label>Date *</label><input type="date" id="date_depense" required /></div>
       </div>
       <div class="field"><label>Catégorie</label><input type="text" id="categorie" placeholder="Loyer, Transport, Stock..." /></div>
       <div class="field"><label>Mode de règlement *</label><select id="mode_reglement" required><option value="caisse">Caisse (571)</option><option value="banque">Banque (521)</option></select><small>Choisissez le compte qui a réellement réglé la dépense.</small></div>
       <div class="field"><label>Notes</label><textarea id="notes"></textarea></div>
-      <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <div class="u-d-flex u-gap-10 u-justify-end">
         <button type="button" class="btn btn-outline" data-sf-click="closeModal">Annuler</button>
         <button type="submit" class="btn btn-primary">Enregistrer</button>
       </div>

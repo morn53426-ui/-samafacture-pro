@@ -116,6 +116,21 @@ Le P0-3 reste **ouvert** : le code de réplication distante et sa vérification 
 - **Vérifications exécutées :** tests ciblés d'authentification/cookie/email : 37 réussis, 0 échec ; tests UI de confirmation email : 2 réussis, 0 échec. La suite complète séquentielle est en cours ; aucun résultat global n'est revendiqué ici.
 - **Limites d'environnement :** SMTP et clés de prestataires non configurés ; Redis n'écoute pas sur `localhost:6379` ; Docker daemon indisponible. Aucune sauvegarde distante ou recette matérielle n'a été exécutée.
 
+## État de revue technique — 21 décembre 2026
+
+**Branche :** `audit-technique-20261221` (créée depuis l'état de travail courant).
+**Preuve principale :** `docs/RAPPORT_AUDIT_TECHNIQUE.md`.
+
+- **P0-1 (sauvegardes) :** code de réplication distante et vérification SHA-256 en place et testés en local (13 réussis, 0 échec, 5 ignorés sur les 4 fichiers de sauvegarde) ; bucket réel, restauration distante réelle et supervision d exploitation non établis — le risque reste partiellement ouvert.
+- **P0-2 (avoir / solde) :** point documenté comme décision métier (`docs/VALIDATION_PAIEMENTS.md` §4) ; non déduit automatiquement du solde — décision à valider par un expert-comptable.
+- **P0-3 (juridique) :** marqueurs `[À FOURNIR]` conservés volontairement dans `public/confidentialite.html` et `public/conditions.html` ; validation juridique humaine requise.
+- **P0-4 (paiements) :** `/api/abonnement/payer` renvoie 503 (blocage volontaire) ; signatures Wave/PayDunya validées par tests ; aucun paiement réel.
+- **P0-4 (mobile) :** `mobile/capacitor.config.json` contient encore `https://votredomaine.com` ; le preflight `check-capacitor-config.js` échoue — vrai domaine à fournir.
+- **P1-1 (auth) :** mot de passe ≥ 8 caractères, confirmation email obligatoire, TOTP admin, anti-CSRF et révocation `token_version` en place et testés ciblés.
+- **P1-3 (attaques) :** `script-src` sans `'unsafe-inline'`, `script-src-attr 'none'` ; `style-src` conserve `'unsafe-inline'` jusqu'à la phase 5 du plan P0-4 (migration des styles JS inachevée). Tests ciblés verts (csp-no-inline-style, csp-no-inline, security-headers, pwa-assets, payments-signature).
+
+Limites de cet audit : suite complète non aboutie dans la fenêtre ; Docker daemon indisponible ; aucun sandbox prestataire ni bucket S3 réel.
+
 ## État de revue post-fusion — 21 décembre 2026
 
 **Base de travail :** fusion de la PR #466 (`main` au commit `5adfad72300b57a82ce145733b21a44724f7a1c9`) ; `main` a depuis avancé jusqu'à `92c0992` (PR #467 et #468, hors périmètre de ce relevé). Ce relevé complète celui du 20 décembre ; il ne remplace aucune preuve antérieure.

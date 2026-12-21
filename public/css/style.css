@@ -292,9 +292,9 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
      navigation devient ici une barre fixée en haut de l'écran avec z-index:110 (voir
      .sidebar ci-dessus). Sans ceci, une modale centrée verticalement dont le sommet
      s'approche du haut de l'écran se retrouve partiellement cachée derrière ce bandeau
-     (titre coupé) car son propre z-index:60 est inférieur — repérée via sa signature
-     d'overlay commune, sans toucher au balisage HTML. */
-  div[style*="z-index:60"] { z-index: 120 !important; }
+     (titre coupé) car son propre z-index:60 est inférieur — repérée via la classe
+     .app-modal-overlay commune. */
+  div.app-modal-overlay { z-index: 120 !important; }
 
   .page-header { flex-direction: column; align-items: flex-start; }
   .page-header > div:last-child, .page-header > button, .page-header > a { width: 100%; }
@@ -384,13 +384,13 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
 }
 
 /* Fenêtres modales (ex: ajout/modification client, produit, dépense…) : évite qu'une
-   modale plus haute que l'écran ne devienne inaccessible sur mobile, sans toucher au
-   balisage HTML — repérées via leur signature d'overlay commune (z-index:60). */
+   modale plus haute que l'écran ne devienne inaccessible sur mobile — repérées via
+   leur classe d'overlay commune .app-modal-overlay. */
 @media (max-width: 560px) {
-  div[style*="z-index:60"] {
+  div.app-modal-overlay {
     padding: 16px 12px !important;
   }
-  div[style*="z-index:60"] > .card {
+  div.app-modal-overlay > .card {
     width: 100% !important;
     max-height: calc(100vh - 32px);
     overflow-y: auto;
@@ -1814,11 +1814,11 @@ input:focus, select:focus, textarea:focus {
 textarea { line-height: 1.55; }
 
 /* Modales plus nettes et mieux détachées du fond. */
-[id$="modal"], div[style*="z-index:60"] {
+[id$="modal"], div.app-modal-overlay {
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
-[id$="modal"] > .card, div[style*="z-index:60"] > .card {
+[id$="modal"] > .card, div.app-modal-overlay > .card {
   border: 1px solid color-mix(in srgb, var(--line) 76%, var(--paper));
   border-radius: 18px;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.22);
@@ -2836,7 +2836,7 @@ textarea { line-height: 1.55; }
   border-color: color-mix(in srgb, var(--emerald) 20%, var(--line));
 }
 .invoice-summary-card .invoice-section-heading { margin-bottom: 18px; }
-.invoice-summary-card > div[style*="justify-content:space-between"] {
+.invoice-summary-card > div.u-justify-between {
   color: var(--ink-soft);
   font-size: 0.8rem;
 }
@@ -4701,7 +4701,7 @@ button .icon { vertical-align: -.14em; }
   }
   .workspace-filter-title { min-width: 0; }
   .workspace-search-control { min-width: 0; max-width: none; width: 100%; }
-  .workspace-filter-card > div[style*="display:flex"] { width: 100%; }
+  .workspace-filter-card > div.u-d-flex { width: 100%; }
   .workspace-filter-card .field { flex: 1 1 100%; width: 100%; }
   .workspace-filter-card .btn { width: 100%; }
   .workspace-data-heading {
@@ -9016,4 +9016,233 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
 }
 @media (prefers-reduced-motion: reduce) {
   .nav-group-chevron { transition: none; }
+}
+
+
+/* ==========================================================================
+   Utilitaires de migration P0-4 (phase 2) — ex-styles inline des pages HTML.
+   Valeurs strictement conservées depuis les anciens attributs style="".
+   Les jetons existants (couleurs, rayons, ombres, polices) sont réutilisés.
+   À privilégier pour toute nouvelle règle plutôt que réintroduire un style inline.
+
+   Le suffixe :not(#_) donne à chaque classe la spécificité d'un style inline
+   (1 identifiant + 1 classe) SANS utiliser !important : elle l'emporte donc sur
+   les sélecteurs composés existants (ex: .field label, input[type=text],
+   .workspace-create-modal .workspace-modal-panel, .lp-content .card) comme le
+   faisait l'attribut style="", mais reste perdante face aux règles !important
+   existantes, exactement comme l'attribut style="" non-important. Ne pas
+   supprimer ce suffixe sans revérifier les styles calculés (snapshot Phase 2).
+   ========================================================================== */
+.u-bg-accent-gradient:not(#_) { background: linear-gradient(90deg, var(--emerald), var(--gold)) }
+.u-bg-cream:not(#_) { background: var(--cream) }
+.u-bg-emerald:not(#_) { background: var(--emerald) }
+.u-bg-gold-light:not(#_) { background: var(--gold-light) }
+.u-bg-line:not(#_) { background: var(--line) }
+.u-bg-paper:not(#_) { background: var(--paper) }
+.u-border-b-line:not(#_) { border-bottom: 1px solid var(--line) }
+.u-border-clay:not(#_) { border-color: var(--clay) }
+.u-border-gold:not(#_) { border-color: var(--gold) }
+.u-border-none:not(#_) { border: none }
+.u-break-all:not(#_) { word-break: break-all }
+.u-color-clay:not(#_) { color: var(--clay) }
+.u-color-clay-text:not(#_) { color: var(--clay-text) }
+.u-color-emerald:not(#_) { color: var(--emerald) }
+.u-color-gold:not(#_) { color: var(--gold) }
+.u-color-gold-text:not(#_) { color: var(--gold-text) }
+.u-color-ink-soft:not(#_) { color: var(--ink-soft) }
+.u-color-muted:not(#_) { color: var(--muted) }
+.u-color-navy-950:not(#_) { color: var(--navy-950) }
+.u-color-white:not(#_) { color: #fff }
+.u-d-block:not(#_) { display: block }
+.u-d-flex:not(#_) { display: flex }
+.u-d-inline-flex:not(#_) { display: inline-flex }
+.u-d-none:not(#_) { display: none }
+.u-flex-1:not(#_) { flex: 1 }
+.u-flex-col:not(#_) { flex-direction: column }
+.u-flex-shrink-0:not(#_) { flex-shrink: 0 }
+.u-flex-wrap:not(#_) { flex-wrap: wrap }
+.u-flip-x:not(#_) { transform: scaleX(-1) }
+.u-font-display:not(#_) { font-family: var(--font-display) }
+.u-fs-110:not(#_) { font-size: 1.1rem }
+.u-fs-115:not(#_) { font-size: 1.15rem }
+.u-fs-70:not(#_) { font-size: 0.7rem }
+.u-fs-78:not(#_) { font-size: 0.78rem }
+.u-fs-80:not(#_) { font-size: 0.8rem }
+.u-fs-82:not(#_) { font-size: 0.82rem }
+.u-fs-85:not(#_) { font-size: 0.85rem }
+.u-fs-88:not(#_) { font-size: 0.88rem }
+.u-fw-500:not(#_) { font-weight: 500 }
+.u-fw-600:not(#_) { font-weight: 600 }
+.u-fw-700:not(#_) { font-weight: 700 }
+.u-gap-10:not(#_) { gap: 10px }
+.u-gap-12:not(#_) { gap: 12px }
+.u-gap-14:not(#_) { gap: 14px }
+.u-gap-18:not(#_) { gap: 18px }
+.u-gap-4:not(#_) { gap: 4px }
+.u-gap-6:not(#_) { gap: 6px }
+.u-gap-8:not(#_) { gap: 8px }
+.u-grid-2:not(#_) { grid-template-columns: 1fr 1fr }
+.u-grid-auto-220:not(#_) { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)) }
+.u-h-10:not(#_) { height: 10px }
+.u-h-28:not(#_) { height:28px }
+.u-h-3:not(#_) { height: 3px }
+.u-h-30:not(#_) { height:30px }
+.u-h-36:not(#_) { height:36px }
+.u-h-38:not(#_) { height:38px }
+.u-h-full:not(#_) { height: 100% }
+.u-items-center:not(#_) { align-items: center }
+.u-items-end:not(#_) { align-items: flex-end }
+.u-items-start:not(#_) { align-items: flex-start }
+.u-justify-between:not(#_) { justify-content: space-between }
+.u-justify-center:not(#_) { justify-content: center }
+.u-justify-end:not(#_) { justify-content: flex-end }
+.u-lh-15:not(#_) { line-height: 1.5 }
+.u-lh-155:not(#_) { line-height: 1.55 }
+.u-m-0:not(#_) { margin: 0 }
+.u-m-0-0-0-6:not(#_) { margin: 0 0 0 6px }
+.u-m-10-0-0:not(#_) { margin: 10px 0 0 }
+.u-m-6-0-0:not(#_) { margin: 6px 0 0 }
+.u-m-neg8-0-20:not(#_) { margin: -8px 0 20px }
+.u-max-h-92vh:not(#_) { max-height: 92vh }
+.u-max-w-420:not(#_) { max-width: 420px }
+.u-max-w-460:not(#_) { max-width: 460px }
+.u-max-w-560:not(#_) { max-width: 560px }
+.u-max-w-640:not(#_) { max-width: 640px }
+.u-max-w-850:not(#_) { max-width: 850px }
+.u-max-w-880:not(#_) { max-width: 880px }
+.u-max-w-92vw:not(#_) { max-width: 92vw }
+.u-max-w-95vw:not(#_) { max-width: 95vw }
+.u-max-w-none:not(#_) { max-width: none }
+.u-mb-0:not(#_) { margin-bottom: 0 }
+.u-mb-12:not(#_) { margin-bottom: 12px }
+.u-mb-16:not(#_) { margin-bottom: 16px }
+.u-mb-18:not(#_) { margin-bottom: 18px }
+.u-mb-20:not(#_) { margin-bottom: 20px }
+.u-mb-22:not(#_) { margin-bottom: 22px }
+.u-mb-24:not(#_) { margin-bottom: 24px }
+.u-mb-26:not(#_) { margin-bottom: 26px }
+.u-mb-28:not(#_) { margin-bottom: 28px }
+.u-mb-6:not(#_) { margin-bottom: 6px }
+.u-mb-8:not(#_) { margin-bottom: 8px }
+.u-min-h-100vh:not(#_) { min-height: 100vh }
+.u-min-w-480:not(#_) { min-width: 480px }
+.u-min-w-620:not(#_) { min-width: 620px }
+.u-min-w-650:not(#_) { min-width:650px }
+.u-min-w-680:not(#_) { min-width:680px }
+.u-min-w-730:not(#_) { min-width: 730px }
+.u-ml-6:not(#_) { margin-left: 6px }
+.u-mt-0:not(#_) { margin-top: 0 }
+.u-mt-10:not(#_) { margin-top: 10px }
+.u-mt-12:not(#_) { margin-top: 12px }
+.u-mt-14:not(#_) { margin-top: 14px }
+.u-mt-16:not(#_) { margin-top: 16px }
+.u-mt-18:not(#_) { margin-top: 18px }
+.u-mt-20:not(#_) { margin-top: 20px }
+.u-mt-22:not(#_) { margin-top: 22px }
+.u-mt-28:not(#_) { margin-top: 28px }
+.u-mt-6:not(#_) { margin-top: 6px }
+.u-mt-8:not(#_) { margin-top: 8px }
+.u-my-12vh:not(#_) { margin: 12vh auto }
+.u-my-16:not(#_) { margin: 16px 0 }
+.u-my-18:not(#_) { margin: 18px 0 }
+.u-my-20:not(#_) { margin: 20px 0 }
+.u-my-8vh:not(#_) { margin: 8vh auto }
+.u-outline-none:not(#_) { outline: none }
+.u-overflow-auto:not(#_) { overflow: auto }
+.u-overflow-hidden:not(#_) { overflow: hidden }
+.u-overflow-x-auto:not(#_) { overflow-x: auto }
+.u-overflow-x-hidden:not(#_) { overflow-x: hidden }
+.u-p-0:not(#_) { padding: 0 }
+.u-p-0-16:not(#_) { padding: 0 16px }
+.u-p-12:not(#_) { padding: 12px }
+.u-p-12-22:not(#_) { padding: 12px 22px }
+.u-p-14-18:not(#_) { padding: 14px 18px }
+.u-p-20:not(#_) { padding: 20px }
+.u-p-24:not(#_) { padding: 24px }
+.u-p-28:not(#_) { padding: 28px }
+.u-p-60-20:not(#_) { padding: 60px 20px }
+.u-pt-26:not(#_) { padding-top: 26px }
+.u-py-14:not(#_) { padding: 14px 0 }
+.u-py-8:not(#_) { padding: 8px 0 }
+.u-relative:not(#_) { position: relative }
+.u-rounded-0:not(#_) { border-radius: 0 }
+.u-rounded-10:not(#_) { border-radius: 10px }
+.u-rounded-7:not(#_) { border-radius: 7px }
+.u-rounded-8:not(#_) { border-radius: 8px }
+.u-rounded-9:not(#_) { border-radius: 9px }
+.u-rounded-base:not(#_) { border-radius: var(--radius) }
+.u-self-end:not(#_) { align-self: end }
+.u-self-start:not(#_) { align-self: start }
+.u-shadow-none:not(#_) { box-shadow: none }
+.u-shadow-sm:not(#_) { box-shadow: var(--shadow-sm) }
+.u-shadow-xl:not(#_) { box-shadow: var(--shadow-xl) }
+.u-text-center:not(#_) { text-align: center }
+.u-transition-width:not(#_) { transition: width 0.3s }
+.u-valign-middle:not(#_) { vertical-align: middle }
+.u-valign-neg015em:not(#_) { vertical-align: -0.15em }
+.u-w-0:not(#_) { width: 0% }
+.u-w-100:not(#_) { width: 100px }
+.u-w-120:not(#_) { width: 120px }
+.u-w-28:not(#_) { width:28px }
+.u-w-30:not(#_) { width:30px }
+.u-w-36:not(#_) { width:36px }
+.u-w-38:not(#_) { width:38px }
+.u-w-380:not(#_) { width: 380px }
+.u-w-400:not(#_) { width: 400px }
+.u-w-420:not(#_) { width: 420px }
+.u-w-440:not(#_) { width: 440px }
+.u-w-640:not(#_) { width: 640px }
+.u-w-80:not(#_) { width: 80px }
+.u-w-full:not(#_) { width: 100% }
+.app-modal-overlay:not(#_) {
+  display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15,27,51,0.5);
+    z-index: 60;
+    align-items: center;
+    justify-content: center;
+}
+.app-modal-overlay--scroll:not(#_) {
+  overflow-y: auto;
+    padding: 30px 12px;
+}
+.verifier-backdrop-glow:not(#_) {
+  position: absolute;
+    top: -180px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, 100vw);
+    height: 380px;
+    background: radial-gradient(circle at 30% 30%, rgba(10,122,69,0.16), transparent 60%), radial-gradient(circle at 75% 20%, rgba(41,38,94,0.14), transparent 55%);
+    filter: blur(10px);
+    pointer-events: none;
+}
+.lp-footer-logo-img:not(#_) {
+  width: 36px;
+    height: 36px;
+    padding: 3px;
+    object-fit: contain;
+    border-radius: 11px;
+    background: #fff;
+    border: 1px solid #E2D6C3;
+    box-shadow: 0 4px 12px rgba(0,0,0,.18);
+}
+.signature-preview-box:not(#_) {
+  width: 140px;
+    height: 72px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--cream);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.terms-checkbox:not(#_) {
+  width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    margin-top: 3px;
 }

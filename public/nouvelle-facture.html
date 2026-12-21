@@ -36,7 +36,7 @@
     <div class="grid grid-2 invoice-builder-grid">
       <div class="card invoice-editor-card">
         <div class="invoice-section-heading"><span class="ic"><i class="ic" data-icon="building"></i></span><div><h3>Informations générales</h3><p>Les informations principales de votre document.</p></div></div>
-        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px;">
+        <div class="grid u-grid-auto-220 u-gap-14">
           <div class="field">
             <label for="client_id">Client *</label>
             <select id="client_id" required></select>
@@ -73,7 +73,7 @@
             <input type="date" id="date_validite" />
           </div>
         </div>
-        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-top:12px;">
+        <div class="grid u-grid-auto-220 u-gap-14 u-mt-12">
           <div class="field"><label for="objet">Objet / prestation</label><input type="text" id="objet" maxlength="190" placeholder="Ex. Fourniture de matériel informatique" /></div>
           <div class="field"><label for="reference_externe">Référence client / bon de commande</label><input type="text" id="reference_externe" maxlength="100" placeholder="Ex. BC-2026-014" /></div>
         </div>
@@ -86,35 +86,35 @@
             <tbody id="lignes-body"></tbody>
           </table>
         </div>
-        <small id="invoice-tax-help" style="display:block;margin-top:8px;color:var(--muted);">Taux de TVA de 0 à 100 %, avec au maximum deux décimales. La virgule et le point sont acceptés (ex. 18,5).</small>
-        <div id="invoice-tax-error" class="error-box" role="alert" hidden style="margin-top:8px;"></div>
-        <button type="button" class="btn btn-outline btn-sm" style="margin-top:10px;" data-sf-click="addLigne">+ Ajouter une ligne</button>
+        <small id="invoice-tax-help" class="u-d-block u-mt-8 u-color-muted">Taux de TVA de 0 à 100 %, avec au maximum deux décimales. La virgule et le point sont acceptés (ex. 18,5).</small>
+        <div id="invoice-tax-error" class="error-box u-mt-8" role="alert" hidden></div>
+        <button type="button" class="btn btn-outline btn-sm u-mt-10" data-sf-click="addLigne">+ Ajouter une ligne</button>
 
-        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:14px; margin-top:20px;">
+        <div class="grid u-grid-auto-220 u-gap-14 u-mt-20">
           <div class="field"><label for="remise">Remise (montant)</label><input type="number" id="remise" value="0" step="0.01" /></div>
           <div class="field"><label for="frais_livraison">Frais de livraison</label><input type="number" id="frais_livraison" value="0" step="0.01" /></div>
         </div>
         <div class="field"><label for="commentaires">Commentaires</label><textarea id="commentaires" placeholder="Merci pour votre confiance."></textarea></div>
       </div>
 
-      <div class="card invoice-summary-card" style="align-self:start;">
+      <div class="card invoice-summary-card u-self-start">
         <div class="invoice-section-heading"><span class="ic"><i class="ic" data-icon="receipt"></i></span><div><h3>Récapitulatif</h3><p>Vérifiez les montants avant de créer le document.</p></div></div>
-        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line);">
+        <div class="u-d-flex u-justify-between u-py-8 u-border-b-line">
           <span>Sous-total HT</span><span class="mono" id="rec-sous-total">0</span>
         </div>
-        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line);">
+        <div class="u-d-flex u-justify-between u-py-8 u-border-b-line">
           <span>TVA</span><span class="mono" id="rec-tva">0</span>
         </div>
-        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line);">
+        <div class="u-d-flex u-justify-between u-py-8 u-border-b-line">
           <span>Remise</span><span class="mono" id="rec-remise">- 0</span>
         </div>
-        <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--line);">
+        <div class="u-d-flex u-justify-between u-py-8 u-border-b-line">
           <span>Livraison</span><span class="mono" id="rec-livraison">0</span>
         </div>
-        <div style="display:flex; justify-content:space-between; padding:14px 0; font-weight:700; font-size:1.15rem;">
-          <span>Total</span><span class="mono" id="rec-total" style="color:var(--emerald);">0</span>
+        <div class="u-d-flex u-justify-between u-py-14 u-fw-700 u-fs-115">
+          <span>Total</span><span class="mono u-color-emerald" id="rec-total">0</span>
         </div>
-        <button id="submit-facture-btn" class="btn btn-primary invoice-submit-button" style="width:100%; padding:12px;" data-sf-click="submitFacture"><i class="ic" data-icon="file-check"></i> Créer le document</button>
+        <button id="submit-facture-btn" class="btn btn-primary invoice-submit-button u-w-full u-p-12" data-sf-click="submitFacture"><i class="ic" data-icon="file-check"></i> Créer le document</button>
       </div>
     </div>
   </main>

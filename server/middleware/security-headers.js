@@ -31,12 +31,18 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
     // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
     // Chart.js) — tout le reste est bloqué par défaut (default-src 'self').
     //
-    // ⚠️ 'unsafe-inline' reste nécessaire uniquement pour style-src (attributs style="..." et
-    // styles inline hérités du frontend). Les scripts inline ont été externalisés dans
-    // public/js/pages/*.js et les attributs onclick="..."/onchange="..." remplacés par des
-    // attributs data-sf-* traités par public/js/ui-actions.js : script-src n'a plus besoin
-    // d''unsafe-inline' et script-src-attr 'none' interdit explicitement les gestionnaires
-    // d'événements inline. Test de non-régression : server/tests/csp-no-inline.test.js.
+    // 'unsafe-inline' reste nécessaire pour style-src tant que les générateurs JS
+    // produisent des attributs style="...". Le budget explicite jsStyleAttrs
+    // (server/tests/csp-no-inline-style.test.js) borne cette dette et son retrait est
+    // prévu en phase 5 de docs/PLAN_P0_4_REDUCTION_STYLES_INLINE.md, après migration
+    // des phases 3-4 et recette visuelle/PDF : sans cette exception, le navigateur
+    // ignorerait ces styles et l'interface serait dégradée.
+    // Les scripts inline ont été externalisés dans public/js/pages/*.js et les
+    // attributs onclick="..."/onchange="..." remplacés par des attributs data-sf-*
+    // traités par public/js/ui-actions.js : script-src n'a plus besoin d'un
+    // 'unsafe-inline' et script-src-attr 'none' interdit explicitement les
+    // gestionnaires d'événements inline.
+    // Test de non-régression : server/tests/csp-no-inline.test.js.
     //
     // Exclue de /api/docs : swagger-ui-express charge ses propres assets d'une façon qui n'a pas pu
     // être vérifiée dans cet environnement (pas de navigateur) — outil de documentation interne,

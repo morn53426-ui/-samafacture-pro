@@ -30,7 +30,7 @@
       <a href="nouvelle-facture.html" class="btn btn-primary"><i class="ic" data-icon="plus"></i> Nouveau devis</a>
     </div>
 
-    <div class="card workspace-data-card" style="padding:0;">
+    <div class="card workspace-data-card u-p-0">
       <div class="workspace-data-heading">
         <div><h2>Suivi des devis</h2><p>Consultez les propositions, suivez leur statut et transformez les devis acceptés en factures</p></div>
         <span class="workspace-data-type"><i class="ic" data-icon="file-stack"></i> Données du compte</span>
@@ -44,14 +44,14 @@
   </main>
 </div>
 
-<div id="send-modal" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="send-modal-title" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
-  <div class="card workspace-modal-panel" tabindex="-1" style="width:400px; max-width:92vw;">
+<div id="send-modal" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="send-modal-title" class="app-modal-overlay">
+  <div class="card workspace-modal-panel u-w-400 u-max-w-92vw" tabindex="-1">
     <h3 id="send-modal-title">Envoyer par email</h3>
     <div id="send-error" role="alert" aria-live="assertive"></div>
     <form id="send-form">
       <input type="hidden" id="send-facture-id" />
       <div class="field"><label for="send-email">Adresse email du client *</label><input type="email" id="send-email" required /></div>
-      <div class="workspace-modal-actions" style="display:flex; gap:10px; justify-content:flex-end;">
+      <div class="workspace-modal-actions u-d-flex u-gap-10 u-justify-end">
         <button type="button" class="btn btn-outline" data-modal-close data-sf-click="closeSendModal">Annuler</button>
         <button type="submit" class="btn btn-primary">Envoyer</button>
       </div>
@@ -63,8 +63,8 @@
 <script src="js/whatsapp-share.js"></script>
 <script src="js/pwa.js"></script>
 <script src="js/sidebar.js"></script>
-<div id="quote-warehouse-modal" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="quote-warehouse-title" aria-describedby="quote-warehouse-help" style="display:none; position:fixed; inset:0; background:rgba(15,27,51,0.5); z-index:60; align-items:center; justify-content:center;">
-  <div class="card workspace-modal-panel" tabindex="-1" style="width:440px; max-width:92vw;">
+<div id="quote-warehouse-modal" data-workspace-modal role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="quote-warehouse-title" aria-describedby="quote-warehouse-help" class="app-modal-overlay">
+  <div class="card workspace-modal-panel u-w-440 u-max-w-92vw" tabindex="-1">
     <h3 id="quote-warehouse-title">Choisir l’entrepôt de sortie</h3>
     <p id="quote-warehouse-help">Les articles liés au catalogue seront déduits de cet entrepôt. Les restitutions ultérieures reviendront au même endroit.</p>
     <div id="quote-warehouse-error" role="alert" aria-live="assertive"></div>
@@ -72,7 +72,7 @@
       <label for="quote-warehouse-select">Entrepôt *</label>
       <select id="quote-warehouse-select" required></select>
     </div>
-    <div class="workspace-modal-actions" style="display:flex; gap:10px; justify-content:flex-end;">
+    <div class="workspace-modal-actions u-d-flex u-gap-10 u-justify-end">
       <button type="button" class="btn btn-outline" data-modal-close data-sf-click="closeQuoteWarehouseModal">Annuler</button>
       <button type="button" class="btn btn-primary" id="confirm-quote-warehouse">Créer la facture</button>
     </div>
