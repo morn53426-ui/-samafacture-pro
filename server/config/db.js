@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 34;
+const CURRENT_SCHEMA_VERSION = 35;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -193,6 +193,7 @@ async function runMigrations(conn) {
   // v32 : double authentification TOTP des administrateurs plateforme (secret chiffré), nullable ; aucun compte existant modifié.
   // v33 : jetons de consultation publique hachés, expirables et révocables, séparés du code QR de vérification minimale.
   // v34 : confirmation obligatoire pour les nouveaux comptes email/mot de passe ; les comptes historiques restent non bloqués.
+  // v35 : alertes de sécurité persistantes et dossiers d'investigation (tables nouvelles, journal d'activité append-only).
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -677,6 +678,28 @@ async function runMigrations(conn) {
     .map(statement => statement.trim())
     .filter(Boolean);
   for (const statement of publicDocumentTokensStatements) {
+    await conn.query(statement);
+  }
+
+  // v35 : alertes de sécurité et investigations ; tables nouvelles, aucune donnée existante modifiée.
+  const securityAlertsPath = path.join(__dirname, '..', 'database', 'migrations', '018_security_alerts_investigations.sql');
+  const securityAlertsSql = fs.readFileSync(securityAlertsPath, 'utf8');
+  const securityAlertsStatements = securityAlertsSql
+    .split(/\r?\n/)
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n')
+    .split(';')
+    .map(statement => statement.trim())
+    .filter(Boolean);
+  for (const statement of securityAlertsStatements) {
+    const triggerMatch = /^CREATE TRIGGER\s+([a-zA-Z0-9_]+)/i.exec(statement);
+    if (triggerMatch) {
+      const [existingTriggers] = await conn.query(
+        'SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND TRIGGER_NAME = ? LIMIT 1',
+        [triggerMatch[1]]
+      );
+      if (existingTriggers.length) continue;
+    }
     await conn.query(statement);
   }
 
