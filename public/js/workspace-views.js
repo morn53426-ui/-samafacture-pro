@@ -46,7 +46,8 @@
       'pro-reports':['Marges et analyses','Consultez les marges estimées et rapports disponibles.'],
       'pro-automation':['Automatisations','Relances planifiées et facturation récurrente.'],
       'pro-integrations':['API et intégrations','Clés API, webhooks et connexions.'],
-      'pro-audit':['Journal d’audit','Consultez le registre des activités sensibles.']
+      'pro-audit':['Journal d’audit','Consultez le registre des activités sensibles.'],
+      'pro-security-center':['Centre de sécurité','Alertes persistantes et dossiers d’investigation.']
     };
     const req=params.get('view')||'overview', view=Object.prototype.hasOwnProperty.call(views,req)?req:'overview';
     document.querySelectorAll('[data-professional-overview-only]').forEach(el=>el.hidden=view!=='overview');

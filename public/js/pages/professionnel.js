@@ -144,6 +144,182 @@ function can(permission) {
   return activePermissions.includes('*') || activePermissions.includes(permission) ||
     (implied[permission] && activePermissions.includes(implied[permission]));
 }
+let securityTeamMembersCache = [];
+
+// Centre de sécurité : toutes les requêtes passent par Api (cookie d'authentification, en-têtes
+// centralisés). Les actions sont déléguées via data-security-action (aucun gestionnaire inline).
+function securityRequest(method, path, payload) {
+  if (method === 'GET') return Api.get(path);
+  return Api.request(path, { method, body: payload === undefined ? {} : payload });
+}
+
+function securityLabel(value) {
+  return ({
+    open: 'Ouverte', acknowledged: 'Prise en compte', investigating: 'En investigation',
+    resolved: 'Résolue', false_positive: 'Faux positif',
+    in_progress: 'En cours', pending_review: 'À valider', closed: 'Clôturée',
+    low: 'Faible', medium: 'Modérée', high: 'Élevée', critical: 'Critique'
+  })[value] || value || '—';
+}
+
+async function loadSecurityCenter() {
+  const section = el('pro-security-center');
+  const canReadAlerts = can('security.alerts.read');
+  const canReadInvestigations = can('security.investigations.read');
+  if (!canReadAlerts && !canReadInvestigations) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+  const requests = await Promise.all([
+    (can('security.alerts.manage') || can('security.investigations.manage'))
+      ? securityRequest('GET', '/pro/security/assignees')
+      : Promise.resolve({ assignees: [] }),
+    canReadAlerts
+      ? securityRequest('GET', '/pro/security/alerts/summary')
+      : Promise.resolve(null),
+    canReadAlerts
+      ? securityRequest('GET', '/pro/security/alerts?limit=30' + (el('security-alert-status').value ? '&status=' + encodeURIComponent(el('security-alert-status').value) : ''))
+      : Promise.resolve({ alerts: [] }),
+    canReadInvestigations
+      ? securityRequest('GET', '/pro/security/investigations?limit=20')
+      : Promise.resolve({ investigations: [] })
+  ]);
+  const [assigneeResult, summary, alertResult, investigationResult] = requests;
+  securityTeamMembersCache = (assigneeResult.assignees || []).map(person => ({ member_user_id: person.id, nom: person.nom }));
+  const byStatus = summary?.by_status || {};
+  const active = Number(byStatus.open || 0) + Number(byStatus.acknowledged || 0) + Number(byStatus.investigating || 0);
+  el('security-open-count').textContent = String(active);
+  el('security-critical-count').textContent = String(summary?.active_by_severity?.critical || 0);
+  el('security-investigation-count').textContent = String(
+    (investigationResult.investigations || []).filter(item => !['resolved', 'closed'].includes(item.status)).length
+  );
+
+  const manageAlerts = can('security.alerts.manage');
+  el('security-alert-assignee-wrap').hidden = !manageAlerts;
+  const memberOptions = securityTeamMembersCache.map(member =>
+    '<option value="' + Number(member.member_user_id) + '">' + escapeHtml(member.nom || ('Membre #' + member.member_user_id)) + '</option>'
+  ).join('');
+  const alertAssignee = el('security-alert-assignee');
+  const selectedAlertAssignee = alertAssignee.value;
+  alertAssignee.innerHTML = '<option value="">Choisir un membre actif</option>' + memberOptions;
+  if (selectedAlertAssignee) alertAssignee.value = selectedAlertAssignee;
+  const investigationAssignee = el('security-investigation-assignee');
+  const selectedInvestigationAssignee = investigationAssignee.value;
+  investigationAssignee.innerHTML = '<option value="">Non attribué</option>' + memberOptions;
+  if (selectedInvestigationAssignee) investigationAssignee.value = selectedInvestigationAssignee;
+  setList('security-alerts-list', (alertResult.alerts || []).map(alert => {
+    const activeInvestigation = (investigationResult.investigations || []).some(item =>
+      Number(item.alert_id) === Number(alert.id) && !['resolved', 'closed'].includes(item.status)
+    );
+    const actions = [];
+    if (manageAlerts && alert.status === 'open') {
+      actions.push('<button class="btn btn-sm btn-outline" data-security-action="ack" data-alert-id="' + Number(alert.id) + '">Prendre en compte</button>');
+    }
+    if (manageAlerts && alertAssignee.value) {
+      actions.push('<button class="btn btn-sm btn-outline" data-security-action="assign-alert" data-alert-id="' + Number(alert.id) + '">Affecter</button>');
+    }
+    if (can('security.investigations.manage') && !activeInvestigation && !['resolved', 'false_positive'].includes(alert.status)) {
+      actions.push('<button class="btn btn-sm btn-outline" data-security-action="investigate" data-alert-id="' + Number(alert.id) + '">Ouvrir une investigation</button>');
+    }
+    if (manageAlerts && !activeInvestigation && !['resolved', 'false_positive'].includes(alert.status)) {
+      actions.push('<button class="btn btn-sm btn-outline" data-security-action="resolve-alert" data-alert-id="' + Number(alert.id) + '">Résoudre</button>');
+      actions.push('<button class="btn btn-sm btn-outline" data-security-action="false-positive" data-alert-id="' + Number(alert.id) + '">Faux positif</button>');
+    }
+    return '<div class="pro-list-row"><div><strong>' + escapeHtml(alert.title) + '</strong><small>' +
+      escapeHtml(alert.alert_type) + ' · ' + escapeHtml(securityLabel(alert.severity)) +
+      ' · ' + Number(alert.occurrences) + ' occurrence(s) · Dernier signalement : ' + formatDate(alert.last_seen_at) +
+      '</small><small>' + escapeHtml(alert.description || '') + '</small></div><div>' +
+      statusPill(securityLabel(alert.status)) + actions.join(' ') + '</div></div>';
+  }).join(''));
+
+  const manageInvestigations = can('security.investigations.manage');
+  setList('security-investigations-list', (investigationResult.investigations || []).map(item => {
+    const noteControl = manageInvestigations
+      ? '<div class="pro-inline-fields"><select aria-label="Responsable du dossier" data-investigation-assignee="' + Number(item.id) + '">' +
+        '<option value="">Non attribué</option>' + securityTeamMembersCache.map(member => '<option value="' + Number(member.member_user_id) + '"' +
+          (Number(item.assigned_to_user_id) === Number(member.member_user_id) ? ' selected' : '') + '>' + escapeHtml(member.nom || ('Membre #' + member.member_user_id)) + '</option>').join('') +
+        '</select><button class="btn btn-sm btn-outline" data-security-action="assign-investigation" data-investigation-id="' + Number(item.id) + '">Affecter</button>' +
+        '<input type="text" maxlength="4000" data-investigation-note="' + Number(item.id) + '" placeholder="Ajouter une note au dossier" /><button class="btn btn-sm btn-outline" data-security-action="note" data-investigation-id="' + Number(item.id) + '">Ajouter</button>' +
+        '<button class="btn btn-sm btn-outline" data-security-action="history" data-investigation-id="' + Number(item.id) + '">Historique</button>' +
+        (!['resolved', 'closed'].includes(item.status) ? '<button class="btn btn-sm btn-outline" data-security-action="close" data-investigation-id="' + Number(item.id) + '">Clôturer</button>' : '') +
+        '</div><div class="pro-muted" id="security-investigation-activity-' + Number(item.id) + '" hidden></div>'
+      : '<button class="btn btn-sm btn-outline" data-security-action="history" data-investigation-id="' + Number(item.id) + '">Historique</button><div id="security-investigation-activity-' + Number(item.id) + '" hidden></div>';
+    return '<div class="pro-list-row"><div><strong>' + escapeHtml(item.reference) + ' · ' + escapeHtml(item.title) +
+      '</strong><small>' + escapeHtml(securityLabel(item.priority)) + ' · ' + escapeHtml(securityLabel(item.status)) +
+      (item.alert_id ? ' · Alerte #' + Number(item.alert_id) : ' · Dossier manuel') +
+      '</small>' + noteControl + '</div></div>';
+  }).join(''));
+  el('security-center-feedback').textContent =
+    (alertResult.alerts || []).length + ' alerte(s) affichée(s) · ' +
+    (investigationResult.investigations || []).length + ' dossier(s) récent(s).';
+}
+
+async function handleSecurityAction(event) {
+  const button = event.target.closest('[data-security-action]');
+  if (!button) return;
+  const action = button.dataset.securityAction;
+  const alertId = Number(button.dataset.alertId);
+  const investigationId = Number(button.dataset.investigationId);
+  button.disabled = true;
+  try {
+    if (action === 'resolve-alert' || action === 'false-positive') {
+      const resolution = prompt('Justification de la décision (10 caractères minimum) :');
+      if (!resolution || resolution.trim().length < 10) return;
+      const route = action === 'false-positive' ? '/false-positive' : '/resolve';
+      await securityRequest('POST', '/pro/security/alerts/' + alertId + route, {
+        resolution_note: resolution.trim()
+      });
+    } else if (action === 'ack') {
+      await securityRequest('POST', '/pro/security/alerts/' + alertId + '/acknowledge', {});
+    } else if (action === 'assign-alert') {
+      const assigneeId = Number(el('security-alert-assignee').value);
+      if (!assigneeId) return;
+      await securityRequest('POST', '/pro/security/alerts/' + alertId + '/assign', { assigned_to_user_id: assigneeId });
+    } else if (action === 'investigate') {
+      const alertResult = await securityRequest('GET', '/pro/security/alerts/' + alertId);
+      await securityRequest('POST', '/pro/security/investigations', {
+        alert_id: alertId,
+        title: 'Investigation · ' + alertResult.alert.title,
+        description: alertResult.alert.description || '',
+        priority: alertResult.alert.severity || 'medium',
+        assigned_to_user_id: Number(el('security-investigation-assignee').value) || null
+      });
+    } else if (action === 'assign-investigation') {
+      const field = document.querySelector('[data-investigation-assignee="' + investigationId + '"]');
+      await securityRequest('PATCH', '/pro/security/investigations/' + investigationId, {
+        assigned_to_user_id: field && field.value ? Number(field.value) : null
+      });
+    } else if (action === 'history') {
+      const detail = await securityRequest('GET', '/pro/security/investigations/' + investigationId);
+      const target = el('security-investigation-activity-' + investigationId);
+      target.hidden = false;
+      target.innerHTML = (detail.activity || []).map(item =>
+        '<div><strong>' + escapeHtml(item.activity_type) + '</strong> · ' +
+        escapeHtml(item.created_at) + (item.details?.note ? '<p>' + escapeHtml(item.details.note) + '</p>' : '') +
+        '</div>'
+      ).join('') || '<p>Aucune activité enregistrée.</p>';
+      return;
+    } else if (action === 'note') {
+      const field = document.querySelector('[data-investigation-note="' + investigationId + '"]');
+      await securityRequest('POST', '/pro/security/investigations/' + investigationId + '/notes', { note: field.value });
+    } else if (action === 'close') {
+      const resolution = prompt('Résumé de la décision (10 caractères minimum) :');
+      if (!resolution || resolution.trim().length < 10) return;
+      await securityRequest('PATCH', '/pro/security/investigations/' + investigationId, {
+        status: 'closed',
+        resolution_note: resolution.trim()
+      });
+    }
+    await loadSecurityCenter();
+    showToast('Centre de sécurité mis à jour.', 'success');
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function optionalApiGet(path) {
   try { return await Api.get(path); }
   catch (err) {
@@ -181,6 +357,9 @@ function applyModulePermissions() {
   setHidden('audit-section', !can('audit.read'));
   setHidden('audit-export-csv', !can('audit.export'));
   setHidden('audit-export-pdf', !can('audit.export'));
+  setHidden('pro-security-center', !can('security.alerts.read') && !can('security.investigations.read'));
+  setHidden('security-alert-assignee-wrap', !can('security.alerts.manage'));
+  setHidden('security-investigation-create-wrap', !can('security.investigations.manage'));
   if (!can('sales.write')) document.querySelectorAll('#orders-list button').forEach(button => { button.hidden = true; });
   if (!can('invoices.write')) document.querySelectorAll('#credits-list button').forEach(button => { button.hidden = true; });
   if (!can('payments.write')) document.querySelectorAll('#payments-list button, #refunds-list button, #deposits-list button').forEach(button => { button.hidden = true; });
@@ -211,6 +390,28 @@ el('audit-next').addEventListener('click', () => {
 el('audit-integrity-check').addEventListener('click', verifyAuditIntegrity);
 el('audit-export-csv').addEventListener('click', () => downloadAuditExport('csv'));
 el('audit-export-pdf').addEventListener('click', () => downloadAuditExport('pdf'));
+
+el('security-alerts-list').addEventListener('click', handleSecurityAction);
+el('security-investigations-list').addEventListener('click', handleSecurityAction);
+el('security-refresh').addEventListener('click', () => loadSecurityCenter().catch(err => alert(err.message)));
+el('security-alert-assignee').addEventListener('change', () => loadSecurityCenter().catch(err => alert(err.message)));
+el('security-alert-status').addEventListener('change', () => loadSecurityCenter().catch(err => alert(err.message)));
+el('security-investigation-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    await securityRequest('POST', '/pro/security/investigations', {
+      title: el('security-investigation-title').value,
+      description: el('security-investigation-description').value,
+      priority: el('security-investigation-priority').value,
+      assigned_to_user_id: Number(el('security-investigation-assignee').value) || null
+    });
+    event.target.reset();
+    await loadSecurityCenter();
+    showToast('Dossier d’investigation créé.', 'success');
+  } catch (err) {
+    alert(err.message);
+  }
+});
 
 async function loadWorkspace() {
   try {
@@ -294,6 +495,7 @@ async function loadWorkspace() {
     // pour masquer aussi les boutons et commutateurs créés dynamiquement.
     applyModulePermissions();
     if (can('audit.read')) await loadAuditEvents(1);
+    if (can('security.alerts.read') || can('security.investigations.read')) await loadSecurityCenter();
 
     const select = el('company-select');
     const previous = localStorage.getItem('sf_company_owner') || '';
