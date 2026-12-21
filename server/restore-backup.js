@@ -14,42 +14,38 @@ const { Writable } = require('stream');
 
 const { buildMysqlCliSecurityArgs } = require('./config/mysql-security-options');
 
-const MAGIC = Buffer.from('SFBK1');
+const { MAX_HEADER_LENGTH, TAG_LENGTH, parseHeader, resolveReadKey } = require('./config/backup-keys');
 
 async function preparerFluxGzip(sourcePath) {
   if (!sourcePath.endsWith('.enc')) return { gzipPath: sourcePath, temporary: false };
 
-  const keyText = process.env.BACKUP_ENCRYPTION_KEY || '';
-  if (!/^[a-fA-F0-9]{64}$/.test(keyText)) {
-    throw new Error('BACKUP_ENCRYPTION_KEY est absente ou invalide (64 caractères hexadécimaux requis).');
-  }
-
   const stat = await fs.promises.stat(sourcePath);
-  if (stat.size < MAGIC.length + 12 + 16) throw new Error('Fichier de sauvegarde chiffré trop court ou corrompu.');
+  if (stat.size < TAG_LENGTH) throw new Error('Fichier de sauvegarde chiffré trop court ou corrompu.');
 
   const handle = await fs.promises.open(sourcePath, 'r');
-  const header = Buffer.alloc(MAGIC.length + 12);
-  const tag = Buffer.alloc(16);
+  const head = Buffer.alloc(Math.min(stat.size, MAX_HEADER_LENGTH));
+  const tag = Buffer.alloc(TAG_LENGTH);
   try {
-    await handle.read(header, 0, header.length, 0);
+    await handle.read(head, 0, head.length, 0);
     await handle.read(tag, 0, tag.length, stat.size - tag.length);
   } finally {
     await handle.close();
   }
 
-  if (!header.subarray(0, MAGIC.length).equals(MAGIC)) {
-    throw new Error('Format de sauvegarde chiffrée inconnu.');
-  }
+  // SFBK1 (clé unique) et SFBK2 (identifiant de clé authentifié) sont lus tous les deux.
+  const header = parseHeader(head);
+  if (stat.size < header.headerLength + TAG_LENGTH) throw new Error('Fichier de sauvegarde chiffré trop court ou corrompu.');
+  const key = resolveReadKey(header);
 
-  const iv = header.subarray(MAGIC.length);
-  const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(keyText, 'hex'), iv);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, header.iv);
+  if (header.aad) decipher.setAAD(header.aad);
   decipher.setAuthTag(tag);
   const gzipPath = path.join(os.tmpdir(), `samafacture-restore-${crypto.randomBytes(12).toString('hex')}.sql.gz`);
 
   try {
     // Le tag GCM est vérifié avant de transmettre la moindre instruction à MySQL.
     await pipeline(
-      fs.createReadStream(sourcePath, { start: header.length, end: stat.size - tag.length - 1 }),
+      fs.createReadStream(sourcePath, { start: header.headerLength, end: stat.size - tag.length - 1 }),
       decipher,
       fs.createWriteStream(gzipPath, { flags: 'wx', mode: 0o600 })
     );
