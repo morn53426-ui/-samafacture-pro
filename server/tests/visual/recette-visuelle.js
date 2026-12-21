@@ -1286,7 +1286,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
         moduleRegion: Boolean(document.querySelector('#pro-modules[role="region"][aria-label]'))
       };
     });
-    assert.equal(workspaceUi.linkCount, 9, 'Les neuf outils professionnels doivent être accessibles depuis la navigation rapide.');
+    assert.equal(workspaceUi.linkCount, 10, 'Les dix outils professionnels doivent être accessibles depuis la navigation rapide.');
     assert.ok(workspaceUi.targets.every(Boolean), 'Chaque accès rapide doit pointer vers un module existant.');
     assert.equal(workspaceUi.mainLandmark, true, 'L’espace professionnel doit exposer un repère de contenu principal.');
     assert.equal(workspaceUi.skipLink, true, 'L’espace professionnel doit proposer un lien de saut au contenu.');
@@ -1960,7 +1960,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     const nav = metrics.proWorkspaceNavigation;
     assert.equal(nav?.found, true, 'L’espace professionnel doit présenter une navigation par activité.');
     assert.equal(nav.groupCount, 6, 'Les outils professionnels doivent être rangés en six domaines.');
-    assert.equal(nav.linkCount, 9, 'Les neuf raccourcis internes doivent rester accessibles depuis la navigation.');
+    assert.equal(nav.linkCount, 10, 'Les dix raccourcis internes doivent rester accessibles depuis la navigation.');
     assert.equal(nav.totalLinkCount, 15, 'Les quinze accès directs des six domaines et des neuf modules doivent être présents.');
     assert.equal(nav.directPageLinkCount, 6, 'Les six domaines professionnels doivent conserver leurs destinations dédiées.');
     assert.deepEqual(nav.missingTargets, [], 'Chaque accès rapide doit pointer vers un module existant.');
