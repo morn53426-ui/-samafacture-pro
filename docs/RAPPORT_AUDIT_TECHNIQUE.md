@@ -15,7 +15,7 @@
 | P0-4 Paiements | `/api/abonnement/payer` renvoie 503 (blocage volontaire des abonnements récurrents) ; webhooks Wave/PayDunya validés par tests ; aucun paiement réel | Partiellement traité — sandbox réel requis |
 | P1-1 Authentification | Mot de passe ≥ 8 caractères, confirmation email obligatoire, TOTP admin, anti-CSRF, révocation via `token_version` | Partiellement traité |
 | P1-2 Mobile | `mobile/capacitor.config.json` contient encore `https://votredomaine.com` (domaine d'exemple) ; preflight `check-capacitor-config.js` échoue | BLOQUÉ — vraie adresse à fournir |
-| P1-3 Attaques | CSP durci (`style-src` sans `'unsafe-inline'`, `script-src-attr 'none'`), requêtes paramétrées, échappement HTML, isolation inter-entreprises testée | Partiellement traité |
+| P1-3 Attaques | CSP durcie (`script-src` sans `'unsafe-inline'`, `script-src-attr 'none'` ; `style-src` conserve `'unsafe-inline'` jusqu'à la phase 5 du plan P0-4), requêtes paramétrées, échappement HTML, isolation inter-entreprises testée | Partiellement traité |
 | P1-4 Fichiers et antivirus | Aucun endpoint d'upload de fichiers ; non applicable | À clarifier |
 
 ## 1. Méthodologie
@@ -131,8 +131,8 @@ Résultat : **18 tests, 13 réussis, 0 échec, 5 ignorés** (les ignorés sont d
 
 ### 8.1 Constats
 
-- CSP (middleware `server/middleware/security-headers.js`) : `default-src 'self'`, `script-src-attr 'none'`, `style-src 'self' https://fonts.googleapis.com` (aucun `'unsafe-inline'`), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`.
-- Commentaire corrigé en ce sens (il mentionnait encore `'unsafe-inline'` comme nécessaire pour `style-src`).
+- CSP (middleware `server/middleware/security-headers.js`) : `default-src 'self'`, `script-src-attr 'none'`, `script-src` sans `'unsafe-inline'`, `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com` (exception maintenue tant que les générateurs JS produisent des attributs `style=` ; retrait prévu en phase 5 du plan P0-4, après migration et recette), `object-src 'none'`, `base-uri 'self'`, `frame-ancestors 'none'`.
+- Le commentaire du middleware documente désormais cette dette et son plan de retrait. Un passage anticipé à `style-src` sans `'unsafe-inline'` a été annulé : il aurait désactivé les styles inline encore générés par le JS, avant la fin des phases 3-4.
 - Injection SQL : requêtes paramétrées (mysql2) ; aucune concaténation de requêtes détectée dans les routes auditées.
 - XSS : échappement HTML (`escapeHtml*`/`safeResteAler`…) utilisé dans les émissions de texte.
 - Isolation inter-entreprises : tests `tests/professional-tenant.test.js` (6/6 réussis) — isolation des clients, factures et permissions ; routes publiques et assistant excluent les relations inter-entreprises.
@@ -183,13 +183,13 @@ Suite complète exécutée (161 fichiers, exécution séquentielle `node --test 
 - `tests/account-export.test.js` (1 échec) — résidu local d'une table `pro_avoir_lignes` dans la base de test locale, absent du schéma livré ; déjà documenté dans `docs/AUDIT_COMPLEMENTAIRE.md` et `docs/PLAN_CORRECTIONS_PRIORITAIRES.md` (environnement local, pas un défaut de code).
 - `tests/templates.test.js` / `tests/personnalisation.test.js` — échec initial dû à une corruption syntaxique de `public/js/facture-templates.js` (modification P0-4 phase 6 en cours dans l'arbre de travail). Le fichier a été restauré depuis `HEAD` et le budget CSP correspondant réaligné (`server/tests/csp-no-inline-style.test.js` : 600) ; les tests ciblés `csp-no-inline-style`, `templates`, `personnalisation` repassent après restauration (95/95).
 - `tests/facture-pdf.test.js` (10 sous-tests), `tests/facture-print-mobile.test.js` (1) — échecs lourds (Puppeteer/Chromium, timeout) observés pendant la suite complète ; non réexécutés individuellement après restauration du template (durée/ressources).
-- `tests/factures-recurrentes-email.test.js` (1 suite), `tests/mobile-create-navigation.test.js` (2), `tests/mobile-responsive-layout.test.js` (1) — échecs observés dans la suite complète ; liés au lot de modifications P0-4 phase 6 en cours dans l'arbre de travail (non introduits par cet audit). À confirmer sur un arbre propre.
+- `tests/factures-recurrentes-email.test.js` (1 suite), `tests/mobile-create-navigation.test.js` (2), `tests/mobile-responsive-layout.test.js` (1) — réexécutés sur arbre propre (WIP P0-4 écarté) : les 3 échecs mobile sont réels et dus à la phase 2 P0-4 (attributs `class` complétés par `app-modal-overlay`, assertions par expression régulière trop strictes) ; tests réalignés sans affaiblir leur intention, 24/24 verts avec `security-headers` et `csp-no-inline-style`. `factures-recurrentes-email` ne peut pas être rejoué dans cet environnement : service MySQL/MariaDB local arrêté (`ECONNREFUSED`) et démarrage impossible sans élévation ; non vérifié, à rejouer sur base disponible.
 
-Conclusion : les régressions bloquantes détectées par cet audit (CSP/commentaire, sécurité ciblée, isolation, sauvegardes) sont vertes sur les suites ciblées. Les échecs restants sont soit environnement local (table résiduelle), soit liés au chantier P0-4 en cours, soit des tests lourds non réexécutés.
+Conclusion : les régressions bloquantes détectées par cet audit (CSP/commentaire, sécurité ciblée, isolation, sauvegardes) sont vertes sur les suites ciblées. Les échecs restants sont soit environnement local (base MySQL arrêtée ou table résiduelle), soit des tests lourds non réexécutés ; aucun n'est laissé sans qualification.
 
 ## 12. Corrections effectives de cet audit
 
-- `server/middleware/security-headers.js` : commentaire obsolète corrigé — il indiquait que `'unsafe-inline'` restait nécessaire pour `style-src`, alors que la politique émet `style-src 'self' https://fonts.googleapis.com` sans `'unsafe-inline'`. Le commentaire décrit maintenant le budget de dette explicite `jsStyleAttrs` (fichiers `server/tests/csp-no-inline-style.test.js`).
+- `server/middleware/security-headers.js` : commentaire CSP clarifié et maintien de `'unsafe-inline'` dans `style-src` jusqu'à la phase 5 du plan `docs/PLAN_P0_4_REDUCTION_STYLES_INLINE.md` (le retrait anticipé aurait désactivé les attributs `style=` encore générés par le JS). Budget de dette `jsStyleAttrs` inchangé.
 - `public/js/facture-templates.js` : restauration depuis `HEAD` après détection d'une corruption syntaxique (chantier P0-4 phase 6 en cours dans l'arbre de travail) qui faisait échouer `templates.test.js` / `personnalisation.test.js`. Budget CSP réaligné (`server/tests/csp-no-inline-style.test.js`) pour refléter l'état restauré. Aucune logique métier modifiée.
 
 ## 13. Risques résiduels (non corrigés)

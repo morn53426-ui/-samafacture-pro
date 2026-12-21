@@ -31,10 +31,12 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
     // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
     // Chart.js) — tout le reste est bloqué par défaut (default-src 'self').
     //
-    // 'unsafe-inline' a été retiré de style-src : les pages HTML n'ont plus d'attributs
-    // style="..." et les styles inline des générateurs JS restent plafonnés par le
-    // budget explicite jsStyleAttrs (server/tests/csp-no-inline-style.test.js) et seront
-    // supprimés par les phases de migration restantes.
+    // 'unsafe-inline' reste nécessaire pour style-src tant que les générateurs JS
+    // produisent des attributs style="...". Le budget explicite jsStyleAttrs
+    // (server/tests/csp-no-inline-style.test.js) borne cette dette et son retrait est
+    // prévu en phase 5 de docs/PLAN_P0_4_REDUCTION_STYLES_INLINE.md, après migration
+    // des phases 3-4 et recette visuelle/PDF : sans cette exception, le navigateur
+    // ignorerait ces styles et l'interface serait dégradée.
     // Les scripts inline ont été externalisés dans public/js/pages/*.js et les
     // attributs onclick="..."/onchange="..." remplacés par des attributs data-sf-*
     // traités par public/js/ui-actions.js : script-src n'a plus besoin d'un
@@ -50,7 +52,7 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
         "default-src 'self'",
         "script-src 'self' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
         "script-src-attr 'none'",
-        "style-src 'self' https://fonts.googleapis.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "img-src 'self' data: https:",
         "font-src 'self' data: https://fonts.gstatic.com",
         // cdnjs.cloudflare.com est ajouté ici (en plus de script-src) car le navigateur récupère

@@ -6,14 +6,14 @@
 
 ## Résumé des changements
 
-- `server/middleware/security-headers.js` : commentaire obsolète corrigé — il indiquait que `'unsafe-inline'` restait nécessaire pour `style-src`, alors que la politique émet `style-src 'self' https://fonts.googleapis.com` sans `'unsafe-inline'`. Le commentaire décrit maintenant le budget de dette explicite `jsStyleAttrs` (fichiers `server/tests/csp-no-inline-style.test.js`).
+- `server/middleware/security-headers.js` : commentaire CSP clarifié et maintien de `'unsafe-inline'` dans `style-src` jusqu'à la phase 5 du plan `docs/PLAN_P0_4_REDUCTION_STYLES_INLINE.md` (le retrait anticipé aurait désactivé les attributs `style=` encore générés par le JS). Budget de dette `jsStyleAttrs` inchangé.
 - `public/js/facture-templates.js` : restauré depuis `HEAD` (corruption syntaxique détectée dans le chantier P0-4 phase 6 en cours) ; budget CSP réaligné dans `server/tests/csp-no-inline-style.test.js`. Aucune logique métier modifiée.
 - `docs/RAPPORT_AUDIT_TECHNIQUE.md` : nouveau rapport d'audit (synthèse, constats par priorité, tests exécutés, état des risques).
 - `RISK_REGISTER.md` : date de mise à jour (21 décembre 2026) et section « État de revue technique — 21 décembre 2026 ».
 
 ## Problèmes corrigés
 
-1. Documentation trompeuse sur la CSP `style-src` (commentaire `security-headers.js`).
+1. Documentation trompeuse sur la CSP `style-src` (commentaire `security-headers.js`) et retrait anticipé de `'unsafe-inline'` annulé : la phase 5 du plan P0-4 n'est pas atteinte.
 
 ## Problèmes documentés (non corrigés, à décision métier / humaine)
 
@@ -34,7 +34,7 @@ Aucune (aucune modification de base de données, aucun changement de contrat API
 - `tests/pwa-assets.test.js` : 19/19 réussis.
 - `node mobile/scripts/check-capacitor-config.js` : échoue (domaine d'exemple dans `capacitor.config.json`) — constat.
 
-Suite complète (161 fichiers, séquentielle) : **1015 tests, 991 réussis, 18 échoués, 6 ignorés**. Échecs : `account-export.test.js` (résidu local `pro_avoir_lignes`, documenté) ; `facture-pdf.test.js`/`facture-print-mobile.test.js` (lourds, Puppeteer, non réexécutés après restauration template) ; 3 échecs liés au chantier P0-4 phase 6 en cours (`factures-recurrentes-email`, `mobile-create-navigation`, `mobile-responsive-layout`). Après restauration de `facture-templates.js` + réalignement budget, les tests `csp-no-inline-style`, `templates`, `personnalisation` repassent (95/95).
+Suite complète (161 fichiers, séquentielle) : **1015 tests, 991 réussis, 18 échoués, 6 ignorés**. Réexécution sur arbre propre : `mobile-create-navigation` et `mobile-responsive-layout` échouaient réellement (phase 2 P0-4, assertions trop strictes sur l'attribut `class` des modales) — tests réalignés sans affaiblissement, 24/24 verts avec `security-headers` et `csp-no-inline-style`. `factures-recurrentes-email` non vérifié : MySQL local arrêté (`ECONNREFUSED`), impossible à démarrer sans élévation. `account-export` (résidu local `pro_avoir_lignes`, documenté) et `facture-pdf`/`facture-print-mobile` (lourds, Puppeteer, non réexécutés) restent à rejouer en CI.
 
 ## Risques restants
 
