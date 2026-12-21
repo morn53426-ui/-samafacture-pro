@@ -54,7 +54,8 @@ Le conteneur `app` doit être `healthy`, MySQL et Redis `up`, et `/api/ready` re
 
 ## 5. Vérifications fonctionnelles (5 minutes)
 
-- [ ] Inscription et connexion (cookie + bearer).
+- [ ] Inscription email : session métier refusée avant confirmation, lien unique utilisable une fois, renvoi générique et connexion après confirmation ; comptes historiques et Google vérifiés restent accessibles.
+- [ ] Connexion web cookie HttpOnly et Bearer natif/API après confirmation.
 - [ ] Déconnexion puis reconnexion.
 - [ ] Création d'une facture, calcul TVA, téléchargement PDF.
 - [ ] Consultation publique d'une facture.
@@ -79,6 +80,7 @@ Si les images sont publiées dans un registre, redéployer explicitement le tag 
 ### Rollback base de données
 
 - Les migrations étant additives, l'ancienne version doit continuer à fonctionner sans suppression de colonne.
+- **Politique email v34 :** les colonnes d'exigence de confirmation sont additives et restent en place lors d'un rollback. Ne pas remettre en service un binaire antérieur qui ignore cette barrière tant que des comptes nouvellement inscrits sont en attente ; suspendre les nouvelles inscriptions ou déployer un correctif de retour compatible avant de rétablir le trafic. Ne pas modifier les lignes utilisateurs pour contourner la vérification.
 - Si une migration doit être annulée : restaurer la sauvegarde pré-déploiement dans une base **séparée**, vérifier les données, puis basculer.
 - Ne jamais restaurer directement sur la base de production sans avoir arrêté l'application.
 

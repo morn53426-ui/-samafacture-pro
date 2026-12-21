@@ -38,6 +38,7 @@ describe('Contrat de sauvegarde des paramètres — régression bouton Enregistr
 
   test('npm test cible les fichiers de test au lieu du dossier tests/', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'server', 'package.json'), 'utf8'));
-    assert.equal(pkg.scripts.test, 'node --test "tests/*.test.js"');
+    // Séquentiel : les fichiers de test partagent le verrou MySQL global d'initialisation du schéma.
+    assert.equal(pkg.scripts.test, 'node --test --test-concurrency=1 "tests/*.test.js"');
   });
 });

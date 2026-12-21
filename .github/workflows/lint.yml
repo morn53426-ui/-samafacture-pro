@@ -23,6 +23,15 @@ on:
       - 'public/js/visitor-analytics.js'
       - 'public/js/theme.js'
       - 'public/js/decimal-input.js'
+      - 'public/js/pages/register.js'
+      - 'public/js/pages/verifier-email.js'
+      - 'server/middleware/auth.js'
+      - 'server/realtime.js'
+      - 'server/utils/session.js'
+      - 'server/tests/email-verification.test.js'
+      - 'server/tests/email-verification-ui.test.js'
+      - 'server/tests/parametres-save-contract.test.js'
+      - 'server/tests/realtime-cookie-auth.test.js'
       - 'server/routes/admin.js'
       - 'server/routes/analytics.js'
       - 'server/utils/sunupilot-analytics.js'
@@ -152,6 +161,15 @@ jobs:
           public/js/visitor-analytics.js
           public/js/theme.js
           public/js/decimal-input.js
+          public/js/pages/register.js
+          public/js/pages/verifier-email.js
+          server/middleware/auth.js
+          server/realtime.js
+          server/utils/session.js
+          server/tests/email-verification.test.js
+          server/tests/email-verification-ui.test.js
+          server/tests/parametres-save-contract.test.js
+          server/tests/realtime-cookie-auth.test.js
           server/routes/admin.js
           server/routes/analytics.js
           server/utils/sunupilot-analytics.js

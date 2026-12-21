@@ -12,7 +12,7 @@ Pour consulter la stratégie commerciale, les offres envisagées, le plan d'acqu
 
 ## Ce qui est inclus
 
-- **Backend** : Node.js + Express + **MySQL** (`mysql2`), authentification JWT + bcrypt, API REST complète.
+- **Backend** : Node.js + Express + **MySQL** (`mysql2`), authentification web par cookie HttpOnly et Bearer pour mobile/API, bcrypt, API REST complète.
 - **Frontend** : pages HTML/CSS/JS vanilla, responsive, avec menu latéral façon Brisk Invoicing, graphiques (Chart.js).
 - **Fonctionnalités** :
   - Inscription / connexion (JWT)
@@ -78,6 +78,8 @@ Si vous préférez importer le schéma manuellement via phpMyAdmin, le fichier `
 ### 4. Ouvrir l'application
 
 Le serveur démarre sur `http://localhost:4000` et sert à la fois l'API (`/api/...`) et le frontend statique (dossier `public/`). Ouvrez `http://localhost:4000` dans votre navigateur — pas besoin de configurer un VirtualHost Apache, Node.js gère tout lui-même sur son propre port.
+
+Les nouveaux comptes créés par email/mot de passe doivent confirmer leur adresse avant d'accéder aux fonctions métier. Pour tester ce parcours localement, configurez un SMTP de test dans `server/.env` ; sans SMTP, aucun lien ne peut être remis et le compte reste en attente. N'utilisez pas de serveur ni de destinataires réels pour les tests.
 
 ### Dépannage
 

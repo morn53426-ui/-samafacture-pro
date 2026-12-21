@@ -1,6 +1,6 @@
 # Registre des risques — Sunupilot
 
-**Dernière mise à jour :** 4 décembre 2026  
+**Dernière mise à jour :** 20 décembre 2026
 **Périmètre :** mise en production commerciale.  
 **Règle :** un risque n'est clos que lorsque la preuve est archivée (test, capture, rapport, ticket).
 
@@ -9,17 +9,17 @@
 | # | Risque | Impact | Propriétaire | Échéance | Statut | Preuve attendue |
 |---|---|---|---|---|---|---|
 | P0-1 | CGU, confidentialité, sous-traitants et durées non validés | Sanction CDP/RGPD, litige, refus de paiement | _à nommer_ | _à fixer_ | Ouvert | Documents datés, revus juridiquement, publiés |
-| P0-2 | Export complet des données et suppression du compte absents (réinitialisation métier seule disponible) | Droits des personnes non démontrables | _à nommer_ | _à fixer_ | Ouvert — reset métier protégé présent | Export portable + workflow de clôture avec règles de conservation et tests |
+| P0-2 | Règles de conservation et d'effacement final à valider | Risque de rétention ou suppression incompatible avec les obligations applicables | _à nommer_ | _à fixer_ | Partiellement traité — export portable et clôture de compte implémentés et testés ; la clôture conserve les données | Validation DPO/juridique des durées, pièces comptables, sauvegardes et anonymisation ; recette opérateur |
 | P0-3 | Sauvegarde locale quotidienne chiffrée présente ; copie hors site et restauration depuis le bucket non opérationnelles | Perte définitive si l'hébergement local est perdu | _à nommer_ | _à fixer_ | Ouvert — restauration AES-256-GCM vérifiée en CI, hors site non configuré | Bucket indépendant, transfert planifié et supervisé, test réel de restauration distante et rapport RPO/RTO |
-| P0-4 | Bearer JWT encore actif dans `localStorage` et CSP permissive (`unsafe-inline`) | Vol de session par XSS | _à nommer_ | _à fixer_ | Ouvert — cookie HttpOnly seulement en repli | Web cookie-only, séparation mobile, scripts inline extraits, CSP sans `unsafe-inline` et tests CSRF |
-| P0-5 | Inscription mot de passe sans vérification email générale ; MFA plateforme non trouvé | Comptes avec adresse non prouvée, compromission d'un compte admin | _à nommer_ | _à fixer_ | Ouvert — Google vérifié ; allowlist admin présente | Vérification email des comptes mot de passe + MFA/TOTP admin et tests de récupération |
+| P0-4 | Surface mobile Bearer et styles inline encore présents ; le web same-origin est cookie-only | Vol de session en cas de XSS sur un client natif ; défense en profondeur CSP partielle | _à nommer_ | _à fixer_ | Partiellement traité — web HttpOnly + CSRF et `script-src` sans `unsafe-inline` ; mobile conserve le Bearer | Revue stockage mobile, recette physique iOS/Android, réduction de `style-src 'unsafe-inline'` et recette CSP staging |
+| P0-5 | Confirmation email des nouveaux comptes et MFA plateforme | Usurpation d'adresse et compromission d'un compte d'administration | _à nommer_ | _à fixer_ | Partiellement traité — confirmation obligatoire pour nouveaux comptes email/mot de passe ; anciens comptes préservés ; TOTP plateforme en place | Recette email/SMPP sandbox, parcours de récupération TOTP et validation opérateur sur staging |
 
 ## P1 — à traiter sous 30 à 60 jours
 
 | # | Risque | Impact | Propriétaire | Échéance | Statut |
 |---|---|---|---|---|---|
 | P1-1 | Limiteurs auth en mémoire (corrigé pour Redis, reste le comptage par email) | Brute-force en cluster | _à nommer_ | _à fixer_ | Partiel |
-| P1-2 | Sessions 7 jours sans révocation ni rotation | Session volée réutilisable | _à nommer_ | _à fixer_ | Ouvert |
+| P1-2 | Sessions de 7 jours ; révocation immédiate disponible, rotation à la connexion non généralisée | Un jeton volé reste exploitable jusqu'à expiration ou révocation | _à nommer_ | _à fixer_ | Partiellement traité — `token_version` invalidée au logout, reset mot de passe et fermeture |
 | P1-3 | Cache CSS/JS et service worker non versionnés | Anciens styles, comportement incohérent | _à nommer_ | _à fixer_ | Corrigé (bump v11) ; build ID à ajouter |
 | P1-4 | SPF/DKIM/DMARC absents, clé outbox non versionnée | Emails en spam, messages illisibles après rotation | _à nommer_ | _à fixer_ | Partiel (`DATA_ENCRYPTION_KEY` obligatoire) |
 | P1-5 | Back-office admin minimal | Support et remboursement manuels | _à nommer_ | _à fixer_ | Ouvert |
@@ -50,15 +50,15 @@ L'état du code sur `main` distingue trois opérations différentes :
 - **Réinitialisation métier existante :** `DELETE /api/auth/donnees` dans `server/routes/auth.js`. Elle ne supprime pas le compte utilisateur ni les informations de l'entreprise. Elle supprime seulement certains brouillons/données métier lorsqu'aucun historique protégé n'est présent.
 - **Protection de l'historique :** la route verrouille le compte et les tables principales dans une transaction, vérifie les factures émises, paiements, écritures/lignes comptables, contrepassations, avoirs, acomptes, remboursements, liens et sessions de paiement, mouvements/stock, commandes/réceptions, factures récurrentes, accès et décisions portail, activités CRM, documents liés, journaux d'audit et opérations de caisse. Si un historique protégé existe, la transaction est annulée et la route retourne HTTP 409 avec `RESET_HISTORIQUE_PROTEGE`.
 - **Tests existants :** `server/tests/auth-reset-history-guard.test.js` vérifie les refus et la conservation effective des données, le chemin de réinitialisation d'un compte sans historique et une course concurrente avec création de facture.
-- **Export portable complet :** aucune route ou interface d'export de l'ensemble des données du compte n'a été trouvée dans le relevé des routes `server/routes/auth.js` et des recherches de code effectuées.
-- **Suppression du compte :** aucune route de suppression du compte authentifié n'a été trouvée dans `server/routes/auth.js`. `DELETE /api/auth/donnees` ne doit pas être présenté comme une suppression de compte.
+- **État historique au 12 décembre 2026 :** les constats ci-dessus ne couvraient pas encore l'export ni la clôture de compte.
+- **État vérifié le 20 décembre 2026 :** `GET /api/compte/export` produit un export JSON portable (voir `server/routes/compte.js`, `server/services/account-export.js` et `server/tests/account-export.test.js`). `POST /api/compte/cloture` révoque l'accès sans supprimer les données (voir `server/routes/compte.js` et `server/tests/account-closure.test.js`).
 
-Le risque P0-2 reste donc **ouvert**. Le reset métier existant est une protection utile, mais ne prouve ni la portabilité complète des données ni un processus de clôture/suppression de compte. Toute implémentation future devra définir la conservation des pièces comptables, journaux append-only, sauvegardes, obligations de rétention et éventuelles anonymisations avant d'autoriser une suppression définitive. Cette précision est un constat technique, pas une conclusion juridique.
+La couverture technique d'export et de clôture est désormais **présente et testée**, mais P0-2 reste **partiellement ouvert** tant que les durées de conservation, la portée de l'effacement, les pièces comptables, journaux append-only, sauvegardes et règles d'anonymisation n'ont pas été approuvés par les responsables juridique/DPO. Cette précision est un constat technique, pas une conclusion juridique.
 
 
-## Précision de vérification — P0-4 (12 décembre 2026)
+## Constat historique — P0-4 (12 décembre 2026, remplacé par l'état de revue du 20 décembre 2026)
 
-La migration de session est **partielle**, pas cookie-only :
+La migration de session était **partielle** à cette date, pas cookie-only :
 
 - `public/js/api.js` lit le jeton actif via `localStorage.getItem('sf_token')`, l'enregistre via `Api.setSession()` et ajoute un en-tête `Authorization: Bearer` aux appels API.
 - `server/routes/auth.js` pose en parallèle un cookie de session HttpOnly.
@@ -68,7 +68,7 @@ La migration de session est **partielle**, pas cookie-only :
 La présence d'un cookie HttpOnly ne clôt donc pas P0-4 tant que le navigateur continue d'utiliser le Bearer stocké dans `localStorage` et que la CSP autorise les scripts inline. La suite du travail nécessite une migration contrôlée du frontend web vers le cookie, une stratégie distincte pour Capacitor/mobile, l'extraction ou le nonce/hash des scripts inline, puis des tests de régression sur les routes authentifiées et la protection CSRF. Aucun de ces changements applicatifs n'est effectué dans cette PR documentaire.
 
 
-## Précision de vérification — P0-5 (12 décembre 2026)
+## Constat historique — P0-5 (12 décembre 2026, remplacé par l'état de revue du 20 décembre 2026)
 
 ### Vérification de l'adresse email
 - Le schéma `users` de `server/database/schema.sql` ne comporte pas de colonne `email_verified_at` ni de statut de vérification général.
@@ -98,9 +98,20 @@ Le risque reste **ouvert**, avec deux périmètres distincts : vérifier les adr
 - Cette preuve porte sur l'environnement éphémère de CI ; elle ne prouve pas la restauration d'une archive provenant du bucket distant de l'hébergeur ni d'une sauvegarde opérationnelle de l'entreprise.
 
 ### Copie hors site
-- `BACKUP_OFFSITE_RUNBOOK.md` indique explicitement que le backend ne crée que des sauvegardes dans le volume Docker local.
-- Le transfert vers un stockage S3-compatible doit être configuré et planifié par l'administrateur de l'hébergement à l'aide d'un outil externe (le runbook décrit rclone).
-- Les identifiants du bucket, la planification du transfert, le contrôle d'intégrité distant, les alertes de transfert et la politique de rétention distante ne sont pas activés par le code de sauvegarde.
+- `server/services/backup-offsite.js` permet une réplication S3-compatible intégrée, une relecture distante complète et une vérification SHA-256 ; `server/config/backup.js` conserve l'archive locale si la réplication échoue.
+- Cette capacité reste désactivée tant que l'opérateur ne fournit pas un bucket et des secrets réels ; aucune infrastructure distante n'est configurée dans ce dépôt.
+- Les politiques de rétention, alertes opérationnelles et restauration réelle depuis le stockage distant restent à configurer et à vérifier par l'administrateur de l'hébergement.
 - Le runbook considère la sauvegarde hors site active uniquement après une copie vérifiée, un contrôle de contenu, des alertes et une restauration réelle depuis le bucket vers une base séparée.
 
-Le P0-3 reste **ouvert** : la génération locale chiffrée et une restauration CI sont prouvées, mais aucune copie indépendante supervisée ni restauration depuis cette copie n'est établie par ce dépôt. Ne pas supprimer ou raccourcir manuellement les archives existantes pendant cette phase de contrôle.
+Le P0-3 reste **ouvert** : le code de réplication distante et sa vérification SHA-256 existent, mais aucun bucket indépendant, aucune clé réelle, aucune supervision d'exploitation ni restauration depuis un bucket réel n'ont été établis dans cet environnement. Ne pas supprimer ou raccourcir manuellement les archives existantes pendant cette phase de contrôle.
+
+## État de revue technique — 20 décembre 2026
+
+**Base de travail :** `origin/main` synchronisé au commit `31436e33` ; branche dédiée `audit/global-review-20261220-run1`. Les notes datées du 12 décembre ci-dessus décrivent l'état historique à cette date et ne remplacent pas ce relevé courant.
+
+- **P0-2 :** l'export portable (`GET /api/compte/export`) et la clôture (`POST /api/compte/cloture`) sont présents, avec tests d'isolation et de conservation des données. La clôture ne supprime pas les pièces ; les durées légales de conservation et l'anonymisation restent à approuver par le DPO/juridique.
+- **P0-4 :** le navigateur same-origin utilise le cookie HttpOnly (pas de Bearer dans `localStorage`), les mutations cookie exigent la protection CSRF, `script-src` n'autorise plus `unsafe-inline`. Le client natif conserve le contrat Bearer ; `style-src 'unsafe-inline'` demeure pour les styles historiques et nécessite une recette visuelle.
+- **P0-5 :** le TOTP des administrateurs plateforme est présent (`server/routes/admin.js`, `server/utils/admin-mfa.js`, tests `admin-mfa.test.js`). La branche d'audit ajoute une exigence de confirmation pour les nouvelles inscriptions email/mot de passe ; les comptes antérieurs restent non bloqués et les identités Google vérifiées restent compatibles.
+- **Sauvegardes distantes :** `server/services/backup-offsite.js` sait répliquer, relire et contrôler l'empreinte ; l'activation réelle reste opérateur, sans configuration inventée.
+- **Vérifications exécutées :** tests ciblés d'authentification/cookie/email : 37 réussis, 0 échec ; tests UI de confirmation email : 2 réussis, 0 échec. La suite complète séquentielle est en cours ; aucun résultat global n'est revendiqué ici.
+- **Limites d'environnement :** SMTP et clés de prestataires non configurés ; Redis n'écoute pas sur `localhost:6379` ; Docker daemon indisponible. Aucune sauvegarde distante ou recette matérielle n'a été exécutée.

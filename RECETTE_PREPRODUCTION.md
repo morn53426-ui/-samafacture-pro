@@ -133,7 +133,7 @@ Les résultats de ces contrôles ne peuvent pas être déduits des seuls tests u
 
 Créer un compte propriétaire de test et un second compte membre. Utiliser uniquement des données fictives.
 
-- **Authentification** : inscription, déconnexion, connexion, réinitialisation de session et accès refusé sans authentification.
+- **Authentification** : créer un compte email/mot de passe fictif, vérifier qu'aucun cookie/JWT métier web n'est émis et qu'aucune route métier n'est accessible avant confirmation ; confirmer via le lien, vérifier que le jeton limité est révoqué puis se connecter. Tester le renvoi public avec une adresse existante et inconnue (réponse identique), les comptes préexistants, Google vérifié, le Bearer natif/API après confirmation, la déconnexion et l'accès refusé sans authentification.
 - **Catalogue et clients** : créer, modifier, consulter et supprimer un client et un produit fictifs.
 - **Facturation** : établir un devis, le convertir en facture, générer le PDF, consulter la version publique avec code/QR et vérifier les montants, la TVA, la devise et la date de validité du devis. Le client doit voir le modèle choisi par l'entreprise.
 - **Encaissements** : enregistrer un paiement manuel de test, contrôler le solde restant et l'historique. Les liens/QR de cette extension sont des demandes de paiement ; ils ne déclenchent pas un débit Wave/Orange Money/PayDunya.

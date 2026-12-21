@@ -39,7 +39,7 @@ describe('Export des données du compte', () => {
     const contenu = JSON.parse(res.text);
     assert.equal(contenu.compte.id, a.id);
     assert.deepEqual(contenu.donnees.clients.map((c) => c.nom), ['Client de export-a']);
-    for (const cle of ['password_hash', 'reset_token_hash', 'token_version', 'google_id']) {
+    for (const cle of ['password_hash', 'reset_token_hash', 'token_version', 'google_id', 'email_verification_required_at', 'email_verify_last_sent_at']) {
       assert.ok(!(cle in contenu.compte), cle);
     }
     assert.ok(!res.text.includes('export-b'));

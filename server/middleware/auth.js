@@ -81,6 +81,17 @@ async function requireAuth(req, res, next) {
       account.plan = 'gratuit';
       account.trial_status = 'expired';
     }
+    if (account.email_verification_required_at && !account.email_verified_at) {
+      const requestPath = String(req.originalUrl || req.url || '').split('?')[0];
+      const canResendEmailVerification = req.method === 'POST' &&
+        /\/api\/auth\/renvoyer-verification$/.test(requestPath);
+      if (!canResendEmailVerification) {
+        return res.status(403).json({
+          error: 'Confirmez votre adresse email avant d’accéder à votre espace.',
+          code: 'EMAIL_VERIFICATION_REQUIRED'
+        });
+      }
+    }
     req.user = {
       ...payload,
       plan: account.plan || 'gratuit',
