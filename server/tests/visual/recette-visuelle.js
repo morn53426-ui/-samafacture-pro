@@ -1961,7 +1961,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     assert.equal(nav?.found, true, 'L’espace professionnel doit présenter une navigation par activité.');
     assert.equal(nav.groupCount, 6, 'Les outils professionnels doivent être rangés en six domaines.');
     assert.equal(nav.linkCount, 10, 'Les dix raccourcis internes doivent rester accessibles depuis la navigation.');
-    assert.equal(nav.totalLinkCount, 15, 'Les quinze accès directs des six domaines et des neuf modules doivent être présents.');
+    assert.equal(nav.totalLinkCount, 16, 'Les seize accès directs des six domaines et des dix modules doivent être présents.');
     assert.equal(nav.directPageLinkCount, 6, 'Les six domaines professionnels doivent conserver leurs destinations dédiées.');
     assert.deepEqual(nav.missingTargets, [], 'Chaque accès rapide doit pointer vers un module existant.');
     assert.ok(nav.left >= -1 && nav.right <= metrics.viewport + 1,
