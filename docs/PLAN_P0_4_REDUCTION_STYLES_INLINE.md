@@ -94,15 +94,16 @@ Autres fichiers JS générateurs notables : `verifier.js` (31), `facture-ia.js` 
 
 Chaque phase peut faire l'objet d'une PR dédiée, dans l'ordre, sans basculer la CSP avant la dernière.
 
-### Phase 0 — Garde-fous de non-régression (tests d'abord)
+### Phase 0 — Garde-fous de non-régression
 
-- Ajouter dans `server/tests/csp-no-inline.test.js` (ou un fichier dédié) des tests statiques :
-  - aucun attribut `style=` dans les pages HTML publiques (hors exclusions documentées) ;
-  - aucun bloc `<style>` dans les pages HTML publiques ;
-  - aucun attribut `style=` généré dans les chaînes/templates JS (hors exclusions) ;
-  - aucun `createElement('style')`.
-- Les tests sont volontairement rouges au départ (TDD) ; les exclusions temporaires doivent être listées explicitement et supprimées phase par phase (pas d'exclusion globale silencieuse).
-- **Sortie :** tests ajoutés, échecs attendus documentés, aucune modification du comportement.
+- Ajouter `server/tests/csp-no-inline-style.test.js` avec des tests statiques (mêmes exclusions que `csp-no-inline.test.js` : `public/js/lib/` et `public/ux-prototype/`) :
+  - aucun attribut `style=` dans les pages HTML publiques au-delà du budget ;
+  - aucun bloc `<style>` dans les pages HTML publiques au-delà du budget ;
+  - aucun attribut `style=` généré dans les chaînes/templates JS au-delà du budget ;
+  - aucun `createElement('style')` au-delà du budget.
+- Le budget de dette est **explicite et par fichier** (`BASELINE` dans le test) : volumes figés au 21 décembre 2026 (340 attributs HTML, 13 blocs `<style>`, 721 attributs JS, 1 `createElement('style')`). Il ne peut jamais être augmenté ; toute réduction doit mettre à jour le budget dans le même changement. La phase 5 supprime le budget et exige zéro.
+- Ce dispositif garde la CI verte pendant la migration tout en bloquant toute nouvelle dette (pas d'exclusion globale silencieuse).
+- **Sortie :** tests ajoutés et verts, aucune modification du comportement.
 
 ### Phase 1 — Externaliser les blocs `<style>` des pages HTML
 
