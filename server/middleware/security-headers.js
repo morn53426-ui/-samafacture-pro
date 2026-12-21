@@ -31,12 +31,16 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
     // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
     // Chart.js) — tout le reste est bloqué par défaut (default-src 'self').
     //
-    // ⚠️ 'unsafe-inline' reste nécessaire uniquement pour style-src (attributs style="..." et
-    // styles inline hérités du frontend). Les scripts inline ont été externalisés dans
-    // public/js/pages/*.js et les attributs onclick="..."/onchange="..." remplacés par des
-    // attributs data-sf-* traités par public/js/ui-actions.js : script-src n'a plus besoin
-    // d''unsafe-inline' et script-src-attr 'none' interdit explicitement les gestionnaires
-    // d'événements inline. Test de non-régression : server/tests/csp-no-inline.test.js.
+    // 'unsafe-inline' a été retiré de style-src : les pages HTML n'ont plus d'attributs
+    // style="..." et les styles inline des générateurs JS restent plafonnés par le
+    // budget explicite jsStyleAttrs (server/tests/csp-no-inline-style.test.js) et seront
+    // supprimés par les phases de migration restantes.
+    // Les scripts inline ont été externalisés dans public/js/pages/*.js et les
+    // attributs onclick="..."/onchange="..." remplacés par des attributs data-sf-*
+    // traités par public/js/ui-actions.js : script-src n'a plus besoin d'un
+    // 'unsafe-inline' et script-src-attr 'none' interdit explicitement les
+    // gestionnaires d'événements inline.
+    // Test de non-régression : server/tests/csp-no-inline.test.js.
     //
     // Exclue de /api/docs : swagger-ui-express charge ses propres assets d'une façon qui n'a pas pu
     // être vérifiée dans cet environnement (pas de navigateur) — outil de documentation interne,
@@ -46,7 +50,7 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
         "default-src 'self'",
         "script-src 'self' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
         "script-src-attr 'none'",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "style-src 'self' https://fonts.googleapis.com",
         "img-src 'self' data: https:",
         "font-src 'self' data: https://fonts.gstatic.com",
         // cdnjs.cloudflare.com est ajouté ici (en plus de script-src) car le navigateur récupère
