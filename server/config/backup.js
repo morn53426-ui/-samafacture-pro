@@ -8,27 +8,12 @@ const { pool } = require('./db');
 const { buildMysqlCliSecurityArgs } = require('./mysql-security-options');
 const { captureException } = require('./monitoring');
 const { getOffsiteConfig, repliquerSauvegardeDistante } = require('../services/backup-offsite');
+const { getWriteEncryption, buildHeader } = require('./backup-keys');
 
 const BACKUP_DIR = process.env.BACKUP_DIR
   ? path.resolve(process.env.BACKUP_DIR)
   : path.join(__dirname, '..', 'backups');
 const DAILY_BACKUP_LOCK = 'samafacture:backup-daily';
-
-const BACKUP_MAGIC = Buffer.from('SFBK1');
-
-function getBackupEncryptionKey() {
-  const value = process.env.BACKUP_ENCRYPTION_KEY;
-  if (!value) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('BACKUP_ENCRYPTION_KEY est obligatoire en production ; aucune sauvegarde en clair ne sera créée.');
-    }
-    return null;
-  }
-  if (!/^[a-fA-F0-9]{64}$/.test(value)) {
-    throw new Error('BACKUP_ENCRYPTION_KEY doit être une clé hexadécimale de 64 caractères (32 octets).');
-  }
-  return Buffer.from(value, 'hex');
-}
 
 function isBackupEnabled() {
   return process.env.BACKUP_ENABLED !== 'false';
@@ -49,7 +34,7 @@ function resolveMysqldumpInvocation(bin, platform = process.platform) {
 
 /** Lance mysqldump et vérifie à la fois la fermeture du processus et celle du flux gzip.
  * Un fichier gzip partiel ne doit jamais être considéré comme une sauvegarde réussie. */
-async function runMysqldump(outputPath, encryptionKey = null) {
+async function runMysqldump(outputPath, encryption = null) {
   const bin = process.env.MYSQLDUMP_PATH || 'mysqldump';
   const args = [
     ...buildMysqlCliSecurityArgs(),
@@ -90,12 +75,15 @@ async function runMysqldump(outputPath, encryptionKey = null) {
   let cipher = null;
   const gzip = zlib.createGzip();
   const output = fs.createWriteStream(outputPath, { flags: 'wx', mode: 0o600 });
-  if (encryptionKey) {
+  if (encryption) {
     const iv = crypto.randomBytes(12);
-    cipher = crypto.createCipheriv('aes-256-gcm', encryptionKey, iv);
-    output.write(Buffer.concat([BACKUP_MAGIC, iv]));
+    cipher = crypto.createCipheriv('aes-256-gcm', encryption.key, iv);
+    const { header, aad } = buildHeader(encryption, iv);
+    // SFBK2 : l'identifiant de clé fait partie des données authentifiées par GCM.
+    if (aad) cipher.setAAD(aad);
+    output.write(header);
   }
-  const pipePromise = encryptionKey
+  const pipePromise = encryption
     ? pipeline(dump.stdout, gzip, cipher, output)
     : pipeline(dump.stdout, gzip, output);
 
@@ -135,7 +123,7 @@ async function nettoyerAnciennesSauvegardes() {
 
 /** Effectue une sauvegarde. En cas d'échec, l'appelant reçoit une erreur explicite. */
 async function effectuerSauvegarde() {
-  const encryptionKey = getBackupEncryptionKey();
+  const encryption = getWriteEncryption();
   // Le volume peut avoir été créé avec le mode Docker 0755. Les noms et archives
   // de sauvegarde ne doivent être accessibles qu'au compte applicatif.
   await fs.promises.mkdir(BACKUP_DIR, { recursive: true, mode: 0o700 });
@@ -148,14 +136,14 @@ async function effectuerSauvegarde() {
   }
   const horodatage = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const suffixe = require('crypto').randomBytes(3).toString('hex');
-  const extension = encryptionKey ? '.sql.gz.enc' : '.sql.gz';
+  const extension = encryption ? '.sql.gz.enc' : '.sql.gz';
   const fichier = path.join(BACKUP_DIR, `samafacture-${horodatage}-${suffixe}${extension}`);
   const fichierTemporaire = `${fichier}.tmp`;
 
   const resultat = { path: fichier, size: 0 };
   try {
     // Le fichier définitif n'apparaît qu'après un dump, gzip et chiffrement terminés.
-    await runMysqldump(fichierTemporaire, encryptionKey);
+    await runMysqldump(fichierTemporaire, encryption);
     const temporaireStat = await fs.promises.stat(fichierTemporaire);
     if (!temporaireStat.size) throw new Error('mysqldump a produit un fichier vide.');
 
@@ -164,7 +152,7 @@ async function effectuerSauvegarde() {
     await fs.promises.rename(fichierTemporaire, fichier);
     const stat = await fs.promises.stat(fichier);
     resultat.size = stat.size;
-    console.log(`💾 Sauvegarde de la base effectuée : ${fichier} (${(stat.size / 1024).toFixed(0)} Ko)${encryptionKey ? ' — chiffrée AES-256-GCM' : ' — non chiffrée (développement uniquement)'}`);
+    console.log(`💾 Sauvegarde de la base effectuée : ${fichier} (${(stat.size / 1024).toFixed(0)} Ko)${encryption ? ` — chiffrée AES-256-GCM${encryption.keyId ? ` (clé ${encryption.keyId})` : ''}` : ' — non chiffrée (développement uniquement)'}`);
     await nettoyerAnciennesSauvegardes().catch((err) => {
       console.warn('Nettoyage des anciennes sauvegardes ignoré :', err.message);
     });

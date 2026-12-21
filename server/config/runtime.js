@@ -33,8 +33,14 @@ function validateProductionConfig() {
       errors.push('APP_URL doit être une URL publique valide.');
     }
   }
-  if (!/^[a-fA-F0-9]{64}$/.test(process.env.BACKUP_ENCRYPTION_KEY || '')) {
-    errors.push('BACKUP_ENCRYPTION_KEY doit contenir 64 caractères hexadécimaux pour chiffrer les sauvegardes en production.');
+  if (process.env.BACKUP_ENCRYPTION_KEYRING) {
+    try {
+      require('./backup-keys').parseKeyring();
+    } catch (err) {
+      errors.push(err.message);
+    }
+  } else if (!/^[a-fA-F0-9]{64}$/.test(process.env.BACKUP_ENCRYPTION_KEY || '')) {
+    errors.push('BACKUP_ENCRYPTION_KEY (ou BACKUP_ENCRYPTION_KEYRING) doit contenir une clé de 64 caractères hexadécimaux pour chiffrer les sauvegardes en production.');
   }
   if (!/^[a-fA-F0-9]{64}$/.test(process.env.DATA_ENCRYPTION_KEY || '')) {
     errors.push('DATA_ENCRYPTION_KEY doit contenir 64 caractères hexadécimaux (openssl rand -hex 32) pour chiffrer les secrets de webhooks et identifiants de paiement ; elle est distincte de JWT_SECRET.');
