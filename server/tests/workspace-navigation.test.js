@@ -313,7 +313,7 @@ describe('Navigation et structure des pages métier', () => {
     const links = [...launcher[1].matchAll(/href="professionnel\.html\?view=([^"]+)"/g)].map(match => match[1]);
     for (const id of [
       'pro-sales','pro-clients','pro-payments','pro-management','pro-documents',
-      'pro-reports','pro-automation','pro-integrations','pro-audit'
+      'pro-reports','pro-automation','pro-integrations','pro-audit','pro-security-center'
     ]) {
       assert.ok(links.includes(id), 'Le module ' + id + ' doit rester accessible.');
       assert.ok(html.includes('data-professional-panel="' + id + '"'), 'Le panneau ' + id + ' doit être conservé.');
@@ -426,11 +426,11 @@ describe('Navigation et structure des pages métier', () => {
     assert.match(html, /data-icon="trending-up"/);
   });
 
-  test('les neuf modules professionnels affichent une icône SVG cohérente', () => {
+  test('les dix modules professionnels affichent une icône SVG cohérente', () => {
     const html = readPage('professionnel.html');
     const launcher = html.match(/<section class="pro-module-launcher"[^>]*>([\s\S]*?)<\/section>/);
     assert.ok(launcher);
-    assert.equal([...launcher[1].matchAll(/class="ic pro-module-launcher-icon" data-icon=/g)].length, 9);
+    assert.equal([...launcher[1].matchAll(/class="ic pro-module-launcher-icon" data-icon=/g)].length, 10);
   });
 
 });
