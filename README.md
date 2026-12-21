@@ -169,6 +169,13 @@ les parcours complets dans un navigateur, les emails réels de test, les webhook
 destinations de test contrôlées, ainsi que la sauvegarde et sa restauration dans une base
 distincte.
 
+**État de préparation (21 décembre 2026)** : la version fusionnée par la PR #466 est
+considérée comme viable pour une **préproduction avec réserves**, pas pour une ouverture
+commerciale. Le registre [RISK_REGISTER.md](RISK_REGISTER.md) fait foi : P0-3 (copie hors
+site et restauration depuis le bucket) reste ouvert, et la recette complète exige Redis,
+Docker, un SMTP de test et des clés prestataires sandbox. Les résultats de tests obtenus
+sur un poste local ne remplacent ni la CI ni la recette de staging.
+
 ## Sécurité et fiabilité
 
 La configuration des règles de protection de `main` et des contrôles requis avant fusion est documentée dans [GITHUB_MAIN_PROTECTION_RUNBOOK.md](GITHUB_MAIN_PROTECTION_RUNBOOK.md) ; elle doit être activée et vérifiée par un administrateur du dépôt.
