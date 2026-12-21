@@ -838,7 +838,51 @@ const Api = {
   get(path) { return this.request(path); },
   post(path, body) { return this.request(path, { method: 'POST', body }); },
   put(path, body) { return this.request(path, { method: 'PUT', body }); },
-  del(path) { return this.request(path, { method: 'DELETE' }); }
+  del(path) { return this.request(path, { method: 'DELETE' }); },
+  // Point unique des téléchargements binaires authentifiés (PDF, CSV, Excel, JSON…) : en-têtes
+  // d'auth via authHeaders (sans CSRF, GET sans effet de bord), erreur serveur remontée en
+  // Error (avec .status), enregistrement via un lien temporaire. Les pages n'appellent plus
+  // fetch(...).blob() elles-mêmes.
+  //  - filename : nom de repli (le Content-Disposition du serveur prime si preferDisposition)
+  //  - errorMessage : texte (ou fonction(res)) si le serveur ne fournit pas de message
+  //  - validate(blob, res) : lève une Error pour refuser un contenu (vide, mauvais type…)
+  async download(path, { filename = 'telechargement', companyOwner = false, accept, cache,
+    errorMessage = 'Téléchargement impossible.', validate, preferDisposition = false,
+    revokeAfterMs = 60000 } = {}) {
+    const headers = this.authHeaders({ companyOwner, csrf: false });
+    if (accept) headers.Accept = accept;
+    const init = { method: 'GET', headers, credentials: 'same-origin' };
+    if (cache) init.cache = cache;
+    const res = await fetch(API_BASE + path, init);
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const fallback = typeof errorMessage === 'function' ? errorMessage(res) : errorMessage;
+      const err = new Error((data && data.error) || fallback);
+      err.status = res.status;
+      throw err;
+    }
+    const blob = await res.blob();
+    if (validate) validate(blob, res);
+    let name = filename;
+    if (preferDisposition) {
+      const disposition = (res.headers.get('content-disposition') || '').match(/filename="?([^";]+)"?/i);
+      if (disposition && disposition[1]) name = disposition[1];
+    }
+    this.saveBlob(blob, name, revokeAfterMs);
+    return { blob, response: res, filename: name };
+  },
+  // Certains navigateurs démarrent la lecture après le clic : une révocation immédiate peut
+  // produire un fichier vide ou interrompu, d'où le délai.
+  saveBlob(blob, filename, revokeAfterMs = 60000) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), revokeAfterMs);
+  }
 };
 
 // Déconnexion depuis n'importe quel bouton de l'interface : attend la révocation serveur

@@ -107,11 +107,7 @@
       lines.push(isProduit ? [r.label, r.quantite, r.total].join(';') : [r.label, r.nb_factures, r.total].join(';'));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `rapport-ventes-${currentGroupBy}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    Api.saveBlob(blob, `rapport-ventes-${currentGroupBy}.csv`);
   }
 
   async function exportExcel() {
@@ -122,19 +118,10 @@
     if (to) qs.set('to', to);
 
     try {
-      const res = await fetch('/api/rapports/export-excel?' + qs.toString(), {
-        headers: Api.authHeaders({ csrf: false })
+      await Api.download('/rapports/export-excel?' + qs.toString(), {
+        filename: 'rapport-sunupilot.xlsx',
+        errorMessage: "Impossible de générer le fichier Excel."
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Impossible de générer le fichier Excel.");
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = 'rapport-sunupilot.xlsx';
-      a.click();
-      URL.revokeObjectURL(url);
     } catch (err) {
       alert(err.message);
     }

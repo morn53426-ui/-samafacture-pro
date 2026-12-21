@@ -693,19 +693,10 @@
     bouton.disabled = true;
     message.textContent = 'Préparation du fichier…';
     try {
-      const res = await fetch(API_BASE + '/compte/export', {
-        headers: Api.authHeaders({ csrf: false })
+      await Api.download('/compte/export', {
+        filename: 'sunupilot-export.json',
+        errorMessage: "Impossible d’exporter les données."
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Impossible d’exporter les données.");
-      }
-      const url = URL.createObjectURL(await res.blob());
-      const lien = document.createElement('a');
-      lien.href = url;
-      lien.download = 'sunupilot-export.json';
-      lien.click();
-      URL.revokeObjectURL(url);
       message.textContent = 'Fichier téléchargé.';
     } catch (err) {
       message.textContent = err.message;

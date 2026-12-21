@@ -42,7 +42,8 @@ test('l’espace professionnel utilise le nouveau registre d’audit avec filtre
     'la page ne doit plus consommer l’ancien endpoint limité de l’audit');
   assert.match(page, /can\('audit\.export'\)/);
   assert.match(page, /audit-events\/export\.'/);
-  assert.match(page, /Api\.authHeaders\(\{ companyOwner: true, csrf: false \}\)/);
+  // Le téléchargement passe par le transport authentifié central (api.js), pas par un fetch de page.
+  assert.match(page, /Api\.download\('\/pro\/audit-events\/export\.'[\s\S]*?companyOwner: true/);
 });
 
 test('les événements du registre sont échappés avant insertion dans le DOM', () => {
