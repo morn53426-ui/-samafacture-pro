@@ -26,7 +26,7 @@
 | P1-6 | Observabilité et alerting insuffisants | Panne silencieuse | _à nommer_ | _à fixer_ | Ouvert |
 | P1-7 | Pas de staging ni de workflow de déploiement | Livraison manuelle risquée | _à nommer_ | _à fixer_ | Staging ajouté, workflow à créer |
 | P1-8 | Lint partiel, couverture non bloquante, pas de SAST | Régression non détectée | _à nommer_ | _à fixer_ | Lint élargi ; seuils et SAST à ajouter |
-| P1-9 | Pas de rotation versionnée des clés de sauvegarde | Archives illisibles après rotation | _à nommer_ | _à fixer_ | Ouvert |
+| P1-9 | Pas de rotation versionnée des clés de sauvegarde | Archives illisibles après rotation | _à nommer_ | _à fixer_ | Ouvert — procédure manuelle documentée (`BACKUP_OFFSITE_RUNBOOK.md`, section 5 bis) ; aucun trousseau ni identifiant de clé dans le code |
 | P1-10 | Pas de `limit_req`/WAF au bord | Déni de service applicatif | _à nommer_ | _à fixer_ | Ouvert |
 | P1-11 | Application mobile non finalisée | Blocage stores, jeton non sécurisé | _à nommer_ | _à fixer_ | Ouvert |
 | P1-12 | Politique de mot de passe faible | Compromission de compte | _à nommer_ | _à fixer_ | Ouvert |
