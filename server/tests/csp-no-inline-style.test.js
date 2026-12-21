@@ -24,6 +24,7 @@ const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 const BASELINE = {
   // Phase 2 P0-4 : les 340 attributs style= des pages HTML ont été remplacés par des classes.
   htmlStyleAttrs: {},
+
   // Phase 1 P0-4 : les 13 blocs <style> ont été externalisés dans public/css/<page>.css.
   htmlStyleBlocks: {},
   jsStyleAttrs: {
