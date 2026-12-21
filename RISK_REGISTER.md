@@ -118,7 +118,7 @@ Le P0-3 reste **ouvert** : le code de réplication distante et sa vérification 
 
 ## État de revue post-fusion — 21 décembre 2026
 
-**Base de travail :** `main` au commit `5adfad72300b57a82ce145733b21a44724f7a1c9` (fusion de la PR #466). Ce relevé complète celui du 20 décembre ; il ne remplace aucune preuve antérieure.
+**Base de travail :** fusion de la PR #466 (`main` au commit `5adfad72300b57a82ce145733b21a44724f7a1c9`) ; `main` a depuis avancé jusqu'à `92c0992` (PR #467 et #468, hors périmètre de ce relevé). Ce relevé complète celui du 20 décembre ; il ne remplace aucune preuve antérieure.
 
 ### P0-3 — Sauvegarde hors site
 
@@ -137,7 +137,7 @@ Le P0-3 reste **ouvert** : le code de réplication distante et sa vérification 
 - Suite locale exécutée sur le poste de travail : **156 tests réussis et 3 échecs** (lignes `ok`/`not ok` du rapporteur Node). Les trois échecs sont attribués à l'environnement local :
   - `audit-ledger-professional-events.test.js` : réponse HTTP 500, clé HMAC du journal d'audit absente en local (`AUDIT_LOG_HMAC_KEYRING`) ;
   - `facture-pdf.test.js` (2 tests) : réponse HTTP 502, worker PDF/Chromium et Redis indisponibles sur cette machine.
-- Ces résultats ne constituent pas une validation CI. L'état réel des contrôles doit être lu dans l'onglet **Actions** du dépôt pour le commit `5adfad72`.
+- Ces résultats ne constituent pas une validation CI. L'état réel des contrôles doit être lu dans l'onglet **Actions** du dépôt pour le commit de `main` concerné (`5adfad72` pour la PR #466, `92c0992` pour l'état actuel).
 - Tests ciblés d'authentification, de cookie, de vérification e-mail et de Socket.IO exécutés séparément : réussis dans la limite des mêmes dépendances d'environnement.
 
 ### Limites d'environnement constatées
