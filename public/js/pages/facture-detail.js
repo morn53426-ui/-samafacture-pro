@@ -35,25 +35,14 @@
   async function telechargerPdf(btn) {
     const restore = setButtonLoading(btn, 'Génération du PDF…');
     try {
-      const res = await fetch(`${API_BASE}/factures/${id}/pdf`, {
-        headers: Api.authHeaders({ csrf: false })
+      await Api.download(`/factures/${id}/pdf`, {
+        filename: `document-${id}.pdf`,
+        preferDisposition: true,
+        errorMessage: (res) => `Erreur ${res.status} lors de la génération du PDF.`,
+        validate: (blob) => {
+          if (!blob.size) throw new Error('Le PDF généré est vide. Réessayez ou utilisez l’impression du navigateur.');
+        }
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `Erreur ${res.status} lors de la génération du PDF.`);
-      }
-      const blob = await res.blob();
-      if (!blob.size) throw new Error('Le PDF généré est vide. Réessayez ou utilisez l’impression du navigateur.');
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = (res.headers.get('content-disposition') || '').match(/filename="(.+)"/)?.[1] || `document-${id}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      // Certains navigateurs démarrent la lecture du téléchargement après le clic.
-      // Une révocation immédiate peut produire un PDF vide ou interrompu.
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
       alert(err.message);
     } finally {

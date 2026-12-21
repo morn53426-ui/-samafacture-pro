@@ -60,44 +60,26 @@
     button.disabled = true;
     button.textContent = 'Préparation du PDF…';
     try {
-      const headers = { 'Accept': 'application/pdf', ...Api.authHeaders({ csrf: false }) };
-
-      const response = await fetch(`${API_BASE}/factures/${encodeURIComponent(id)}/pdf`, {
-        method: 'GET',
-        headers,
-        credentials: 'same-origin',
-        cache: 'no-store'
+      await Api.download(`/factures/${encodeURIComponent(id)}/pdf`, {
+        accept: 'application/pdf',
+        cache: 'no-store',
+        filename: `${isDevis ? 'devis' : 'facture'}-${id}.pdf`,
+        preferDisposition: true,
+        errorMessage: 'Le téléchargement du PDF a échoué. Réessayez.',
+        validate: (blob, response) => {
+          const contentType = response.headers.get('content-type') || '';
+          if (!contentType.toLowerCase().includes('application/pdf') || !blob.size) {
+            throw new Error('Le fichier PDF reçu est vide ou invalide.');
+          }
+        }
       });
-
-      if ([401, 403, 404].includes(response.status)) {
+      button.textContent = 'Téléchargement lancé';
+    } catch (error) {
+      if ([401, 403, 404].includes(error.status)) {
         button.remove();
         afficherMessageTelechargement('Votre session ne dispose plus de l’autorisation nécessaire. Connectez-vous au compte professionnel émetteur.');
         return;
       }
-      if (!response.ok) {
-        const error = await response.json().catch(() => ({}));
-        throw new Error(error.error || 'Le téléchargement du PDF a échoué. Réessayez.');
-      }
-
-      const contentType = response.headers.get('content-type') || '';
-      const blob = await response.blob();
-      if (!contentType.toLowerCase().includes('application/pdf') || !blob.size) {
-        throw new Error('Le fichier PDF reçu est vide ou invalide.');
-      }
-
-      const disposition = response.headers.get('content-disposition') || '';
-      const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1]
-        || `${isDevis ? 'devis' : 'facture'}-${id}.pdf`;
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-      button.textContent = 'Téléchargement lancé';
-    } catch (error) {
       afficherMessageTelechargement(error.message || 'Impossible de télécharger le document.');
       button.textContent = isDevis ? 'Télécharger le devis original' : 'Télécharger la facture originale';
     } finally {

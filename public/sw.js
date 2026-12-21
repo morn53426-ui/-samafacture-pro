@@ -1,9 +1,10 @@
+// v15 : téléchargements authentifiés centralisés (Api.download dans js/api.js + pages).
 // v14 : scripts de page externalisés (CSP sans unsafe-inline) + ui-actions.js.
 // Incrémenter cette version à chaque déploiement qui modifie un fichier du SHELL_FILES :
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v14';
+const CACHE_NAME = 'sunupilot-shell-v15';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';

@@ -508,7 +508,11 @@ describe('Impression et génération PDF', () => {
   });
 
   test('le téléchargement laisse au navigateur le temps de lire le fichier PDF', () => {
-    assert.match(pageSource, /setTimeout\(\(\) => URL\.revokeObjectURL\(url\), 60_000\)/);
+    // Le délai de révocation est porté par le transport central (Api.saveBlob, 60 s par défaut).
+    const apiSource = fs.readFileSync(path.resolve(__dirname, '../../public/js/api.js'), 'utf8');
+    assert.match(apiSource, /saveBlob\(blob, filename, revokeAfterMs = 60000\)/);
+    assert.match(apiSource, /setTimeout\(\(\) => URL\.revokeObjectURL\(url\), revokeAfterMs\)/);
+    assert.match(pageSource, /Api\.download\(`\/factures\/\$\{id\}\/pdf`/);
     assert.match(pageSource, /if \(!blob\.size\)/,
       'Un fichier vide ne doit pas être présenté comme un téléchargement réussi.');
   });

@@ -113,29 +113,16 @@ async function downloadAuditExport(format) {
   if (!can('audit.export')) return;
   const button = el(format === 'pdf' ? 'audit-export-pdf' : 'audit-export-csv');
   const params = auditFilterParams();
-  const headers = Api.authHeaders({ companyOwner: true, csrf: false });
   button.disabled = true;
   try {
-    const response = await fetch('/api/pro/audit-events/export.' + format + '?' + params.toString(), {
-      method: 'GET',
-      headers,
-      cache: 'no-store'
+    await Api.download('/pro/audit-events/export.' + format + '?' + params.toString(), {
+      companyOwner: true,
+      cache: 'no-store',
+      filename: format === 'pdf'
+        ? 'samafacture-registre-audit.pdf'
+        : 'samafacture-registre-audit.csv',
+      errorMessage: 'Export du registre impossible.'
     });
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || 'Export du registre impossible.');
-    }
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = format === 'pdf'
-      ? 'samafacture-registre-audit.pdf'
-      : 'samafacture-registre-audit.csv';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('Export du registre généré.', 'success');
   } catch (err) {
     alert(err.message);
@@ -386,13 +373,11 @@ async function testWebhook(id) {
 }
 async function downloadDocument(id) {
   try {
-    const headers = Api.authHeaders({ companyOwner: true });
-    const response = await fetch(API_BASE + '/pro/documents/' + id + '/download', { headers });
-    if (!response.ok) throw new Error('Téléchargement impossible.');
-    const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a'); a.href = url; a.download = 'document-' + id; a.click();
-    URL.revokeObjectURL(url);
+    await Api.download('/pro/documents/' + id + '/download', {
+      companyOwner: true,
+      filename: 'document-' + id,
+      errorMessage: 'Téléchargement impossible.'
+    });
   } catch (e) { alert(e.message); }
 }
 async function loadMargins() {
