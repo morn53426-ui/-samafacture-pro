@@ -140,6 +140,26 @@ La restauration refuse une base cible non vide sans `RESTORE_ALLOW_NON_EMPTY=tru
 
 Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO).
 
+## 5 bis. Rotation de la clé de chiffrement des sauvegardes (P1-9)
+
+**Principe.** Une archive `.sql.gz.enc` (format `SFBK1`) est chiffrée avec la clé `BACKUP_ENCRYPTION_KEY` active au moment de sa création et ne contient **aucun identifiant de clé**. Remplacer la clé sans précaution rend donc toutes les archives existantes, locales et distantes, impossibles à restaurer. Le script de restauration (`npm run restore`) ne lit qu'une seule clé : celle de l'environnement dans lequel il est lancé.
+
+**État actuel : la rotation est manuelle.** Il n'existe ni trousseau de clés versionné ni rechiffrement automatique des archives anciennes. La procédure ci-dessous repose sur la discipline de l'opérateur ; ne la déclarez pas « automatisée ».
+
+Procédure (en préproduction d'abord, jamais directement en production) :
+
+1. **Inventaire.** Notez la date de début d'usage de la clé actuelle et la date de l'archive la plus ancienne encore conservée (locale et distante, rétention comprise).
+2. **Preuve avant rotation.** Restaurez l'archive la plus récente dans une base de test vide avec la clé actuelle (section 5). Ne continuez pas si cette restauration échoue.
+3. **Mise en coffre de l'ancienne clé.** Copiez la clé actuelle dans un coffre de secrets **hors du VPS et hors dépôt**, avec une étiquette : date de début, date de fin d'usage, plage d'archives concernées. Ne la supprimez, ne l'écrasez et ne la reformatez jamais avant l'étape 7.
+4. **Nouvelle clé.** Générez-la avec `openssl rand -hex 32`, enregistrez-la dans le même coffre, puis remplacez `BACKUP_ENCRYPTION_KEY` dans la configuration de l'environnement et redémarrez le service.
+5. **Preuve après rotation.** Déclenchez une sauvegarde, puis restaurez-la dans une base de test avec la nouvelle clé.
+6. **Preuve de lecture de l'ancien lot.** Restaurez dans une base de test une archive antérieure à la rotation, en fournissant **temporairement l'ancienne clé** à la seule commande de restauration (variable d'environnement de la commande, pas de la configuration du service). Archivez le rapport de restauration.
+7. **Fin de vie de l'ancienne clé.** Elle n'est retirée du coffre qu'après expiration de la dernière archive qu'elle protège (rétention locale et distante) et avec une trace écrite de la décision. Toute suppression d'archive ou de clé exige une autorisation explicite.
+
+**Compromission d'une clé.** Générez une nouvelle clé sans attendre, mais sachez que les archives déjà copiées restent lisibles par quiconque détient l'ancienne clé. Ne supprimez ni archive ni clé sans décision écrite : évaluez d'abord l'impact (RPO, obligations de conservation) avec le responsable des données.
+
+**Limites connues.** Pas d'identifiant de clé dans l'en-tête, pas de trousseau, pas de rechiffrement : une archive dont la clé est perdue est définitivement irrécupérable. Cette preuve de restauration à froid n'a pas été exécutée sur un bucket réel dans cet environnement ; voir P0-3 et l'issue #469.
+
 ## 6. Critère de sortie
 
 La sauvegarde hors serveur n'est considérée active que lorsque :
