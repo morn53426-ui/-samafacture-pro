@@ -21,7 +21,7 @@
     <a class="workspace-module-link" href="comptabilite.html?view=statements" data-accounting-view-link="statements"><i class="ic" data-icon="file-check" aria-hidden="true"></i><span>États financiers</span></a>
     <a class="workspace-module-link" href="comptabilite.html?view=reports" data-accounting-view-link="reports"><i class="ic" data-icon="clipboard-list" aria-hidden="true"></i><span>Rapports</span></a>
   </nav>
-  <div class="grid grid-3" style="margin-bottom:18px" data-accounting-panel="overview">
+  <div class="grid grid-3 u-mb-18" data-accounting-panel="overview">
     <article class="card stat-card"><div class="stat-label">Total débit</div><div class="stat-value mono" id="kpi-debit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Total crédit</div><div class="stat-value mono" id="kpi-credit">—</div></article>
     <article class="card stat-card"><div class="stat-label">Équilibre de la balance</div><div class="stat-value" id="kpi-balance">—</div></article>
@@ -51,18 +51,18 @@
     </article>
   </section>
   <section class="card accounting-period-card" id="accounting-period-panel" data-accounting-panel="overview" aria-labelledby="accounting-period-title">
-    <div class="page-header" style="margin-bottom:12px">
-      <div><h2 id="accounting-period-title" style="margin:0">Clôture comptable</h2><p class="pro-note">Consultez la dernière date clôturée. Seuls le propriétaire et l’administrateur peuvent enregistrer une nouvelle clôture.</p></div>
+    <div class="page-header u-mb-12">
+      <div><h2 id="accounting-period-title" class="u-m-0">Clôture comptable</h2><p class="pro-note">Consultez la dernière date clôturée. Seuls le propriétaire et l’administrateur peuvent enregistrer une nouvelle clôture.</p></div>
       <strong id="accounting-close-status" role="status" aria-live="polite">Chargement de la période…</strong>
     </div>
     <form id="accounting-close-form" class="grid grid-2" hidden>
       <div class="field"><label for="accounting-close-date">Clôturer les écritures jusqu’au *</label><input id="accounting-close-date" type="date" required /></div>
-      <div class="field" style="align-self:end"><button class="btn btn-outline" type="submit">Clôturer définitivement la période</button></div>
+      <div class="field u-self-end"><button class="btn btn-outline" type="submit">Clôturer définitivement la période</button></div>
     </form>
     <p class="pro-note">Une clôture ne peut pas être reculée ni annulée. Les écritures manuelles et contrepassations datées dans une période clôturée sont refusées. Les écritures générées automatiquement sont affectées au premier jour ouvert suivant.</p>
   </section>
-  <section class="card accounting-accounts-card" style="margin-bottom:20px" id="accounting-accounts" data-accounting-panel="accounts">
-    <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Plan de comptes</h2><p class="pro-note">Comptes de démarrage préchargés et comptes personnalisés de votre entreprise.</p></div></div>
+  <section class="card accounting-accounts-card u-mb-20" id="accounting-accounts" data-accounting-panel="accounts">
+    <div class="page-header u-mb-12"><div><h2 class="u-m-0">Plan de comptes</h2><p class="pro-note">Comptes de démarrage préchargés et comptes personnalisés de votre entreprise.</p></div></div>
     <form id="account-form" class="grid grid-3 accounting-accounts-form">
       <div class="field"><label for="account-code">Numéro de compte *</label><input id="account-code" required maxlength="20" pattern="[0-9]{1,8}" placeholder="Ex. 411" /></div>
       <div class="field"><label for="account-label">Intitulé *</label><input id="account-label" required maxlength="190" placeholder="Ex. Clients" /></div>
@@ -71,12 +71,12 @@
       <label class="field accounting-account-check"><span>Lettrable</span><input id="account-reconcile" type="checkbox" /></label>
       <div class="accounting-account-submit"><button class="btn btn-outline" type="submit">Ajouter au plan de comptes</button></div>
     </form>
-    <div class="table-scroll" style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:620px"><thead><tr><th>Compte</th><th>Intitulé</th><th>Classe</th><th>Nature</th><th>Lettrable</th><th>État</th></tr></thead><tbody id="accounts-list"><tr><td colspan="6">Chargement…</td></tr></tbody></table></div>
-    <p class="pro-note" style="margin-top:12px">Le plan préchargé est un socle de démarrage simplifié inspiré du SYSCOHADA. Faites valider les comptes et leur paramétrage par votre expert-comptable avant de produire des états réglementaires.</p>
+    <div class="table-scroll u-overflow-x-auto"><table class="data-table u-w-full u-min-w-620"><thead><tr><th>Compte</th><th>Intitulé</th><th>Classe</th><th>Nature</th><th>Lettrable</th><th>État</th></tr></thead><tbody id="accounts-list"><tr><td colspan="6">Chargement…</td></tr></tbody></table></div>
+    <p class="pro-note u-mt-12">Le plan préchargé est un socle de démarrage simplifié inspiré du SYSCOHADA. Faites valider les comptes et leur paramétrage par votre expert-comptable avant de produire des états réglementaires.</p>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="accounting-mappings" data-accounting-panel="accounts">
-    <h2 style="margin-top:0">Correspondances comptables automatiques</h2>
+  <section class="card u-mb-20" id="accounting-mappings" data-accounting-panel="accounts">
+    <h2 class="u-mt-0">Correspondances comptables automatiques</h2>
     <p class="pro-note">Affectez les ventes et les dépenses à des comptes de votre entreprise. Les changements ne modifient jamais les écritures déjà validées. Les fiches non classées et les lignes libres n'ont aucun compte automatique : choisissez explicitement leur compte avant de les comptabiliser. Attention : le réglage « produit catalogue » s’applique à tous les produits de ce type. En SYSCOHADA, 701 concerne les marchandises revendues sans transformation, 702 les produits finis fabriqués, 703 les produits intermédiaires, 704 les produits résiduels, 705 les travaux et 706 les services. Choisissez le compte selon la nature réelle de votre activité. Pour les dépenses, 638 est le compte de repli « autres charges externes » ; configurez un compte précis pour les catégories connues (loyer 622, déplacements 6181, assurance 625, etc.). Les comptes existants des entreprises ne sont pas renommés automatiquement.</p>
     <form id="mapping-form" class="grid grid-3">
       <div class="field">
@@ -99,12 +99,12 @@
         <label for="mapping-account">Compte cible</label>
         <select id="mapping-account" required></select>
       </div>
-      <div class="field" style="align-self:end">
+      <div class="field u-self-end">
         <button class="btn btn-outline" type="submit">Enregistrer la correspondance</button>
       </div>
     </form>
-    <div style="overflow-x:auto">
-      <table class="data-table" style="width:100%;min-width:650px">
+    <div class="u-overflow-x-auto">
+      <table class="data-table u-w-full u-min-w-650">
         <thead><tr><th>Opération</th><th>Clé</th><th>Compte</th><th>État</th></tr></thead>
         <tbody id="mappings-list"><tr><td colspan="4">Chargement…</td></tr></tbody>
       </table>
@@ -113,11 +113,11 @@
 
   <section class="card" id="accounting-journals" data-accounting-panel="journals">
     <h2>Journaux comptables</h2><p class="pro-note">Journaux disponibles dans la configuration comptable de votre entreprise.</p>
-    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:480px"><thead><tr><th>Code</th><th>Libellé</th><th>État</th></tr></thead><tbody id="journals-list"><tr><td colspan="3">Chargement…</td></tr></tbody></table></div>
+    <div class="u-overflow-x-auto"><table class="data-table u-w-full u-min-w-480"><thead><tr><th>Code</th><th>Libellé</th><th>État</th></tr></thead><tbody id="journals-list"><tr><td colspan="3">Chargement…</td></tr></tbody></table></div>
     <p class="pro-note">La création et la modification des journaux ne sont pas proposées par l’API actuelle. Cet écran présente les journaux renvoyés par la configuration.</p>
   </section>
-  <section class="card" style="margin-bottom:20px" id="accounting-entry" data-accounting-panel="entries">
-    <h2 style="margin-top:0">Saisir une écriture</h2>
+  <section class="card u-mb-20" id="accounting-entry" data-accounting-panel="entries">
+    <h2 class="u-mt-0">Saisir une écriture</h2>
     <p class="pro-note">Chaque écriture est enregistrée comme validée et devient non modifiable. Vérifiez les montants avant validation. Toute correction doit être passée par une écriture de contrepassation.</p>
     <form id="entry-form">
       <div class="grid grid-3">
@@ -126,16 +126,16 @@
         <div class="field"><label for="entry-reference">Référence</label><input id="entry-reference" maxlength="120" placeholder="Pièce / justificatif"></div>
       </div>
       <div class="field"><label for="entry-label">Libellé *</label><input id="entry-label" required maxlength="255" placeholder="Description de l'opération"></div>
-      <div style="overflow-x:auto"><table class="data-table" style="min-width:650px;width:100%"><thead><tr><th>Compte</th><th>Libellé ligne</th><th>Débit</th><th>Crédit</th><th></th></tr></thead><tbody id="entry-lines"></tbody></table></div>
-      <div class="pro-actions" style="margin-top:12px;align-items:center;justify-content:space-between">
+      <div class="u-overflow-x-auto"><table class="data-table u-min-w-650 u-w-full"><thead><tr><th>Compte</th><th>Libellé ligne</th><th>Débit</th><th>Crédit</th><th></th></tr></thead><tbody id="entry-lines"></tbody></table></div>
+      <div class="pro-actions u-mt-12 u-items-center u-justify-between">
         <button class="btn btn-outline" type="button" id="add-line">Ajouter une ligne</button>
         <strong id="entry-total">Débit 0 · Crédit 0</strong>
         <button class="btn btn-primary" type="submit">Valider l’écriture équilibrée</button>
       </div>
     </form>
   </section>
-  <section class="card" style="margin-bottom:20px" id="accounting-guided" data-accounting-panel="entries">
-    <h2 style="margin-top:0">Comptabilisation guidée</h2>
+  <section class="card u-mb-20" id="accounting-guided" data-accounting-panel="entries">
+    <h2 class="u-mt-0">Comptabilisation guidée</h2>
     <p class="pro-note">Ces actions génèrent une écriture équilibrée à partir des montants déjà présents. Elles sont idempotentes : une même facture, un même paiement ou une même dépense ne peut pas être comptabilisé deux fois.</p>
     <div class="grid grid-3">
       <div class="field"><label for="post-invoice">Facture client</label><select id="post-invoice"></select><button class="btn btn-outline" id="post-invoice-btn" type="button">Comptabiliser la facture</button></div>
@@ -144,15 +144,15 @@
     </div>
   </section>
   <section class="card" id="accounting-recent-entries" data-accounting-panel="entries">
-    <h2>Dernières écritures</h2><div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Date</th><th>N°</th><th>Journal</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody id="entries-list"></tbody></table></div>
+    <h2>Dernières écritures</h2><div class="u-overflow-x-auto"><table class="data-table u-w-full u-min-w-650"><thead><tr><th>Date</th><th>N°</th><th>Journal</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead><tbody id="entries-list"></tbody></table></div>
   </section>
-  <section class="card" style="margin-bottom:20px" id="accounting-balance" data-accounting-panel="balance">
-    <div class="page-header" style="margin-bottom:12px"><div><h2 style="margin:0">Balance générale</h2><p class="pro-note">Soldes cumulés des écritures validées.</p></div><button class="btn btn-outline" type="button" id="refresh-accounting">Actualiser</button></div>
-    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:650px"><thead><tr><th>Compte</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde D/C</th></tr></thead><tbody id="trial-balance"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div>
+  <section class="card u-mb-20" id="accounting-balance" data-accounting-panel="balance">
+    <div class="page-header u-mb-12"><div><h2 class="u-m-0">Balance générale</h2><p class="pro-note">Soldes cumulés des écritures validées.</p></div><button class="btn btn-outline" type="button" id="refresh-accounting">Actualiser</button></div>
+    <div class="u-overflow-x-auto"><table class="data-table u-w-full u-min-w-650"><thead><tr><th>Compte</th><th>Libellé</th><th>Débit</th><th>Crédit</th><th>Solde D/C</th></tr></thead><tbody id="trial-balance"><tr><td colspan="5">Chargement…</td></tr></tbody></table></div>
   </section>
   <section class="card" id="accounting-ledger" data-accounting-panel="ledger">
-    <h2 style="margin-top:0">Grand livre</h2>
-    <div class="grid grid-2"><div class="field"><label for="ledger-account">Compte</label><select id="ledger-account"></select></div><div class="field" style="align-self:end"><button class="btn btn-outline" type="button" id="load-ledger">Afficher le grand livre</button></div></div>
+    <h2 class="u-mt-0">Grand livre</h2>
+    <div class="grid grid-2"><div class="field"><label for="ledger-account">Compte</label><select id="ledger-account"></select></div><div class="field u-self-end"><button class="btn btn-outline" type="button" id="load-ledger">Afficher le grand livre</button></div></div>
     <div id="ledger-result" class="pro-list"><p class="pro-muted">Sélectionnez un compte.</p></div>
   </section>
   <section class="card accounting-unavailable-panel" id="accounting-statements" data-accounting-panel="statements">
@@ -165,7 +165,7 @@
     <p>Les rapports généraux de l’application restent accessibles depuis le module Rapports.</p><a class="btn btn-outline" href="rapports.html">Ouvrir les rapports généraux</a>
     <p class="pro-note">Ces rapports généraux ne sont pas présentés comme des états financiers réglementaires OHADA.</p>
   </section>
-  <p class="pro-note" style="margin-top:16px" data-accounting-panel="overview">Important : le plan de comptes fourni est un plan de démarrage simplifié inspiré du SYSCOHADA. Les règles de TVA, comptes de contrepartie, clôtures, états financiers et obligations fiscales doivent être paramétrés et validés par un expert-comptable habilité dans le pays concerné. Cet écran ne constitue pas à lui seul une certification de conformité.</p>
+  <p class="pro-note u-mt-16" data-accounting-panel="overview">Important : le plan de comptes fourni est un plan de démarrage simplifié inspiré du SYSCOHADA. Les règles de TVA, comptes de contrepartie, clôtures, états financiers et obligations fiscales doivent être paramétrés et validés par un expert-comptable habilité dans le pays concerné. Cet écran ne constitue pas à lui seul une certification de conformité.</p>
 </main></div>
 <script src="js/api.js"></script><script src="js/pwa.js"></script><script src="js/sidebar.js"></script><script src="js/workspace-views.js"></script>
 <script src="js/pages/comptabilite.js"></script></body></html>

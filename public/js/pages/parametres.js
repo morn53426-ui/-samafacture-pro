@@ -270,7 +270,7 @@
 
   function closeInvoiceTemplatePreview() {
     const modal = document.getElementById('invoice-template-preview-modal');
-    if (!modal || modal.style.display === 'none') return;
+    if (!modal || getComputedStyle(modal).display === 'none') return;
 
     modal.style.display = 'none';
     const trigger = invoiceTemplatePreviewState.triggerElement;
@@ -675,7 +675,7 @@
       const { user } = await Api.get('/auth/me');
       const verifie = Boolean(user.email_verified_at);
       statut.textContent = verifie ? `${user.email} est confirmée.` : `${user.email} n’est pas encore confirmée.`;
-      document.getElementById('email-renvoi').style.display = verifie ? 'none' : '';
+      document.getElementById('email-renvoi').classList.toggle('u-d-none', verifie);
     } catch (err) { /* l'information reste facultative */ }
   }
   async function renvoyerVerificationEmail() {

@@ -26,11 +26,11 @@
       <div><div class="workspace-page-kicker">ANALYSE & PERFORMANCE</div><h1>Rapports</h1><p>Analysez vos ventes et votre comptabilité sur une période choisie.</p></div>
     </div>
 
-    <div class="card workspace-filter-card reports-filter-card" style="margin-bottom:18px;">
-      <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end;">
-        <div class="field" style="margin:0;"><label for="from">Du</label><input type="date" id="from" /></div>
-        <div class="field" style="margin:0;"><label for="to">Au</label><input type="date" id="to" /></div>
-        <div class="field" style="margin:0;">
+    <div class="card workspace-filter-card reports-filter-card u-mb-18">
+      <div class="u-d-flex u-gap-14 u-flex-wrap u-items-end">
+        <div class="field u-m-0"><label for="from">Du</label><input type="date" id="from" /></div>
+        <div class="field u-m-0"><label for="to">Au</label><input type="date" id="to" /></div>
+        <div class="field u-m-0">
           <label for="group_by">Regrouper par</label>
           <select id="group_by">
             <option value="day">Jour</option>
@@ -43,11 +43,11 @@
         </div>
         <button class="btn btn-primary" data-sf-click="appliquerRapport">Appliquer</button>
         <button class="btn btn-outline" data-sf-click="exportCsv"><i class="ic" data-icon="download"></i> Export CSV</button>
-        <button class="btn btn-outline" data-sf-click="exportExcel"><i class="ic" data-icon="download"></i> Export Excel <span class="plan-badge" style="margin:0 0 0 6px;"><i class="ic" data-icon="star"></i> Pro</span></button>
+        <button class="btn btn-outline" data-sf-click="exportExcel"><i class="ic" data-icon="download"></i> Export Excel <span class="plan-badge u-m-0-0-0-6"><i class="ic" data-icon="star"></i> Pro</span></button>
       </div>
     </div>
 
-    <div class="grid grid-4 reports-kpi-grid" style="margin-bottom:18px;">
+    <div class="grid grid-4 reports-kpi-grid u-mb-18">
       <div class="card stat-card reports-kpi-blue">
         <div class="stat-icon icon-emerald"><i class="ic" data-icon="banknote"></i></div>
         <div class="stat-label">Paiements enregistrés</div>
@@ -71,12 +71,12 @@
     </div>
     <p class="reports-accounting-note" role="note">Les paiements sont rattachés à la date d’émission des factures. La TVA reprend le total inscrit sur les factures, y compris celles marquées annulées ; les remboursements ne sont pas déduits automatiquement.</p>
 
-    <div class="card" style="margin-bottom:18px;">
+    <div class="card u-mb-18">
       <h3 id="chart-title">Ventes par mois</h3>
       <canvas id="chart-ventes" height="110" role="img" aria-label="Graphique des ventes selon les filtres sélectionnés."></canvas>
     </div>
 
-    <div class="card workspace-data-card" style="padding:0;">
+    <div class="card workspace-data-card u-p-0">
       <div class="workspace-data-heading"><div><h2>Détail des résultats</h2><p>Valeurs agrégées selon les filtres et le regroupement sélectionnés</p></div><span class="workspace-data-type"><i class="ic" data-icon="bar-chart"></i> Analyse</span></div>
       <table class="table-stack reports-data-table">
         <thead id="table-head"></thead>

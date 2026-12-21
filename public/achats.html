@@ -23,14 +23,14 @@
     <a href="#buying-movements">Historique</a>
   </nav>
 
-  <div class="grid grid-3" style="margin-bottom:18px">
+  <div class="grid grid-3 u-mb-18">
     <article class="card stat-card"><div class="stat-label">Fournisseurs actifs</div><div class="stat-value" id="kpi-suppliers">—</div></article>
     <article class="card stat-card"><div class="stat-label">Commandes ouvertes</div><div class="stat-value" id="kpi-open-orders">—</div></article>
     <article class="card stat-card"><div class="stat-label">Valeur du stock au coût d’achat</div><div class="stat-value mono" id="kpi-stock-value">—</div></article>
   </div>
 
-  <section class="card" style="margin-bottom:20px" id="buying-suppliers">
-    <h2 style="margin-top:0">1. Fournisseurs</h2>
+  <section class="card u-mb-20" id="buying-suppliers">
+    <h2 class="u-mt-0">1. Fournisseurs</h2>
     <form id="supplier-form" class="grid grid-3">
       <div class="field"><label for="supplier-name">Nom du fournisseur *</label><input id="supplier-name" required maxlength="190"></div>
       <div class="field"><label for="supplier-email">Email</label><input id="supplier-email" type="email" maxlength="190"></div>
@@ -40,11 +40,11 @@
       <div class="field"><label for="supplier-notes">Notes</label><input id="supplier-notes" maxlength="1000"></div>
       <div><button class="btn btn-primary" type="submit">Ajouter le fournisseur</button></div>
     </form>
-    <div id="suppliers-list" class="pro-list" style="margin-top:14px"></div>
+    <div id="suppliers-list" class="pro-list u-mt-14"></div>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="buying-orders">
-    <h2 style="margin-top:0">2. Commande fournisseur</h2>
+  <section class="card u-mb-20" id="buying-orders">
+    <h2 class="u-mt-0">2. Commande fournisseur</h2>
     <form id="purchase-form">
       <div class="grid grid-3">
         <div class="field"><label for="purchase-supplier">Fournisseur *</label><select id="purchase-supplier" required></select></div>
@@ -52,41 +52,41 @@
         <div class="field"><label for="purchase-due">Livraison prévue</label><input id="purchase-due" type="date"></div>
       </div>
       <div class="field"><label for="purchase-notes">Notes / conditions</label><input id="purchase-notes" maxlength="1000"></div>
-      <div style="overflow-x:auto"><table class="data-table" style="min-width:730px;width:100%"><thead><tr><th>Produit catalogue</th><th>Désignation</th><th>Quantité</th><th>Prix achat unitaire</th><th>TVA %</th><th>Total TTC</th><th></th></tr></thead><tbody id="purchase-lines"></tbody></table></div>
-      <div class="pro-actions" style="margin-top:12px;justify-content:space-between;align-items:center;flex-wrap:wrap">
+      <div class="u-overflow-x-auto"><table class="data-table u-min-w-730 u-w-full"><thead><tr><th>Produit catalogue</th><th>Désignation</th><th>Quantité</th><th>Prix achat unitaire</th><th>TVA %</th><th>Total TTC</th><th></th></tr></thead><tbody id="purchase-lines"></tbody></table></div>
+      <div class="pro-actions u-mt-12 u-justify-between u-items-center u-flex-wrap">
         <button class="btn btn-outline" id="add-purchase-line" type="button">Ajouter une ligne</button>
         <strong id="purchase-total">Total TTC : 0</strong>
         <button class="btn btn-primary" type="submit">Créer la commande d’achat</button>
       </div>
     </form>
-    <div id="purchase-orders" class="pro-list" style="margin-top:18px"></div>
+    <div id="purchase-orders" class="pro-list u-mt-18"></div>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="buying-receipts">
-    <h2 style="margin-top:0">3. Réception des marchandises</h2>
+  <section class="card u-mb-20" id="buying-receipts">
+    <h2 class="u-mt-0">3. Réception des marchandises</h2>
     <div class="grid grid-3">
       <div class="field"><label for="receipt-order">Commande fournisseur</label><select id="receipt-order"></select></div>
       <div class="field"><label for="receipt-warehouse">Entrepôt de réception</label><select id="receipt-warehouse"></select></div>
       <div class="field"><label for="receipt-date">Date de réception</label><input id="receipt-date" type="date"></div>
     </div>
     <button class="btn btn-outline" id="load-receipt-lines" type="button">Charger les quantités à réceptionner</button>
-    <div id="receipt-lines" style="margin-top:14px"></div>
-    <button class="btn btn-primary" id="submit-receipt" type="button" style="margin-top:12px" hidden>Valider cette réception</button>
+    <div id="receipt-lines" class="u-mt-14"></div>
+    <button class="btn btn-primary u-mt-12" id="submit-receipt" type="button" hidden>Valider cette réception</button>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="buying-warehouses">
-    <h2 style="margin-top:0">4. Entrepôts</h2>
+  <section class="card u-mb-20" id="buying-warehouses">
+    <h2 class="u-mt-0">4. Entrepôts</h2>
     <form id="warehouse-form" class="grid grid-3">
       <div class="field"><label for="warehouse-code">Code *</label><input id="warehouse-code" required maxlength="30" placeholder="DAKAR-01"></div>
       <div class="field"><label for="warehouse-name">Nom *</label><input id="warehouse-name" required maxlength="120" placeholder="Dépôt principal"></div>
       <div class="field"><label for="warehouse-address">Adresse</label><input id="warehouse-address" maxlength="255"></div>
       <div><button class="btn btn-outline" type="submit">Créer un entrepôt</button></div>
     </form>
-    <div id="warehouses-list" class="pro-list" style="margin-top:12px"></div>
+    <div id="warehouses-list" class="pro-list u-mt-12"></div>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="buying-adjustments">
-    <h2 style="margin-top:0">5. Ajustement ou transfert de stock</h2>
+  <section class="card u-mb-20" id="buying-adjustments">
+    <h2 class="u-mt-0">5. Ajustement ou transfert de stock</h2>
     <div class="grid grid-2">
       <form id="adjustment-form" class="pro-form">
         <h3>Ajustement d’inventaire</h3>
@@ -107,16 +107,16 @@
     </div>
   </section>
 
-  <section class="card" style="margin-bottom:20px" id="buying-inventory">
-    <h2 style="margin-top:0">6. État du stock par produit</h2>
-    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:680px"><thead><tr><th>Produit</th><th>Référence</th><th>Entrepôts</th><th>Quantité totale</th><th>Coût unitaire</th><th>Valeur au coût</th></tr></thead><tbody id="stock-list"><tr><td colspan="6">Chargement…</td></tr></tbody></table></div>
+  <section class="card u-mb-20" id="buying-inventory">
+    <h2 class="u-mt-0">6. État du stock par produit</h2>
+    <div class="u-overflow-x-auto"><table class="data-table u-w-full u-min-w-680"><thead><tr><th>Produit</th><th>Référence</th><th>Entrepôts</th><th>Quantité totale</th><th>Coût unitaire</th><th>Valeur au coût</th></tr></thead><tbody id="stock-list"><tr><td colspan="6">Chargement…</td></tr></tbody></table></div>
   </section>
 
   <section class="card" id="buying-movements">
-    <h2 style="margin-top:0">7. Derniers mouvements de stock</h2>
-    <div style="overflow-x:auto"><table class="data-table" style="width:100%;min-width:680px"><thead><tr><th>Date</th><th>Produit</th><th>Entrepôt</th><th>Type</th><th>Variation</th><th>Motif / référence</th></tr></thead><tbody id="movement-list"></tbody></table></div>
+    <h2 class="u-mt-0">7. Derniers mouvements de stock</h2>
+    <div class="u-overflow-x-auto"><table class="data-table u-w-full u-min-w-680"><thead><tr><th>Date</th><th>Produit</th><th>Entrepôt</th><th>Type</th><th>Variation</th><th>Motif / référence</th></tr></thead><tbody id="movement-list"></tbody></table></div>
   </section>
-  <p class="pro-note" style="margin-top:16px">Le stock total du catalogue correspond à la somme des quantités de tous les entrepôts. Les ventes liées aux factures et leurs annulations sont automatiquement enregistrées dans le Magasin principal (PRINCIPAL) ; les autres entrepôts ne sont pas affectés par ces opérations. Pour vendre depuis un autre dépôt, transférez d’abord le stock vers le Magasin principal.</p>
+  <p class="pro-note u-mt-16">Le stock total du catalogue correspond à la somme des quantités de tous les entrepôts. Les ventes liées aux factures et leurs annulations sont automatiquement enregistrées dans le Magasin principal (PRINCIPAL) ; les autres entrepôts ne sont pas affectés par ces opérations. Pour vendre depuis un autre dépôt, transférez d’abord le stock vers le Magasin principal.</p>
 </main></div>
 <script src="js/api.js"></script><script src="js/pwa.js"></script><script src="js/sidebar.js"></script>
 <script src="js/pages/achats.js"></script></body></html>

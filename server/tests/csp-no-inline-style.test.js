@@ -22,46 +22,8 @@ const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 // Budget de dette au 21 décembre 2026 (avant migration P0-4). À réduire à chaque phase ;
 // ne jamais l'augmenter.
 const BASELINE = {
-  htmlStyleAttrs: {
-    'abonnement-retour.html': 9,
-    'abonnement.html': 1,
-    'achats.html': 27,
-    'admin.html': 1,
-    'aide.html': 5,
-    'automatisations.html': 7,
-    'clients.html': 8,
-    'comptabilite.html': 34,
-    'conditions.html': 18,
-    'confidentialite.html': 19,
-    'consulter.html': 4,
-    'crm.html': 7,
-    'dashboard.html': 2,
-    'depenses.html': 7,
-    'devis.html': 7,
-    'facture-ia.html': 1,
-    'factures-recurrentes.html': 12,
-    'factures.html': 9,
-    'finances.html': 12,
-    'index.html': 4,
-    'internationalisation.html': 5,
-    'invitation.html': 3,
-    'login.html': 10,
-    'mot-de-passe-oublie.html': 4,
-    'nouvelle-facture.html': 14,
-    'paiement-retour.html': 3,
-    'paiement.html': 1,
-    'paiements-professionnels.html': 3,
-    'parametres.html': 35,
-    'portail-client.html': 1,
-    'produits.html': 11,
-    'professionnel.html': 1,
-    'rapports.html': 9,
-    'register.html': 8,
-    'reinitialiser-mot-de-passe.html': 4,
-    'support.html': 21,
-    'verifier-email.html': 2,
-    'verifier.html': 11
-  },
+  // Phase 2 P0-4 : les 340 attributs style= des pages HTML ont été remplacés par des classes.
+  htmlStyleAttrs: {},
   // Phase 1 P0-4 : les 13 blocs <style> ont été externalisés dans public/css/<page>.css.
   htmlStyleBlocks: {},
   jsStyleAttrs: {
