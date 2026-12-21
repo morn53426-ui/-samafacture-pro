@@ -1,0 +1,262 @@
+/* Styles propres à la page public/assistant-ia.html
+   Externalisés du bloc <style> inline (P0-4 phase 1, CSP style-src). */
+
+  /* Les bulles et avatars gardent un premier plan lisible dans les deux thèmes. */
+  .page-assistant-ia {
+    --ia-contrast-text: #ffffff;
+    --ia-panel-bg: var(--paper);
+    --ia-panel-text: var(--ink);
+    --ia-accent-text: #08694E;
+    --ia-input-bg: transparent;
+    --ia-user-bubble-bg: var(--navy-900);
+    --ia-avatar-gradient: linear-gradient(135deg, var(--navy-900), var(--emerald));
+  }
+  :root[data-theme="dark"] .page-assistant-ia {
+    --ia-contrast-text: #F3EFE6;
+    --ia-panel-bg: var(--paper);
+    --ia-panel-text: var(--ink);
+    --ia-accent-text: #9DE7BC;
+    --ia-input-bg: var(--cream);
+    --ia-user-bubble-bg: #24263D;
+    --ia-avatar-gradient: linear-gradient(135deg, #24263D, #087A57);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]):not([data-theme="dark"]) .page-assistant-ia {
+      --ia-contrast-text: #F3EFE6;
+      --ia-panel-bg: var(--paper);
+      --ia-panel-text: var(--ink);
+      --ia-accent-text: #9DE7BC;
+      --ia-input-bg: var(--cream);
+      --ia-user-bubble-bg: #24263D;
+      --ia-avatar-gradient: linear-gradient(135deg, #24263D, #087A57);
+    }
+  }
+
+  /* --- Styles spécifiques à l'Assistant IA (connecté à /api/assistant, voir server/routes/assistant.js) --- */
+  .ia-shell {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 20px;
+    height: calc(100vh - 160px);
+    min-height: 520px;
+  }
+  @media (max-width: 900px) {
+    .ia-shell { grid-template-columns: 1fr; height: auto; }
+    .ia-history { display: none; }
+    .ia-history.show { display: flex; }
+  }
+
+  /* Colonne historique */
+  .ia-history {
+    display: flex;
+    flex-direction: column;
+    background: var(--ia-panel-bg);
+    color: var(--ia-panel-text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .ia-history-head {
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .ia-history-head h3 { margin: 0 0 10px; font-size: 0.95rem; }
+  .ia-new-btn {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--emerald);
+    background: var(--emerald-light);
+    color: var(--ia-accent-text);
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.85rem;
+  }
+  .ia-new-btn:hover { filter: brightness(0.97); }
+  .ia-history-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .ia-history-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    margin-bottom: 4px;
+    color: var(--ink);
+  }
+  .ia-history-item:hover { background: var(--line); }
+  .ia-history-item.active { background: var(--emerald-light); }
+  .ia-history-item .h-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ia-history-item .h-meta {
+    font-size: 0.75rem;
+    color: var(--ink-soft);
+    margin-top: 2px;
+  }
+  .ia-history-empty {
+    padding: 24px 16px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+  }
+
+  /* Colonne chat */
+  .ia-chat {
+    display: flex;
+    flex-direction: column;
+    background: var(--ia-panel-bg);
+    color: var(--ia-panel-text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .ia-chat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .ia-chat-head .who { display: flex; align-items: center; gap: 10px; }
+  .ia-avatar-bot {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--ia-avatar-gradient);
+    color: var(--ia-contrast-text);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.05rem; flex-shrink: 0;
+  }
+  .ia-chat-head .name { font-weight: 700; font-size: 0.95rem; }
+  .ia-chat-head .status { font-size: 0.78rem; color: var(--emerald-text); display: flex; align-items: center; gap: 5px; }
+  .ia-chat-head .status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); display: inline-block; }
+  .ia-history-toggle { display: none; }
+  @media (max-width: 900px) {
+    .ia-history-toggle { display: inline-flex; }
+  }
+
+  .ia-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .ia-msg { display: flex; gap: 10px; max-width: 78%; }
+  .ia-msg.user { align-self: flex-end; flex-direction: row-reverse; }
+  .ia-msg .ia-avatar-sm {
+    width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 0.85rem;
+    background: var(--line); color: var(--ink);
+  }
+  .ia-msg.assistant .ia-avatar-sm {
+    background: var(--ia-avatar-gradient);
+    color: var(--ia-contrast-text);
+  }
+  .ia-bubble {
+    padding: 11px 14px;
+    border-radius: 14px;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .ia-msg.assistant .ia-bubble {
+    background: var(--emerald-light);
+    color: var(--ink);
+    border-bottom-left-radius: 4px;
+  }
+  .ia-msg.user .ia-bubble {
+    background: var(--ia-user-bubble-bg);
+    color: var(--ia-contrast-text);
+    border-bottom-right-radius: 4px;
+  }
+  .ia-msg-time {
+    font-size: 0.68rem;
+    color: var(--ink-soft);
+    margin-top: 4px;
+  }
+  .ia-msg.user .ia-msg-time { text-align: right; }
+
+  .ia-typing { display: flex; gap: 4px; padding: 4px 2px; }
+  .ia-typing span {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--ink-soft);
+    animation: ia-bounce 1.1s infinite ease-in-out;
+  }
+  .ia-typing span:nth-child(2) { animation-delay: 0.15s; }
+  .ia-typing span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes ia-bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+    30% { transform: translateY(-4px); opacity: 1; }
+  }
+
+  .ia-empty-state {
+    margin: auto;
+    text-align: center;
+    color: var(--ink-soft);
+    max-width: 380px;
+  }
+  .ia-empty-state .ic { font-size: 2.4rem; margin-bottom: 10px; }
+  .ia-empty-state h3 { color: var(--ink); margin: 0 0 6px; }
+
+  .ia-suggestions {
+    padding: 0 18px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ia-chip {
+    padding: 7px 13px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.8rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ia-chip:hover { background: var(--emerald-light); border-color: var(--emerald); color: var(--ia-accent-text); }
+
+  .ia-input-bar {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    padding: 14px 18px;
+    border-top: 1px solid var(--line);
+  }
+  .ia-input-bar textarea {
+    flex: 1;
+    resize: none;
+    max-height: 120px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    background: var(--ia-input-bg);
+    color: var(--ia-panel-text);
+  }
+  .ia-input-bar textarea:focus { outline: none; border-color: var(--emerald); }
+  .ia-send-btn {
+    width: 42px; height: 42px; border-radius: 50%;
+    border: none; background: var(--emerald); color: #fff;
+    font-size: 1.05rem; cursor: pointer; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ia-send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .ia-disclaimer {
+    text-align: center;
+    font-size: 0.72rem;
+    color: var(--ink-soft);
+    padding: 0 18px 12px;
+  }

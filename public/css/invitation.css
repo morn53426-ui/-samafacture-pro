@@ -1,0 +1,6 @@
+/* Styles propres à la page public/invitation.html
+   Externalisés du bloc <style> inline (P0-4 phase 1, CSP style-src). */
+
+body{min-height:100vh;background:var(--cream);display:grid;place-items:center;padding:24px}
+.invite-card{width:min(100%,480px);background:var(--paper);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow-xl);padding:36px;position:relative;overflow:hidden}
+.invite-card:before{content:"";position:absolute;inset:0 0 auto;height:4px;background:linear-gradient(90deg,var(--emerald),var(--gold))}

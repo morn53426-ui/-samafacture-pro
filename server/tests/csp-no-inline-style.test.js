@@ -62,21 +62,8 @@ const BASELINE = {
     'verifier-email.html': 2,
     'verifier.html': 11
   },
-  htmlStyleBlocks: {
-    'assistant-ia.html': 1,
-    'automatisations.html': 1,
-    'consulter.html': 1,
-    'crm.html': 1,
-    'facture-detail.html': 1,
-    'facture-ia.html': 1,
-    'groupe-entreprise.html': 1,
-    'invitation.html': 1,
-    'offline.html': 1,
-    'paiement.html': 1,
-    'parametres.html': 1,
-    'portail-client.html': 1,
-    'verifier.html': 1
-  },
+  // Phase 1 P0-4 : les 13 blocs <style> ont été externalisés dans public/css/<page>.css.
+  htmlStyleBlocks: {},
   jsStyleAttrs: {
     'js/api.js': 3,
     'js/auth-slider.js': 5,
@@ -106,9 +93,8 @@ const BASELINE = {
     'js/pages/verifier.js': 31,
     'js/sidebar.js': 1
   },
-  createStyleElements: {
-    'js/pages/facture-detail.js': 1
-  }
+  // Phase 1 P0-4 : plus aucun <style> créé dynamiquement (feuille externe + CSSOM).
+  createStyleElements: {}
 };
 
 function walk(dir) {

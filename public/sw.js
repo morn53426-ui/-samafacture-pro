@@ -1,10 +1,11 @@
+// v16 : styles propres aux pages externalisés (CSP style-src, P0-4 phase 1).
 // v15 : téléchargements authentifiés centralisés (Api.download dans js/api.js + pages).
 // v14 : scripts de page externalisés (CSP sans unsafe-inline) + ui-actions.js.
 // Incrémenter cette version à chaque déploiement qui modifie un fichier du SHELL_FILES :
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v15';
+const CACHE_NAME = 'sunupilot-shell-v16';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
@@ -19,6 +20,19 @@ const SHELL_FILES = [
   '/css/style.css',
   '/css/workspace-polish.css',
   '/css/enterprise-workspace.css',
+  '/css/assistant-ia.css',
+  '/css/automatisations.css',
+  '/css/consulter.css',
+  '/css/crm.css',
+  '/css/facture-detail.css',
+  '/css/facture-ia.css',
+  '/css/groupe-entreprise.css',
+  '/css/invitation.css',
+  '/css/offline.css',
+  '/css/paiement.css',
+  '/css/parametres.css',
+  '/css/portail-client.css',
+  '/css/verifier.css',
   '/js/api.js',
   '/js/ui-actions.js',
   '/js/sidebar.js',

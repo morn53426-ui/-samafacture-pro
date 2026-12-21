@@ -7,6 +7,11 @@ const html = fs.readFileSync(
   path.join(__dirname, '..', '..', 'public', 'parametres.html'),
   'utf8'
 );
+// Les styles propres à la page sont externalisés dans public/css/parametres.css (CSP).
+const pageHtml = html + '\n' + fs.readFileSync(
+  path.join(__dirname, '..', '..', 'public', 'css', 'parametres.css'),
+  'utf8'
+);
 
 const labelledControlIds = [
   'entreprise_nom',
@@ -70,8 +75,8 @@ test('les coordonnées de l’entreprise sont groupées en grille responsive san
   for (const id of ['entreprise_banque', 'entreprise_rib', 'entreprise_conditions_reglement']) {
     assert.ok(invoicing.includes('id="' + id + '"'), 'Le champ #' + id + ' doit être dans la vue Facturation.');
   }
-  assert.match(html, /\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
-  assert.match(html, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(pageHtml, /\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+  assert.match(pageHtml, /@media\s*\(max-width:\s*700px\)[\s\S]*?\.settings-company-fields-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   assert.match(html, /id="entreprise_conditions_reglement"/);
   assert.match(html, /id="entreprise_mentions_legales"/);
 });
