@@ -248,7 +248,7 @@ async function evaluateInvoiceAmountOutlier(input) {
 
   const [history] = await pool.query(
     `SELECT total FROM factures
-      WHERE user_id = ? AND type = 'facture' AND devise = ? AND id < ?
+      WHERE user_id = ? AND type = 'facture' AND devise = ? AND id <> ?
         AND statut <> 'annulee' AND total > 0
         AND created_at >= DATE_SUB(NOW(), INTERVAL ${INVOICE_OUTLIER_RULE.lookbackDays} DAY)
       ORDER BY id DESC
@@ -282,7 +282,19 @@ async function evaluateInvoiceAmountOutlier(input) {
   });
 }
 
+// Planifie l'évaluation sans retarder la réponse ni propager d'erreur. À appeler après le commit
+// et la libération de la connexion : la règle a besoin de ses propres connexions du pool.
+function scheduleInvoiceOutlierCheck(check) {
+  if (!check) return;
+  setImmediate(() => {
+    evaluateInvoiceAmountOutlier(check).catch((alertError) => {
+      console.error('Détection des montants de facture inhabituels indisponible :', alertError.message);
+    });
+  });
+}
+
 module.exports = {
+  scheduleInvoiceOutlierCheck,
   createOrRefreshSecurityAlert,
   detectRepeatedLoginFailures,
   evaluateInvoiceAmountOutlier,

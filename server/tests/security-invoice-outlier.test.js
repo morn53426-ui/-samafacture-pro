@@ -5,6 +5,7 @@ process.env.AUDIT_LOG_HMAC_KEY_VERSION = process.env.AUDIT_LOG_HMAC_KEY_VERSION 
 
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
@@ -131,4 +132,48 @@ test('la création d’une facture via l’API déclenche la règle sans jamais 
     alerts = await alertsFor(owner.id);
   }
   assert.ok(alerts.some(a => a.entity_id === String(id)), 'alerte attendue pour la facture créée via l’API');
+});
+
+test('la conversion, la duplication, l’API publique et la génération récurrente déclenchent aussi la règle', async () => {
+  const login = await request(app).post('/api/auth/login').send({ email: owner.email, password: 'motdepasse123' });
+  const auth = { Authorization: 'Bearer ' + login.body.token };
+  const lignes = [{ designation: 'Montant exceptionnel', quantite: 1, prix_unitaire: 900000, tva: 0 }];
+  const attendreAlerte = async (invoiceId, origine) => {
+    let trouve = false;
+    for (let essai = 0; essai < 40 && !trouve; essai += 1) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      trouve = (await alertsFor(owner.id)).some(a => a.entity_id === String(invoiceId));
+    }
+    assert.ok(trouve, 'alerte attendue : ' + origine);
+  };
+
+  // Le devis précède des factures plus récentes : son identifiant reste ancien après conversion.
+  const devis = await request(app).post('/api/factures').set(auth).send({ client_id: clientId, type: 'devis', lignes });
+  assert.equal(devis.status, 201, devis.text);
+  const devisId = Number(devis.body.facture.id);
+  assert.ok(!(await alertsFor(owner.id)).some(a => a.entity_id === String(devisId)), 'un devis ne déclenche rien');
+  const conversion = await request(app).post(`/api/factures/${devisId}/transformer-en-facture`).set(auth).send({});
+  assert.equal(conversion.status, 200, conversion.text);
+  await attendreAlerte(devisId, 'conversion');
+
+  const copie = await request(app).post(`/api/factures/${devisId}/dupliquer`).set(auth).send({});
+  assert.equal(copie.status, 201, copie.text);
+  await attendreAlerte(copie.body.facture.id, 'duplication');
+
+  const cle = 'sf_live_' + crypto.randomBytes(32).toString('hex');
+  await pool.query(
+    'INSERT INTO pro_api_keys (user_id, nom, token_hash, scopes_json) VALUES (?, ?, ?, ?)',
+    [owner.id, 'Test', crypto.createHash('sha256').update(cle).digest('hex'), JSON.stringify(['invoices:write'])]
+  );
+  const api = await request(app).post('/api/v1/invoices').set('X-SamaFacture-Key', cle).send({ client_id: clientId, lignes });
+  assert.equal(api.status, 201, api.text);
+  await attendreAlerte(api.body.facture.id, 'API publique');
+
+  const modele = await request(app).post('/api/factures-recurrentes').set(auth)
+    .send({ client_id: clientId, libelle: 'Abonnement', frequence: 'mensuelle', prochaine_date: '2099-01-01', lignes });
+  assert.equal(modele.status, 201, modele.text);
+  const modeleId = Number((modele.body.modele || modele.body.facture_recurrente || modele.body.recurrente || modele.body).id);
+  const generee = await request(app).post(`/api/factures-recurrentes/${modeleId}/generer`).set(auth).send({});
+  assert.ok([200, 201].includes(generee.status), generee.text);
+  await attendreAlerte(generee.body.facture.id, 'récurrente');
 });

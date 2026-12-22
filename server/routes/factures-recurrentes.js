@@ -6,6 +6,7 @@ const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { positiveNumber, percentage } = require('../utils/validation');
 const { computeTotals, insererLignesFacture, ajusterStockFacture, resoudreEntrepotFacture } = require('./factures');
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
+const { scheduleInvoiceOutlierCheck } = require('../utils/security-alerts');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 const { generateVerificationCode, ensureVerificationCode, createConsultationToken } = require('../services/public-document-tokens');
@@ -506,6 +507,7 @@ router.post('/:id/generer', async (req, res, next) => {
 async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actorUserId = null } = {}) {
   const conn = await pool.getConnection();
   let transactionCommitted = false;
+  let outlierCheck = null;
   try {
     await conn.beginTransaction();
     // Même ordre de verrouillage que les autres créations : compte, puis modèle.
@@ -632,7 +634,7 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actor
       );
     }
 
-    await appendAuditEvent({
+    const auditEvent = await appendAuditEvent({
       tenantId: Number(userId),
       actorUserId: actorUserId == null ? null : Number(actorUserId),
       actorKind: actorUserId == null ? 'system' : 'user',
@@ -652,6 +654,10 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actor
     }, conn);
     await conn.commit();
     transactionCommitted = true;
+    outlierCheck = {
+      tenantId: Number(userId), invoiceId: Number(factureId), total: Number(total),
+      currency: documentCurrency, sourceEventId: auditEvent.id
+    };
     const [factureRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ?', [factureId, userId]);
     return factureRows[0];
   } catch (err) {
@@ -659,6 +665,7 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actor
     throw err;
   } finally {
     conn.release();
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 }
 

@@ -16,7 +16,7 @@ const { notifierUtilisateur } = require('../realtime');
 const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { appendAuditEvent } = require('../utils/audit-ledger');
-const { evaluateInvoiceAmountOutlier } = require('../utils/security-alerts');
+const { scheduleInvoiceOutlierCheck } = require('../utils/security-alerts');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const {
   generateVerificationCode,
@@ -818,14 +818,7 @@ router.post('/', async (req, res, next) => {
     next(err);
   } finally {
     if (conn) conn.release();
-    if (outlierCheck) {
-      // Signal de surveillance : asynchrone et jamais bloquant pour la facture déjà créée.
-      setImmediate(() => {
-        evaluateInvoiceAmountOutlier(outlierCheck).catch((alertError) => {
-          console.error('Détection des montants de facture inhabituels indisponible :', alertError.message);
-        });
-      });
-    }
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 });
 
@@ -997,6 +990,7 @@ router.put('/:id/statut', async (req, res, next) => {
  */
 router.post('/:id/transformer-en-facture', async (req, res, next) => {
   const conn = await pool.getConnection();
+  let outlierCheck = null;
   try {
     await conn.beginTransaction();
     // Ordre commun de verrouillage : compte, puis document métier.
@@ -1049,7 +1043,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
     );
-    await appendAuditEvent({
+    const auditEvent = await appendAuditEvent({
       tenantId: Number(req.tenantId),
       actorUserId: Number(req.actorId || req.user.id),
       eventType: 'invoice.converted_from_quote',
@@ -1070,6 +1064,10 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
     }, conn);
 
     await conn.commit();
+    outlierCheck = {
+      tenantId: Number(req.tenantId), invoiceId: Number(devis.id), total: Number(devis.total),
+      currency: devis.devise || 'FCFA', sourceEventId: auditEvent.id
+    };
     const [rows] = await pool.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ?',
       [devis.id, req.tenantId]
@@ -1080,6 +1078,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
     return next(err);
   } finally {
     conn.release();
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 });
 // Duplique une facture ou un devis existant (même client, mêmes lignes) avec un nouveau
@@ -1101,6 +1100,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
  */
 router.post('/:id/dupliquer', async (req, res, next) => {
   const conn = await pool.getConnection();
+  let outlierCheck = null;
   try {
     await conn.beginTransaction();
     // Toutes les créations de factures verrouillent d'abord le compte pour sérialiser le quota.
@@ -1163,7 +1163,7 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       await appliquerAjustementsStock(conn, req.tenantId, duplicatedWarehouseId,
         lignesSource.map(ligne => ({ produit_id: ligne.produit_id, delta: -Number(ligne.quantite) })));
     }
-    await appendAuditEvent({
+    const auditEvent = await appendAuditEvent({
       tenantId: Number(req.tenantId),
       actorUserId: Number(req.actorId || req.user.id),
       eventType: source.type === 'facture' ? 'invoice.duplicated' : 'quote.duplicated',
@@ -1183,6 +1183,12 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       }
     }, conn);
     await conn.commit();
+    if (source.type === 'facture') {
+      outlierCheck = {
+        tenantId: Number(req.tenantId), invoiceId: Number(nouvelId), total: Number(source.total),
+        currency: source.devise || 'FCFA', sourceEventId: auditEvent.id
+      };
+    }
 
     const [rows] = await pool.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ?',
@@ -1194,6 +1200,7 @@ router.post('/:id/dupliquer', async (req, res, next) => {
     return next(err);
   } finally {
     conn.release();
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 });
 // Génère et renvoie un vrai fichier PDF de la facture/du devis (téléchargement direct,

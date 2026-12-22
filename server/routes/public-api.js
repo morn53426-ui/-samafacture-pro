@@ -5,6 +5,7 @@ const { pool } = require('../config/db');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { computeTotals, insererLignesFacture, ajusterStockFacture } = require('./factures');
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
+const { scheduleInvoiceOutlierCheck } = require('../utils/security-alerts');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
@@ -86,6 +87,7 @@ router.get('/invoices', requireScope('invoices:read'), async (req, res, next) =>
 
 router.post('/invoices', requireScope('invoices:write'), async (req, res, next) => {
   let conn;
+  let outlierCheck = null;
   try {
     const uid = req.apiUserId;
     const [[company]] = await pool.query('SELECT devise, fuseau_horaire FROM users WHERE id = ? LIMIT 1', [uid]);
@@ -163,7 +165,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await ajusterStockFacture(conn, result.insertId, uid, -1);
-    await appendAuditEvent({
+    const auditEvent = await appendAuditEvent({
       tenantId: Number(uid),
       actorUserId: null,
       actorKind: 'system',
@@ -185,6 +187,10 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       }
     }, conn);
     await conn.commit();
+    outlierCheck = {
+      tenantId: Number(uid), invoiceId: Number(result.insertId), total: Number(totals.total),
+      currency: companyCurrency, sourceEventId: auditEvent.id
+    };
     await queueWebhookEvent(uid, 'invoice.created', { invoice_id: result.insertId, numero, total: totals.total }).catch(e => console.warn('Webhook queue failed:', e.message));
     res.status(201).json({ facture: { id: result.insertId, numero, total: totals.total, devise: companyCurrency, statut: 'en_attente' } });
   } catch (err) {
@@ -196,6 +202,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     next(err);
   } finally {
     if (conn) conn.release();
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 });
 
