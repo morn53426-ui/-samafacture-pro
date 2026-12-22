@@ -124,6 +124,11 @@ test('la création d’une facture via l’API déclenche la règle sans jamais 
   assert.ok([200, 201].includes(res.status), 'la facture doit être créée : ' + res.status + ' ' + res.text);
   const id = Number(res.body.id || res.body.facture?.id);
   assert.ok(id > 0);
-  const alerts = await alertsFor(owner.id);
+  // L'évaluation est asynchrone (après la réponse) : on attend l'alerte quelques secondes.
+  let alerts = [];
+  for (let attempt = 0; attempt < 40 && !alerts.some(a => a.entity_id === String(id)); attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+    alerts = await alertsFor(owner.id);
+  }
   assert.ok(alerts.some(a => a.entity_id === String(id)), 'alerte attendue pour la facture créée via l’API');
 });

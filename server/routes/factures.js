@@ -548,6 +548,7 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   let conn;
   let invoiceCreatedEvent = null;
+  let outlierCheck = null;
   try {
     const idempotencyKey = req.get('Idempotency-Key')?.trim() || null;
     if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 100)) {
@@ -784,18 +785,16 @@ router.post('/', async (req, res, next) => {
 
     await conn.commit();
     if (docType === 'facture' && invoiceCreatedEvent) {
-      try {
-        await evaluateInvoiceAmountOutlier({
-          tenantId: Number(req.tenantId),
-          invoiceId: Number(factureId),
-          total,
-          currency: documentCurrency,
-          sourceEventId: invoiceCreatedEvent.id
-        });
-      } catch (alertError) {
-        // Signal de surveillance : jamais bloquant pour la facture déjà créée.
-        console.error('Détection des montants de facture inhabituels indisponible :', alertError.message);
-      }
+      // Évalué APRÈS la libération de la connexion (voir finally) : la règle a besoin de
+      // connexions du pool, et en réclamer une seconde alors qu'on en détient déjà une
+      // bloquerait toutes les réponses sous forte concurrence.
+      outlierCheck = {
+        tenantId: Number(req.tenantId),
+        invoiceId: Number(factureId),
+        total,
+        currency: documentCurrency,
+        sourceEventId: invoiceCreatedEvent.id
+      };
     }
     // Réutiliser la connexion déjà acquise jusqu'au finally : si 10 requêtes concurrentes
     // gardent chacune une connexion du pool puis en redemandent une pour ce SELECT, le pool
@@ -819,6 +818,14 @@ router.post('/', async (req, res, next) => {
     next(err);
   } finally {
     if (conn) conn.release();
+    if (outlierCheck) {
+      // Signal de surveillance : asynchrone et jamais bloquant pour la facture déjà créée.
+      setImmediate(() => {
+        evaluateInvoiceAmountOutlier(outlierCheck).catch((alertError) => {
+          console.error('Détection des montants de facture inhabituels indisponible :', alertError.message);
+        });
+      });
+    }
   }
 });
 
