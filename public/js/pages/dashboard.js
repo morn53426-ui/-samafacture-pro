@@ -63,7 +63,7 @@
         '<td data-label="Client">' + escapeHtml(invoice.client_nom || '—') + '</td>' +
         '<td data-label="Émission">' + (invoice.date_emission ? formatDate(invoice.date_emission) : '—') + '</td>' +
         '<td data-label="Statut"><span class="dashboard-invoice-status ' + status.className + '">' + status.label + '</span></td>' +
-        '<td data-label="Total TTC" class="mono">' + formatMontant(invoice.total) + '</td>' +
+        '<td data-label="Total TTC" class="mono">' + formatMontant(invoice.total, invoice.devise) + '</td>' +
         '</tr>';
     }).join('') : '<tr><td colspan="5"><div class="dashboard-empty"><i class="ic">' + Icon('file-text') + '</i><br>Aucune facture émise pour l\'instant.</div></td></tr>';
   }

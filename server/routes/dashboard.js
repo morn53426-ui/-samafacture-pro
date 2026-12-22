@@ -163,7 +163,7 @@ async function buildDashboard(userId) {
       [userId]
     ),
     pool.query(
-      `SELECT f.id, f.numero, f.date_emission, f.statut, f.total, c.nom AS client_nom
+      `SELECT f.id, f.numero, f.date_emission, f.statut, f.total, f.devise, c.nom AS client_nom
        FROM factures f
        LEFT JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
        WHERE f.user_id = ? AND f.type = 'facture'
