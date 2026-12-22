@@ -195,9 +195,13 @@ const Offline = (() => {
 
   function documentTotal(body) {
     const lines = Array.isArray(body && body.lignes) ? body.lignes : [];
-    const subtotal = lines.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0), 0);
-    const vat = lines.reduce((sum, l) => sum + (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0) * ((Number(l.tva) || 0) / 100), 0);
-    return Math.round((subtotal - (Number(body.remise) || 0) + vat + (Number(body.frais_livraison) || 0)) * 100) / 100;
+    const gross = lines.map((l) => (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0));
+    const subtotal = gross.reduce((sum, amount) => sum + amount, 0);
+    const discount = Math.min(Math.max(Number(body.remise) || 0, 0), subtotal);
+    // Comme le serveur : la remise, répartie au prorata des lignes, réduit la base de TVA.
+    const netRatio = subtotal > 0 ? (subtotal - discount) / subtotal : 0;
+    const vat = lines.reduce((sum, l, i) => sum + gross[i] * netRatio * ((Number(l.tva) || 0) / 100), 0);
+    return Math.round((subtotal - discount + vat + (Number(body.frais_livraison) || 0)) * 100) / 100;
   }
 
   async function queueWrite(path, method, body, idempotencyKey) {

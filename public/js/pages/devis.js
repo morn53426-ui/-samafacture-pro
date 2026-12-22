@@ -11,7 +11,7 @@
         <td data-label="N°" class="mono">${escapeHtml(f.numero)}</td>
         <td data-label="Client">${escapeHtml(f.client_nom)}</td>
         <td data-label="Émission">${formatDate(f.date_emission)}</td>
-        <td data-label="Total" class="mono">${formatMontant(f.total)}</td>
+        <td data-label="Total" class="mono">${formatMontant(f.total, f.devise)}</td>
         <td data-label="Statut">${statutBadge(f.statut)}</td>
         <td data-label="Actions" class="devis-actions-cell">
           <button class="btn btn-sm btn-outline" ${sfClick('printFacture', f.id)}>${Icon('printer')} Imprimer</button>
