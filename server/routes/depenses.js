@@ -97,6 +97,9 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
     const { libelle, montant, categorie, date_depense, notes } = req.body;
     const modeReglement = req.body.mode_reglement === undefined ? 'caisse' : req.body.mode_reglement;
     if (!libelle || !montant) return res.status(400).json({ error: 'Le libellé et le montant sont obligatoires.' });
+    if (!(Number(montant) > 0) || !Number.isFinite(Number(montant))) {
+      return res.status(400).json({ error: 'Le montant doit être un nombre positif.' });
+    }
     if (!['caisse', 'banque'].includes(modeReglement)) {
       return res.status(400).json({ error: 'Le mode de règlement doit être caisse ou banque.', code: 'MODE_REGLEMENT_INVALIDE' });
     }
@@ -190,6 +193,10 @@ router.put('/:id', async (req, res, next) => {
     if (libelle !== undefined && !String(libelle).trim()) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le libellé est obligatoire.' });
+    }
+    if (montant !== undefined && (!(Number(montant) > 0) || !Number.isFinite(Number(montant)))) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'Le montant doit être un nombre positif.' });
     }
     const modeReglement = req.body.mode_reglement === undefined
       ? (existing.mode_reglement || 'caisse')

@@ -482,7 +482,7 @@ router.post('/deposits', async (req, res, next) => {
       });
     }
     const [[sum]] = await conn.query(
-      "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut != 'annule'",
+      "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut = 'a_encaisser'",
       [uid, invoiceId]
     );
     const totalCents = accountingAmountToCents(invoice.total);
@@ -948,7 +948,10 @@ router.post('/payment-links', async (req, res, next) => {
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
     const invoice = invoiceRows[0];
-    if (!invoice) { await conn.rollback(); return res.status(404).json({ error: 'Facture introuvable.' }); }
+    if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Facture introuvable ou non éligible.' });
+    }
     const totalCents = accountingAmountToCents(invoice.total);
     const paidCents = accountingAmountToCents(invoice.montant_paye);
     const amountCents = accountingAmountToCents(amount);
