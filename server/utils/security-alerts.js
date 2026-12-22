@@ -215,9 +215,77 @@ async function detectRepeatedLoginFailures(input) {
   });
 }
 
+const INVOICE_OUTLIER_RULE = Object.freeze({
+  code: 'billing.invoice.amount_outlier',
+  lookbackDays: 90,
+  minimumSamples: 20,
+  comparisonLimit: 50,
+  multiplier: 5,
+  severity: 'medium'
+});
+
+function median(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+}
+
+/**
+ * Signale une facture dont le montant dépasse au moins 5 fois la médiane des factures
+ * comparables (même entreprise, même devise, 90 derniers jours, au moins 20 échantillons).
+ * Signal à vérifier par un humain, jamais un blocage : la facture reste valide.
+ * À appeler APRÈS le commit de la facture : une défaillance d'alerte ne doit jamais
+ * empêcher ni annuler une création de facture.
+ */
+async function evaluateInvoiceAmountOutlier(input) {
+  const tenantId = Number(input && input.tenantId);
+  const invoiceId = Number(input && input.invoiceId);
+  const amount = Number(input && input.total);
+  const currency = String((input && input.currency) || '').trim().toUpperCase();
+  if (!Number.isSafeInteger(tenantId) || tenantId <= 0 || !Number.isSafeInteger(invoiceId) || invoiceId <= 0) return null;
+  if (!Number.isFinite(amount) || amount <= 0 || !/^[A-Z]{3,8}$/.test(currency)) return null;
+
+  const [history] = await pool.query(
+    `SELECT total FROM factures
+      WHERE user_id = ? AND type = 'facture' AND devise = ? AND id < ?
+        AND statut <> 'annulee' AND total > 0
+        AND created_at >= DATE_SUB(NOW(), INTERVAL ${INVOICE_OUTLIER_RULE.lookbackDays} DAY)
+      ORDER BY id DESC
+      LIMIT ${INVOICE_OUTLIER_RULE.comparisonLimit}`,
+    [tenantId, currency, invoiceId]
+  );
+  if (history.length < INVOICE_OUTLIER_RULE.minimumSamples) return null;
+  const reference = median(history.map(row => Number(row.total)));
+  if (!reference || reference <= 0 || amount < reference * INVOICE_OUTLIER_RULE.multiplier) return null;
+
+  return createOrRefreshSecurityAlert({
+    tenantId,
+    alertType: INVOICE_OUTLIER_RULE.code,
+    category: 'billing',
+    severity: INVOICE_OUTLIER_RULE.severity,
+    title: 'Montant de facture inhabituel',
+    description: 'Le montant de cette facture dépasse au moins cinq fois la médiane des factures comparables de la même entreprise et de la même devise sur les 90 derniers jours. Ce signal nécessite une vérification humaine.',
+    entityType: 'invoice',
+    entityId: String(invoiceId),
+    sourceEventId: input.sourceEventId || null,
+    deduplicationKey: String(invoiceId),
+    details: {
+      rule: INVOICE_OUTLIER_RULE.code,
+      amount,
+      currency,
+      median_amount: reference,
+      sample_size: history.length,
+      multiplier: INVOICE_OUTLIER_RULE.multiplier,
+      lookback_days: INVOICE_OUTLIER_RULE.lookbackDays
+    }
+  });
+}
+
 module.exports = {
   createOrRefreshSecurityAlert,
   detectRepeatedLoginFailures,
+  evaluateInvoiceAmountOutlier,
   buildFingerprint,
   sanitizeCaseText,
   SEVERITY_RANK

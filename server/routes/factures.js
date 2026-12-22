@@ -16,6 +16,7 @@ const { notifierUtilisateur } = require('../realtime');
 const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { evaluateInvoiceAmountOutlier } = require('../utils/security-alerts');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const {
   generateVerificationCode,
@@ -546,6 +547,7 @@ router.get('/:id', async (req, res, next) => {
  */
 router.post('/', async (req, res, next) => {
   let conn;
+  let invoiceCreatedEvent = null;
   try {
     const idempotencyKey = req.get('Idempotency-Key')?.trim() || null;
     if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 100)) {
@@ -757,7 +759,7 @@ router.post('/', async (req, res, next) => {
     // supprimée ou annulée (voir DELETE /:id et PUT /:id/statut plus bas).
     if (docType === 'facture') {
       await appliquerAjustementsStock(conn, req.tenantId, invoiceWarehouseId, computedLignes.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite })));
-      await appendAuditEvent({
+      invoiceCreatedEvent = await appendAuditEvent({
         tenantId: Number(req.tenantId),
         actorUserId: Number(req.actorId || req.user.id),
         eventType: 'invoice.created',
@@ -781,6 +783,20 @@ router.post('/', async (req, res, next) => {
     }
 
     await conn.commit();
+    if (docType === 'facture' && invoiceCreatedEvent) {
+      try {
+        await evaluateInvoiceAmountOutlier({
+          tenantId: Number(req.tenantId),
+          invoiceId: Number(factureId),
+          total,
+          currency: documentCurrency,
+          sourceEventId: invoiceCreatedEvent.id
+        });
+      } catch (alertError) {
+        // Signal de surveillance : jamais bloquant pour la facture déjà créée.
+        console.error('Détection des montants de facture inhabituels indisponible :', alertError.message);
+      }
+    }
     // Réutiliser la connexion déjà acquise jusqu'au finally : si 10 requêtes concurrentes
     // gardent chacune une connexion du pool puis en redemandent une pour ce SELECT, le pool
     // (10 connexions par défaut) est entièrement occupé et toutes les réponses se bloquent.
