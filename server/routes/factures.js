@@ -16,6 +16,7 @@ const { notifierUtilisateur } = require('../realtime');
 const { enqueuePdfJob, getPdfJob, getPdfPath } = require('../pdf-queue');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { scheduleInvoiceOutlierCheck } = require('../utils/security-alerts');
 const { recordInvoiceAccountingTransition } = require('../services/accounting-invoice-lifecycle');
 const {
   generateVerificationCode,
@@ -546,6 +547,8 @@ router.get('/:id', async (req, res, next) => {
  */
 router.post('/', async (req, res, next) => {
   let conn;
+  let invoiceCreatedEvent = null;
+  let outlierCheck = null;
   try {
     const idempotencyKey = req.get('Idempotency-Key')?.trim() || null;
     if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 100)) {
@@ -757,7 +760,7 @@ router.post('/', async (req, res, next) => {
     // supprimée ou annulée (voir DELETE /:id et PUT /:id/statut plus bas).
     if (docType === 'facture') {
       await appliquerAjustementsStock(conn, req.tenantId, invoiceWarehouseId, computedLignes.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite })));
-      await appendAuditEvent({
+      invoiceCreatedEvent = await appendAuditEvent({
         tenantId: Number(req.tenantId),
         actorUserId: Number(req.actorId || req.user.id),
         eventType: 'invoice.created',
@@ -781,6 +784,18 @@ router.post('/', async (req, res, next) => {
     }
 
     await conn.commit();
+    if (docType === 'facture' && invoiceCreatedEvent) {
+      // Évalué APRÈS la libération de la connexion (voir finally) : la règle a besoin de
+      // connexions du pool, et en réclamer une seconde alors qu'on en détient déjà une
+      // bloquerait toutes les réponses sous forte concurrence.
+      outlierCheck = {
+        tenantId: Number(req.tenantId),
+        invoiceId: Number(factureId),
+        total,
+        currency: documentCurrency,
+        sourceEventId: invoiceCreatedEvent.id
+      };
+    }
     // Réutiliser la connexion déjà acquise jusqu'au finally : si 10 requêtes concurrentes
     // gardent chacune une connexion du pool puis en redemandent une pour ce SELECT, le pool
     // (10 connexions par défaut) est entièrement occupé et toutes les réponses se bloquent.
@@ -803,6 +818,7 @@ router.post('/', async (req, res, next) => {
     next(err);
   } finally {
     if (conn) conn.release();
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 });
 
@@ -974,6 +990,7 @@ router.put('/:id/statut', async (req, res, next) => {
  */
 router.post('/:id/transformer-en-facture', async (req, res, next) => {
   const conn = await pool.getConnection();
+  let outlierCheck = null;
   try {
     await conn.beginTransaction();
     // Ordre commun de verrouillage : compte, puis document métier.
@@ -1026,7 +1043,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
     );
-    await appendAuditEvent({
+    const auditEvent = await appendAuditEvent({
       tenantId: Number(req.tenantId),
       actorUserId: Number(req.actorId || req.user.id),
       eventType: 'invoice.converted_from_quote',
@@ -1047,6 +1064,10 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
     }, conn);
 
     await conn.commit();
+    outlierCheck = {
+      tenantId: Number(req.tenantId), invoiceId: Number(devis.id), total: Number(devis.total),
+      currency: devis.devise || 'FCFA', sourceEventId: auditEvent.id
+    };
     const [rows] = await pool.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ?',
       [devis.id, req.tenantId]
@@ -1057,6 +1078,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
     return next(err);
   } finally {
     conn.release();
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 });
 // Duplique une facture ou un devis existant (même client, mêmes lignes) avec un nouveau
@@ -1078,6 +1100,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
  */
 router.post('/:id/dupliquer', async (req, res, next) => {
   const conn = await pool.getConnection();
+  let outlierCheck = null;
   try {
     await conn.beginTransaction();
     // Toutes les créations de factures verrouillent d'abord le compte pour sérialiser le quota.
@@ -1140,7 +1163,7 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       await appliquerAjustementsStock(conn, req.tenantId, duplicatedWarehouseId,
         lignesSource.map(ligne => ({ produit_id: ligne.produit_id, delta: -Number(ligne.quantite) })));
     }
-    await appendAuditEvent({
+    const auditEvent = await appendAuditEvent({
       tenantId: Number(req.tenantId),
       actorUserId: Number(req.actorId || req.user.id),
       eventType: source.type === 'facture' ? 'invoice.duplicated' : 'quote.duplicated',
@@ -1160,6 +1183,12 @@ router.post('/:id/dupliquer', async (req, res, next) => {
       }
     }, conn);
     await conn.commit();
+    if (source.type === 'facture') {
+      outlierCheck = {
+        tenantId: Number(req.tenantId), invoiceId: Number(nouvelId), total: Number(source.total),
+        currency: source.devise || 'FCFA', sourceEventId: auditEvent.id
+      };
+    }
 
     const [rows] = await pool.query(
       'SELECT * FROM factures WHERE id = ? AND user_id = ?',
@@ -1171,6 +1200,7 @@ router.post('/:id/dupliquer', async (req, res, next) => {
     return next(err);
   } finally {
     conn.release();
+    scheduleInvoiceOutlierCheck(outlierCheck);
   }
 });
 // Génère et renvoie un vrai fichier PDF de la facture/du devis (téléchargement direct,
