@@ -224,7 +224,7 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
   assert.equal(repeatedMigration.status, 0,
     repeatedMigration.stderr || repeatedMigration.stdout || 'La migration répétée v20 → v36 a échoué.');
   const [[repeatedMeta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(repeatedMeta.version), 35);
+  assert.equal(Number(repeatedMeta.version), 36);
   const [[repeatedExpense]] = await pool.query(
     'SELECT mode_reglement FROM depenses WHERE user_id = ? AND libelle = ?',
     [userId, 'Dépense banque conservée pendant upgrade v20']
@@ -323,7 +323,7 @@ test('une base v21 protège les événements comptables contre la suppression en
     assert.equal(repeated.error, undefined, repeated.error?.message);
     assert.equal(repeated.status, 0, repeated.stderr || repeated.stdout || 'La migration v21 → v36 rejouée a échoué.');
     const [[repeatMeta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-    assert.equal(Number(repeatMeta.version), 35);
+    assert.equal(Number(repeatMeta.version), 36);
     const [[repeatEvent]] = await pool.query(
       'SELECT id, facture_id, transition FROM pro_compta_facture_events WHERE user_id = ? AND facture_id = ?',
       [userId, invoiceId]
