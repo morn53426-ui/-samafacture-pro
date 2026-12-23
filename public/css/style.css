@@ -9246,3 +9246,42 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     flex: 0 0 18px;
     margin-top: 3px;
 }
+
+
+/* Synthèse des avoirs validés sur les factures et les consultations PDF. */
+.sf-credit-note-settlement {
+  margin-top: 18px;
+  padding: 13px 16px;
+  border: 1px solid #D8E2E8;
+  border-left: 4px solid #287A65;
+  border-radius: 6px;
+  background: #F7FAF8;
+  color: #20322E;
+  break-inside: avoid;
+}
+.sf-credit-note-title {
+  margin-bottom: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.sf-credit-note-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 4px 0;
+}
+.sf-credit-note-row-total {
+  margin-top: 4px;
+  padding: 6px 0 2px;
+  border-top: 1px solid #D8E2E8;
+}
+.sf-credit-note-client-credit strong {
+  color: #287A65;
+}
+.sf-credit-note-footnote {
+  margin-top: 7px;
+  color: #52645E;
+  font-size: 9px;
+}
