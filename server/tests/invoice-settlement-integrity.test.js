@@ -185,6 +185,25 @@ describe('Intégrité des règlements de facture', () => {
     assert.equal(Number(validated.body.solde_restant), 700);
     assert.equal(Number(validated.body.solde_crediteur_client), 0);
 
+    const cancellation = await request(app)
+      .put(`/api/factures/${facture.id}/statut`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'annulee' });
+    assert.equal(cancellation.status, 409, cancellation.text);
+    assert.equal(cancellation.body.code, 'AVOIR_VALIDE_BLOQUE_ANNULATION');
+
+    const accountingSummary = await request(app)
+      .get('/api/rapports/comptabilite')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(accountingSummary.status, 200, accountingSummary.text);
+    assert.ok(Number(accountingSummary.body.factures_ttc_hors_annulees) >= 1000);
+    assert.equal(Number(accountingSummary.body.avoirs_valides_ttc), 300);
+    assert.equal(
+      Number(accountingSummary.body.ventes_nettes_ttc_apres_avoirs),
+      Number(accountingSummary.body.factures_ttc_hors_annulees) - 300
+    );
+    assert.equal(accountingSummary.body.ventilation_tva_avoirs_disponible, false);
+
     const overpayment = await request(app)
       .post(`/api/factures/${facture.id}/paiements`)
       .set('Authorization', `Bearer ${token}`)
@@ -201,6 +220,38 @@ describe('Intégrité des règlements de facture', () => {
     assert.equal(Number(payment.body.facture.montant_avoirs_valides), 300);
     assert.equal(Number(payment.body.facture.solde_restant), 0);
     assert.equal(payment.body.facture.etat_reglement, 'soldee');
+  });
+
+  test('un avoir intégral ne devient pas un paiement et ne permet pas le statut payée', async () => {
+    const facture = await createDocument('facture', 1000);
+    const draft = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 1000, motif: 'Annulation totale de la vente par réduction' });
+    assert.equal(draft.status, 201, draft.text);
+
+    const validated = await request(app)
+      .put(`/api/pro/credit-notes/${draft.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validated.status, 200, validated.text);
+    assert.equal(validated.body.etat_reglement, 'soldee_par_avoir');
+    assert.equal(Number(validated.body.solde_restant), 0);
+
+    const paidStatus = await request(app)
+      .put(`/api/factures/${facture.id}/statut`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'payee' });
+    assert.equal(paidStatus.status, 409, paidStatus.text);
+    assert.equal(paidStatus.body.code, 'FACTURE_SOLDEE_PAR_AVOIR');
+
+    const detail = await request(app)
+      .get(`/api/factures/${facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.facture.etat_reglement, 'soldee_par_avoir');
+    assert.equal(Number(detail.body.facture.montant_paye), 0);
+    assert.equal(detail.body.facture.statut, 'en_attente');
   });
 
   test('un avoir validé après règlement fait apparaître un crédit client sans rembourser fictivement le paiement', async () => {
