@@ -932,8 +932,13 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       const invoice = invoiceRows[0];
       const paidCents = invoice ? accountingAmountToCents(invoice.montant_paye) : null;
       const totalCents = invoice ? accountingAmountToCents(invoice.total) : null;
+      const validatedCredits = invoice
+        ? await getValidatedCreditNoteTotal(conn, owner(req), invoice.id)
+        : null;
+      const creditCents = invoice ? accountingAmountToCents(validatedCredits) : null;
       const refundCents = accountingAmountToCents(refund.montant);
-      if (!invoice || paidCents === null || totalCents === null || refundCents === null || refundCents <= 0n) {
+      if (!invoice || paidCents === null || totalCents === null || creditCents === null ||
+          creditCents > totalCents || refundCents === null || refundCents <= 0n) {
         await conn.rollback();
         return res.status(409).json({
           error: 'Les montants enregistrés sur ce remboursement ou cette facture sont invalides.',
@@ -962,11 +967,12 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       // Enregistrer la sortie de trésorerie dans le même journal et le même compte
       // que l'encaissement initial, avant d'affirmer que le remboursement est effectué.
       await postRefundAccountingEntry(conn, owner(req), actor(req), payment, invoice, refund, today);
+      const netTotalCents = totalCents - creditCents;
       const newInvoiceStatus = invoice.statut === 'annulee'
         ? 'annulee'
-        : (remainingPaidCents >= totalCents
+        : (remainingPaidCents >= netTotalCents
           ? 'payee'
-          : (invoice.date_echeance && String(invoice.date_echeance) < today ? 'en_retard' : 'en_attente'));
+          : (invoice.date_echeance && String(invoice.date_echeance).slice(0, 10) < today ? 'en_retard' : 'en_attente'));
       await conn.query(
         'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
         [remainingPaid, newInvoiceStatus, invoice.id, owner(req)]
