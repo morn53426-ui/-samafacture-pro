@@ -1,0 +1,4 @@
+[submodule "agent"]
+	path = agent
+	url = https://github.com/addyosmani/agent-skills.git
+	branch = main
