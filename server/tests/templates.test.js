@@ -419,6 +419,65 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
 });
 
 
+describe('Statut de règlement des factures avec avoirs', () => {
+  const templates = createFactureTemplates(helpersDeTest());
+
+  test('le modèle de facture indique explicitement une facture intégralement soldée par avoir', () => {
+    const facture = factureDeTest({
+      statut: 'en_attente',
+      montant_paye: 0,
+      montant_avoirs_valides: 113000,
+      total_net_ttc: 0,
+      solde_restant: 0,
+      solde_crediteur_client: 0,
+      etat_reglement: 'soldee_par_avoir'
+    });
+    for (const template of TEMPLATES_ATTENDUS) {
+      const html = templates.renderInvoiceHtml({
+        user: userDeTest(), facture, lignes: lignesDeTest,
+        isDevis: false, qrCode: null, template
+      });
+      assert.match(html, /Soldée par avoir/, template + ' doit afficher la régularisation par avoir');
+      assert.doesNotMatch(html, />Payée</, template + ' ne doit pas assimiler l’avoir à un encaissement');
+    }
+  });
+
+  test('un avoir postérieur au règlement affiche un crédit client, et non Payée', () => {
+    const facture = factureDeTest({
+      statut: 'payee',
+      montant_paye: 113000,
+      montant_avoirs_valides: 25000,
+      total_net_ttc: 88000,
+      solde_restant: 0,
+      solde_crediteur_client: 25000,
+      etat_reglement: 'credit_client'
+    });
+    const html = templates.renderInvoiceHtml({
+      user: userDeTest(), facture, lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template: 'classique'
+    });
+    assert.match(html, /Crédit client/);
+    assert.doesNotMatch(html, />Payée</);
+  });
+
+  test('un solde couvert par encaissements et avoirs est libellé Soldée avec avoir', () => {
+    const facture = factureDeTest({
+      statut: 'payee',
+      montant_paye: 88000,
+      montant_avoirs_valides: 25000,
+      total_net_ttc: 88000,
+      solde_restant: 0,
+      solde_crediteur_client: 0,
+      etat_reglement: 'soldee'
+    });
+    const html = templates.renderInvoiceHtml({
+      user: userDeTest(), facture, lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template: 'corporate'
+    });
+    assert.match(html, /Soldée avec avoir/);
+  });
+});
+
 describe('Impression et génération PDF', () => {
   const pageSource = readPageWithScripts('facture-detail.html');
   const detailCssSource = fs.readFileSync(path.resolve(__dirname, '../../public/css/facture-detail.css'), 'utf8');
