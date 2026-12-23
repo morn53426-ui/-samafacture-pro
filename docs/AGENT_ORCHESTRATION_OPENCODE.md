@@ -35,7 +35,7 @@ Les analyses read-only peuvent être menées en parallèle. Ne jamais lancer deu
 - Les spécialistes d'analyse et le reviewer ne peuvent ni éditer ni lancer de commandes shell.
 - Les développeurs sont soumis à une approbation pour les éditions et commandes.
 - QA peut exécuter des commandes uniquement après approbation et doit vérifier que les tests sont isolés.
-- Aucun agent n'est autorisé à lancer d'autres sous-agents.
+- Seul l'orchestrateur peut lancer des sous-agents, et uniquement les six profils explicitement autorisés ; les spécialistes ne peuvent pas imbriquer de délégations.
 - Aucun profil n'est autorisé à effectuer un paiement live, une migration destructive, un déploiement, un push ou une fusion implicite.
 - Les règles spécifiques SUNUPILOT dans `AGENTS.md` restent prioritaires.
 
