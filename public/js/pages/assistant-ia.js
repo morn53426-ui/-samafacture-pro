@@ -187,7 +187,7 @@
       hideTyping();
       conv.messages.push({
         role: 'assistant',
-        text: String(err.message || '').replace(/Assistant\s+IA/gu, 'Assistant'),
+        text: String(err.message || ''),
         time: nowLabel()
       });
       renderMessages();

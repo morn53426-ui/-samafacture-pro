@@ -461,7 +461,7 @@ function createFactureTemplates(helpers) {
           ${clientBlockHtml(facture)}
         </div>
         <div style="background:var(--gold-light); border-radius:14px; padding:14px 18px; text-align:right;">
-          <div>${formatDate(facture.date_emission)} → ${formatDate(facture.date_echeance)}</div>
+          <div data-sf-dates>${formatDate(facture.date_emission)} → ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
         </div>
       </div>
@@ -1524,7 +1524,7 @@ function createFactureTemplates(helpers) {
     // Les modèles Créatif et Corporate avaient deux dates séparées par une flèche,
     // sans en préciser la nature. Nommer explicitement émission et échéance/validité.
     const secondDateLabel = isDevis ? 'Validité du devis' : 'Échéance de paiement';
-    html = html.replace(/<div>([^<]+) → ([^<]+)<\/div>/g,
+    html = html.replace(/<div data-sf-dates>([^<]+) → ([^<]+)<\/div>/g,
       '<div><span>Date d’émission :</span> $1<br/><span>' + secondDateLabel + ' :</span> $2</div>');
     html = html.replace(/<div style="font-size:0\.85rem;">([^<]+) → ([^<]+)<\/div>/,
       '<div><span>Date d’émission :</span> $1<br/><span>' + secondDateLabel + ' :</span> $2</div>');
