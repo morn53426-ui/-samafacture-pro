@@ -70,7 +70,7 @@ async function trouverDerniereArchive() {
       try {
         const target = new URL(healthcheckUrl);
         if (target.protocol !== 'https:') throw new Error('URL de supervision HTTPS obligatoire.');
-        target.pathname = `${target.pathname.replace(/\\/+$/, '')}/fail`;
+        target.pathname = `${target.pathname.replace(/\/+$/, '')}/fail`;
         const response = await fetch(target, { signal: AbortSignal.timeout(10000) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
       } catch (notifyError) {

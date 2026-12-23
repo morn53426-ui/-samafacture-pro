@@ -302,3 +302,15 @@ describe('Sauvegarde hors site S3 compatible', () => {
     assert.deepEqual(restesTmp, [], 'aucun fichier temporaire ne doit rester');
   });
 });
+
+test('la CLI hors site se charge et échoue proprement quand la réplication est désactivée', () => {
+  const { spawnSync } = require('node:child_process');
+  const run = spawnSync(process.execPath, ['backup-offsite-now.js', 'check'], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, BACKUP_OFFSITE_ENABLED: 'false', BACKUP_OFFSITE_HEALTHCHECK_URL: '' },
+    encoding: 'utf8'
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Opération hors site échouée/);
+  assert.doesNotMatch(run.stderr, /SyntaxError/);
+});
