@@ -212,11 +212,17 @@ function createFactureTemplates(helpers) {
   }
 
   function financialStatusBadge(facture, isDevis) {
-    if (isDevis || !['soldee_par_avoir', 'credit_client', 'soldee'].includes(facture.etat_reglement)) {
+    if (isDevis) return statutBadge(facture.statut);
+    if (facture.statut === 'en_retard' && Number(facture.solde_restant || 0) > 0) {
+      return statutBadge('en_retard');
+    }
+    if (!['soldee_par_avoir', 'credit_client', 'soldee', 'partiellement_reglee'].includes(facture.etat_reglement)) {
       return statutBadge(facture.statut);
     }
     const label = paymentStampLabel(facture, false);
-    const modifier = facture.etat_reglement === 'credit_client' ? 'badge-attente' : 'badge-payee';
+    const modifier = ['credit_client', 'partiellement_reglee'].includes(facture.etat_reglement)
+      ? 'badge-attente'
+      : 'badge-payee';
     return `<span class="badge ${modifier}">${escapeHtml(label)}</span>`;
   }
 
