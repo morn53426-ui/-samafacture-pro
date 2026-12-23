@@ -63,3 +63,8 @@ test('la navigation des outils renvoie vers les pages existantes avec des libell
   assert.match(sidebar, /id: 'assistant-ia', icon: 'message-circle', label: 'Assistant', href: 'assistant-ia\.html'/);
   assert.match(sidebar, /id: 'facture-ia', icon: 'file-plus', label: 'Brouillon de facture', href: 'facture-ia\.html'/);
 });
+
+test('l’assistant informe toujours qu’un service d’IA tiers est utilisé', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'public/assistant-ia.html'), 'utf8');
+  assert.match(page, /class="ia-disclaimer">[^<]*service d’IA tiers \(Anthropic\)/);
+});
