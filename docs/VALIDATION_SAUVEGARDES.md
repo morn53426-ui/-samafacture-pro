@@ -9,6 +9,8 @@
 
 - Sauvegardes chiffrées créées dans le volume Docker local `app_backups` (voir `BACKUP_OFFSITE_RUNBOOK.md`).
 - Réplication hors site optionnelle vers un stockage compatible S3 via `server/services/backup-offsite.js` (signature AWS SigV4 intégrée, sans dépendance externe), avec relecture complète de l'objet distant et vérification d'empreinte SHA-256.
+- Chaque réplication validée publie désormais un manifeste `<préfixe>/_monitor/latest.json` ; la commande `npm run backup:offsite:check` vérifie la fraîcheur, puis relit l'archive distante pour comparer SHA-256 et taille. Cette fonction est testée contre un serveur S3 simulé.
+- Le contrôle doit être planifié depuis un hôte indépendant avec des identifiants S3 en lecture seule ; une URL Healthchecks.io facultative permet d'envoyer les pings de succès/échec.
 - Refus HTTP en production des archives non chiffrées et des configurations S3 non sécurisées.
 - Garde-fou de restauration : `RESTORE_ALLOW_NON_EMPTY=true` est refusé lorsque `NODE_ENV=production`, avant tout import.
 
@@ -28,7 +30,7 @@ Les tests `restore-backup-safety.test.js` peuvent ignorer certaines assertions s
 - [ ] Bucket distant dans un compte/projet indépendant de l'hébergement de l'application.
 - [ ] Versioning / protection contre suppression et politique de rétention configurés côté fournisseur.
 - [ ] Variables `BACKUP_OFFSITE_*` / `BACKUP_S3_*` renseignées hors dépôt (voir `BACKUP_OFFSITE_RUNBOOK.md` et `.env.example`).
-- [ ] Alertes sur échec de sauvegarde ou de réplication.
+- [ ] Configurer le contrôle `backup:offsite:check` sur un hôte indépendant, ses identifiants S3 en lecture seule et le service d'alerte (ex. Healthchecks.io). Le code et le test simulé existent ; la configuration réelle reste à faire.
 
 ### 3.2 Preuves à produire en staging
 
@@ -37,7 +39,7 @@ Les tests `restore-backup-safety.test.js` peuvent ignorer certaines assertions s
 - [ ] Restaurer l'archive dans une **base de test temporaire distincte**, jamais par-dessus staging ou production.
 - [ ] Vérifier les tables, les comptes de test, les factures et les montants restaurés.
 - [ ] Simuler un échec S3 et vérifier que l'archive locale reste disponible et que la journée n'est pas marquée sauvegardée à tort.
-- [ ] Consigner le résultat, la durée, l'emplacement de l'archive et mesurer RPO/RTO.
+- [ ] Consigner le résultat, la durée, l'emplacement de l'archive et mesurer RPO/RTO. Utiliser `docs/backup/RESTORE_DRILL_REPORT_TEMPLATE.md` et archiver une preuve expurgée.
 - [ ] Vérifier que `RESTORE_ALLOW_NON_EMPTY=true` est bien refusé avec `NODE_ENV=production`.
 
 ### 3.3 Limite de l'environnement local de cette branche

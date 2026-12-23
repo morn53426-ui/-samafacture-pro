@@ -14,6 +14,7 @@
     "backup": "node backup-now.js",
     "backup:offsite": "node backup-offsite-now.js upload",
     "backup:offsite:download": "node backup-offsite-now.js download",
+    "backup:offsite:check": "node backup-offsite-now.js check",
     "restore": "node restore-backup.js",
     "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
     "smoke:staging": "node scripts/staging-smoke.js",

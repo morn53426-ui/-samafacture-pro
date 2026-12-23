@@ -105,6 +105,21 @@ N'utilisez pas `sync` comme première mise en place : il peut supprimer des obje
 
 Pour l'option A, la réplication est lancée par le planificateur de sauvegarde quotidien déjà actif ; vérifiez dans les journaux les lignes « Sauvegarde répliquée et vérifiée » et configurez une alerte sur les erreurs « réplication distante échouée » / « Sauvegarde quotidienne non validée ». Pour l'option B, programmez le transfert sur l'hôte après l'heure de sauvegarde locale (par exemple 03:00 si les sauvegardes locales sont prévues à 02:00) et alertez en cas d'échec ou d'absence de nouvelle archive copiée dans le délai attendu.
 
+Chaque réplication validée publie aussi `<préfixe>/_monitor/latest.json` après avoir relu et comparé le manifeste. Ce pointeur contient uniquement le bucket, la clé de l'archive, son nom, sa taille, son SHA-256 et les horodatages de création/vérification. Il ne contient aucune donnée métier ni secret.
+
+**Contrôle indépendant (obligatoire pour fermer le risque P0).** Depuis une machine différente du VPS (ou un service de supervision externe), installez la version du dépôt et fournissez un identifiant S3 **en lecture seule** limité à `GetObject` sur le manifeste `_monitor/latest.json` et les archives sous le préfixe de sauvegarde. Définissez `BACKUP_OFFSITE_ENABLED=true`, les variables de connexion S3, `BACKUP_OFFSITE_MAX_AGE_HOURS=30` (seuil RPO ajustable) et, facultativement, l'URL secrète Healthchecks.io.
+
+Depuis le dossier `server/`, le contrôle peut être lancé ainsi :
+
+```bash
+npm ci
+npm run backup:offsite:check
+```
+
+Le contrôle lit le manifeste, refuse une archive plus ancienne que le seuil, puis relit intégralement l'archive distante et compare **SHA-256 et taille**. Il sort avec le code 1 en cas d'absence, de retard, d'indisponibilité ou de corruption. Programmez-le une fois par jour (au minimum), sur la machine externe, et configurez le service de supervision avec une échéance légèrement supérieure à la fréquence (par exemple 36 h pour un contrôle quotidien). Avec `BACKUP_OFFSITE_HEALTHCHECK_URL`, le script envoie un ping après succès et un ping `/fail` après échec ; l'absence de ping permet de détecter aussi l'arrêt du moniteur.
+
+Ne réutilisez pas la clé d'écriture de l'application si le fournisseur permet de créer une clé distincte en lecture seule. L'URL de ping est un secret et ne doit jamais être commitée.
+
 Surveillez également :
 - date de la dernière sauvegarde locale réussie ;
 - date de la dernière copie distante vérifiée ;
@@ -138,7 +153,7 @@ npm run restore -- /tmp/samafacture-restore-test/samafacture-ARCHIVE.sql.gz.enc
 
 La restauration refuse une base cible non vide sans `RESTORE_ALLOW_NON_EMPTY=true`, vérifie l'authentification AES-256-GCM et le CRC gzip avant tout import. N'utilisez pas `RESTORE_ALLOW_NON_EMPTY=true` pour ce test : cette dérogation est de toute façon refusée lorsque `NODE_ENV=production`. Toute bascule vers la base de production doit être manuelle, contrôlée et précédée d'une vérification de la base isolée.
 
-Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO).
+Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO). Utilisez le procès-verbal prêt à compléter : `docs/backup/RESTORE_DRILL_REPORT_TEMPLATE.md`.
 
 ## 5 bis. Rotation de la clé de chiffrement des sauvegardes (P1-9)
 
@@ -169,8 +184,8 @@ Procédure (en préproduction d'abord, jamais directement en production) :
 ## 6. Critère de sortie
 
 La sauvegarde hors serveur n'est considérée active que lorsque :
-1. le transfert est planifié et supervisé ;
-2. une archive chiffrée est vérifiée par empreinte SHA-256 dans le bucket indépendant ;
+1. le transfert est planifié et supervisé depuis un système indépendant du VPS (contrôle de fraîcheur + ping/alerte) ;
+2. le manifeste de dernière sauvegarde et l'archive chiffrée sont relus ; SHA-256 et taille sont conformes dans le bucket indépendant ;
 3. une restauration réelle depuis cette archive a réussi dans une base distincte ;
 4. la clé de chiffrement est récupérable séparément ;
 5. le responsable d'exploitation a accepté le RPO/RTO et la politique de conservation.
