@@ -72,3 +72,10 @@
 ## Observation hors constat bloquant
 
 Les nouveaux `POST /pro/security/*`, `/pro/deposits` et `/pro/payment-links` n'exploitent pas l'en-tête `Idempotency-Key` (aucun reçu/rejeu) ; à décider si ce contrat doit s'appliquer aux créations financières ou aux notes d'enquête.
+
+## Suivi des correctifs — 23 décembre 2026
+
+- **B-01 corrigé :** `expenseAmount()` n'accepte plus que les nombres finis et les chaînes décimales strictes, arrondit au centime en `BigInt` et rejette tout résultat nul ou hors `DECIMAL(14,2)` ; `expenseDate()` refuse les types non textuels ; `libelle` (190), `categorie` (100) et `notes` (2000) sont typés et bornés en POST et PUT (`server/routes/depenses.js`). Test NR : `server/tests/validation-update.test.js`.
+- **B-02 corrigé :** `idOk()` n'accepte que les entiers sûrs positifs (`server/routes/professionnel/shared.js`) ; `facture_id` est validé avant toute transaction dans `/pro/deposits` et `/pro/payment-links`, `expire_jours` doit être absent, nul, vide ou un entier de 1 à 90 (plus de borne silencieuse), et une `date_emission` fournie mais invalide est refusée en 400 (`server/routes/professionnel/sales-team.js`). Test NR : `server/tests/professional-deposits-payment-links.test.js`.
+- **Vérification locale :** `validation-update.test.js` + `professional-deposits-payment-links.test.js` — 15/15 réussis ; tests adjacents (phases pro, régressions, arrondis, audit, tenant) — 28/28 réussis ; ESLint ciblé — 0 erreur.
+- **Restent ouverts :** B-03 à B-07 et l'observation d'idempotence ci-dessus.

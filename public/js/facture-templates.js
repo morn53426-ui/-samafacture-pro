@@ -449,8 +449,8 @@ function createFactureTemplates(helpers) {
             <div style="color:var(--ink-soft); font-size:0.82rem;">${escapeHtml(user.entreprise_adresse)}</div>
           </div>
         </div>
-        <div style="background:var(--gold); color:var(--navy-950); padding:10px 20px; border-radius:999px; text-align:center;">
-          <div class="icon" data-icon="receipt"></div>
+        <div style="background:var(--gold); color:var(--navy-950); padding:10px 20px; border-radius:999px; text-align:center; font-family:var(--font-display); font-weight:800; font-size:0.95rem;">
+          <div><i class="ic" data-icon="receipt"></i> <span>${isDevis ? 'DEVIS' : 'FACTURE'}</span></div>
           <div class="mono" style="font-size:0.76rem;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
@@ -479,8 +479,8 @@ function createFactureTemplates(helpers) {
 
       <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:36px;">
         <div style="max-width:60%; color:var(--ink-soft); font-size:0.85rem;">
-          ${facture.commentaires ? `<span class="icon" data-icon="mail"></span> ${escapeHtml(facture.commentaires)}` : ''}
-          ${facture.mode_paiement ? `<span class="icon" data-icon="credit-card"></span> ${escapeHtml(facture.mode_paiement)}` : ''}
+          ${facture.commentaires ? `<span><i class="ic" data-icon="mail"></i> ${escapeHtml(facture.commentaires)}</span>` : ''}
+          ${facture.mode_paiement ? `<span><i class="ic" data-icon="credit-card"></i> ${escapeHtml(facture.mode_paiement)}</span>` : ''}
           ${signatureHtml(user, 180)}
         </div>
         <div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">

@@ -143,3 +143,97 @@ test('un lien de paiement est refusé sur un devis ou une facture annulée', asy
     .send({ facture_id: validId, montant: 100 });
   assert.equal(validLink.status, 201, validLink.text);
 });
+
+test('acomptes et liens de paiement refusent un facture_id invalide ou coercé', async () => {
+  const invoiceId = await createInvoice(1000);
+  const invalidIds = [undefined, null, '', 'abc', '0', -1, 1.5, [invoiceId], { id: invoiceId }, true];
+  for (const endpoint of ['deposits', 'payment-links']) {
+    const table = endpoint === 'deposits' ? 'pro_acomptes' : 'pro_payment_links';
+    const [[avant]] = await pool.query(
+      `SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND facture_id = ?`,
+      [userId, invoiceId]
+    );
+    for (const facture_id of invalidIds) {
+      const payload = { montant: 100 };
+      if (facture_id !== undefined) payload.facture_id = facture_id;
+      const res = await request(app)
+        .post('/api/pro/' + endpoint)
+        .set('Authorization', 'Bearer ' + token)
+        .send(payload);
+      assert.equal(res.status, 400, `${endpoint} facture_id=${JSON.stringify(facture_id)} : ${res.text}`);
+    }
+    const [[apres]] = await pool.query(
+      `SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ? AND facture_id = ?`,
+      [userId, invoiceId]
+    );
+    assert.equal(Number(apres.n), Number(avant.n), `${endpoint} : aucune ligne ne doit être créée pour un identifiant invalide`);
+  }
+});
+
+test('un lien de paiement refuse une durée d’expiration invalide et accepte 1 à 90 jours', async () => {
+  const invoiceId = await createInvoice(1000);
+  for (const expire_jours of ['abc', -1, 0, 1.5, 91, [30], true, {}]) {
+    const res = await request(app)
+      .post('/api/pro/payment-links')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ facture_id: invoiceId, montant: 100, expire_jours });
+    assert.equal(res.status, 400, `expire_jours=${JSON.stringify(expire_jours)} : ${res.text}`);
+  }
+  const [[invalides]] = await pool.query(
+    'SELECT COUNT(*) AS n FROM pro_payment_links WHERE user_id = ? AND facture_id = ?',
+    [userId, invoiceId]
+  );
+  assert.equal(Number(invalides.n), 0);
+
+  const sansExpiration = await request(app)
+    .post('/api/pro/payment-links')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 100 });
+  assert.equal(sansExpiration.status, 201, sansExpiration.text);
+  const [[ligneSansExpiration]] = await pool.query(
+    'SELECT expire_at FROM pro_payment_links WHERE id = ? AND user_id = ?',
+    [sansExpiration.body.id, userId]
+  );
+  assert.equal(ligneSansExpiration.expire_at, null);
+
+  const avecExpiration = await request(app)
+    .post('/api/pro/payment-links')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 100, expire_jours: '30' });
+  assert.equal(avecExpiration.status, 201, avecExpiration.text);
+  const [[ligneAvecExpiration]] = await pool.query(
+    'SELECT expire_at FROM pro_payment_links WHERE id = ? AND user_id = ?',
+    [avecExpiration.body.id, userId]
+  );
+  const expireAt = new Date(ligneAvecExpiration.expire_at).getTime();
+  assert.ok(Number.isFinite(expireAt), 'expire_at doit être renseigné');
+  assert.ok(Math.abs(expireAt - (Date.now() + 30 * 86400000)) < 120000,
+    'expire_at doit correspondre à 30 jours');
+});
+
+test('un acompte refuse une date d’émission invalide au lieu de prendre la date du jour', async () => {
+  const invoiceId = await createInvoice(1000);
+  for (const date_emission of ['2026-02-30', 'abc', '22/11/2026', ['2026-11-22'], 20261122]) {
+    const res = await request(app)
+      .post('/api/pro/deposits')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ facture_id: invoiceId, montant: 100, date_emission });
+    assert.equal(res.status, 400, `date_emission=${JSON.stringify(date_emission)} : ${res.text}`);
+  }
+  const [[invalides]] = await pool.query(
+    'SELECT COUNT(*) AS n FROM pro_acomptes WHERE user_id = ? AND facture_id = ?',
+    [userId, invoiceId]
+  );
+  assert.equal(Number(invalides.n), 0);
+
+  const valide = await request(app)
+    .post('/api/pro/deposits')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 100, date_emission: '2026-11-22' });
+  assert.equal(valide.status, 201, valide.text);
+  const [[deposit]] = await pool.query(
+    'SELECT date_emission FROM pro_acomptes WHERE id = ? AND user_id = ?',
+    [valide.body.id, userId]
+  );
+  assert.equal(String(deposit.date_emission).slice(0, 10), '2026-11-22');
+});

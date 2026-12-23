@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { encryptEmailPayload } = require('../../utils/email-outbox-crypto');
 const { formatAmountWithCurrency, normalizeCurrency } = require('../../utils/money-format');
 const { localDateString } = require('../../utils/local-date');
+const { optionalIsoDate } = require('../../utils/optional-fields');
 const { pool } = require('../../config/db');
 const { appendAuditEvent } = require('../../utils/audit-ledger');
 const { queueWebhookEvent } = require('../../utils/pro-webhooks');
@@ -454,8 +455,23 @@ router.get('/deposits', async (req, res, next) => {
 router.post('/deposits', async (req, res, next) => {
   let conn;
   try {
-    const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
+    const uid = owner(req);
+    if (!idOk(req.body.facture_id)) {
+      return res.status(400).json({ error: 'Identifiant de facture invalide.' });
+    }
+    const invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
     if (!amount) return res.status(400).json({ error: 'Le montant de l’acompte doit être positif.' });
+    let dateEmission = null;
+    const rawDateEmission = req.body.date_emission;
+    if (rawDateEmission !== undefined && rawDateEmission !== null && rawDateEmission !== '') {
+      if (typeof rawDateEmission !== 'string') {
+        return res.status(400).json({ error: 'La date d’émission est invalide (format attendu : AAAA-MM-JJ).' });
+      }
+      dateEmission = optionalIsoDate(rawDateEmission);
+      if (!dateEmission) {
+        return res.status(400).json({ error: 'La date d’émission est invalide (format attendu : AAAA-MM-JJ).' });
+      }
+    }
     await reconcileInvoiceCheckoutsForInvoice(uid, invoiceId);
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -508,7 +524,7 @@ router.post('/deposits', async (req, res, next) => {
     const numero = randomRef('ACP');
     const [result] = await conn.query(
       'INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant) VALUES (?, ?, ?, ?, ?)',
-      [uid, invoiceId, numero, await safeDateForUser(req.body.date_emission, uid), amount]
+      [uid, invoiceId, numero, dateEmission || await safeDateForUser(undefined, uid), amount]
     );
     await appendAuditEvent({
       tenantId: uid,
@@ -946,8 +962,24 @@ router.get('/payment-links', async (req, res, next) => {
 router.post('/payment-links', async (req, res, next) => {
   let conn;
   try {
-    const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
+    const uid = owner(req);
+    if (!idOk(req.body.facture_id)) {
+      return res.status(400).json({ error: 'Identifiant de facture invalide.' });
+    }
+    const invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
     if (!amount) return res.status(400).json({ error: 'Le montant du lien doit être positif.' });
+    let expireJours = null;
+    const rawExpire = req.body.expire_jours;
+    if (rawExpire !== undefined && rawExpire !== null && rawExpire !== '') {
+      const texteExpire = typeof rawExpire === 'number'
+        ? String(rawExpire)
+        : (typeof rawExpire === 'string' ? rawExpire.trim() : '');
+      const jours = /^\d+$/.test(texteExpire) ? Number(texteExpire) : NaN;
+      if (!Number.isSafeInteger(jours) || jours < 1 || jours > 90) {
+        return res.status(400).json({ error: 'La durée d’expiration doit être un entier compris entre 1 et 90 jours.' });
+      }
+      expireJours = jours;
+    }
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
@@ -975,7 +1007,7 @@ router.post('/payment-links', async (req, res, next) => {
     }
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const expires = req.body.expire_jours ? new Date(Date.now() + Math.min(90, Math.max(1, Number(req.body.expire_jours))) * 86400000) : null;
+    const expires = expireJours === null ? null : new Date(Date.now() + expireJours * 86400000);
     const rawCurrency = req.body.devise;
     const devise = normalizeCurrency(
       rawCurrency === undefined || rawCurrency === null || String(rawCurrency).trim() === ''

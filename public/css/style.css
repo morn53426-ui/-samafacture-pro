@@ -3934,10 +3934,10 @@ thead th { background: #F2F6FD; color: #52627D; }
 }
 
 /* Résumé de rapports : quatre accents colorés cohérents avec le tableau de bord. */
-.reports-kpi-blue { background: var(--brand-indigo); border:0; color:#fff; }
-.reports-kpi-green { background: var(--emerald); border:0; color:#fff; }
-.reports-kpi-purple { background: var(--navy-800); border:0; color:#fff; }
-.reports-kpi-amber { background: var(--gold-text); border:0; color:#fff; }
+.reports-kpi-blue { background:#29265E; border:0; color:#fff; }
+.reports-kpi-green { background:#0A7A45; border:0; color:#fff; }
+.reports-kpi-purple { background:#373477; border:0; color:#fff; }
+.reports-kpi-amber { background:#76501E; border:0; color:#fff; }
 .reports-kpi-blue .stat-label,
 .reports-kpi-green .stat-label,
 .reports-kpi-purple .stat-label,
@@ -7522,23 +7522,21 @@ a.btn .icon {
   border-color: #0B6D32;
 }
 
-/* Les chiffres restent blancs sur les dégradés, désormais assez sombres
-   sur toute leur plage pour conserver le contraste, y compris les accents
-   vert et ambre. Le fond explicite empêche une règle générique de carte
-   d'effacer ces accents sur les pages de rapports. */
+/* Les chiffres restent blancs sur des fonds unis, choisis assez sombres et
+   indépendants du thème pour conserver le contraste AA. Le fond explicite
+   empêche une règle générique de carte d'effacer ces accents sur les pages
+   de rapports. */
 .reports-kpi-blue {
-  background: var(--brand-indigo) !important;
+  background: #29265E !important;
 }
 .reports-kpi-green {
-  /* Couleur de marque unie, assez sombre pour le contraste AA avec le texte clair. */
-  background: var(--emerald) !important;
+  background: #0A7A45 !important;
 }
 .reports-kpi-purple {
-  background: var(--navy-800) !important;
+  background: #373477 !important;
 }
 .reports-kpi-amber {
-  /* Ambre foncé de la palette : contraste AA avec le texte clair. */
-  background: var(--gold-text) !important;
+  background: #76501E !important;
 }
 .reports-kpi-blue .stat-label,
 .reports-kpi-green .stat-label,

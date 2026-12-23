@@ -5069,17 +5069,20 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
           .slice(0, 30)
           .map(selectorFor);
 
-        const gradientSurfaces = Array.from(document.querySelectorAll(
+        const kpiSurfaces = Array.from(document.querySelectorAll(
           '.reports-kpi-blue,.reports-kpi-green,.reports-kpi-purple,.reports-kpi-amber'
         )).map(element => {
-          const backgroundImage = getComputedStyle(element).backgroundImage;
-          const stops = Array.from(backgroundImage.matchAll(/rgba?\(([^)]+)\)/g))
+          const style = getComputedStyle(element);
+          const backgroundImage = style.backgroundImage;
+          const backgroundColor = style.backgroundColor;
+          const stops = Array.from(backgroundColor.matchAll(/rgba?\(([^)]+)\)/g))
             .map(match => parseColor('rgb(' + match[1] + ')'))
             .filter(Boolean);
           const white = { r: 1, g: 1, b: 1, a: 1 };
           return {
             className: element.className,
             backgroundImage,
+            backgroundColor,
             labelColor: getComputedStyle(element.querySelector('.stat-label')).color,
             valueColor: getComputedStyle(element.querySelector('.stat-value')).color,
             minimumWhiteContrast: stops.length
@@ -5092,7 +5095,7 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
           viewport: window.innerWidth,
           theme: document.documentElement.getAttribute('data-theme'),
           colorScheme: getComputedStyle(document.documentElement).colorScheme,
-          gradientSurfaces,
+          kpiSurfaces,
           visibleControlCount: controls.length,
           unnamedControls,
           unnamedImages,
@@ -5164,18 +5167,18 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
       assert.equal(metrics.nonSemanticActions.length, 0,
         pageDefinition.name + ' contient des actions non sémantiques : ' + JSON.stringify(metrics.nonSemanticActions));
       if (pageDefinition.name === 'rapports') {
-        assert.equal(metrics.gradientSurfaces.length, 4,
+        assert.equal(metrics.kpiSurfaces.length, 4,
           'Les quatre cartes KPI doivent être présentes sur la page Rapports.');
-        for (const surface of metrics.gradientSurfaces) {
-          assert.match(surface.backgroundImage, /gradient/i,
-            'Le dégradé de ' + surface.className + ' doit être effectivement rendu.');
+        for (const surface of metrics.kpiSurfaces) {
+          assert.equal(surface.backgroundImage, 'none',
+            'Le fond de ' + surface.className + ' doit être uni, sans dégradé.');
           assert.equal(surface.labelColor, 'rgb(255, 255, 255)',
             'Les libellés des cartes KPI doivent être blancs à pleine opacité.');
           assert.equal(surface.valueColor, 'rgb(255, 255, 255)',
             'Les valeurs des cartes KPI doivent être blanches.');
           assert.ok(surface.minimumWhiteContrast !== null && surface.minimumWhiteContrast >= 4.5,
-            'Le texte blanc du dégradé ' + surface.className +
-            ' doit respecter 4,5:1 sur toutes les couleurs du dégradé : ' + surface.minimumWhiteContrast);
+            'Le texte blanc du fond ' + surface.className +
+            ' doit respecter 4,5:1 : ' + surface.minimumWhiteContrast);
         }
       }
 
