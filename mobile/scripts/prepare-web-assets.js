@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const net = require('node:net');
@@ -11,13 +12,13 @@ const RESERVED_SUFFIXES = [
   'localhost', 'local', 'internal', 'intranet', 'lan', 'home', 'home.arpa',
   'corp', 'private', 'test', 'example', 'invalid', 'alt', 'onion', 'arpa', 'localdomain'
 ];
-const PLACEHOLDER_HOSTS = new Set([
+const PLACEHOLDER_HOSTS = [
   'votredomaine.com', 'example.com', 'example.org', 'example.net'
-]);
+];
 
 function normalizeApiBaseUrl(value) {
   if (typeof value !== 'string' || !value.trim()) {
-    throw new Error('Définissez SUNUPILOT_API_URL, par exemple https://app.votredomaine.sn/api.');
+    throw new Error('Définissez SUNUPILOT_API_URL, par exemple https://api.votre-domaine.sn/api.');
   }
 
   let url;
@@ -37,7 +38,7 @@ function normalizeApiBaseUrl(value) {
   if (!hostname.includes('.') || net.isIP(hostname) !== 0) {
     throw new Error('SUNUPILOT_API_URL doit utiliser un nom de domaine DNS public, pas une adresse IP.');
   }
-  if (PLACEHOLDER_HOSTS.has(hostname) ||
+  if (PLACEHOLDER_HOSTS.some((host) => hostname === host || hostname.endsWith('.' + host)) ||
       RESERVED_SUFFIXES.some((suffix) => hostname === suffix || hostname.endsWith('.' + suffix))) {
     throw new Error('SUNUPILOT_API_URL utilise un domaine réservé, local ou fictif.');
   }
@@ -50,17 +51,21 @@ function normalizeApiBaseUrl(value) {
   return url.origin + '/api';
 }
 
-function listHtmlFiles(rootDir) {
+function listFiles(rootDir) {
   const files = [];
   function visit(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) visit(fullPath);
-      else if (entry.isFile() && /\.html?$/i.test(entry.name)) files.push(fullPath);
+      else if (entry.isFile()) files.push(fullPath);
     }
   }
   visit(rootDir);
   return files.sort();
+}
+
+function listHtmlFiles(rootDir) {
+  return listFiles(rootDir).filter((file) => /\.html?$/i.test(file));
 }
 
 function injectNativeConfig(html, fileName) {
@@ -74,7 +79,20 @@ function injectNativeConfig(html, fileName) {
   return html.replace(head, (match) => match + '\n' + scriptTag);
 }
 
-function addNativeConfigToServiceWorker(swPath) {
+function bundleFingerprint(rootDir) {
+  const hash = crypto.createHash('sha256');
+  for (const file of listFiles(rootDir)) {
+    if (path.relative(rootDir, file).split(path.sep).join('/') === 'sw.js') continue;
+    const relative = path.relative(rootDir, file).split(path.sep).join('/');
+    hash.update(relative);
+    hash.update('\0');
+    hash.update(fs.readFileSync(file));
+    hash.update('\0');
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+
+function addNativeConfigToServiceWorker(swPath, fingerprint) {
   if (!fs.existsSync(swPath)) {
     throw new Error('public/sw.js est absent : impossible de préparer le cache hors ligne mobile.');
   }
@@ -92,8 +110,11 @@ function addNativeConfigToServiceWorker(swPath) {
 
   const cacheName = /const\s+CACHE_NAME\s*=\s*(['"])([^'"]+)\1/.exec(source);
   if (!cacheName) throw new Error('CACHE_NAME est introuvable dans public/sw.js.');
-  if (!cacheName[2].endsWith('-native')) {
-    source = source.replace(cacheName[0], "const CACHE_NAME = '" + cacheName[2] + "-native'");
+  source = source.replace(cacheName[0], "const CACHE_NAME = '" + cacheName[2] + '-native-' + fingerprint + "'");
+
+  const pagesCache = /const\s+PAGES_CACHE\s*=\s*(['"])([^'"]+)\1/.exec(source);
+  if (pagesCache) {
+    source = source.replace(pagesCache[0], "const PAGES_CACHE = '" + pagesCache[2] + '-native-' + fingerprint + "'");
   }
 
   fs.writeFileSync(swPath, source, 'utf8');
@@ -116,6 +137,7 @@ function prepareMobileWebAssets(options = {}) {
     throw new Error('public/index.html est introuvable.');
   }
 
+  // Toujours repartir des sources : aucun fichier généré ne doit réécrire public/.
   fs.rmSync(outputDir, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(outputDir), { recursive: true });
   fs.cpSync(sourceDir, outputDir, { recursive: true });
@@ -141,13 +163,14 @@ function prepareMobileWebAssets(options = {}) {
   fs.writeFileSync(path.join(jsDir, 'native-config.js'), configSource, 'utf8');
   fs.writeFileSync(
     path.join(outputDir, 'native-build-config.json'),
-    JSON.stringify({ apiBaseUrl, platformOrigins: ['capacitor://localhost', 'https://localhost'] }, null, 2) + '\n',
+    JSON.stringify({ apiBaseUrl }, null, 2) + '\n',
     'utf8'
   );
 
-  addNativeConfigToServiceWorker(path.join(outputDir, 'sw.js'));
+  const fingerprint = bundleFingerprint(outputDir);
+  addNativeConfigToServiceWorker(path.join(outputDir, 'sw.js'), fingerprint);
 
-  return { outputDir, apiBaseUrl, htmlFiles: htmlFiles.length };
+  return { outputDir, apiBaseUrl, htmlFiles: htmlFiles.length, fingerprint };
 }
 
 if (require.main === module) {
@@ -156,6 +179,7 @@ if (require.main === module) {
     console.log('Ressources mobiles préparées dans ' + result.outputDir);
     console.log('API configurée : ' + result.apiBaseUrl);
     console.log(result.htmlFiles + ' pages HTML configurées pour Capacitor.');
+    console.log('Identifiant du bundle : ' + result.fingerprint);
   } catch (error) {
     console.error('Préparation mobile impossible : ' + error.message);
     process.exitCode = 1;
@@ -164,7 +188,9 @@ if (require.main === module) {
 
 module.exports = {
   normalizeApiBaseUrl,
+  listFiles,
   listHtmlFiles,
   injectNativeConfig,
+  bundleFingerprint,
   prepareMobileWebAssets
 };
