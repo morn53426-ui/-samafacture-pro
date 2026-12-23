@@ -8,7 +8,7 @@ function amountToCents(value) {
   }
 
   const raw = String(value ?? '').trim();
-  const match = /^([+-]?)(\\d+)(?:\\.(\\d{1,2}))?$/.exec(raw);
+  const match = /^([+-]?)(\d+)(?:\.(\d{1,2}))?$/.exec(raw);
   if (match) {
     const sign = match[1] === '-' ? -1n : 1n;
     const whole = BigInt(match[2]);
@@ -37,8 +37,9 @@ function computeInvoiceBalance({ total, montant_paye, montant_avoirs_valides = 0
   const creditNoteCents = amountToCents(montant_avoirs_valides);
 
   if (totalCents === null || paidCents === null || creditNoteCents === null ||
-      totalCents < 0n || paidCents < 0n || creditNoteCents < 0n) {
-    return { balance_valid: false };
+      totalCents < 0n || paidCents < 0n || creditNoteCents < 0n ||
+      paidCents > totalCents) {
+    return { balance_valid: false, anomalie_encaissements_superieurs_facture: paidCents !== null && totalCents !== null && paidCents > totalCents };
   }
 
   const netTotalCents = totalCents > creditNoteCents ? totalCents - creditNoteCents : 0n;
