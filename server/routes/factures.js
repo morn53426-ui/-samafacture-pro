@@ -898,11 +898,18 @@ router.put('/:id/statut', async (req, res, next) => {
     }
     const existingNetTotalCents = existingTotalCents - existingCreditCents;
     const soldeeUniquementParAvoir = existingCreditCents > 0n && existingNetTotalCents === 0n && existingPaidCents === 0n;
-    if (statutDemande === 'payee' &&
-        (existing.type !== 'facture' || soldeeUniquementParAvoir || existingPaidCents < existingNetTotalCents)) {
+    if (statutDemande === 'payee' && soldeeUniquementParAvoir) {
       await conn.rollback();
       return res.status(409).json({
-        error: 'Impossible de marquer cette facture comme payée tant que son montant total n’a pas été encaissé et enregistré.',
+        error: 'Cette facture est soldée par un avoir, sans encaissement. Conservez le statut de régularisation par avoir ; ne la marquez pas comme payée.',
+        code: 'FACTURE_SOLDEE_PAR_AVOIR'
+      });
+    }
+    if (statutDemande === 'payee' &&
+        (existing.type !== 'facture' || existingPaidCents < existingNetTotalCents)) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Impossible de solder cette facture : le solde net doit être couvert par des encaissements enregistrés et/ou des avoirs validés.',
         code: 'PAIEMENT_INCOMPLET'
       });
     }
