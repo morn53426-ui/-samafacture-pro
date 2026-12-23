@@ -12,16 +12,10 @@ const memoryDir = path.resolve(
   configuredDir || path.join(projectRoot, "..", "claude-shared-memory")
 );
 
-const requiredFiles = [
-  "SECURITY.md",
-  "RULES.md",
-  "ACCESS-CONTROL.json",
-  "PROJECTS/registry.json",
-  "PROJECTS/SUNUPILOT.md",
-  "TASKS/SUNUPILOT.md"
-];
+const controlFiles = ["SECURITY.md", "RULES.md", "ACCESS-CONTROL.json", "PROJECTS/registry.json"];
+const projectFiles = ["PROJECTS/SUNUPILOT.md", "TASKS/SUNUPILOT.md"];
 
-async function readRegularFile(relativePath) {
+async function resolveRegularFile(relativePath, memoryRoot) {
   const fullPath = path.join(memoryDir, relativePath);
   const stats = await lstat(fullPath);
   if (!stats.isFile() || stats.isSymbolicLink()) {
@@ -29,12 +23,11 @@ async function readRegularFile(relativePath) {
   }
 
   const resolved = await realpath(fullPath);
-  const relative = path.relative(memoryDir, resolved);
+  const relative = path.relative(memoryRoot, resolved);
   if (relative.startsWith("..") || path.isAbsolute(relative)) {
     throw new Error("Memory path escapes repository: " + relativePath);
   }
-
-  return readFile(resolved, "utf8");
+  return resolved;
 }
 
 async function main() {
@@ -56,6 +49,7 @@ async function main() {
     throw new Error("Shared memory path must be a real directory, not a symlink.");
   }
 
+  const memoryRoot = await realpath(memoryDir);
   execFileSync("git", ["-C", memoryDir, "rev-parse", "--show-toplevel"], { stdio: "ignore" });
   const dirty = execFileSync(
     "git",
@@ -63,10 +57,11 @@ async function main() {
     { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
   ).trim().length > 0;
 
-  for (const file of requiredFiles) await readRegularFile(file);
+  const controlPaths = {};
+  for (const file of controlFiles) controlPaths[file] = await resolveRegularFile(file, memoryRoot);
 
-  const access = JSON.parse(await readRegularFile("ACCESS-CONTROL.json"));
-  const registry = JSON.parse(await readRegularFile("PROJECTS/registry.json"));
+  const access = JSON.parse(await readFile(controlPaths["ACCESS-CONTROL.json"], "utf8"));
+  const registry = JSON.parse(await readFile(controlPaths["PROJECTS/registry.json"], "utf8"));
   const project = registry.projects?.find(item => item?.id === "sunupilot");
   const aclProject = access.projects?.sunupilot;
   const principal = access.principals?.["opencode-workstation"];
@@ -93,16 +88,16 @@ async function main() {
   if (!enrolled || !canRead) {
     console.error("SHARED_MEMORY_ACCESS_BLOCKED");
     console.error("opencode-workstation is not enrolled with memory:read access to sunupilot.");
-    console.error("No project memory content was opened. The owner must explicitly configure enrollment and the project grant.");
+    console.error("No SUNUPILOT project file was read. The owner must explicitly configure enrollment and the project grant.");
     if (strict) process.exitCode = 2;
     return;
   }
 
+  for (const file of projectFiles) await resolveRegularFile(file, memoryRoot);
+
   console.log("SHARED_MEMORY_READ_ALLOWED");
   console.log("Project: sunupilot");
-  console.log("Allowed project files:");
-  console.log("- PROJECTS/SUNUPILOT.md");
-  console.log("- TASKS/SUNUPILOT.md");
+  console.log("Allowed files: SECURITY.md, RULES.md, ACCESS-CONTROL.json, PROJECTS/registry.json, PROJECTS/SUNUPILOT.md, TASKS/SUNUPILOT.md");
   console.log("Shared clone working tree: " + (dirty ? "modified (do not pull automatically)" : "clean"));
   console.log("This check grants read access only; it never authorizes memory writes.");
 }
