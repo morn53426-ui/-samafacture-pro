@@ -160,6 +160,88 @@ describe('Intégrité des règlements de facture', () => {
     assert.equal(status.status, 200, status.text);
   });
 
+  test('un avoir validé réduit le solde dû et le plafond de règlement sans devenir un encaissement', async () => {
+    const facture = await createDocument('facture', 1000);
+    const draft = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 300, motif: 'Réduction commerciale après facturation' });
+    assert.equal(draft.status, 201, draft.text);
+
+    const beforeValidation = await request(app)
+      .get(`/api/factures/${facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(beforeValidation.status, 200, beforeValidation.text);
+    assert.equal(Number(beforeValidation.body.facture.solde_restant), 1000,
+      'un avoir en brouillon ne doit pas réduire la créance');
+
+    const validated = await request(app)
+      .put(`/api/pro/credit-notes/${draft.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validated.status, 200, validated.text);
+    assert.equal(Number(validated.body.montant_avoirs_valides), 300);
+    assert.equal(Number(validated.body.total_net_ttc), 700);
+    assert.equal(Number(validated.body.solde_restant), 700);
+    assert.equal(Number(validated.body.solde_crediteur_client), 0);
+
+    const overpayment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 800, methode: 'Espèces' });
+    assert.equal(overpayment.status, 400, overpayment.text);
+
+    const payment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 700, methode: 'Espèces' });
+    assert.equal(payment.status, 201, payment.text);
+    assert.equal(Number(payment.body.facture.montant_paye), 700,
+      'montant_paye doit contenir uniquement le paiement effectivement reçu');
+    assert.equal(Number(payment.body.facture.montant_avoirs_valides), 300);
+    assert.equal(Number(payment.body.facture.solde_restant), 0);
+    assert.equal(payment.body.facture.etat_reglement, 'soldee');
+  });
+
+  test('un avoir validé après règlement fait apparaître un crédit client sans rembourser fictivement le paiement', async () => {
+    const facture = await createDocument('facture', 1000);
+    const payment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 1000, methode: 'Virement', reference: 'REGLEMENT-AVANT-AVOIR' });
+    assert.equal(payment.status, 201, payment.text);
+
+    const draft = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 250, motif: 'Réduction accordée après paiement' });
+    assert.equal(draft.status, 201, draft.text);
+
+    const validated = await request(app)
+      .put(`/api/pro/credit-notes/${draft.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validated.status, 200, validated.text);
+    assert.equal(Number(validated.body.solde_restant), 0);
+    assert.equal(Number(validated.body.solde_crediteur_client), 250);
+    assert.equal(validated.body.etat_reglement, 'credit_client');
+
+    const detail = await request(app)
+      .get(`/api/factures/${facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(Number(detail.body.facture.montant_paye), 1000,
+      'valider un avoir ne doit pas modifier le montant réellement encaissé');
+    assert.equal(Number(detail.body.facture.solde_crediteur_client), 250);
+
+    const [[cash]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM pro_refund_requests r JOIN paiements p ON p.id = r.paiement_id WHERE p.user_id = ? AND p.facture_id = ?',
+      [userId, facture.id]
+    );
+    assert.equal(Number(cash.total), 0,
+      'un avoir ne doit pas créer une demande de remboursement automatique');
+  });
+
   test('un devis et une facture annulée ne peuvent pas recevoir de règlement', async () => {
     const devis = await createDocument('devis', 1000);
     const paiementDevis = await request(app)
