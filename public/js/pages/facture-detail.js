@@ -121,6 +121,9 @@
       escapeHtml,
       formatDate: (iso) => formatDate(iso, user),
       statutBadge,
+      // La devise est figée par document : afficher celle de la facture, pas celle du
+      // réglage courant de l'utilisateur (elle peut différer pour un document historique
+      // ou créé via une autre intégration). user.devise ne sert que de repli.
       formatMontant: (n) => formatMontant(n, facture.devise || user.devise, user)
     });
 

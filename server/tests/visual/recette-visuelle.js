@@ -771,7 +771,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       apiBase: window.SAMAFACTURE_API_URL || null,
       hasToken: Boolean(localStorage.getItem('sf_token')),
       bodyText: (document.body?.innerText || '').slice(0, 900),
-      loadingRows: document.querySelectorAll('.row-skeleton').length
+      bodyTextTail: (document.body?.innerText || '').slice(-900),
+      loadingRows: document.querySelectorAll('.row-skeleton').length,
+      invoicesBody: document.getElementById('dernieres-factures-body')?.innerHTML.slice(0, 400) || null
     })).catch(e => ({ evaluateError: e.message }));
     throw new Error(pageDefinition.name + ' indisponible; diagnostic=' +
       JSON.stringify({ ...diagnostic, apiRequests: page.__visualApiRequests, pageErrors }) +
@@ -832,8 +834,10 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       'Le titre de la fenêtre doit rester visible à l’ouverture : ' + JSON.stringify(initialRow));
     assert.equal(initialRow.rowDisplay, 'grid',
       'La ligne d’article doit se transformer en carte sur téléphone : ' + JSON.stringify(initialRow));
-    assert.ok(initialRow.productOptions >= 2,
-      'Le catalogue de produits de test doit être chargé avant la sélection.');
+    if (DATASET !== 'empty') {
+      assert.ok(initialRow.productOptions >= 2,
+        'Le catalogue de produits de test doit être chargé avant la sélection.');
+    }
     assert.ok(initialRow.article && initialRow.product && initialRow.designation &&
       initialRow.quantity && initialRow.price && initialRow.vat,
       'Les cinq champs de la ligne doivent être présents.');
@@ -846,26 +850,28 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       initialRow.documentWidth <= viewport.width + 1,
       'Le formulaire ne doit pas créer de débordement horizontal : ' + JSON.stringify(initialRow));
 
-    await page.select('#l1-produit', '2');
-    const selectedProduct = await page.evaluate(() => ({
-      designation: document.querySelector('#l1-designation')?.value,
-      price: document.querySelector('#l1 .ligne-pu')?.value,
-      vat: document.querySelector('#l1 .ligne-tva')?.value
-    }));
-    assert.deepEqual(selectedProduct, {
-      designation: 'Prestation de démonstration',
-      price: '8500',
-      vat: '18'
-    }, 'La sélection du catalogue doit continuer à remplir la désignation, le prix et la TVA.');
+    if (DATASET !== 'empty') {
+      await page.select('#l1-produit', '2');
+      const selectedProduct = await page.evaluate(() => ({
+        designation: document.querySelector('#l1-designation')?.value,
+        price: document.querySelector('#l1 .ligne-pu')?.value,
+        vat: document.querySelector('#l1 .ligne-tva')?.value
+      }));
+      assert.deepEqual(selectedProduct, {
+        designation: 'Prestation de démonstration',
+        price: '8500',
+        vat: '18'
+      }, 'La sélection du catalogue doit continuer à remplir la désignation, le prix et la TVA.');
 
-    // Capturer aussi le cas extrême d’une désignation issue d’un produit très long.
-    await page.select('#l1-produit', '1');
-    const longProduct = await page.$eval('#l1-designation', element => ({
-      length: element.value.length,
-      value: element.value
-    }));
-    assert.ok(longProduct.length >= 100,
-      'La fixture doit exercer une désignation longue et réaliste.');
+      // Capturer aussi le cas extrême d’une désignation issue d’un produit très long.
+      await page.select('#l1-produit', '1');
+      const longProduct = await page.$eval('#l1-designation', element => ({
+        length: element.value.length,
+        value: element.value
+      }));
+      assert.ok(longProduct.length >= 100,
+        'La fixture doit exercer une désignation longue et réaliste.');
+    }
 
     // Vérifier que le panneau interne défile réellement jusqu'aux actions de formulaire.
     // Une capture prise uniquement en haut peut masquer un bouton Enregistrer inaccessible.
@@ -1136,7 +1142,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
       pageDefinition.name + ' doit conserver le contexte de l’espace de travail.');
   }
 
-  if (pageDefinition.name === 'produits') {
+  if (pageDefinition.name === 'produits' && DATASET !== 'empty') {
     const catalogue = await page.evaluate(() => [...document.querySelectorAll('#produits-body tr')].map(row => ({
       type: row.querySelector('[data-label="Type"]')?.textContent.trim() || '',
       stock: row.querySelector('[data-label="Stock"]')?.textContent.trim() || ''
@@ -1602,7 +1608,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     };
   });
   if (workspacePage && viewport.width >= 901) {
-    const expectedCollapsed = pageDefinition.name !== 'dashboard';
+    // Le menu complet est le défaut sur toutes les pages ; seul le centre Groupe
+    // (console entreprise) démarre volontairement en rail compact.
+    const expectedCollapsed = pageDefinition.name === 'groupe-entreprise';
     assert.equal(navigationGeometry.sidebarCollapsed, expectedCollapsed,
       pageDefinition.name + ' : l’état initial du menu desktop doit respecter la page de référence.');
     const expectedWidth = Number.parseFloat(expectedCollapsed
@@ -1678,9 +1686,15 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     assert.ok(navigationGeometry.firstContentWidth <= 1721,
       pageDefinition.name + ' : le contenu métier doit être borné à 1 720 px sur écran ultra-large : ' +
       JSON.stringify(navigationGeometry));
-    assert.ok(navigationGeometry.firstContentLeft > navigationGeometry.mainLeft + 40,
-      pageDefinition.name + ' : les blocs doivent être centrés dans la zone de travail ultra-large : ' +
-      JSON.stringify(navigationGeometry));
+    // Avec le menu complet, la zone utile (1920 − 248 − marges) est plus étroite que
+    // le plafond de 1 720 px : il n'y a alors rien à centrer. Le contrôle de centrage
+    // ne s'applique que lorsque le plafond est réellement atteint.
+    const availableContentWidth = viewport.width - navigationGeometry.sidebarWidth - 64;
+    if (availableContentWidth > 1721) {
+      assert.ok(navigationGeometry.firstContentLeft > navigationGeometry.mainLeft + 40,
+        pageDefinition.name + ' : les blocs doivent être centrés dans la zone de travail ultra-large : ' +
+        JSON.stringify(navigationGeometry));
+    }
   }
 
   const metrics = await page.evaluate(() => {
@@ -3262,6 +3276,10 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   await groupPage.waitForFunction(() =>
     getComputedStyle(document.querySelector('.group-panel')).backgroundColor === 'rgb(26, 27, 46)'
   );
+  // Les liens du rail ont une transition de couleur de 160 ms : sans cette attente,
+  // le contraste était parfois mesuré sur un état intermédiaire (2,52:1 observé) alors
+  // que l'état final est correct. Le seuil exigé reste inchangé.
+  await new Promise(resolve => setTimeout(resolve, 400));
   const dark = await readGroupTheme();
   assert.equal(dark.theme, 'dark', 'Le centre Entreprise doit appliquer le thème sombre sans rechargement.');
   assert.equal(dark.page, 'rgb(17, 18, 34)', 'Le fond du centre Entreprise doit suivre l’indigo profond du thème sombre SUNUPILOT.');
@@ -4915,12 +4933,21 @@ async function verifyBusinessPagesAccessibility(browser, baseUrl, fixtures) {
           .map(element => ({ level: Number(element.tagName.slice(1)), text: textOf(element).slice(0, 100) }));
         const visibleH1 = headings.filter(heading => heading.level === 1).length;
         const focus = document.activeElement;
-        const focusStyle = focus && focus !== document.body ? getComputedStyle(focus) : null;
-        const focusVisible = Boolean(focus && focus !== document.body && focus.matches(':focus-visible'));
-        const focusHasIndicator = Boolean(focusStyle && (
-          (focusStyle.outlineStyle !== 'none' && Number.parseFloat(focusStyle.outlineWidth) > 0) ||
-          (focusStyle.boxShadow && focusStyle.boxShadow !== 'none')
-        ));
+        const focusedElement = focus && focus !== document.body ? focus : null;
+        const focusStyle = focusedElement ? getComputedStyle(focusedElement) : null;
+        const focusVisible = Boolean(focusedElement && focusedElement.matches(':focus-visible'));
+        // Même règle que la traversée clavier : l'indicateur peut être porté par une
+        // enveloppe :focus-within (ex. champ de recherche) et pas seulement par le champ.
+        const focusHasIndicator = Boolean(focusedElement && (() => {
+          for (let candidate = focusedElement; candidate && candidate !== document.body; candidate = candidate.parentElement) {
+            if (candidate !== focusedElement && !candidate.matches(':focus-within')) continue;
+            const style = candidate === focusedElement ? focusStyle : getComputedStyle(candidate);
+            const outline = style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0;
+            const shadow = Boolean(style.boxShadow && style.boxShadow !== 'none' && !style.boxShadow.includes('inset'));
+            if (outline || shadow) return true;
+          }
+          return false;
+        })());
 
         const parseColor = value => {
           const match = String(value || '').match(/rgba?\(([^)]+)\)/i);

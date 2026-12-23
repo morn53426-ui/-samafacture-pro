@@ -207,7 +207,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
 .main-content {
   flex: 1;
   margin-left: var(--sidebar-w);
-  padding: 28px 34px 60px;
+  padding: 28px 32px 60px;
   min-width: 0;
   max-width: 100%;
 }
@@ -216,7 +216,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 26px;
+  margin-bottom: 28px;
   gap: 16px;
   flex-wrap: wrap;
 }
@@ -272,7 +272,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
 
 @media (max-width: 900px) {
   .app-shell { width: 100%; max-width: 100vw; min-width: 0; overflow-x: clip; }
-  .main-content { flex: 1 1 0%; width: auto; max-width: 100vw; margin-left: 0; padding: 84px 18px 50px; }
+  .main-content { flex: 1 1 0%; width: auto; max-width: 100vw; margin-left: 0; padding: 84px 16px 48px; }
   .mobile-toggle { display: flex; }
 
   /* Le logo + menu s'affichent verticalement, fixés en haut de l'écran (au lieu du tiroir latéral) */
@@ -307,7 +307,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
   .nav-item { padding: 12px 12px; min-height: 44px; }
   input[type=text], input[type=email], input[type=password], input[type=number],
   input[type=date], input[type=tel], input[type=search], input[type=url], select, textarea {
-    padding: 12px 13px;
+    padding: 12px 12px;
   }
   input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
 }
@@ -420,7 +420,7 @@ button, input, select, textarea { font-family: var(--font-body); font-size: 0.95
   color: #5D6A8F; margin: 18px 10px 6px;
 }
 .nav-item {
-  display: flex; align-items: center; gap: 11px;
+  display: flex; align-items: center; gap: 12px;
   padding: 9px 12px; border-radius: var(--radius-sm);
   color: #B7C0DA; font-size: 0.89rem; font-weight: 500;
   cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
@@ -2238,7 +2238,7 @@ textarea { line-height: 1.55; }
 .subscription-trust {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 15px;
+  gap: 16px;
   max-width: 1040px;
   margin: 25px 0 34px;
   padding: 18px 20px;
@@ -3628,10 +3628,10 @@ thead th { background: #F2F6FD; color: #52627D; }
   border: 2px solid rgba(255,255,255,.22); border-radius: 50%;
   transform: rotate(-18deg); box-shadow: 0 -10px 0 -8px rgba(255,255,255,.16), 0 -21px 0 -18px rgba(255,255,255,.13);
 }
-.dashboard-kpi.blue { background: linear-gradient(125deg,#1263E9,#147CF7); }
-.dashboard-kpi.green { background: linear-gradient(125deg,#08A879,#08BD91); }
-.dashboard-kpi.purple { background: linear-gradient(125deg,#7041E8,#852CF2); }
-.dashboard-kpi.amber { background: linear-gradient(125deg,#F29A0B,#FFB322); }
+.dashboard-kpi.blue { background: var(--brand-indigo); }
+.dashboard-kpi.green { background: var(--emerald); }
+.dashboard-kpi.purple { background: var(--emerald); }
+.dashboard-kpi.amber { background: var(--gold); }
 .dashboard-kpi-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .dashboard-kpi-icon {
   display:grid; place-items:center; width:43px; height:43px;
@@ -3688,12 +3688,12 @@ thead th { background: #F2F6FD; color: #52627D; }
 }
 .dashboard-action .ic { font-size:1.3rem; }
 .dashboard-action:hover { transform:translateY(-2px); filter:brightness(1.04); }
-.dashboard-action.blue { background:linear-gradient(135deg,#1769F5,#287CF7); }
-.dashboard-action.green { background:linear-gradient(135deg,#0BAA7D,#10BF90); }
-.dashboard-action.purple { background:linear-gradient(135deg,#7138E8,#8B38F1); }
-.dashboard-action.amber { background:linear-gradient(135deg,#ED9508,#FFB322); }
-.dashboard-action.navy { background:linear-gradient(135deg,#203A6B,#2C4E87); }
-.dashboard-action.cyan { background:linear-gradient(135deg,#078EB6,#0BB5D0); }
+.dashboard-action.blue { background: var(--brand-indigo); }
+.dashboard-action.green { background: var(--emerald); }
+.dashboard-action.purple { background: var(--emerald); }
+.dashboard-action.amber { background: var(--gold); }
+.dashboard-action.navy { background: var(--brand-indigo); }
+.dashboard-action.cyan { background: var(--brand-indigo); }
 .dashboard-clients { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:11px; }
 .dashboard-client {
   display:flex; align-items:center; gap:9px; min-width:0;
@@ -3934,10 +3934,10 @@ thead th { background: #F2F6FD; color: #52627D; }
 }
 
 /* Résumé de rapports : quatre accents colorés cohérents avec le tableau de bord. */
-.reports-kpi-blue { background:linear-gradient(125deg,#155BC4,#2367C8); border:0; color:#fff; }
-.reports-kpi-green { background:linear-gradient(125deg,#0B765C,#087A61); border:0; color:#fff; }
-.reports-kpi-purple { background:linear-gradient(125deg,#7138E8,#8B38F1); border:0; color:#fff; }
-.reports-kpi-amber { background:linear-gradient(125deg,#9C5A00,#A45F00); border:0; color:#fff; }
+.reports-kpi-blue { background: var(--brand-indigo); border:0; color:#fff; }
+.reports-kpi-green { background: var(--emerald); border:0; color:#fff; }
+.reports-kpi-purple { background: var(--navy-800); border:0; color:#fff; }
+.reports-kpi-amber { background: var(--gold-text); border:0; color:#fff; }
 .reports-kpi-blue .stat-label,
 .reports-kpi-green .stat-label,
 .reports-kpi-purple .stat-label,
@@ -7527,18 +7527,18 @@ a.btn .icon {
    vert et ambre. Le fond explicite empêche une règle générique de carte
    d'effacer ces accents sur les pages de rapports. */
 .reports-kpi-blue {
-  background: linear-gradient(125deg, #1355B5, #1A62CA) !important;
+  background: var(--brand-indigo) !important;
 }
 .reports-kpi-green {
-  /* Stops plus sombres : contraste AA même avec le texte clair du thème sombre. */
-  background: linear-gradient(125deg, #0B765C, #087A61) !important;
+  /* Couleur de marque unie, assez sombre pour le contraste AA avec le texte clair. */
+  background: var(--emerald) !important;
 }
 .reports-kpi-purple {
-  background: linear-gradient(125deg, #7138E8, #8B38F1) !important;
+  background: var(--navy-800) !important;
 }
 .reports-kpi-amber {
-  /* Les deux stops doivent satisfaire le contraste, pas uniquement la première couleur. */
-  background: linear-gradient(125deg, #9C5A00, #8E4E00) !important;
+  /* Ambre foncé de la palette : contraste AA avec le texte clair. */
+  background: var(--gold-text) !important;
 }
 .reports-kpi-blue .stat-label,
 .reports-kpi-green .stat-label,
@@ -9010,6 +9010,16 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   font-weight: 800;
 }
 .sidebar.is-collapsed .nav-group-short .icon { width: 18px; height: 18px; }
+/* Le rail reste strictement iconographique : même un groupe ouvert (celui de la page
+   active) n'y déverse pas ses liens. Un clic sur le repère déploie le menu complet. */
+.sidebar.is-collapsed .nav-group-items { display: none !important; }
+/* Sans libellés, le repère du groupe actif porte seul l'indication de position.
+   Hors console Entreprise, qui conserve son propre thème clair/sombre. */
+body:not(.enterprise-console-shell) .sidebar.is-collapsed .nav-group.is-open .nav-group-short {
+  background: var(--emerald);
+  color: #fff;
+  box-shadow: 0 2px 10px rgba(14, 169, 128, .35);
+}
 .sidebar.is-collapsed .nav-group-toggle:focus-visible .nav-group-short { outline: 2px solid #fff; outline-offset: 2px; }
 @media (max-width: 900px) {
   .nav-group-toggle { min-height: 44px; }
@@ -9245,4 +9255,88 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
     height: 18px;
     flex: 0 0 18px;
     margin-top: 3px;
+}
+
+/* Rail replié : même identité que le menu déployé (graphite + accent émeraude).
+   Le rail historique était blanc en thème clair alors que le menu déployé est
+   toujours graphite : replier le menu changeait toute la couleur de la barre.
+   Ce bloc final ne s'applique qu'au rail desktop (≥ 901 px). */
+@media (min-width: 901px) {
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed {
+    border-right-color: rgba(255, 255, 255, .08) !important;
+    background: var(--structural-dark-1) !important;
+    color: #E8E4DA !important;
+    box-shadow: 1px 0 0 rgba(36, 33, 29, .08);
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .sidebar-brand {
+    background: transparent;
+    border-bottom-color: rgba(255, 255, 255, .09);
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .sidebar-nav,
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .sidebar-foot {
+    border-color: rgba(255, 255, 255, .09) !important;
+    /* Même surface que le rail lui-même : la navigation ne doit pas être un trou transparent. */
+    background: var(--structural-dark-1) !important;
+    scrollbar-color: rgba(255, 255, 255, .22) var(--structural-dark-1);
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, .22);
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-group-label {
+    background: rgba(255, 255, 255, .14) !important;
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-item:not(.active) {
+    color: #DDD8CE !important;
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-item:not(.active) .ic {
+    background: rgba(255, 255, 255, .07) !important;
+    color: #BDB7AC !important;
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-item:not(.active):hover,
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-item:not(.active):focus-visible {
+    border-color: rgba(255, 255, 255, .14) !important;
+    background: rgba(255, 255, 255, .06) !important;
+    color: #fff !important;
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-item.active,
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-item.active:hover {
+    border-color: #B7F2D2 !important;
+    background: #087A57 !important;
+    color: #fff !important;
+    box-shadow: none !important;
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .nav-item.active .ic {
+    background: rgba(255, 255, 255, .14) !important;
+    color: #B7F2D2 !important;
+    box-shadow: none !important;
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .sidebar-logout {
+    color: #DDD8CE !important;
+  }
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .sidebar-logout:hover,
+  :root body:not(.enterprise-console-shell) #app-sidebar.sidebar.is-collapsed .sidebar-logout:focus-visible {
+    border-color: rgba(255, 255, 255, .14) !important;
+    background: rgba(255, 255, 255, .06) !important;
+    color: #fff !important;
+  }
+}
+
+/* Petit écran : le tableau de bord suit la même hiérarchie que les pages métier
+   (titre de la page d'abord, barre d'outils globale ensuite). Il était la seule
+   page à afficher la recherche avant son titre, ce qui faisait sauter l'en-tête
+   d'une page à l'autre. */
+@media (max-width: 900px) {
+  body .main-content.workspace-page.page-dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  body .main-content.workspace-page.page-dashboard > .dashboard-welcome {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  body .main-content.workspace-page.page-dashboard > #topbar-root {
+    grid-column: 1;
+    grid-row: 2;
+  }
 }

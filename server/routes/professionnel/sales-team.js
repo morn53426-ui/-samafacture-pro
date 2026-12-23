@@ -481,6 +481,10 @@ router.post('/deposits', async (req, res, next) => {
         code: 'AVOIR_EN_ATTENTE'
       });
     }
+    // Seuls les acomptes encore À ENCAISSER réservent du solde. Un acompte « encaisse »
+    // est déjà compris dans factures.montant_paye (voir /deposits/:id/receive) : le
+    // recompter ici réduirait deux fois le solde disponible et bloquerait à tort un
+    // second acompte sur le reste de la facture.
     const [[sum]] = await conn.query(
       "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut = 'a_encaisser'",
       [uid, invoiceId]
@@ -948,6 +952,8 @@ router.post('/payment-links', async (req, res, next) => {
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
     const invoice = invoiceRows[0];
+    // Même éligibilité que pour les acomptes : un devis n'a pas de solde à régler et une
+    // facture annulée ne doit plus recevoir de nouveau lien de paiement.
     if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture introuvable ou non éligible.' });

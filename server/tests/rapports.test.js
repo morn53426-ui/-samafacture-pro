@@ -96,6 +96,17 @@ describe('Rapports', () => {
       assert.equal(tableauBord.status, 200);
       assert.equal(tableauBord.body.evolution_mensuelle.reduce((sum, row) => sum + Number(row.total), 0), 2360,
         'la prévision financière exclut les factures annulées de ses ventes mensuelles');
+      const topClient = tableauBord.body.top_clients.find(row => Number(row.id) === Number(clientId));
+      assert.ok(topClient, 'le client doit rester présent dans le top');
+      assert.equal(Number(topClient.total), 2360,
+        'le top clients exclut la facture annulée, comme l’évolution mensuelle');
+      assert.equal(Number(topClient.nb_factures), 1,
+        'le top clients ne compte pas la facture annulée');
+      assert.equal(
+        tableauBord.body.top_produits.some(row => row.designation === 'Vente annulée de test'),
+        false,
+        'le top produits exclut la facture annulée'
+      );
 
       const historique = await request(app)
         .get('/api/rapports/ventes?group_by=month')

@@ -187,10 +187,35 @@ Suite complète exécutée (161 fichiers, exécution séquentielle `node --test 
 
 Conclusion : les régressions bloquantes détectées par cet audit (CSP/commentaire, sécurité ciblée, isolation, sauvegardes) sont vertes sur les suites ciblées. Les échecs restants sont soit environnement local (base MySQL arrêtée ou table résiduelle), soit des tests lourds non réexécutés ; aucun n'est laissé sans qualification.
 
+### 11.3 Rejeu de la suite complète du 22 décembre 2026
+
+`node --test --test-concurrency=1 --test-timeout=300000 "tests/*.test.js"` dans `server/` (MySQL WAMP local) :
+
+- **1114 tests, 1106 réussis, 2 échecs, 6 ignorés, 95 suites** (durée 2 310 499 ms, ~38,5 min).
+- Échec 1 : `account-export.test.js` §5 « toute table de la base est exportée ou explicitement exclue » — écart `['pro_avoir_lignes']`. Table résiduelle de la base locale de test, absente du schéma livré : environnement local, pas une régression de code (déjà qualifié dans `docs/AUDIT_COMPLEMENTAIRE.md` §1 ligne 5 ; ne jamais toucher aux bases de production).
+- Échec 2 : `audit-ledger-professional-events.test.js:315` (export PDF du journal d'audit → 500) — message observé : `The browser is already running for ...puppeteer_dev_chrome_profile-...`. Sur Windows, Puppeteer transforme tout échec de lancement Chromium en ce message dès qu'un `lockfile` existe ; un lancement direct de Puppeteer réussit, et le même test relancé isolément après redémarrage de MySQL passe **6/6**. Flaque d'environnement (lancement lent sous charge), pas une régression de code. Aucun autre `not ok`.
+
 ## 12. Corrections effectives de cet audit
 
 - `server/middleware/security-headers.js` : commentaire CSP clarifié et maintien de `'unsafe-inline'` dans `style-src` jusqu'à la phase 5 du plan `docs/PLAN_P0_4_REDUCTION_STYLES_INLINE.md` (le retrait anticipé aurait désactivé les attributs `style=` encore générés par le JS). Budget de dette `jsStyleAttrs` inchangé.
 - `public/js/facture-templates.js` : restauration depuis `HEAD` après détection d'une corruption syntaxique (chantier P0-4 phase 6 en cours dans l'arbre de travail) qui faisait échouer `templates.test.js` / `personnalisation.test.js`. Budget CSP réaligné (`server/tests/csp-no-inline-style.test.js`) pour refléter l'état restauré. Aucune logique métier modifiée.
+
+### 12.1 Complément du 22 décembre 2026 (correctifs prouvés)
+
+Chaque anomalie a été reproduite sur le code d'origine, soit en rejouant `git show HEAD:<fichier>` hors dépôt dans un harnais `vm`, soit en remettant temporairement les fichiers serveur à `HEAD` puis en les restaurant à l'identique (contrôle SHA-256 avant/après). Chaque correctif est couvert par un test de non-régression dédié.
+
+- `public/js/pages/factures.js` : `openPayModal` réinitialisait le formulaire APRÈS avoir mémorisé l'identifiant ; `reset()` vidait le champ caché `#pay-facture-id` (sans attribut `value`) et le POST partait sur `/factures//paiements`. Preuve avant/après : identifiant vide → `42`. Test : `server/tests/billing-ui-regressions.test.js`.
+- `public/js/api.js` : `documentTotal` (total affiché pour une facture en attente) calculait la TVA sur le HT brut. La remise est désormais plafonnée, répartie au prorata et appliquée avant la TVA, avec arrondi au centime comme `computeTotals`. Preuve : 10 000 HT, TVA 18 %, remise 1 000 → **10 800 avant, 10 620 après** (valeur serveur). Tests : `server/tests/offline-mode.test.js`.
+- `public/js/billing-ui.js` et `public/js/pages/facture-detail.js` : les montants de la liste et du détail utilisent la devise figée du document (`f.devise`, `facture.devise`) au lieu de la devise courante de l'utilisateur. Preuve avant/après : `FCFA` → `EUR` pour une facture en EUR. Test : `billing-ui-regressions.test.js`.
+- `public/nouvelle-facture.html` / `public/js/pages/nouvelle-facture.js` : label `date_validite` associé ; `min="0"` sur remise et frais de livraison ; bornage à zéro dans l'aperçu ET dans le payload. Test : `server/tests/nouvelle-facture-accessibility.test.js`.
+- `server/routes/professionnel/sales-team.js` : la réservation d'un acompte ne compte plus les acomptes déjà encaissés (double comptage avec `factures.montant_paye`) ; un lien de paiement est refusé (404) sur un devis ou une facture annulée. Test : `server/tests/professional-deposits-payment-links.test.js`.
+- `server/routes/depenses.js` : montant POST/PUT validé (nombre positif fini ; plus de repli silencieux sur 0 ou sur l'ancienne valeur) ; date `AAAA-MM-JJ` réellement valide exigée (400 au lieu d'une erreur MySQL 500). Tests : `server/tests/validation-update.test.js`.
+- `server/config/payments.js` : `verifierSignatureWave` rejette sans exception un secret absent (le webhook public répond 401 au lieu de 500). Test : `server/tests/payments-signature.test.js`.
+- `server/routes/public-api.js` : remise ou frais de livraison invalides → 400 (au lieu de 500) ; les frais enregistrés sont ceux validés par `computeTotals`. Test : `server/tests/public-api-currency.test.js`.
+- `server/routes/dashboard.js` : `top_clients` et `top_produits` excluent les factures annulées, comme l'évolution mensuelle et la répartition des ventes. Test : `server/tests/rapports.test.js`.
+- `server/routes/auth.js` : documentation OpenAPI de `facture_personnalisation` corrigée (PUT complet : omettre le champ l'efface) ; comportement inchangé, déjà couvert par `server/tests/personnalisation-entreprise.test.js`.
+
+Vérifications de cette passe : ESLint 10.15.0 sur les 19 fichiers modifiés → 0 erreur ; `node --check` → 0 échec ; tests ciblés rapides 64/64 ; tests ciblés base 19/19 ; les 5 fichiers serveur remis à `HEAD` font échouer exactement les nouveaux tests (8 échecs), puis passent après restauration.
 
 ## 13. Risques résiduels (non corrigés)
 
@@ -202,7 +227,13 @@ Conclusion : les régressions bloquantes détectées par cet audit (CSP/commenta
 | Domaine mobile réel | `votredomaine.com` encore présent | `mobile/capacitor.config.json`, échec du preflight |
 | Paiement réel / sandbox prestataire | Non effectué | `docs/VALIDATION_PAIEMENTS.md` |
 | Stockage des jetons Bearer mobile | À auditer | `RISK_REGISTER.md` (P0-4) |
-| Suite complète non aboutie | En cours | — |
+| Suite complète | Exécutée le 22 décembre 2026 : 1114 tests, 1106 réussis, 2 échecs qualifiés environnement local, 6 ignorés | §11.3 |
+| Idempotence de l'API publique : même clé + corps différent | Rejoue la première facture sans comparer le corps (aucune empreinte stockée dans `factures`) | `server/routes/public-api.js` ; à arbitrer entre migration additive d'une empreinte et réutilisation d'`idempotency_receipts` |
+| `total_ligne` d'une ligne de facture calculé hors remise et arrondi par ligne | Sémantique d'affichage ligne à qualifier avant modification | `server/routes/factures.js` `computeTotals` |
+| Cookie historique `sf_token` accepté en production | Contourne la protection `__Host-` du cookie de session | `server/utils/session-cookie.js` ; durcissement = changement de contrôle de sécurité à décider (test `session-cookie.test.js:78` l'affirme volontairement) |
+| Écritures système datées dans le futur | `postSystemEntry` n'applique pas `assertNotFuture`, contrairement aux écritures manuelles | `server/routes/professionnel/shared.js` ; à arbitrer |
+| Relevé client : paiements de factures annulées inclus | `solde` peut devenir négatif si une facture payée est ensuite annulée | `server/routes/professionnel/sales-team.js` ; à qualifier (remboursement dû ou bug) |
+| `X-Forwarded-For` avec `trust proxy = 1` | Non modifié à l'aveugle | À vérifier en staging derrière le reverse-proxy |
 
 ## 14. Livrable associé
 

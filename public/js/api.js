@@ -193,15 +193,48 @@ const Offline = (() => {
     return 'BROUILLON-' + String(next).padStart(4, '0');
   }
 
+  // Total TTC d'un document en attente, en centimes entiers, avec la même sémantique que
+  // computeTotals côté serveur (server/routes/factures.js) : chaque ligne est arrondie au
+  // centime, la remise est plafonnée au sous-total puis répartie au prorata, et la TVA est
+  // calculée sur la base NETTE de remise avant d'être arrondie une seule fois au document.
+  // Un simple sous-total − remise + TVA brute afficherait un montant trop élevé hors ligne.
   function documentTotal(body) {
     const lines = Array.isArray(body && body.lignes) ? body.lignes : [];
-    const gross = lines.map((l) => (Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0));
-    const subtotal = gross.reduce((sum, amount) => sum + amount, 0);
-    const discount = Math.min(Math.max(Number(body.remise) || 0, 0), subtotal);
-    // Comme le serveur : la remise, répartie au prorata des lignes, réduit la base de TVA.
-    const netRatio = subtotal > 0 ? (subtotal - discount) / subtotal : 0;
-    const vat = lines.reduce((sum, l, i) => sum + gross[i] * netRatio * ((Number(l.tva) || 0) / 100), 0);
-    return Math.round((subtotal - discount + vat + (Number(body.frais_livraison) || 0)) * 100) / 100;
+    const cents = (value) => {
+      const n = Number(value);
+      return Number.isFinite(n) ? Math.round(n * 100) : 0;
+    };
+    const linesCents = lines.map((l) => ({
+      ht: cents((Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0)),
+      tva: Math.round((Number(l.tva) || 0) * 100)
+    }));
+    const subtotal = linesCents.reduce((sum, l) => sum + l.ht, 0);
+    const discount = Math.min(Math.max(cents(body.remise), 0), subtotal);
+    // Même répartition que le serveur : parts entières, puis centimes restants aux plus
+    // grands restes (index croissant en cas d'égalité, comme le tri stable côté serveur).
+    const allocations = linesCents.map((l, index) => {
+      const numerator = discount * l.ht;
+      return {
+        index,
+        part: subtotal > 0 ? Math.floor(numerator / subtotal) : 0,
+        reste: subtotal > 0 ? numerator % subtotal : 0
+      };
+    });
+    let remaining = discount - allocations.reduce((sum, a) => sum + a.part, 0);
+    const order = allocations
+      .filter((a) => a.part < linesCents[a.index].ht)
+      .sort((a, b) => (b.reste - a.reste) || (a.index - b.index));
+    for (const allocation of order) {
+      if (remaining <= 0) break;
+      allocation.part += 1;
+      remaining -= 1;
+    }
+    const vatNumerator = allocations.reduce(
+      (sum, a) => sum + (linesCents[a.index].ht - a.part) * linesCents[a.index].tva,
+      0
+    );
+    const vat = Math.round(vatNumerator / 10000);
+    return (subtotal - discount + vat + cents(body.frais_livraison)) / 100;
   }
 
   async function queueWrite(path, method, body, idempotencyKey) {

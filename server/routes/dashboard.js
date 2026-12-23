@@ -151,14 +151,14 @@ async function buildDashboard(userId) {
     pool.query(
       `SELECT c.id, c.nom, COUNT(f.id) as nb_factures, COALESCE(SUM(f.total),0) as total
        FROM clients c JOIN factures f ON f.client_id = c.id AND f.user_id = c.user_id
-       WHERE c.user_id = ? AND f.type = 'facture'
+       WHERE c.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
        GROUP BY c.id, c.nom ORDER BY total DESC LIMIT 5`,
       [userId]
     ),
     pool.query(
       `SELECT fl.designation, SUM(fl.quantite) as quantite_totale, COALESCE(SUM(fl.total_ligne),0) as total
        FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
-       WHERE f.user_id = ? AND f.type = 'facture'
+       WHERE f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
        GROUP BY fl.designation ORDER BY total DESC LIMIT 5`,
       [userId]
     ),

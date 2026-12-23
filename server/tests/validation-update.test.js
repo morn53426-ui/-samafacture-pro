@@ -84,6 +84,57 @@ describe('Les champs obligatoires ne peuvent pas être vidés via PUT', () => {
     assert.equal(res.body.client.nom, 'Client Original');
     assert.equal(res.body.client.email, 'nouveau@exemple.com');
   });
+
+  // Avant correctif : un montant négatif, "abc" ou {} passait le test `!montant`, puis
+  // positiveNumber(..., 0) enregistrait silencieusement 0 (ou l'ancienne valeur au PUT).
+  test('POST /depenses refuse un montant négatif, nul ou non numérique', async () => {
+    for (const montant of [-500, 0, 'abc', {}, []]) {
+      const res = await request(app)
+        .post('/api/depenses')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ libelle: 'Dépense invalide', montant });
+      assert.equal(res.status, 400, `montant ${JSON.stringify(montant)} : ${res.text}`);
+    }
+    const [[stored]] = await pool.query(
+      "SELECT COUNT(*) AS n FROM depenses WHERE user_id = ? AND libelle = 'Dépense invalide'",
+      [userId]
+    );
+    assert.equal(Number(stored.n), 0, 'aucune dépense invalide ne doit être enregistrée');
+  });
+
+  test('POST /depenses refuse une date impossible ou mal formée (400, pas 500)', async () => {
+    for (const date_depense of ['2026-02-30', '2026-13-01', 'abc', '22/11/2026']) {
+      const res = await request(app)
+        .post('/api/depenses')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ libelle: 'Date invalide', montant: 100, date_depense });
+      assert.equal(res.status, 400, `${date_depense} : ${res.text}`);
+    }
+    const accepted = await request(app)
+      .post('/api/depenses')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ libelle: 'Date valide', montant: 100, date_depense: '2026-11-22' });
+    assert.equal(accepted.status, 201, accepted.text);
+    assert.equal(String(accepted.body.depense.date_depense).slice(0, 10), '2026-11-22');
+  });
+
+  test('PUT /depenses/:id refuse un montant ou une date invalides au lieu de conserver l’ancienne valeur', async () => {
+    for (const montant of [-1, 'abc', {}]) {
+      const res = await request(app)
+        .put(`/api/depenses/${depenseId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ montant });
+      assert.equal(res.status, 400, `montant ${JSON.stringify(montant)} : ${res.text}`);
+    }
+    const invalidDate = await request(app)
+      .put(`/api/depenses/${depenseId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ date_depense: '2026-02-30' });
+    assert.equal(invalidDate.status, 400, invalidDate.text);
+
+    const [rows] = await pool.query('SELECT montant FROM depenses WHERE id = ?', [depenseId]);
+    assert.equal(Number(rows[0].montant), 500, 'la dépense existante reste inchangée');
+  });
 });
 
 // Fermeture des ressources après les hooks de nettoyage métier de ce fichier.

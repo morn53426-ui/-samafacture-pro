@@ -3,12 +3,39 @@ const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
-const { positiveNumber } = require('../utils/validation');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
+
+/**
+ * Montant de dépense valide, arrondi au centime, ou null.
+ * `positiveNumber(value, 0)` ne suffisait pas : il transformait -500, "abc" ou {} en 0
+ * et laissait enregistrer une dépense nulle ou silencieusement fausse.
+ */
+function expenseAmount(value) {
+  if (value === undefined || value === null || value === '' || typeof value === 'boolean') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Date civile AAAA-MM-JJ valide, null si absente (défaut : aujourd'hui), undefined si
+ * invalide. Une date impossible (2026-02-30) était auparavant transmise à MySQL et
+ * produisait une erreur 500 au lieu d'un refus 400 explicite.
+ */
+function expenseDate(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const text = String(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return undefined;
+  const [year, month, day] = text.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? text
+    : undefined;
+}
 
 /**
  * @openapi
@@ -96,9 +123,13 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
   try {
     const { libelle, montant, categorie, date_depense, notes } = req.body;
     const modeReglement = req.body.mode_reglement === undefined ? 'caisse' : req.body.mode_reglement;
-    if (!libelle || !montant) return res.status(400).json({ error: 'Le libellé et le montant sont obligatoires.' });
-    if (!(Number(montant) > 0) || !Number.isFinite(Number(montant))) {
-      return res.status(400).json({ error: 'Le montant doit être un nombre positif.' });
+    const montantValide = expenseAmount(montant);
+    if (!libelle || montantValide === null) {
+      return res.status(400).json({ error: 'Le libellé est obligatoire et le montant doit être un nombre positif.' });
+    }
+    const dateDepense = expenseDate(date_depense);
+    if (dateDepense === undefined) {
+      return res.status(400).json({ error: 'La date de la dépense est invalide (format attendu : AAAA-MM-JJ).' });
     }
     if (!['caisse', 'banque'].includes(modeReglement)) {
       return res.status(400).json({ error: 'Le mode de règlement doit être caisse ou banque.', code: 'MODE_REGLEMENT_INVALIDE' });
@@ -114,7 +145,7 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
     }
     const [result] = await conn.query(
       `INSERT INTO depenses (user_id, libelle, montant, categorie, mode_reglement, date_depense, notes) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [req.tenantId, libelle, positiveNumber(montant, 0), categorie || null, modeReglement, date_depense || new Date().toISOString().slice(0, 10), notes || null]
+      [req.tenantId, libelle, montantValide, categorie || null, modeReglement, dateDepense || new Date().toISOString().slice(0, 10), notes || null]
     );
     const [rows] = await conn.query('SELECT * FROM depenses WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
     await appendAuditEvent({
@@ -194,9 +225,17 @@ router.put('/:id', async (req, res, next) => {
       await conn.rollback();
       return res.status(400).json({ error: 'Le libellé est obligatoire.' });
     }
-    if (montant !== undefined && (!(Number(montant) > 0) || !Number.isFinite(Number(montant)))) {
+    // Un montant fourni mais invalide est refusé : l'ancien code retombait sur la valeur
+    // existante et répondait 200, comme si la modification avait été appliquée.
+    const montantValide = montant === undefined ? existing.montant : expenseAmount(montant);
+    if (montantValide === null) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant doit être un nombre positif.' });
+    }
+    const dateDepense = date_depense === undefined ? existing.date_depense : (expenseDate(date_depense) || existing.date_depense);
+    if (date_depense !== undefined && expenseDate(date_depense) === undefined) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'La date de la dépense est invalide (format attendu : AAAA-MM-JJ).' });
     }
     const modeReglement = req.body.mode_reglement === undefined
       ? (existing.mode_reglement || 'caisse')
@@ -209,10 +248,10 @@ router.put('/:id', async (req, res, next) => {
       'UPDATE depenses SET libelle=?, montant=?, categorie=?, mode_reglement=?, date_depense=?, notes=? WHERE id = ? AND user_id = ?',
       [
         libelle !== undefined ? String(libelle).trim() : existing.libelle,
-        montant !== undefined ? positiveNumber(montant, existing.montant) : existing.montant,
+        montantValide,
         categorie ?? existing.categorie,
         modeReglement,
-        date_depense ?? existing.date_depense,
+        dateDepense,
         notes ?? existing.notes,
         existing.id,
         req.tenantId
