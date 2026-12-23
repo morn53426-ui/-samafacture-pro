@@ -266,7 +266,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -310,7 +310,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -393,7 +393,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -482,7 +482,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="background:var(--gold-light); border-radius:14px; padding:14px 18px; text-align:right;">
           <div>📅 ${formatDate(facture.date_emission)} → ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -547,7 +547,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -590,7 +590,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -632,7 +632,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -685,7 +685,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -747,7 +747,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -798,7 +798,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -838,7 +838,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -892,7 +892,7 @@ function createFactureTemplates(helpers) {
         <div style="text-align:right;">
           <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -926,7 +926,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="text-align:right;">
           <div>Date d’émission : ${formatDate(facture.date_emission)}</div>
-          <div style="margin-top:6px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
@@ -1116,7 +1116,7 @@ function createFactureTemplates(helpers) {
           <div style="color:#7A8492;font-size:.66rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase;margin-bottom:8px;">Références du document</div>
           <div style="font-size:.8rem;line-height:1.9;"><span style="color:#7A8492;">Date d’émission</span> ${formatDate(facture.date_emission)}</div>
           <div style="font-size:.8rem;line-height:1.9;"><span style="color:#7A8492;">${isDevis ? 'Validité du devis' : 'Échéance de paiement'}</span> ${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</div>
-          <div style="margin-top:7px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:7px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
       <table><thead><tr><th style="background:#172840;color:#fff;">Désignation</th><th style="background:#172840;color:#fff;">Qté</th><th style="background:#172840;color:#fff;">Prix U.</th><th style="background:#172840;color:#fff;">TVA</th><th style="background:#172840;color:#fff;text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
@@ -1141,7 +1141,7 @@ function createFactureTemplates(helpers) {
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #DCE3E9;">
           <div style="padding:10px 12px;border-right:1px solid #DCE3E9;"><div style="color:#718293;font-size:.62rem;text-transform:uppercase;">Date d’émission</div><strong style="display:block;margin-top:3px;color:#263F55;font-size:.78rem;">${formatDate(facture.date_emission)}</strong></div>
           <div style="padding:10px 12px;border-right:1px solid #DCE3E9;"><div style="color:#718293;font-size:.62rem;text-transform:uppercase;">${isDevis ? 'Validité' : 'Échéance'}</div><strong style="display:block;margin-top:3px;color:#263F55;font-size:.78rem;">${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</strong></div>
-          <div style="padding:10px 12px;"><div style="color:#718293;font-size:.62rem;text-transform:uppercase;">Statut</div><div style="margin-top:3px;">${statutBadge(facture.statut)}</div></div>
+          <div style="padding:10px 12px;"><div style="color:#718293;font-size:.62rem;text-transform:uppercase;">Statut</div><div style="margin-top:3px;">${financialStatusBadge(facture, isDevis)}</div></div>
         </div>
       </div>
       <div style="margin-bottom:23px;padding:14px 17px;border:1px solid #DCE3E9;border-radius:4px;"><div style="color:#315A78;font-size:.66rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase;margin-bottom:7px;">À l’attention de</div>${clientBlockHtml(facture)}</div>
@@ -1170,7 +1170,7 @@ function createFactureTemplates(helpers) {
         <div class="sf-signature-references" style="padding:12px 15px;border-left:2px solid #C7B18A;background:#F8F8F5;font-size:.8rem;line-height:1.9;">
           <div><span style="color:#718078;">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
           <div><span style="color:#718078;">${isDevis ? 'Validité du devis :' : 'Échéance de paiement :'}</span> ${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</div>
-          <div style="margin-top:5px;">${statutBadge(facture.statut)}</div>
+          <div style="margin-top:5px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
       <table><thead><tr><th style="background:#174D46;color:#fff;">Désignation</th><th style="background:#174D46;color:#fff;">Qté</th><th style="background:#174D46;color:#fff;">Prix U.</th><th style="background:#174D46;color:#fff;">TVA</th><th style="background:#174D46;color:#fff;text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
@@ -1195,7 +1195,7 @@ function createFactureTemplates(helpers) {
         <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:800;letter-spacing:.08em;">ÉMISSION</div><strong style="display:block;margin-top:5px;color:#24364D;font-size:.72rem;">${formatDate(facture.date_emission)}</strong></div>
         <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:800;letter-spacing:.08em;">${isDevis ? 'VALIDITÉ' : 'ÉCHÉANCE'}</div><strong style="display:block;margin-top:5px;color:#24364D;font-size:.72rem;">${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</strong></div>
         <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:800;letter-spacing:.08em;">CLIENT</div><strong style="display:block;margin-top:5px;color:#24364D;font-size:.72rem;">${escapeHtml(facture.client_nom)}</strong></div>
-        <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:800;letter-spacing:.08em;">STATUT</div><div style="margin-top:4px;">${statutBadge(facture.statut)}</div></div>
+        <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:800;letter-spacing:.08em;">STATUT</div><div style="margin-top:4px;">${financialStatusBadge(facture, isDevis)}</div></div>
       </div>
       <div class="sf-consolide-client" style="margin-bottom:22px;padding:13px 16px;border-left:3px solid #5C789A;background:#F4F6F8;"><div style="color:#6C7D91;font-size:.64rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px;">Coordonnées du client</div>${clientBlockHtml(facture)}</div>
       <table><thead><tr><th style="background:#202E43;color:#fff;">Désignation</th><th style="background:#202E43;color:#fff;">Qté</th><th style="background:#202E43;color:#fff;">Prix U.</th><th style="background:#202E43;color:#fff;">TVA</th><th style="background:#202E43;color:#fff;text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
@@ -1223,7 +1223,7 @@ function createFactureTemplates(helpers) {
         '<div style="padding:14px 16px;border:1px solid #D8E6E6;border-left:4px solid #20B89A;border-radius:7px;background:#F5FBF9;"><div style="color:#16866E;font-size:.65rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;margin-bottom:7px;">Facturé à</div>' + clientBlockHtml(facture) + '</div>',
         '<div style="padding:14px 16px;border:1px solid #DCE5EA;border-radius:7px;background:#F7F9FA;font-size:.78rem;line-height:1.9;">' +
           '<div><span style="color:#718391;">Date d’émission :</span> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><span style="color:#718391;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + statutBadge(facture.statut) + '</div></div>',
+          '<div><span style="color:#718391;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
       '<table><thead><tr><th style="background:#142B3B;color:#fff;">Désignation</th><th style="background:#142B3B;color:#fff;">Qté</th><th style="background:#142B3B;color:#fff;">Prix U.</th><th style="background:#142B3B;color:#fff;">TVA</th><th style="background:#142B3B;color:#fff;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
       '<div style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:300px;padding:15px 17px;border:1px solid #B9DED4;border-left:4px solid #20B89A;border-radius:7px;background:#F5FBF9;">' + totalsRowsHtml(facture,'#142B3B',personnalisation) + '</div></div>',
@@ -1247,7 +1247,7 @@ function createFactureTemplates(helpers) {
         '<div><div style="margin-bottom:7px;color:#71816C;font-size:.65rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase;">Votre client</div>' + clientBlockHtml(facture) + '</div>',
         '<div style="padding:12px 15px;border-left:2px solid #A7B49F;background:#F6F8F4;color:#526151;font-size:.78rem;line-height:2;">' +
           '<div><strong style="color:#344537;">Date d’émission :</strong> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><strong style="color:#344537;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + statutBadge(facture.statut) + '</div></div>',
+          '<div><strong style="color:#344537;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
       '<table><thead><tr><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">Désignation</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">Qté</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">Prix U.</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">TVA</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
       '<div style="display:flex;justify-content:flex-end;margin-top:22px;"><div style="width:285px;padding:13px 16px;border-top:2px solid #71816C;background:#F6F8F4;">' + totalsRowsHtml(facture,'#354638',personnalisation) + '</div></div>',
@@ -1272,7 +1272,7 @@ function createFactureTemplates(helpers) {
         '<div style="padding:14px 16px;border:1px solid #E6DDCC;background:#FCFAF6;"><div style="color:#A18453;font-size:.63rem;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px;">Client</div>' + clientBlockHtml(facture) + '</div>',
         '<div style="padding:13px 15px;background:#F5F1E9;color:#5E5649;font-size:.78rem;line-height:1.95;">' +
           '<div><span style="color:#96815F;">Date d’émission :</span> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><span style="color:#96815F;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + statutBadge(facture.statut) + '</div></div>',
+          '<div><span style="color:#96815F;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
       '<table><thead><tr><th style="background:#3B3934;color:#F9F5ED;">Désignation</th><th style="background:#3B3934;color:#F9F5ED;">Qté</th><th style="background:#3B3934;color:#F9F5ED;">Prix U.</th><th style="background:#3B3934;color:#F9F5ED;">TVA</th><th style="background:#3B3934;color:#F9F5ED;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
       '<div class="sf-luxe-totals" style="display:flex;justify-content:flex-end;margin-top:22px;"><div style="width:300px;padding:15px 18px;border:1px solid #D8C59F;border-top:3px solid #B99A62;background:#FCFAF6;">' + totalsRowsHtml(facture,'#3B3934',personnalisation) + '</div></div>',
@@ -1295,7 +1295,7 @@ function createFactureTemplates(helpers) {
       '<div class="sf-tech-meta" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:22px;">',
         '<div style="padding:11px 12px;border:1px solid #D7E4EE;background:#F4F8FB;"><div style="color:#648099;font-size:.59rem;font-weight:800;letter-spacing:.1em;">ÉMISSION</div><strong style="display:block;margin-top:5px;color:#183A57;font-size:.78rem;">' + formatDate(facture.date_emission) + '</strong></div>',
         '<div style="padding:11px 12px;border:1px solid #D7E4EE;background:#F4F8FB;"><div style="color:#648099;font-size:.59rem;font-weight:800;letter-spacing:.1em;">' + (isDevis ? 'VALIDITÉ' : 'ÉCHÉANCE') + '</div><strong style="display:block;margin-top:5px;color:#183A57;font-size:.78rem;">' + formatDate(facture.date_echeance) + '</strong></div>',
-        '<div style="padding:11px 12px;border:1px solid #D7E4EE;background:#F4F8FB;"><div style="color:#648099;font-size:.59rem;font-weight:800;letter-spacing:.1em;">STATUT</div><div style="margin-top:4px;">' + statutBadge(facture.statut) + '</div></div>',
+        '<div style="padding:11px 12px;border:1px solid #D7E4EE;background:#F4F8FB;"><div style="color:#648099;font-size:.59rem;font-weight:800;letter-spacing:.1em;">STATUT</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
       '<div class="sf-tech-client" style="margin-bottom:22px;padding:13px 16px;border:1px solid #D7E4EE;border-left:4px solid #31B8D4;border-radius:6px;"><div style="color:#3289A4;font-size:.63rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:7px;">Destinataire</div>' + clientBlockHtml(facture) + '</div>',
       '<table class="sf-tech-table"><thead><tr><th style="background:#183A57;color:#fff;">Désignation</th><th style="background:#183A57;color:#fff;">Qté</th><th style="background:#183A57;color:#fff;">Prix U.</th><th style="background:#183A57;color:#fff;">TVA</th><th style="background:#183A57;color:#fff;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
@@ -1320,7 +1320,7 @@ function createFactureTemplates(helpers) {
         '<div><div style="color:#2C6592;font-size:.64rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase;margin-bottom:8px;">Pour</div>' + clientBlockHtml(facture) + '</div>',
         '<div style="padding:14px 16px;border-radius:8px;background:#F4F7FA;color:#455F73;font-size:.78rem;line-height:1.95;">' +
           '<div><strong style="color:#173B59;">Date d’émission :</strong> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><strong style="color:#173B59;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + statutBadge(facture.statut) + '</div></div>',
+          '<div><strong style="color:#173B59;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
       '<table><thead><tr><th style="background:#2C6592;color:#fff;">Désignation</th><th style="background:#2C6592;color:#fff;">Qté</th><th style="background:#2C6592;color:#fff;">Prix U.</th><th style="background:#2C6592;color:#fff;">TVA</th><th style="background:#2C6592;color:#fff;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
       '<div style="display:flex;justify-content:flex-end;margin-top:21px;"><div style="width:290px;padding:14px 17px;border-radius:8px;border-top:3px solid #2C6592;background:#F4F7FA;">' + totalsRowsHtml(facture,'#173B59',personnalisation) + '</div></div>',
@@ -1410,7 +1410,7 @@ function createFactureTemplates(helpers) {
         config.primary + ';font-size:.78rem;">' + formatDate(facture.date_echeance) + '</strong></div>' +
         '<div style="padding:11px 12px;background:' + config.pale + ';border:1px solid ' + config.line +
         ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:800;letter-spacing:.1em;">STATUT</div>' +
-        '<div style="margin-top:5px;">' + statutBadge(facture.statut) + '</div></div></div>';
+        '<div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div></div>';
       const client = '<div style="margin-bottom:21px;padding:14px 16px;background:' +
         (config.clientBackground || config.pale) + ';border:1px solid ' + config.line + ';border-left:4px solid ' +
         config.accent + ';"><div style="margin-bottom:7px;color:' + config.primary +
