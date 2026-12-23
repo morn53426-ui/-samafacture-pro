@@ -206,25 +206,35 @@ router.get('/comptabilite', async (req, res, next) => {
     if (to) { dateFilterF.push('date_emission <= ?'); paramsF.push(to); }
     const whereF = dateFilterF.length ? ' AND ' + dateFilterF.join(' AND ') : '';
 
+    const dateFilterA = [];
+    const paramsA = [userId];
+    if (from) { dateFilterA.push('a.date_emission >= ?'); paramsA.push(from); }
+    if (to) { dateFilterA.push('a.date_emission <= ?'); paramsA.push(to); }
+    const whereA = dateFilterA.length ? ' AND ' + dateFilterA.join(' AND ') : '';
+
     const dateFilterD = [];
     const paramsD = [userId];
     if (from) { dateFilterD.push('date_depense >= ?'); paramsD.push(from); }
     if (to) { dateFilterD.push('date_depense <= ?'); paramsD.push(to); }
     const whereD = dateFilterD.length ? ' AND ' + dateFilterD.join(' AND ') : '';
 
-    // Conservation du contrat historique de l’API : les recettes agrègent montant_paye,
-    // mais restent filtrées par date_emission (pas par date de paiement). La TVA agrège
-    // total_tva de toutes les factures, annulées comprises ; aucun remboursement/avoir
-    // n’est modélisé dans ce résumé. L’interface doit donc éviter « TVA collectée » et
-    // « bénéfice net », qui suggéreraient une comptabilité de trésorerie ou un résultat certifié.
+    // Les recettes historiques restent la somme des encaissements nets stockés sur les factures,
+    // filtrés par date d'émission. La TVA reste la TVA brute inscrite sur les factures (y compris
+    // les annulées) : la ventilation HT/TVA des avoirs n'existe pas. Les avoirs validés sont
+    // présentés séparément, par leur date d'émission, sans inventer de TVA récupérable.
+    // Cet endpoint reste une synthèse de gestion et non un état comptable certifié.
     const [
       [[{ total: recettes }]],
       [[{ total: tvaCollectee }]],
+      [[{ total: totalFactureTtc }]],
+      [[{ total: avoirsValidesTtc }]],
       [[{ total: totalDepenses }]],
       [depensesParCategorie]
     ] = await Promise.all([
       pool.query(`SELECT COALESCE(SUM(montant_paye),0) as total FROM factures WHERE user_id = ? AND type = 'facture' ${whereF}`, paramsF),
       pool.query(`SELECT COALESCE(SUM(total_tva),0) as total FROM factures WHERE user_id = ? AND type = 'facture' ${whereF}`, paramsF),
+      pool.query(`SELECT COALESCE(SUM(total),0) as total FROM factures WHERE user_id = ? AND type = 'facture' AND statut <> 'annulee' ${whereF}`, paramsF),
+      pool.query(`SELECT COALESCE(SUM(a.montant),0) as total FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? AND a.statut = 'valide' AND f.type = 'facture' AND f.statut <> 'annulee' ${whereA}`, paramsA),
       pool.query(`SELECT COALESCE(SUM(montant),0) as total FROM depenses WHERE user_id = ? ${whereD}`, paramsD),
       pool.query(
         `SELECT COALESCE(categorie, 'Autre') as categorie, COALESCE(SUM(montant),0) as total
@@ -233,11 +243,16 @@ router.get('/comptabilite', async (req, res, next) => {
       )
     ]);
 
+    const ventesNettesTtc = Math.round((Number(totalFactureTtc) - Number(avoirsValidesTtc)) * 100) / 100;
     res.json({
       recettes,
       depenses: totalDepenses,
       benefice: recettes - totalDepenses,
       tva_collectee: tvaCollectee,
+      factures_ttc_hors_annulees: Number(totalFactureTtc),
+      avoirs_valides_ttc: Number(avoirsValidesTtc),
+      ventes_nettes_ttc_apres_avoirs: ventesNettesTtc,
+      ventilation_tva_avoirs_disponible: false,
       depenses_par_categorie: depensesParCategorie
     });
   } catch (err) { next(err); }
