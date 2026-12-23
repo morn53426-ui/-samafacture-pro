@@ -1,12 +1,11 @@
 'use strict';
 
-// Régressions des acomptes et liens de paiement professionnels :
-//  - un acompte déjà encaissé était de nouveau déduit du solde disponible (double comptage
-//    avec factures.montant_paye), bloquant un second acompte sur le reste de la facture ;
-//  - un lien de paiement pouvait être créé sur un devis ou une facture annulée.
+// B-06 : la génération du QR code doit échouer avant le commit pour ne jamais
+// laisser un lien de paiement orphelin dont le jeton n'a pas été retourné.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
+const QRCode = require('qrcode');
 const {
   app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment
 } = require('./setup');
@@ -236,4 +235,32 @@ test('un acompte refuse une date d’émission invalide au lieu de prendre la da
     [valide.body.id, userId]
   );
   assert.equal(String(deposit.date_emission).slice(0, 10), '2026-11-22');
+});
+
+test('B-06 : un échec de génération du QR annule le lien de paiement', async () => {
+  const invoiceId = await createInvoice(1000);
+  const originalToDataURL = QRCode.toDataURL;
+  QRCode.toDataURL = async () => { throw new Error('Génération QR indisponible'); };
+  let res;
+  try {
+    res = await request(app)
+      .post('/api/pro/payment-links')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ facture_id: invoiceId, montant: 100 });
+  } finally {
+    QRCode.toDataURL = originalToDataURL;
+  }
+  assert.equal(res.status, 500, res.text);
+  const [[row]] = await pool.query(
+    'SELECT COUNT(*) AS n FROM pro_payment_links WHERE user_id = ? AND facture_id = ?',
+    [userId, invoiceId]
+  );
+  assert.equal(Number(row.n), 0,
+    'le lien ne doit pas être validé si le QR code n’a pas pu être généré');
+
+  const retry = await request(app)
+    .post('/api/pro/payment-links')
+    .set('Authorization', 'Bearer ' + token)
+    .send({ facture_id: invoiceId, montant: 100 });
+  assert.equal(retry.status, 201, retry.text);
 });

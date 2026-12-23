@@ -1023,6 +1023,11 @@ router.post('/payment-links', async (req, res, next) => {
       return res.status(409).json({ error: 'La devise du lien doit correspondre à celle de la facture.' });
     }
     const [result] = await conn.query('INSERT INTO pro_payment_links (user_id, facture_id, token_hash, montant, devise, expire_at) VALUES (?, ?, ?, ?, ?, ?)', [uid, invoiceId, tokenHash, amount, devise, expires]);
+    // Le QR code est généré avant le commit : un échec de génération annule le lien
+    // pour ne jamais laisser un jeton orphelin que le client n'a jamais reçu.
+    const base = (process.env.APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\/$/, '');
+    const url = base + '/paiement.html?token=' + token;
+    const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 320 });
     await appendAuditEvent({
       tenantId: uid,
       actorUserId: actor(req),
@@ -1044,9 +1049,6 @@ router.post('/payment-links', async (req, res, next) => {
       }
     }, conn);
     await conn.commit();
-    const base = (process.env.APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\/$/, '');
-    const url = base + '/paiement.html?token=' + token;
-    const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 320 });
     await audit(req, 'lien_paiement.cree', 'facture', invoiceId, { montant: amount, link_id: result.insertId });
     res.status(201).json({ id: result.insertId, url, qr_code: qr, montant: amount, devise, mode: 'demande_de_paiement' });
   } catch (err) {
