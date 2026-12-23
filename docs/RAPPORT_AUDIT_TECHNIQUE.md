@@ -218,4 +218,6 @@ Conclusion : les régressions bloquantes détectées par cet audit (CSP/commenta
 - Capacitor utilise les ressources locales générées dans \`mobile/www/\` ; \`server.url\` n'est plus configuré pour la livraison.
 - Le endpoint HTTPS est injecté via \`SUNUPILOT_API_URL\`, et les origines \`capacitor://localhost\` / \`https://localhost\` sont documentées pour \`ALLOWED_ORIGINS\`.
 - Les tests de construction et de pré-vérification ont été ajoutés ; leur résultat final doit être lu dans GitHub Actions sur le commit de cette branche.
+- Les pages publiques `paiement-retour` et `portail-client` utilisent `public/js/api-url.js` : `/api` sur le site classique, `SUNUPILOT_API_URL` dans la WebView native. Le shell PWA passe en v19 et précache ce résolveur ; tests dédiés ajoutés dans `server/tests/api-url.test.js` et `server/tests/pwa-assets.test.js`.
+- Le skill Unslop a été intégré dans `.agents/skills/unslop/` avec références, scripts facultatifs, métadonnées et licence CC BY 4.0 ; `AGENTS.md` précise que son domaine d'application est la présentation UI, pas les règles métier.
 - **Non vérifié dans cette session :** génération effective du bundle avec un endpoint réel, compilation iOS/Android, CORS contre le serveur déployé, tests sur téléphones physiques, stockage natif sécurisé des jetons.
