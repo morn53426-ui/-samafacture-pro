@@ -1,129 +1,141 @@
+'use strict';
+
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+
+const {
+  normalizeApiBaseUrl,
+  prepareMobileWebAssets
+} = require('../../mobile/scripts/prepare-web-assets');
 const { validateCapacitorConfig } = require('../../mobile/scripts/check-capacitor-config');
 
-const mobileDir = path.resolve(__dirname, '..', '..', 'mobile');
-const baseConfig = JSON.parse(fs.readFileSync(
-  path.join(mobileDir, 'capacitor.config.json'),
-  'utf8'
-));
+function createFixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sunupilot-mobile-'));
+  const mobileDir = path.join(root, 'mobile');
+  const sourceDir = path.join(root, 'public');
+  const outputDir = path.join(mobileDir, 'www');
 
-function validConfig(overrides = {}) {
-  return {
-    ...baseConfig,
-    ...overrides,
-    server: {
-      ...baseConfig.server,
-      url: 'https://facturation.sama-cloud.sn',
-      ...overrides.server
-    }
-  };
+  fs.mkdirSync(path.join(sourceDir, 'js'), { recursive: true });
+  fs.mkdirSync(path.join(sourceDir, 'pages'), { recursive: true });
+
+  fs.writeFileSync(
+    path.join(sourceDir, 'index.html'),
+    '<!doctype html><html><head><script src="/js/theme.js"></script><script src="/js/api.js"></script></head><body>Home</body></html>'
+  );
+  fs.writeFileSync(
+    path.join(sourceDir, 'pages', 'login.html'),
+    '<!doctype html><html><head><title>Connexion</title><script src="/js/api.js"></script></head><body>Login</body></html>'
+  );
+  fs.writeFileSync(path.join(sourceDir, 'js', 'api.js'), 'window.Api = {};');
+  fs.writeFileSync(path.join(sourceDir, 'js', 'theme.js'), 'window.Theme = {};');
+  fs.writeFileSync(
+    path.join(sourceDir, 'sw.js'),
+    [
+      "const CACHE_NAME = 'sunupilot-shell-v18';",
+      "const PAGES_CACHE = 'sunupilot-pages-v1';",
+      "const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];",
+      "const SHELL_FILES = ['/js/api.js', '/js/theme.js'];"
+    ].join('\n')
+  );
+
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  return { root, mobileDir, sourceDir, outputDir };
 }
 
-test('le domaine placeholder actuel bloque la génération native', () => {
-  const errors = validateCapacitorConfig(baseConfig, { mobileDir });
-  assert.ok(errors.some(error => error.includes('domaine d’exemple')));
+test('normalise une URL HTTPS de l’API avec ou sans suffixe /api', () => {
+  assert.equal(normalizeApiBaseUrl('https://api.sunupilot.sn'), 'https://api.sunupilot.sn/api');
+  assert.equal(normalizeApiBaseUrl('https://api.sunupilot.sn/api/'), 'https://api.sunupilot.sn/api');
+  assert.equal(normalizeApiBaseUrl('https://api.sunupilot.sn:8443/api'), 'https://api.sunupilot.sn:8443/api');
 });
 
-test('une configuration publique HTTPS valide passe la pré-vérification', () => {
-  assert.deepEqual(validateCapacitorConfig(validConfig(), { mobileDir }), []);
-});
-
-test('les URL HTTP, locales, privées et suffixes DNS non publics sont refusés', () => {
-  const urls = [
-    'http://facturation.sama-cloud.sn',
-    'https://localhost',
-    'https://127.0.0.1',
-    'https://192.168.1.20',
-    'https://8.8.8.8',
-    'https://service.local',
-    'https://votredomaine.com.',
-    'https://api.example',
-    'https://printer.home.arpa',
-    'https://device.lan',
-    'https://service.corp',
-    'https://host.private',
-    'https://app.onion',
-    'https://alt-network.alt',
-    'https://resolver.arpa',
-    'https://host.localdomain'
+test('refuse HTTP, IP, domaines de démonstration, domaines locaux et URL contenant des secrets', () => {
+  const invalidUrls = [
+    'http://api.sunupilot.sn/api',
+    'https://127.0.0.1/api',
+    'https://192.168.1.20/api',
+    'https://8.8.8.8/api',
+    'https://votredomaine.com/api',
+    'https://staging.example.com/api',
+    'https://api.sunupilot.local/api',
+    'https://api.sunupilot.test/api',
+    'https://user:password@api.sunupilot.sn/api',
+    'https://api.sunupilot.sn/api?token=secret',
+    'https://api.sunupilot.sn/api#fragment',
+    'https://api.sunupilot.sn/v1'
   ];
 
-  for (const url of urls) {
-    const errors = validateCapacitorConfig(validConfig({ server: { url } }), { mobileDir });
-    assert.ok(errors.length > 0, url + ' doit être rejetée');
+  for (const value of invalidUrls) {
+    assert.throws(() => normalizeApiBaseUrl(value), undefined, value + ' doit être refusée');
   }
+  assert.throws(() => normalizeApiBaseUrl(''), /SUNUPILOT_API_URL/);
 });
 
-test('les identifiants intégrés, query strings et fragments sont refusés', () => {
-  for (const url of [
-    'https://user:password@facturation.sama-cloud.sn',
-    'https://facturation.sama-cloud.sn/?token=secret',
-    'https://facturation.sama-cloud.sn/#session'
-  ]) {
-    const errors = validateCapacitorConfig(validConfig({ server: { url } }), { mobileDir });
-    assert.ok(errors.length > 0, url + ' doit être rejetée');
-  }
-});
-
-test('appId, appName, webDir et cleartext doivent être valides', () => {
-  const invalid = validConfig({
-    appId: 'Sama Facture',
-    appName: '',
-    webDir: '../missing-public-directory',
-    server: { cleartext: true }
+test('construit un bundle mobile isolé sans modifier public/', (t) => {
+  const fixture = createFixture(t);
+  const originalIndex = fs.readFileSync(path.join(fixture.sourceDir, 'index.html'), 'utf8');
+  const result = prepareMobileWebAssets({
+    sourceDir: fixture.sourceDir,
+    outputDir: fixture.outputDir,
+    apiUrl: 'https://api.sunupilot.sn/api'
   });
-  const errors = validateCapacitorConfig(invalid, { mobileDir });
-  assert.ok(errors.some(error => error.includes('appId')));
-  assert.ok(errors.some(error => error.includes('appName')));
-  assert.ok(errors.some(error => error.includes('webDir')));
-  assert.ok(errors.some(error => error.includes('cleartext')));
+
+  assert.equal(result.apiBaseUrl, 'https://api.sunupilot.sn/api');
+  assert.equal(result.htmlFiles, 2);
+  assert.match(result.fingerprint, /^[a-f0-9]{16}$/);
+
+  const builtIndex = fs.readFileSync(path.join(fixture.outputDir, 'index.html'), 'utf8');
+  const nativeScript = builtIndex.indexOf('<script src="/js/native-config.js"></script>');
+  const apiScript = builtIndex.indexOf('js/api.js');
+  assert.ok(nativeScript >= 0 && nativeScript < apiScript, 'la configuration native précède api.js');
+
+  const builtLogin = fs.readFileSync(path.join(fixture.outputDir, 'pages', 'login.html'), 'utf8');
+  assert.match(builtLogin, /<script src="\/js\/native-config\.js"><\/script>/);
+  assert.equal(fs.readFileSync(path.join(fixture.sourceDir, 'index.html'), 'utf8'), originalIndex);
+
+  const nativeConfig = fs.readFileSync(path.join(fixture.outputDir, 'js', 'native-config.js'), 'utf8');
+  assert.match(nativeConfig, /SAMAFACTURE_API_URL = "https:\/\/api\.sunupilot\.sn\/api"/);
+  assert.match(nativeConfig, /SAMAFACTURE_NATIVE_APP = true/);
+
+  const buildConfig = JSON.parse(fs.readFileSync(path.join(fixture.outputDir, 'native-build-config.json'), 'utf8'));
+  assert.equal(buildConfig.apiBaseUrl, 'https://api.sunupilot.sn/api');
+
+  const sw = fs.readFileSync(path.join(fixture.outputDir, 'sw.js'), 'utf8');
+  assert.match(sw, /'\/js\/native-config\.js'/);
+  assert.match(sw, new RegExp('sunupilot-shell-v18-native-' + result.fingerprint));
+  assert.match(sw, new RegExp('sunupilot-pages-v1-native-' + result.fingerprint));
 });
 
-test('l’option iOS app-bound est désactivée par défaut (non testable sans appareil)', () => {
-  assert.notEqual(baseConfig.ios?.limitsNavigationsToAppBoundDomains, true);
-});
+test('la pré-vérification accepte les ressources locales cohérentes et bloque server.url', (t) => {
+  const fixture = createFixture(t);
+  prepareMobileWebAssets({
+    sourceDir: fixture.sourceDir,
+    outputDir: fixture.outputDir,
+    apiUrl: 'https://api.sunupilot.sn/api'
+  });
 
-test('activer l’option iOS app-bound exige WKAppBoundDomains avec le domaine dans Info.plist', () => {
-  const os = require('node:os');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sf-mobile-'));
-  try {
-    const publicSource = path.join(mobileDir, '..', 'public');
-    const publicTarget = path.join(tmp, 'public');
-    if (process.platform === 'win32') {
-      // Les liens symboliques exigent souvent le mode développeur ou des privilèges
-      // administrateur sous Windows ; une copie suffit ici car le validateur ne lit
-      // que l’existence du répertoire webDir.
-      fs.cpSync(publicSource, publicTarget, { recursive: true });
-    } else {
-      fs.symlinkSync(publicSource, publicTarget);
-    }
-    const config = validConfig({ webDir: 'public', ios: { limitsNavigationsToAppBoundDomains: true } });
+  const config = {
+    appId: 'com.samafacturepro.app',
+    appName: 'Sunupilot',
+    webDir: 'www',
+    server: { cleartext: false }
+  };
 
-    // Projet iOS pas encore généré.
-    let errors = validateCapacitorConfig(config, { mobileDir: tmp });
-    assert.ok(errors.some(error => error.includes('Info.plist est introuvable')));
-
-    const plistDir = path.join(tmp, 'ios', 'App', 'App');
-    fs.mkdirSync(plistDir, { recursive: true });
-    const plistPath = path.join(plistDir, 'Info.plist');
-
-    // Info.plist sans la déclaration.
-    fs.writeFileSync(plistPath, '<plist><dict></dict></plist>');
-    errors = validateCapacitorConfig(config, { mobileDir: tmp });
-    assert.ok(errors.some(error => error.includes('WKAppBoundDomains')));
-
-    // Mauvais domaine.
-    fs.writeFileSync(plistPath, '<plist><dict><key>WKAppBoundDomains</key><array><string>autre.sn</string></array></dict></plist>');
-    errors = validateCapacitorConfig(config, { mobileDir: tmp });
-    assert.ok(errors.some(error => error.includes('facturation.sama-cloud.sn')));
-
-    // Déclaration correcte.
-    fs.writeFileSync(plistPath, '<plist><dict><key>WKAppBoundDomains</key><array><string>facturation.sama-cloud.sn</string></array></dict></plist>');
-    assert.deepEqual(validateCapacitorConfig(config, { mobileDir: tmp }), []);
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
+  assert.deepEqual(validateCapacitorConfig(config, { mobileDir: fixture.mobileDir }), []);
+  assert.ok(
+    validateCapacitorConfig({
+      ...config,
+      server: { cleartext: false, url: 'https://api.sunupilot.sn' }
+    }, { mobileDir: fixture.mobileDir }).some((error) => error.includes('server.url'))
+  );
+  assert.ok(
+    validateCapacitorConfig({ ...config, webDir: 'missing' }, { mobileDir: fixture.mobileDir })
+      .some((error) => error.includes('webDir'))
+  );
+  assert.ok(
+    validateCapacitorConfig({ ...config, server: { cleartext: true } }, { mobileDir: fixture.mobileDir })
+      .some((error) => error.includes('cleartext'))
+  );
 });
