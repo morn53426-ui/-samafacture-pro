@@ -1,10 +1,14 @@
 'use strict';
 
+const MAX_AMOUNT_CENTS = 99999999999999n;
+const MAX_AMOUNT = 999999999999.99;
+
 function amountToCents(value) {
   if (typeof value === 'bigint') return null;
   if (typeof value === 'number') {
-    if (!Number.isFinite(value) || Math.abs(value) > 90071992547409.9) return null;
-    return BigInt(Math.round((value + Math.sign(value || 1) * Number.EPSILON) * 100));
+    if (!Number.isFinite(value) || Math.abs(value) > MAX_AMOUNT) return null;
+    const cents = BigInt(Math.round((value + Math.sign(value || 1) * Number.EPSILON) * 100));
+    return cents <= MAX_AMOUNT_CENTS ? cents : null;
   }
 
   const raw = String(value ?? '').trim();
@@ -13,12 +17,14 @@ function amountToCents(value) {
     const sign = match[1] === '-' ? -1n : 1n;
     const whole = BigInt(match[2]);
     const fraction = BigInt((match[3] || '').padEnd(2, '0'));
-    return sign * (whole * 100n + fraction);
+    const cents = sign * (whole * 100n + fraction);
+    return cents <= MAX_AMOUNT_CENTS && cents >= -MAX_AMOUNT_CENTS ? cents : null;
   }
 
   const numeric = Number(raw);
-  if (!raw || !Number.isFinite(numeric) || Math.abs(numeric) > 90071992547409.9) return null;
-  return BigInt(Math.round((numeric + Math.sign(numeric || 1) * Number.EPSILON) * 100));
+  if (!raw || !Number.isFinite(numeric) || Math.abs(numeric) > MAX_AMOUNT) return null;
+  const cents = BigInt(Math.round((numeric + Math.sign(numeric || 1) * Number.EPSILON) * 100));
+  return cents <= MAX_AMOUNT_CENTS && cents >= -MAX_AMOUNT_CENTS ? cents : null;
 }
 
 function centsToAmount(cents) {
