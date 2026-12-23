@@ -63,14 +63,18 @@ async function buildDashboard(userId) {
   const [summaryRows] = await pool.query(
     `SELECT
        COUNT(*) AS invoice_count,
-       COALESCE(SUM(montant_paye),0) AS chiffre_affaires,
-       COALESCE(SUM(CASE WHEN statut = 'payee' THEN 1 ELSE 0 END),0) AS payees_n,
-       COALESCE(SUM(CASE WHEN statut = 'payee' THEN total ELSE 0 END),0) AS payees_total,
-       COALESCE(SUM(CASE WHEN statut = 'en_attente' AND (date_echeance IS NULL OR date_echeance >= ?) THEN 1 ELSE 0 END),0) AS attente_n,
-       COALESCE(SUM(CASE WHEN statut = 'en_attente' AND (date_echeance IS NULL OR date_echeance >= ?) THEN total ELSE 0 END),0) AS attente_total,
-       COALESCE(SUM(CASE WHEN statut = 'en_retard' OR (statut = 'en_attente' AND date_echeance IS NOT NULL AND date_echeance < ?) THEN 1 ELSE 0 END),0) AS retard_n,
-       COALESCE(SUM(CASE WHEN statut = 'en_retard' OR (statut = 'en_attente' AND date_echeance IS NOT NULL AND date_echeance < ?) THEN total ELSE 0 END),0) AS retard_total,
-       SUM(CASE WHEN statut <> 'annulee' THEN 1 ELSE 0 END) AS factures_emises,
+       COALESCE(SUM(f.montant_paye),0) AS chiffre_affaires,
+       COALESCE(SUM(CASE WHEN f.statut = 'payee' THEN 1 ELSE 0 END),0) AS payees_n,
+       COALESCE(SUM(CASE WHEN f.statut = 'payee' THEN f.montant_paye ELSE 0 END),0) AS payees_total,
+       COALESCE(SUM(CASE WHEN f.statut = 'en_attente' AND (f.date_echeance IS NULL OR f.date_echeance >= ?)
+                         AND GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01 THEN 1 ELSE 0 END),0) AS attente_n,
+       COALESCE(SUM(CASE WHEN f.statut = 'en_attente' AND (f.date_echeance IS NULL OR f.date_echeance >= ?)
+                         THEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) ELSE 0 END),0) AS attente_total,
+       COALESCE(SUM(CASE WHEN (f.statut = 'en_retard' OR (f.statut = 'en_attente' AND f.date_echeance IS NOT NULL AND f.date_echeance < ?))
+                         AND GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01 THEN 1 ELSE 0 END),0) AS retard_n,
+       COALESCE(SUM(CASE WHEN (f.statut = 'en_retard' OR (f.statut = 'en_attente' AND f.date_echeance IS NOT NULL AND f.date_echeance < ?))
+                         THEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) ELSE 0 END),0) AS retard_total,
+       SUM(CASE WHEN f.statut <> 'annulee' THEN 1 ELSE 0 END) AS factures_emises,
        (SELECT COUNT(*) FROM clients c WHERE c.user_id = ? AND c.created_at >= DATE_SUB(?, INTERVAL 30 DAY)) AS nouveaux_clients,
        (SELECT COALESCE(SUM(GREATEST(0, COALESCE(stocks.quantite, p.stock)) * p.prix_achat),0)
           FROM produits p
@@ -82,8 +86,13 @@ async function buildDashboard(userId) {
           ) stocks ON stocks.produit_id = p.id
          WHERE p.user_id = ?) AS valeur_stock,
        (SELECT COALESCE(SUM(d.montant),0) FROM depenses d WHERE d.user_id = ?) AS total_depenses
-     FROM factures
-     WHERE user_id = ? AND type = 'facture'`,
+     FROM factures f
+     LEFT JOIN (
+       SELECT user_id, facture_id, SUM(montant) AS total
+         FROM pro_avoirs WHERE statut = 'valide'
+        GROUP BY user_id, facture_id
+     ) a ON a.user_id = f.user_id AND a.facture_id = f.id
+     WHERE f.user_id = ? AND f.type = 'facture'`,
     [localToday, localToday, localToday, localToday, userId, localToday, userId, userId, userId, userId]
   );
   const summary = summaryRows?.[0] || {};
