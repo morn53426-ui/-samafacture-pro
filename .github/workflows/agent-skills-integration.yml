@@ -1,0 +1,99 @@
+name: Validate Addy Agent Skills integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.gitmodules'
+      - 'opencode.jsonc'
+      - '.opencode/agents/**'
+      - 'scripts/validate-agent-orchestration.mjs'
+      - 'scripts/check-shared-memory.mjs'
+      - 'docs/SHARED_MEMORY_OPENCODE.md'
+      - 'agent'
+      - 'AGENTS.md'
+      - 'scripts/install-agent-skills.mjs'
+      - 'docs/AGENT_SKILLS_OPENCODE.md'
+      - '.agents/skills/**'
+      - '.github/workflows/agent-skills-integration.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-skills-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate-install:
+    name: Validate submodule and safe skill installation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout project and pinned submodule
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          submodules: recursive
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify pinned upstream source and skill manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f agent/skills/spec-driven-development/SKILL.md
+          test -f agent/skills/security-and-hardening/SKILL.md
+          node --input-type=module <<'NODE'
+          import { readdir, readFile } from 'node:fs/promises';
+          const entries = await readdir('agent/skills', { withFileTypes: true });
+          const names = entries.filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+          if (names.length !== 26) throw new Error(`Expected 26 upstream skills, found ${names.length}`);
+          for (const name of names) {
+            const content = await readFile(`agent/skills/${name}/SKILL.md`, 'utf8');
+            if (!content.startsWith('---')) throw new Error(`Missing frontmatter: ${name}`);
+            if (!/^name:\s*\S+/m.test(content)) throw new Error(`Missing skill name: ${name}`);
+            if (!/^description:\s*\S+/m.test(content)) throw new Error(`Missing skill description: ${name}`);
+          }
+          console.log(`Validated ${names.length} upstream skill manifests.`);
+          NODE
+
+      - name: Check installer syntax
+        run: node --check scripts/install-agent-skills.mjs
+
+      - name: Validate OpenCode multi-agent orchestration
+        run: |
+          node --check scripts/validate-agent-orchestration.mjs
+          node scripts/validate-agent-orchestration.mjs
+
+      - name: Validate shared-memory integration safely
+        run: |
+          node --check scripts/check-shared-memory.mjs
+          node scripts/check-shared-memory.mjs
+
+      - name: Preflight without changing files
+        run: node scripts/install-agent-skills.mjs --check
+
+      - name: Install upstream skills into OpenCode discovery path
+        run: node scripts/install-agent-skills.mjs
+
+      - name: Verify all skills and preserve SUNUPILOT skills
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/install-agent-skills.mjs --check
+          for skill in unslop break-ui emil-design-eng mobile-native review-animations improve-animations learn-taste; do
+            test -f ".agents/skills/${skill}/SKILL.md"
+          done
+          node --input-type=module <<'NODE'
+          import { readdir } from 'node:fs/promises';
+          const entries = await readdir('.agents/skills', { withFileTypes: true });
+          const count = entries.filter(entry => entry.isDirectory()).length;
+          if (count !== 33) throw new Error(`Expected 33 project skills (7 SUNUPILOT + 26 upstream), found ${count}`);
+          console.log(`Verified ${count} skills are discoverable from .agents/skills/.`);
+          NODE

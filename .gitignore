@@ -23,3 +23,6 @@ Thumbs.db
 
 # Captures générées par la recette visuelle navigateur
 server/tests/visual/artifacts/
+
+# Ressources web copiées et configurées uniquement pour la compilation Capacitor
+mobile/www/

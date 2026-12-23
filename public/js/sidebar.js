@@ -611,7 +611,10 @@ function initRealtime() {
       // Natif Capacitor / API cross-origin : Bearer explicite. Web same-origin : le cookie
       // HttpOnly est joint automatiquement au handshake, le serveur vérifie alors l'origine.
       if (token) auth.token = token;
-      socket = io({ auth });
+      // App native : la page est locale, le temps réel doit viser le serveur de l'API.
+      socket = window.SAMAFACTURE_NATIVE_APP === true
+        ? io(new URL(window.SAMAFACTURE_API_URL).origin, { auth })
+        : io({ auth });
 
       socket.on('facture_payee', (data) => {
         const numero = data.facture?.numero || '';

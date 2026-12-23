@@ -14,7 +14,7 @@
 | P0-3 Documents juridiques | `[À FOURNIR]` conservé volontairement (ne pas fabriquer d'identité) | NON CORRIGÉ — validation juridique humaine requise |
 | P0-4 Paiements | `/api/abonnement/payer` renvoie 503 (blocage volontaire des abonnements récurrents) ; webhooks Wave/PayDunya validés par tests ; aucun paiement réel | Partiellement traité — sandbox réel requis |
 | P1-1 Authentification | Mot de passe ≥ 8 caractères, confirmation email obligatoire, TOTP admin, anti-CSRF, révocation via `token_version` | Partiellement traité |
-| P1-2 Mobile | `mobile/capacitor.config.json` contient encore `https://votredomaine.com` (domaine d'exemple) ; preflight `check-capacitor-config.js` échoue | BLOQUÉ — vraie adresse à fournir |
+| P1-2 Mobile | L’application est préparée pour embarquer les pages dans `mobile/www/` et reçoit l’API via `SUNUPILOT_API_URL` ; la configuration CORS et l’essai sur appareils restent à faire | Partiellement traité — endpoint HTTPS public et origines natives à fournir par l’exploitant ; stockage du Bearer à auditer |
 | P1-3 Attaques | CSP durcie (`script-src` sans `'unsafe-inline'`, `script-src-attr 'none'` ; `style-src` conserve `'unsafe-inline'` jusqu'à la phase 5 du plan P0-4), requêtes paramétrées, échappement HTML, isolation inter-entreprises testée | Partiellement traité |
 | P1-4 Fichiers et antivirus | Aucun endpoint d'upload de fichiers ; non applicable | À clarifier |
 
@@ -119,13 +119,14 @@ Résultat : **18 tests, 13 réussis, 0 échec, 5 ignorés** (les ignorés sont d
 
 ### 7.1 Constats
 
-- `mobile/capacitor.config.json` contient encore `"url": "https://votredomaine.com"`.
-- Le script `mobile/scripts/check-capacitor-config.js` échoue précisément sur ce point : « server.url utilise encore un domaine d'exemple. Configurez le véritable domaine public avant de générer l'application. »
-- Le répertoire `mobile/` ne contient aucun `localStorage`. Le stockage des jetons Bearer du client natif reste à auditer (le web same-origin est cookie-only ; le frontend web lit/écrit `sf_token` dans `localStorage` — risque documenté dans `RISK_REGISTER.md`).
+- `mobile/capacitor.config.json` utilise maintenant `webDir: "www"` sans `server.url` : la version distribuée charge les ressources locales et ne dépend pas d’une page distante dans la WebView.
+- `mobile/scripts/prepare-web-assets.js` copie `public/` vers `mobile/www/`, injecte la configuration native avant `js/api.js` et versionne les caches à partir d’une empreinte du bundle. La source `public/` reste inchangée.
+- `SUNUPILOT_API_URL` fournit l’API HTTPS au moment de la construction ; le backend doit autoriser les origines natives Capacitor dans `ALLOWED_ORIGINS` (`capacitor://localhost` et `https://localhost`). Aucun domaine réel n’est inventé ou inscrit dans le dépôt.
+- Le client natif conserve le contrat Bearer et `sf_token` dans le stockage WebView. La revue d’un stockage natif sécurisé ainsi que les tests matériels iOS/Android restent nécessaires.
 
 ### 7.2 État
 
-- **BLOQUÉ** — vraie adresse publique à fournir par l'exploitant. Aucune correction de code possible sans inventer un domaine (interdit).
+- **PARTIELLEMENT TRAITÉ** — le chargement des pages distantes dans la WebView est retiré du profil de production et le bundle local/API HTTPS est préparé. La construction réelle reste bloquée jusqu’à la fourniture de SUNUPILOT_API_URL et la configuration des origines CORS. Le stockage du Bearer et la recette sur appareils physiques restent ouverts.
 
 ## 8. P1-3 — Protection contre les attaques
 
@@ -171,7 +172,7 @@ Résultat : **18 tests, 13 réussis, 0 échec, 5 ignorés** (les ignorés sont d
 | `tests/backup.test.js`, `tests/backup-offsite.test.js`, `tests/restore-backup-roundtrip.test.js`, `tests/restore-backup-safety.test.js` | 18 tests, 13 réussis, 0 échec, 5 ignorés |
 | `tests/csp-no-inline-style.test.js` + `tests/csp-no-inline.test.js` + `tests/security-headers.test.js` + `tests/payments-signature.test.js` + `tests/rate-limit-store.test.js` | 23 tests, 23 réussis, 0 échec |
 | `tests/pwa-assets.test.js` | 19 tests, 19 réussis, 0 échec |
-| `node mobile/scripts/check-capacitor-config.js` | Échoue (domaine d'exemple dans `capacitor.config.json`) — constat |
+| `server/tests/mobile-config.test.js` | Ajout de tests pour le build local, l’URL API HTTPS, la configuration native et le service worker ; exécution CI encore à confirmer sur la branche de correction |
 
 ### 11.2 Suite complète
 
@@ -224,7 +225,7 @@ Vérifications de cette passe : ESLint 10.15.0 sur les 19 fichiers modifiés →
 | Avoir validé non déduit du solde | Décision métier documentée | `docs/VALIDATION_PAIEMENTS.md` §4 |
 | Identité juridique absente (`[À FOURNIR]`) | À fournir par exploitant | `public/confidentialite.html`, `public/conditions.html` |
 | Bucket S3 réel / restauration distante réelle | Non testé | `docs/VALIDATION_SAUVEGARDES.md` |
-| Domaine mobile réel | `votredomaine.com` encore présent | `mobile/capacitor.config.json`, échec du preflight |
+| Endpoint API mobile | À fournir au build via `SUNUPILOT_API_URL` ; CORS doit autoriser les origines natives | `mobile/scripts/prepare-web-assets.js`, `mobile/README.md` |
 | Paiement réel / sandbox prestataire | Non effectué | `docs/VALIDATION_PAIEMENTS.md` |
 | Stockage des jetons Bearer mobile | À auditer | `RISK_REGISTER.md` (P0-4) |
 | Suite complète | Exécutée le 22 décembre 2026 : 1114 tests, 1106 réussis, 2 échecs qualifiés environnement local, 6 ignorés | §11.3 |
@@ -239,3 +240,15 @@ Vérifications de cette passe : ESLint 10.15.0 sur les 19 fichiers modifiés →
 
 - Branche : `audit-technique-20261221` (créée depuis l'état de travail courant, qui contient les phases P0-4 déjà en cours).
 - PR à préparer (non poussée) avec ce rapport, la mise à jour de `RISK_REGISTER.md` et le correctif de commentaire de `security-headers.js`.
+
+
+## Mise à jour mobile — 23 décembre 2026
+
+**Branche de correction :** \`fix/mobile-bundled-runtime-20261223\`.
+
+- Capacitor utilise les ressources locales générées dans \`mobile/www/\` ; \`server.url\` n'est plus configuré pour la livraison.
+- Le endpoint HTTPS est injecté via \`SUNUPILOT_API_URL\`, et les origines \`capacitor://localhost\` / \`https://localhost\` sont documentées pour \`ALLOWED_ORIGINS\`.
+- Les tests de construction et de pré-vérification ont été ajoutés ; leur résultat final doit être lu dans GitHub Actions sur le commit de cette branche.
+- Les pages publiques `paiement-retour` et `portail-client` utilisent `public/js/api-url.js` : `/api` sur le site classique, `SUNUPILOT_API_URL` dans la WebView native. Le shell PWA passe en v19 et précache ce résolveur ; tests dédiés ajoutés dans `server/tests/api-url.test.js` et `server/tests/pwa-assets.test.js`.
+- Le skill Unslop a été intégré dans `.agents/skills/unslop/` avec références, scripts facultatifs, métadonnées et licence CC BY 4.0 ; `AGENTS.md` précise que son domaine d'application est la présentation UI, pas les règles métier.
+- **Non vérifié dans cette session :** génération effective du bundle avec un endpoint réel, compilation iOS/Android, CORS contre le serveur déployé, tests sur téléphones physiques, stockage natif sécurisé des jetons.

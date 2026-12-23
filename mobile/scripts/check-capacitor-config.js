@@ -2,47 +2,17 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const net = require('node:net');
+const {
+  normalizeApiBaseUrl,
+  listHtmlFiles
+} = require('./prepare-web-assets');
 
-const CONFIG_PATH = path.join(__dirname, '..', 'capacitor.config.json');
 const MOBILE_DIR = path.resolve(__dirname, '..');
-
-function isPrivateAddress(hostname) {
-  const ipVersion = net.isIP(hostname);
-  if (ipVersion === 4) {
-    const octets = hostname.split('.').map(Number);
-    const [a, b] = octets;
-    return a === 0 || a === 10 || a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19));
-  }
-  if (ipVersion === 6) {
-    const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    return normalized === '::' || normalized === '::1' ||
-      normalized.startsWith('fc') || normalized.startsWith('fd') ||
-      normalized.startsWith('fe8') || normalized.startsWith('fe9') ||
-      normalized.startsWith('fea') || normalized.startsWith('feb');
-  }
-  return false;
-}
-
-const NON_PUBLIC_HOST_SUFFIXES = [
-  'localhost', 'local', 'internal', 'intranet', 'lan', 'home', 'home.arpa',
-  'corp', 'private', 'test', 'example', 'invalid', 'alt', 'onion', 'arpa', 'localdomain'
-];
-
-function isNonPublicHostname(hostname) {
-  return NON_PUBLIC_HOST_SUFFIXES.some(suffix =>
-    hostname === suffix || hostname.endsWith('.' + suffix)
-  );
-}
+const CONFIG_PATH = path.join(MOBILE_DIR, 'capacitor.config.json');
 
 function validateCapacitorConfig(config, options = {}) {
   const errors = [];
-  const mobileDir = options.mobileDir || MOBILE_DIR;
+  const mobileDir = path.resolve(options.mobileDir || MOBILE_DIR);
 
   if (!config || typeof config !== 'object' || Array.isArray(config)) {
     return ['Le fichier Capacitor doit contenir un objet JSON.'];
@@ -52,79 +22,90 @@ function validateCapacitorConfig(config, options = {}) {
       !/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9_-]+)+$/.test(config.appId)) {
     errors.push('appId doit être un identifiant de type domaine inversé (ex. com.samafacturepro.app).');
   }
-
   if (typeof config.appName !== 'string' || !config.appName.trim()) {
     errors.push('appName doit contenir le nom de l’application.');
   }
 
+  let webDir = null;
   if (typeof config.webDir !== 'string' || !config.webDir.trim()) {
-    errors.push('webDir doit désigner le dossier contenant les ressources web.');
+    errors.push('webDir doit désigner le dossier des ressources web embarquées.');
   } else {
-    const webDir = path.resolve(mobileDir, config.webDir);
+    webDir = path.resolve(mobileDir, config.webDir);
     if (!fs.existsSync(webDir) || !fs.statSync(webDir).isDirectory()) {
-      errors.push('webDir ne pointe pas vers un dossier existant : ' + config.webDir);
+      errors.push('webDir ne pointe pas vers un dossier généré existant : ' + config.webDir);
+      webDir = null;
     }
   }
 
-  if (config.server?.cleartext !== false) {
+  if (config.server && Object.prototype.hasOwnProperty.call(config.server, 'url')) {
+    errors.push(
+      'server.url ne doit pas être défini dans une version distribuée : cette option remplace les ressources locales ' +
+      'et sert au live-reload. Utilisez webDir et SUNUPILOT_API_URL.'
+    );
+  }
+  if (!config.server || config.server.cleartext !== false) {
     errors.push('server.cleartext doit être false : le trafic HTTP non chiffré est interdit.');
   }
 
-  let serverUrl;
-  if (typeof config.server?.url !== 'string' || !config.server.url.trim()) {
-    errors.push('server.url doit contenir le domaine HTTPS réel de l’application.');
-  } else {
-    try {
-      serverUrl = new URL(config.server.url);
-    } catch (_) {
-      errors.push('server.url n’est pas une URL valide.');
+  if (!webDir) return errors;
+
+  const indexPath = path.join(webDir, 'index.html');
+  const buildConfigPath = path.join(webDir, 'native-build-config.json');
+  const nativeConfigPath = path.join(webDir, 'js', 'native-config.js');
+  const serviceWorkerPath = path.join(webDir, 'sw.js');
+
+  for (const [filePath, label] of [
+    [indexPath, 'index.html'],
+    [buildConfigPath, 'native-build-config.json'],
+    [nativeConfigPath, 'js/native-config.js'],
+    [serviceWorkerPath, 'sw.js']
+  ]) {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      errors.push('Ressource mobile manquante : ' + label + '. Exécutez npm run build:web.');
     }
   }
 
-  if (serverUrl) {
-    const hostname = serverUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-    const ipVersion = net.isIP(hostname);
-    const placeholder = /(^|\.)(votredomaine\.com|example\.com|example\.org|example\.net|example\.invalid|invalid|test)$/i.test(hostname);
-    const localHost = isNonPublicHostname(hostname);
-    if (!hostname.includes('.') || hostname.startsWith('.')) {
-      errors.push('server.url doit utiliser un nom de domaine public complet.');
-    }
-    if (ipVersion !== 0 && !isPrivateAddress(hostname)) {
-      errors.push('server.url doit utiliser un nom de domaine DNS public, pas une adresse IP.');
-    }
-    if (serverUrl.protocol !== 'https:') {
-      errors.push('server.url doit utiliser HTTPS.');
-    }
-    if (serverUrl.username || serverUrl.password) {
-      errors.push('server.url ne doit pas contenir d’identifiants.');
-    }
-    if (serverUrl.search || serverUrl.hash) {
-      errors.push('server.url ne doit pas contenir de paramètres ni de fragment.');
-    }
-    if (placeholder) {
-      errors.push('server.url utilise encore un domaine d’exemple. Configurez le véritable domaine public avant de générer l’application.');
-    }
-    if (localHost || isPrivateAddress(hostname)) {
-      errors.push('server.url ne peut pas cibler localhost, une adresse privée ou un suffixe DNS non public.');
-    }
-  }
+  if (!fs.existsSync(buildConfigPath) || !fs.existsSync(nativeConfigPath)) return errors;
 
-  // Option iOS (désactivée par défaut) : les service workers du mode hors ligne ne fonctionnent dans
-  // WKWebView que si le domaine est déclaré « app-bound » dans Info.plist. Activer l'option sans cette
-  // déclaration empêcherait l'app de charger le site : on bloque donc la génération dans ce cas.
-  if (config.ios?.limitsNavigationsToAppBoundDomains === true && serverUrl) {
-    const plistPath = path.join(mobileDir, 'ios', 'App', 'App', 'Info.plist');
-    if (!fs.existsSync(plistPath)) {
-      errors.push('ios.limitsNavigationsToAppBoundDomains est activé mais ios/App/App/Info.plist est introuvable : exécutez npm run add:ios puis ajoutez WKAppBoundDomains (voir README, « Mode hors ligne »).');
-    } else {
-      const plist = fs.readFileSync(plistPath, 'utf8');
-      const host = serverUrl.hostname.toLowerCase();
-      const hasKey = plist.includes('<key>WKAppBoundDomains</key>');
-      const hasHost = plist.toLowerCase().includes('<string>' + host + '</string>');
-      if (!hasKey || !hasHost) {
-        errors.push('Info.plist doit contenir WKAppBoundDomains avec le domaine ' + host + ' (sinon l’app iOS ne chargera pas le site).');
+  try {
+    const buildConfig = JSON.parse(fs.readFileSync(buildConfigPath, 'utf8'));
+    const apiBaseUrl = normalizeApiBaseUrl(buildConfig.apiBaseUrl);
+    const nativeConfigSource = fs.readFileSync(nativeConfigPath, 'utf8');
+
+    if (!nativeConfigSource.includes('SAMAFACTURE_API_URL = ' + JSON.stringify(apiBaseUrl))) {
+      errors.push('js/native-config.js ne correspond pas à native-build-config.json. Relancez npm run build:web.');
+    }
+    if (!/SAMAFACTURE_NATIVE_APP\s*=\s*true/.test(nativeConfigSource)) {
+      errors.push('js/native-config.js doit activer le mode natif SUNUPILOT_NATIVE_APP.');
+    }
+
+    if (fs.existsSync(indexPath)) {
+      const indexSource = fs.readFileSync(indexPath, 'utf8');
+      const nativeScriptIndex = indexSource.indexOf('<script src="/js/native-config.js"></script>');
+      const apiScriptIndex = indexSource.indexOf('js/api.js');
+      if (nativeScriptIndex < 0 || (apiScriptIndex >= 0 && nativeScriptIndex > apiScriptIndex)) {
+        errors.push('index.html doit charger js/native-config.js avant js/api.js.');
       }
     }
+
+    for (const htmlFile of listHtmlFiles(webDir)) {
+      const html = fs.readFileSync(htmlFile, 'utf8');
+      if (!html.includes('<script src="/js/native-config.js"></script>')) {
+        errors.push(
+          'La configuration native est absente de ' + path.relative(webDir, htmlFile) +
+          '. Relancez npm run build:web.'
+        );
+      }
+    }
+
+    if (fs.existsSync(serviceWorkerPath)) {
+      const swSource = fs.readFileSync(serviceWorkerPath, 'utf8');
+      if (!swSource.includes("'/js/native-config.js'") && !swSource.includes('"/js/native-config.js"')) {
+        errors.push('Le service worker mobile ne précache pas js/native-config.js.');
+      }
+    }
+  } catch (error) {
+    errors.push('Configuration de l’API mobile invalide : ' + error.message);
   }
 
   return errors;
@@ -143,11 +124,11 @@ function runPreflight() {
   if (errors.length) {
     console.error('Configuration mobile non prête :');
     for (const error of errors) console.error(' - ' + error);
-    console.error('\nCorrigez mobile/capacitor.config.json, puis relancez npm run preflight.');
+    console.error('\nExécutez d’abord npm run build:web avec SUNUPILOT_API_URL défini, puis npm run preflight.');
     return 1;
   }
 
-  console.log('Pré-vérification mobile réussie : HTTPS, domaine public, appId et webDir valides.');
+  console.log('Pré-vérification mobile réussie : ressources locales, API HTTPS, appId et webDir valides.');
   return 0;
 }
 
@@ -155,4 +136,4 @@ if (require.main === module) {
   process.exitCode = runPreflight();
 }
 
-module.exports = { validateCapacitorConfig };
+module.exports = { validateCapacitorConfig, runPreflight };

@@ -1,3 +1,4 @@
+// v19 : résolveur d’URL API partagé pour les pages portail client et retour de paiement.
 // v18 : total hors ligne avec remise, devise par document dans les listes.
 // v17 : centre de sécurité (alertes et investigations) dans l'espace professionnel.
 // v16 : styles propres aux pages externalisés (CSP style-src, P0-4 phase 1).
@@ -7,7 +8,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v18';
+const CACHE_NAME = 'sunupilot-shell-v19';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
@@ -36,6 +37,7 @@ const SHELL_FILES = [
   '/css/portail-client.css',
   '/css/verifier.css',
   '/js/api.js',
+  '/js/api-url.js',
   '/js/ui-actions.js',
   '/js/sidebar.js',
   '/js/workspace-views.js',

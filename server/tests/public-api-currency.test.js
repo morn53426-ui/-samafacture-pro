@@ -100,7 +100,103 @@ test('la création par API utilise la devise de l’entreprise et sa date locale
     .get('/api/v1/clients')
     .set('X-SamaFacture-Key', apiKey);
   assert.equal(malformedScopes.status, 401);
+  // Restaurer la clé pour les scénarios suivants : ce fichier partage le même compte
+  // et la même clé API entre les tests.
+  await pool.query(
+    'UPDATE pro_api_keys SET scopes_json = ? WHERE token_hash = ?',
+    [JSON.stringify(['invoices:write', 'invoices:read', 'clients:read']), tokenHash]
+  );
 });
+
+
+test('API publique : une clé identique rejoue uniquement le même contenu', async () => {
+  const idempotencyKey = 'api-idempotency-fingerprint-' + Date.now();
+  const payload = {
+    client_id: clientId,
+    commentaires: 'Commande externe #A-104',
+    lignes: [{
+      designation: 'Prestation idempotente',
+      quantite: 2,
+      prix_unitaire: 1250,
+      tva: 18
+    }]
+  };
+  const created = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKey)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(payload);
+  assert.equal(created.status, 201, created.text);
+
+  // L'ordre des propriétés JSON ne doit pas changer l'empreinte.
+  const samePayloadDifferentOrder = {
+    lignes: [{
+      tva: 18,
+      prix_unitaire: 1250,
+      quantite: 2,
+      designation: 'Prestation idempotente'
+    }],
+    commentaires: 'Commande externe #A-104',
+    client_id: clientId
+  };
+  const replay = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKey)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(samePayloadDifferentOrder);
+  assert.equal(replay.status, 200, replay.text);
+  assert.equal(replay.body.idempotent_replay, true);
+  assert.equal(Number(replay.body.facture.id), Number(created.body.facture.id));
+
+  const conflict = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKey)
+    .set('Idempotency-Key', idempotencyKey)
+    .send({ ...payload, commentaires: 'Commande externe #A-105' });
+  assert.equal(conflict.status, 409, conflict.text);
+  assert.equal(conflict.body.code, 'IDEMPOTENCY_KEY_CONFLICT');
+
+  const [[stored]] = await pool.query(
+    'SELECT COUNT(*) AS total, MAX(idempotency_request_hash) AS request_hash FROM factures WHERE user_id = ? AND idempotency_key = ?',
+    [userId, idempotencyKey]
+  );
+  assert.equal(Number(stored.total), 1);
+  assert.match(stored.request_hash, /^[a-f0-9]{64}$/);
+});
+
+test('API publique : une ancienne clé sans empreinte n’est jamais rejouée aveuglément', async () => {
+  const idempotencyKey = 'api-idempotency-legacy-' + Date.now();
+  const payload = {
+    client_id: clientId,
+    lignes: [{ designation: 'Facture historique', quantite: 1, prix_unitaire: 500, tva: 0 }]
+  };
+  const created = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKey)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(payload);
+  assert.equal(created.status, 201, created.text);
+
+  // Simule une facture créée avant l'ajout de la colonne d'empreinte.
+  await pool.query(
+    'UPDATE factures SET idempotency_request_hash = NULL WHERE user_id = ? AND id = ?',
+    [userId, created.body.facture.id]
+  );
+  const retry = await request(app)
+    .post('/api/v1/invoices')
+    .set('X-SamaFacture-Key', apiKey)
+    .set('Idempotency-Key', idempotencyKey)
+    .send(payload);
+  assert.equal(retry.status, 409, retry.text);
+  assert.equal(retry.body.code, 'IDEMPOTENCY_KEY_FINGERPRINT_UNAVAILABLE');
+
+  const [[count]] = await pool.query(
+    'SELECT COUNT(*) AS total FROM factures WHERE user_id = ? AND idempotency_key = ?',
+    [userId, idempotencyKey]
+  );
+  assert.equal(Number(count.total), 1);
+});
+
 
 after(async () => {
   await nettoyerUtilisateur(userId);

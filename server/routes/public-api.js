@@ -48,6 +48,64 @@ function parseIsoDateOnly(value) {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== text ? null : text;
 }
 
+
+function canonicalizeForIdempotency(value) {
+  if (Array.isArray(value)) return value.map(canonicalizeForIdempotency);
+  if (value && typeof value === 'object') {
+    const normalized = Object.create(null);
+    for (const key of Object.keys(value).sort()) {
+      normalized[key] = canonicalizeForIdempotency(value[key]);
+    }
+    return normalized;
+  }
+  return value;
+}
+
+function hashInvoiceRequest(body) {
+  const payload = JSON.stringify({
+    method: 'POST',
+    path: '/api/v1/invoices',
+    body: canonicalizeForIdempotency(body || {})
+  });
+  return crypto.createHash('sha256').update(payload).digest('hex');
+}
+
+// Une clé déjà utilisée n'est rejouée que si l'empreinte du corps correspond.
+// Les factures historiques sans empreinte sont refusées explicitement.
+function respondWithIdempotentInvoice(res, existingRows, requestHash) {
+  if (!existingRows.length) return false;
+  const invoice = existingRows[0];
+  const storedHash = String(invoice.idempotency_request_hash || '').toLowerCase();
+
+  if (!/^[a-f0-9]{64}$/.test(storedHash)) {
+    res.status(409).json({
+      error: 'Cette clé a déjà été utilisée avant la vérification du contenu. Vérifiez la facture existante et utilisez une nouvelle clé pour toute nouvelle opération.',
+      code: 'IDEMPOTENCY_KEY_FINGERPRINT_UNAVAILABLE'
+    });
+    return true;
+  }
+
+  if (storedHash !== requestHash) {
+    res.status(409).json({
+      error: 'Cette Idempotency-Key a déjà été utilisée avec un contenu différent.',
+      code: 'IDEMPOTENCY_KEY_CONFLICT'
+    });
+    return true;
+  }
+
+  res.status(200).json({
+    facture: {
+      id: invoice.id,
+      numero: invoice.numero,
+      total: invoice.total,
+      statut: invoice.statut,
+      devise: invoice.devise
+    },
+    idempotent_replay: true
+  });
+  return true;
+}
+
 function requireScope(scope) {
   return (req, res, next) => {
     if (req.apiScopes.includes(scope)) return next();
@@ -86,6 +144,8 @@ router.get('/invoices', requireScope('invoices:read'), async (req, res, next) =>
 
 router.post('/invoices', requireScope('invoices:write'), async (req, res, next) => {
   let conn;
+  let idempotencyKey = null;
+  let idempotencyRequestHash = null;
   try {
     const uid = req.apiUserId;
     const [[company]] = await pool.query('SELECT devise, fuseau_horaire FROM users WHERE id = ? LIMIT 1', [uid]);
@@ -104,11 +164,15 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     const clientId = Number(req.body.client_id);
     const [clients] = await pool.query('SELECT id FROM clients WHERE id = ? AND user_id = ?', [clientId, uid]);
     if (!clients.length) return res.status(400).json({ error: 'Client invalide pour cette clé API.' });
-    const idempotencyKey = String(req.get('Idempotency-Key') || '').trim() || null;
+    idempotencyKey = String(req.get('Idempotency-Key') || '').trim() || null;
     if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 100)) return res.status(400).json({ error: 'Idempotency-Key invalide (8 à 100 caractères).' });
     if (idempotencyKey) {
-      const [existing] = await pool.query('SELECT id, numero, total, statut, devise FROM factures WHERE user_id = ? AND idempotency_key = ? LIMIT 1', [uid, idempotencyKey]);
-      if (existing.length) return res.status(200).json({ facture: existing[0], idempotent_replay: true });
+      idempotencyRequestHash = hashInvoiceRequest(req.body);
+      const [existing] = await pool.query(
+        'SELECT id, numero, total, statut, devise, idempotency_request_hash FROM factures WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
+        [uid, idempotencyKey]
+      );
+      if (respondWithIdempotentInvoice(res, existing, idempotencyRequestHash)) return;
     }
     const inputLines = Array.isArray(req.body.lignes) ? req.body.lignes : [];
     if (!inputLines.length || inputLines.length > 100) return res.status(400).json({ error: 'Une facture doit contenir entre 1 et 100 lignes.' });
@@ -166,8 +230,8 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     }
     const numero = genererNumeroFactureApi(dateEmission.slice(0, 4));
     const [result] = await conn.query(
-      'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey]
+      'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key, idempotency_request_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await ajusterStockFacture(conn, result.insertId, uid, -1);
@@ -197,9 +261,12 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     res.status(201).json({ facture: { id: result.insertId, numero, total: totals.total, devise: companyCurrency, statut: 'en_attente' } });
   } catch (err) {
     if (conn) { try { await conn.rollback(); } catch (_) {} }
-    if (err.code === 'ER_DUP_ENTRY' && req.get('Idempotency-Key')) {
-      const [existing] = await pool.query('SELECT id, numero, total, statut, devise FROM factures WHERE user_id = ? AND idempotency_key = ? LIMIT 1', [req.apiUserId, req.get('Idempotency-Key').trim()]);
-      if (existing.length) return res.status(200).json({ facture: existing[0], idempotent_replay: true });
+    if (err.code === 'ER_DUP_ENTRY' && idempotencyKey) {
+      const [existing] = await pool.query(
+        'SELECT id, numero, total, statut, devise, idempotency_request_hash FROM factures WHERE user_id = ? AND idempotency_key = ? LIMIT 1',
+        [req.apiUserId, idempotencyKey]
+      );
+      if (respondWithIdempotentInvoice(res, existing, idempotencyRequestHash)) return;
     }
     next(err);
   } finally {
