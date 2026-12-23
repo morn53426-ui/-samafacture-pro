@@ -265,7 +265,7 @@ router.get('/delivery-notes', async (req, res, next) => {
 
 router.get('/credit-notes', async (req, res, next) => {
   try {
-    const [rows] = await pool.query('SELECT a.*, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? ORDER BY a.date_emission DESC, a.id DESC LIMIT 250', [owner(req)]);
+    const [rows] = await pool.query('SELECT a.*, a.montant AS montant_ttc, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? ORDER BY a.date_emission DESC, a.id DESC LIMIT 250', [owner(req)]);
     res.json({ avoirs: rows });
   } catch (err) { next(err); }
 });
@@ -334,7 +334,7 @@ router.post('/credit-notes', async (req, res, next) => {
     }, conn);
     await conn.commit();
     await audit(req, 'avoir.cree', 'avoir', result.insertId, { facture_id: invoiceId, montant: amount, numero });
-    res.status(201).json({ id: result.insertId, numero, statut: 'brouillon', montant: amount });
+    res.status(201).json({ id: result.insertId, numero, statut: 'brouillon', montant: amount, montant_ttc: amount, devise: normalizeCurrency(invoice.devise) });
   } catch (err) {
     if (conn) { try { await conn.rollback(); } catch (_) {} }
     next(err);
