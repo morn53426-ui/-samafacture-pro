@@ -204,29 +204,47 @@ function createFactureTemplates(helpers) {
     const due = Math.max(0, Number(facture.solde_restant ?? (netTotal - paid)) || 0);
 
     return `
-      <section class="sf-credit-note-settlement" style="margin-top:18px;padding:13px 16px;border:1px solid #D8E2E8;border-left:4px solid #287A65;border-radius:6px;background:#F7FAF8;color:#20322E;break-inside:avoid;">
-        <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px;">Régularisation commerciale</div>
-        <div style="display:flex;justify-content:space-between;gap:14px;padding:4px 0;"><span>Avoirs validés TTC</span><strong class="mono">${formatMontant(credits)}</strong></div>
-        <div style="display:flex;justify-content:space-between;gap:14px;padding:4px 0;"><span>TTC net après avoirs</span><strong class="mono">${formatMontant(netTotal)}</strong></div>
-        <div style="display:flex;justify-content:space-between;gap:14px;padding:4px 0;"><span>Encaissements nets enregistrés</span><strong class="mono">${formatMontant(paid)}</strong></div>
-        <div style="display:flex;justify-content:space-between;gap:14px;padding:6px 0 2px;margin-top:4px;border-top:1px solid #D8E2E8;"><strong>Solde dû</strong><strong class="mono">${formatMontant(due)}</strong></div>
-        ${customerCredit > 0 ? `<div style="display:flex;justify-content:space-between;gap:14px;padding:5px 0;"><strong>Crédit en faveur du client</strong><strong class="mono">${formatMontant(customerCredit)}</strong></div>` : ''}
-        <div style="margin-top:7px;font-size:9px;color:#52645E;">Synthèse TTC de suivi commercial. La ventilation HT et TVA des avoirs doit être justifiée séparément sur la pièce d'avoir.</div>
+      <section class="sf-credit-note-settlement">
+        <div class="sf-credit-note-title">Régularisation commerciale</div>
+        <div class="sf-credit-note-row"><span>Avoirs validés TTC</span><strong class="mono">${formatMontant(credits)}</strong></div>
+        <div class="sf-credit-note-row"><span>TTC net après avoirs</span><strong class="mono">${formatMontant(netTotal)}</strong></div>
+        <div class="sf-credit-note-row"><span>Encaissements nets enregistrés</span><strong class="mono">${formatMontant(paid)}</strong></div>
+        <div class="sf-credit-note-row sf-credit-note-row-total"><strong>Solde dû</strong><strong class="mono">${formatMontant(due)}</strong></div>
+        ${customerCredit > 0 ? `<div class="sf-credit-note-row sf-credit-note-client-credit"><strong>Crédit en faveur du client</strong><strong class="mono">${formatMontant(customerCredit)}</strong></div>` : ''}
+        <div class="sf-credit-note-footnote">Synthèse TTC de suivi commercial. La ventilation HT et TVA des avoirs doit être justifiée séparément sur la pièce d'avoir.</div>
       </section>
     `;
   }
 
+  function invoiceSettlementSummary(facture) {
+    const total = Math.max(0, Number(facture.total) || 0);
+    const credits = Math.max(0, Number(facture.montant_avoirs_valides) || 0);
+    const netTotal = Math.max(0, Number(facture.total_net_ttc ?? (total - credits)) || 0);
+    const paid = Math.max(0, Number(facture.montant_paye) || 0);
+    const due = Math.max(0, Number(facture.solde_restant ?? (netTotal - paid)) || 0);
+    const customerCredit = Math.max(0, Number(facture.solde_crediteur_client ?? (paid - netTotal)) || 0);
+
+    let state = facture.etat_reglement;
+    if (!state) {
+      if (customerCredit > 0) state = 'credit_client';
+      else if (due === 0 && credits > 0 && paid === 0) state = 'soldee_par_avoir';
+      else if (due === 0) state = 'soldee';
+      else if (paid > 0) state = 'partiellement_reglee';
+      else state = 'en_attente';
+    }
+    return { state, total, credits, netTotal, paid, due, customerCredit };
+  }
+
   function paymentStampLabel(facture, isDevis) {
     if (isDevis) return 'Devis';
-    const settlement = facture.etat_reglement;
-    if (settlement === 'soldee_par_avoir') return 'Soldée par avoir';
-    if (settlement === 'credit_client') return 'Crédit client';
-    if (settlement === 'soldee' && Number(facture.montant_avoirs_valides || 0) > 0) return 'Soldée avec avoir';
+    const summary = invoiceSettlementSummary(facture);
     if (facture.statut === 'annulee') return 'Annulée';
-    if (settlement === 'soldee' || facture.statut === 'payee') return 'Payée';
-    if (facture.statut === 'en_retard') return 'En retard';
-    const paid = Math.max(0, Number(facture.montant_paye) || 0);
-    return paid > 0 ? 'Paiement partiel' : 'Non payée';
+    if (summary.state === 'soldee_par_avoir') return 'Soldée par avoir';
+    if (summary.state === 'credit_client') return 'Crédit client';
+    if (summary.state === 'soldee' && summary.credits > 0) return 'Soldée avec avoir';
+    if (summary.state === 'soldee' || facture.statut === 'payee') return 'Payée';
+    if (facture.statut === 'en_retard' && summary.due > 0) return 'En retard';
+    return summary.paid > 0 ? 'Paiement partiel' : 'Non payée';
   }
 
   function paymentStampClass(facture, isDevis) {
@@ -237,14 +255,15 @@ function createFactureTemplates(helpers) {
 
   function financialStatusBadge(facture, isDevis) {
     if (isDevis) return statutBadge(facture.statut);
-    if (facture.statut === 'en_retard' && Number(facture.solde_restant || 0) > 0) {
+    const summary = invoiceSettlementSummary(facture);
+    if (facture.statut === 'en_retard' && summary.due > 0) {
       return statutBadge('en_retard');
     }
-    if (!['soldee_par_avoir', 'credit_client', 'soldee', 'partiellement_reglee'].includes(facture.etat_reglement)) {
+    if (!['soldee_par_avoir', 'credit_client', 'soldee', 'partiellement_reglee'].includes(summary.state)) {
       return statutBadge(facture.statut);
     }
     const label = paymentStampLabel(facture, false);
-    const modifier = ['credit_client', 'partiellement_reglee'].includes(facture.etat_reglement)
+    const modifier = ['credit_client', 'partiellement_reglee'].includes(summary.state)
       ? 'badge-attente'
       : 'badge-payee';
     return `<span class="badge ${modifier}">${escapeHtml(label)}</span>`;
@@ -1040,8 +1059,10 @@ function createFactureTemplates(helpers) {
 
   function documentSupplementHtml(user, facture, isDevis, template = '') {
     const total = Math.max(0, Number(facture.total) || 0);
-    const paid = Math.min(total, Math.max(0, Number(facture.montant_paye) || 0));
-    const remaining = Math.max(0, total - paid);
+    const credits = Math.max(0, Number(facture.montant_avoirs_valides) || 0);
+    const netTotal = Math.max(0, Number(facture.total_net_ttc ?? (total - credits)) || 0);
+    const paid = Math.max(0, Number(facture.montant_paye) || 0);
+    const remaining = Math.max(0, Number(facture.solde_restant ?? (netTotal - paid)) || 0);
     const terms = facture.conditions_reglement || user.entreprise_conditions_reglement || '';
     const bankDetails = [
       user.entreprise_banque ? ['Banque', escapeHtml(user.entreprise_banque)] : null,
