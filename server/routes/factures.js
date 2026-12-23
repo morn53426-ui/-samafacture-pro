@@ -853,6 +853,22 @@ router.put('/:id/statut', async (req, res, next) => {
 
     const { statut: statutDemande } = req.body;
     if (statutDemande === 'annulee') {
+      const [[validatedCreditNotes]] = await conn.query(
+        "SELECT COUNT(*) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut = 'valide'",
+        [req.tenantId, existing.id]
+      );
+      if (Number(validatedCreditNotes.total) > 0) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Cette facture porte déjà un avoir validé. Son annulation nécessite une pièce de régularisation dédiée afin d’éviter une double réduction de la créance.',
+          code: 'AVOIR_VALIDE_BLOQUE_ANNULATION'
+        });
+      }
+      const draftCreditNote = await findDraftInvoiceCreditNote(conn, req.tenantId, existing.id);
+      if (draftCreditNote) {
+        await conn.rollback();
+        return res.status(409).json({ error: 'Un avoir reste en brouillon sur cette facture. Rejetez-le avant l’annulation.', code: 'AVOIR_EN_ATTENTE' });
+      }
       const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
       if (activeCheckout) {
         await conn.rollback();
@@ -881,8 +897,9 @@ router.put('/:id/statut', async (req, res, next) => {
       });
     }
     const existingNetTotalCents = existingTotalCents - existingCreditCents;
+    const soldeeUniquementParAvoir = existingCreditCents > 0n && existingNetTotalCents === 0n && existingPaidCents === 0n;
     if (statutDemande === 'payee' &&
-        (existing.type !== 'facture' || existingPaidCents < existingNetTotalCents)) {
+        (existing.type !== 'facture' || soldeeUniquementParAvoir || existingPaidCents < existingNetTotalCents)) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Impossible de marquer cette facture comme payée tant que son montant total n’a pas été encaissé et enregistré.',
@@ -895,6 +912,7 @@ router.put('/:id/statut', async (req, res, next) => {
     // montant_paye reste toutefois exclusivement le cumul des encaissements.
     const factureEntierementReglee =
       existing.type === 'facture' &&
+      !soldeeUniquementParAvoir &&
       existingPaidCents >= existingNetTotalCents;
     const statut = factureEntierementReglee && statutDemande !== 'annulee'
       ? 'payee'
