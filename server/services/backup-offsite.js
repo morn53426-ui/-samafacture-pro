@@ -477,7 +477,7 @@ async function repliquerSauvegardeDistante(fichier, { env = process.env } = {}) 
  * viennent d'être relus et vérifiés. Il permet à un moniteur indépendant du VPS
  * de contrôler la fraîcheur sans lister tout le bucket.
  */
-async async function publierManifesteDerniereSauvegarde(config, backup) {
+async function publierManifesteDerniereSauvegarde(config, backup) {
   const manifestKey = `${config.prefix}/_monitor/latest.json`;
   const manifest = {
     schemaVersion: 1,
