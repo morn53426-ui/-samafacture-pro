@@ -204,6 +204,17 @@ describe('Intégrité des règlements de facture', () => {
     );
     assert.equal(accountingSummary.body.ventilation_tva_avoirs_disponible, false);
 
+    const salesSummary = await request(app)
+      .get(`/api/pro/reports/custom?group_by=client&client_id=${clientId}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(salesSummary.status, 200, salesSummary.text);
+    assert.equal(salesSummary.body.rows.length, 1);
+    assert.equal(Number(salesSummary.body.rows[0].avoirs_valides_ttc), 300);
+    assert.equal(
+      Number(salesSummary.body.rows[0].ventes_nettes_ttc),
+      Number(salesSummary.body.rows[0].total_facture_ttc) - 300
+    );
+
     const overpayment = await request(app)
       .post(`/api/factures/${facture.id}/paiements`)
       .set('Authorization', `Bearer ${token}`)
