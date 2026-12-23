@@ -10,7 +10,8 @@ const expected = {
     mode: "primary",
     edit: "ask",
     shell: "ask",
-    subagents: [
+    subagent: "deny",
+    children: [
       "expert-comptable-syscohada",
       "auditeur-securite",
       "developpeur-backend",
@@ -19,12 +20,12 @@ const expected = {
       "reviewer-code"
     ]
   },
-  "expert-comptable-syscohada": { mode: "subagent", edit: "deny", shell: "deny" },
-  "auditeur-securite": { mode: "subagent", edit: "deny", shell: "deny" },
-  "developpeur-backend": { mode: "subagent", edit: "ask", shell: "ask" },
-  "developpeur-frontend": { mode: "subagent", edit: "ask", shell: "ask" },
-  "qa-validateur": { mode: "subagent", edit: "deny", shell: "ask" },
-  "reviewer-code": { mode: "subagent", edit: "deny", shell: "deny" }
+  "expert-comptable-syscohada": { mode: "subagent", edit: "deny", shell: "deny", subagent: "deny" },
+  "auditeur-securite": { mode: "subagent", edit: "deny", shell: "deny", subagent: "deny" },
+  "developpeur-backend": { mode: "subagent", edit: "ask", shell: "ask", subagent: "deny" },
+  "developpeur-frontend": { mode: "subagent", edit: "ask", shell: "ask", subagent: "deny" },
+  "qa-validateur": { mode: "subagent", edit: "deny", shell: "ask", subagent: "deny" },
+  "reviewer-code": { mode: "subagent", edit: "deny", shell: "deny", subagent: "deny" }
 };
 
 function assert(condition, message) {
@@ -37,16 +38,18 @@ function frontmatter(content, file) {
   return match[1];
 }
 
-function permission(front, action, resource = "*") {
-  const blocks = [...front.matchAll(/- action:\s*(\S+)\s*\n\s*resource:\s*"?([^"\n]+)"?\s*\n\s*effect:\s*(allow|ask|deny)/g)];
-  const matching = blocks
-    .filter(match => match[1] === action && match[2].trim() === resource)
-    .map(match => match[3]);
-  return matching.at(-1) ?? null;
+function permissionBlocks(front) {
+  return [...front.matchAll(/- action:\s*(\S+)\s*\r?\n\s*resource:\s*"?([^"\r\n]+)"?\s*\r?\n\s*effect:\s*(allow|ask|deny)/g)]
+    .map(match => ({ action: match[1], resource: match[2].trim(), effect: match[3] }));
 }
 
-const configText = await readFile(configPath, "utf8");
-const config = JSON.parse(configText);
+function permission(front, action, resource = "*") {
+  const matching = permissionBlocks(front)
+    .filter(rule => rule.action === action && rule.resource === resource);
+  return matching.at(-1)?.effect ?? null;
+}
+
+const config = JSON.parse(await readFile(configPath, "utf8"));
 assert(config.default_agent === "sunupilot-orchestrator", "default_agent must be sunupilot-orchestrator");
 
 const diskFiles = (await readdir(agentsDir)).filter(name => name.endsWith(".md"));
@@ -63,28 +66,35 @@ for (const [id, rules] of Object.entries(expected)) {
   const content = await readFile(file, "utf8");
   const front = frontmatter(content, file);
 
-  assert(new RegExp(`^description:\\s*.+$`, "m").test(front), `Missing description: ${id}`);
+  assert(/^description:\s*.+$/m.test(front), `Missing description: ${id}`);
   assert(new RegExp(`^mode:\\s*${rules.mode}$`, "m").test(front), `Incorrect mode: ${id}`);
 
-  for (const action of ["edit", "shell"]) {
-    assert(permission(front, action) === rules[action], `Incorrect ${action} permission for ${id}: expected ${rules[action]}, got ${permission(front, action)}`);
+  for (const action of ["edit", "shell", "subagent"]) {
+    assert(
+      permission(front, action) === rules[action],
+      `Incorrect ${action} permission for ${id}: expected ${rules[action]}, got ${permission(front, action)}`
+    );
   }
 
-  assert(!/^model:\s*\S+/m.test(front), `Agent ${id} must inherit the session model; do not pin a provider/model.`);
+  assert(
+    !/^model:\s*\S+/m.test(front),
+    `Agent ${id} must inherit the session model; do not pin a provider/model.`
+  );
 
-  if (rules.subagents) {
-    for (const child of rules.subagents) {
-      assert(
-        new RegExp(`- action: subagent\\s*\\n\\s*resource: "?\\${child}"?\\s*\\n\\s*effect: allow`).test(front),
-        `Orchestrator cannot delegate to ${child}`
-      );
+  if (rules.children) {
+    const allowedChildren = permissionBlocks(front)
+      .filter(rule => rule.action === "subagent" && rule.effect === "allow")
+      .map(rule => rule.resource);
+
+    for (const child of rules.children) {
+      assert(allowedChildren.includes(child), `Orchestrator cannot delegate to ${child}`);
     }
   }
 }
 
-const readme = await readFile(path.join(root, "AGENTS.md"), "utf8");
-assert(readme.includes("sunupilot-orchestrator"), "AGENTS.md must document the orchestrator.");
-assert(readme.includes("expert-comptable-syscohada"), "AGENTS.md must document accounting delegation.");
-assert(readme.includes("auditeur-securite"), "AGENTS.md must document security delegation.");
+const instructions = await readFile(path.join(root, "AGENTS.md"), "utf8");
+assert(instructions.includes("sunupilot-orchestrator"), "AGENTS.md must document the orchestrator.");
+assert(instructions.includes("expert-comptable-syscohada"), "AGENTS.md must document accounting delegation.");
+assert(instructions.includes("auditeur-securite"), "AGENTS.md must document security delegation.");
 
 console.log(`Validated ${expectedIds.length} OpenCode agents, default agent and permission boundaries.`);
