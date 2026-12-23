@@ -10,6 +10,9 @@ const {
   resolveConsultationAccess
 } = require('../services/public-document-tokens');
 const { accountingAmountToCents } = require('./professionnel/shared');
+const { localDateString } = require('../utils/local-date');
+const { resolveInvoiceStatus } = require('../services/invoice-status');
+const { applyDocumentSnapshot, loadInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
 
 const router = express.Router();
 
@@ -84,33 +87,37 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
       return res.status(404).json({ error: 'Document introuvable ou code de vérification invalide.' });
     }
     const [rows] = await pool.query(
-      `SELECT f.numero, f.type, f.date_emission, f.total, f.devise, f.statut, f.montant_paye, u.entreprise_nom, u.nom as user_nom
+      `SELECT f.user_id AS invoice_user_id, f.numero, f.type, f.date_emission, f.date_echeance, f.total, f.devise, f.statut, f.montant_paye, u.entreprise_nom, u.nom as user_nom, u.fuseau_horaire AS company_timezone
        FROM factures f JOIN users u ON u.id = f.user_id
        WHERE f.id = ? AND f.verification_code = ?`,
       [req.params.id, req.params.code]
     );
     const facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou code de vérification invalide.' });
-
-    const factureTotalCents = accountingAmountToCents(facture.total || 0);
+    const snapshot = await loadInvoiceDocumentSnapshot(pool, facture.invoice_user_id, req.params.id);
+    const issued = snapshot?.document || {};
+    const invoiceForStatus = { ...facture, ...issued, statut: facture.statut, montant_paye: facture.montant_paye };
+    const invoiceTotal = issued.total ?? facture.total;
+    const factureTotalCents = accountingAmountToCents(invoiceTotal || 0);
     const facturePaidCents = accountingAmountToCents(facture.montant_paye || 0);
-    const soldeRestant = facture.type === 'devis'
+    const statut = resolveInvoiceStatus(invoiceForStatus, localDateString(facture.company_timezone || 'Africa/Dakar'));
+    const soldeRestant = (issued.type || facture.type) === 'devis'
       ? null
       : (factureTotalCents === null || facturePaidCents === null
         ? null
         : Number(factureTotalCents > facturePaidCents ? factureTotalCents - facturePaidCents : 0n) / 100);
 
     res.json({
-      numero: facture.numero,
-      type: facture.type,
-      date_emission: facture.date_emission,
-      total: facture.total,
-      devise: facture.devise || 'FCFA',
-      statut: facture.statut,
+      numero: issued.numero || facture.numero,
+      type: issued.type || facture.type,
+      date_emission: issued.date_emission || facture.date_emission,
+      total: invoiceTotal,
+      devise: issued.devise || facture.devise || 'FCFA',
+      statut,
       montant_paye: facture.montant_paye,
       solde_restant: soldeRestant,
       verifie_le: new Date().toISOString(),
-      entreprise: facture.entreprise_nom || facture.user_nom
+      entreprise: snapshot?.issuer?.entreprise_nom || snapshot?.issuer?.nom || facture.entreprise_nom || facture.user_nom
     });
   } catch (err) { next(err); }
 });
@@ -169,35 +176,46 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
       `SELECT f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,
               f.objet, f.reference_externe, f.conditions_reglement, f.devise, f.statut, f.remise,
               f.frais_livraison, f.mode_paiement, f.commentaires, f.sous_total, f.total_tva,
-              f.total, f.montant_paye,
+              f.total, f.montant_paye, f.user_id AS invoice_user_id,
               c.nom as client_nom, c.email as client_email, c.telephone as client_telephone, c.adresse as client_adresse,
               u.entreprise_nom, u.nom as user_nom, u.entreprise_adresse, u.entreprise_telephone,
               u.entreprise_email, u.entreprise_logo, u.entreprise_ninea, u.entreprise_rccm,
               u.entreprise_site_web,
               u.entreprise_conditions_reglement, u.entreprise_mentions_legales,
-              u.signature_default, u.facture_template, u.facture_personnalisation
+              u.signature_default, u.facture_template, u.facture_personnalisation, u.fuseau_horaire AS company_timezone
        FROM factures f
        JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
        JOIN users u ON u.id = f.user_id
        WHERE f.id = ?`,
       [id]
     );
-    const facture = rows[0];
+    let facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou lien invalide.' });
-    try {
-      facture.facture_personnalisation = facture.facture_personnalisation
-        ? JSON.parse(facture.facture_personnalisation)
-        : null;
-    } catch (_) {
-      facture.facture_personnalisation = null;
+    const snapshot = await loadInvoiceDocumentSnapshot(pool, facture.invoice_user_id, id);
+    delete facture.invoice_user_id;
+    if (snapshot) facture = applyDocumentSnapshot(facture, snapshot).facture;
+    facture.statut = resolveInvoiceStatus(facture, localDateString(facture.company_timezone || 'Africa/Dakar'));
+    delete facture.company_timezone;
+    // Ne jamais exposer les coordonnées bancaires dans cette API publique.
+    delete facture.entreprise_banque;
+    delete facture.entreprise_rib;
+    if (typeof facture.facture_personnalisation === 'string') {
+      try { facture.facture_personnalisation = JSON.parse(facture.facture_personnalisation); }
+      catch (_) { facture.facture_personnalisation = null; }
     }
 
     // req.params.id reste un identifiant sûr pour cette deuxième requête : la première a
     // déjà confirmé que le jeton de consultation correspond à cette facture.
-    const [lignes] = await pool.query(
-      'SELECT designation, quantite, prix_unitaire, tva, total_ligne FROM facture_lignes WHERE facture_id = ?',
-      [id]
-    );
+    let lignes;
+    if (snapshot) {
+      lignes = snapshot.lines.map(line => ({ ...line }));
+    } else {
+      const [legacyLines] = await pool.query(
+        'SELECT designation, quantite, prix_unitaire, tva, total_ligne FROM facture_lignes WHERE facture_id = ?',
+        [id]
+      );
+      lignes = legacyLines;
+    }
     res.json({ facture, lignes });
   } catch (err) { next(err); }
 });

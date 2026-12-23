@@ -6,6 +6,8 @@ const { requireAuth } = require('../middleware/auth');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { localDateString } = require('../utils/local-date');
+const { resolveInvoiceStatus, invoiceStatusSql } = require('../services/invoice-status');
+const { applyDocumentSnapshot, loadInvoiceDocumentSnapshot, captureInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { sendMail, isSmtpConfigured } = require('../config/mailer');
 const { escapeHtmlEmail, sanitizeEmailHeader } = require('../utils/email-escape');
@@ -418,11 +420,13 @@ router.get('/', async (req, res, next) => {
   try {
     const { type, statut, client_id } = req.query;
     const { page, limite, offset } = getPagination(req.query);
+    const [[account]] = await pool.query('SELECT fuseau_horaire FROM users WHERE id = ? LIMIT 1', [req.tenantId]);
+    const localToday = localDateString(account?.fuseau_horaire || 'Africa/Dakar');
 
     let whereSql = ' WHERE f.user_id = ?';
     const params = [req.tenantId];
     if (type) { whereSql += ' AND f.type = ?'; params.push(type); }
-    if (statut) { whereSql += ' AND f.statut = ?'; params.push(statut); }
+    if (statut) { whereSql += ' AND ' + invoiceStatusSql('f') + ' = ?'; params.push(localToday, statut); }
     if (client_id) { whereSql += ' AND f.client_id = ?'; params.push(client_id); }
 
     const [[{ total }]] = await pool.query(
@@ -438,7 +442,7 @@ router.get('/', async (req, res, next) => {
     );
     // Le code protège les liens publics; la liste n'en a pas besoin, contrairement au détail.
     const factures = rows.map((row) => {
-      const safeRow = { ...row };
+      const safeRow = { ...row, statut: resolveInvoiceStatus(row, localToday) };
       delete safeRow.verification_code;
       delete safeRow.legacy_consultation_allowed;
       return safeRow;
@@ -477,7 +481,8 @@ router.get('/:id', async (req, res, next) => {
   try {
     const [rows] = await pool.query(
       `SELECT f.*, c.nom as client_nom, c.email as client_email, c.telephone as client_telephone,
-              c.whatsapp as client_whatsapp, c.adresse as client_adresse, u.pays_code as client_pays_code
+              c.whatsapp as client_whatsapp, c.adresse as client_adresse, u.pays_code as client_pays_code,
+              u.fuseau_horaire as company_timezone
        FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id
        WHERE f.id = ? AND f.user_id = ?`,
       [req.params.id, req.tenantId]
@@ -490,10 +495,21 @@ router.get('/:id', async (req, res, next) => {
     facture.verification_code = await ensureVerificationCode(pool, req.tenantId, facture);
     delete facture.legacy_consultation_allowed;
 
-    const [[lignes], [paiements]] = await Promise.all([
+    const [[invoiceLines], [paiements]] = await Promise.all([
       pool.query('SELECT * FROM facture_lignes WHERE facture_id = ?', [facture.id]),
       pool.query('SELECT * FROM paiements WHERE facture_id = ? AND user_id = ? ORDER BY date_paiement DESC', [facture.id, req.tenantId])
     ]);
+    let lignes = invoiceLines;
+    const snapshot = await loadInvoiceDocumentSnapshot(pool, req.tenantId, facture.id);
+    let issuer = null;
+    if (snapshot) {
+      const applied = applyDocumentSnapshot(facture, snapshot);
+      Object.assign(facture, applied.facture);
+      lignes = applied.lignes || lignes;
+      issuer = applied.issuer;
+    }
+    facture.statut = resolveInvoiceStatus(facture, localDateString(facture.company_timezone || 'Africa/Dakar'));
+    delete facture.company_timezone;
 
     const verifyUrl = `${(process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '')}/verifier.html?id=${facture.id}&code=${facture.verification_code}`;
     let qrCode = null;
@@ -503,7 +519,7 @@ router.get('/:id', async (req, res, next) => {
       console.error('Génération du QR code échouée :', qrErr.message);
     }
 
-    res.json({ facture, lignes, paiements, qr_code: qrCode, verify_url: verifyUrl });
+    res.json({ facture, lignes, paiements, qr_code: qrCode, verify_url: verifyUrl, issuer });
   } catch (err) { next(err); }
 });
 
@@ -748,6 +764,7 @@ router.post('/', async (req, res, next) => {
     const factureId = result.insertId;
 
     await insererLignesFacture(conn, factureId, computedLignes);
+    await captureInvoiceDocumentSnapshot(conn, req.tenantId, factureId);
 
     // Décompte automatique du stock : uniquement pour une vraie facture (une vente
     // effective), jamais pour un devis (simple proposition, pas encore de vente). Ne
@@ -1022,6 +1039,7 @@ router.post('/:id/transformer-en-facture', async (req, res, next) => {
       'SELECT COUNT(*) AS line_count FROM facture_lignes WHERE facture_id = ?',
       [devis.id]
     );
+    await captureInvoiceDocumentSnapshot(conn, req.tenantId, devis.id, { replace: true });
     await appliquerAjustementsStock(
       conn, req.tenantId, invoiceWarehouseId,
       lignesDevis.map((l) => ({ produit_id: l.produit_id, delta: -l.quantite }))
@@ -1136,6 +1154,7 @@ router.post('/:id/dupliquer', async (req, res, next) => {
     );
     const nouvelId = result.insertId;
     await insererLignesFacture(conn, nouvelId, lignesSource);
+    await captureInvoiceDocumentSnapshot(conn, req.tenantId, nouvelId);
     if (source.type === 'facture') {
       await appliquerAjustementsStock(conn, req.tenantId, duplicatedWarehouseId,
         lignesSource.map(ligne => ({ produit_id: ligne.produit_id, delta: -Number(ligne.quantite) })));
