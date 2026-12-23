@@ -84,6 +84,12 @@ test('la création par API utilise la devise de l’entreprise et sa date locale
     .get('/api/v1/clients')
     .set('X-SamaFacture-Key', apiKey);
   assert.equal(malformedScopes.status, 401);
+  // Restaurer la clé pour les scénarios suivants : ce fichier partage le même compte
+  // et la même clé API entre les tests.
+  await pool.query(
+    'UPDATE pro_api_keys SET scopes_json = ? WHERE token_hash = ?',
+    [JSON.stringify(['invoices:write', 'invoices:read', 'clients:read']), tokenHash]
+  );
 });
 
 
