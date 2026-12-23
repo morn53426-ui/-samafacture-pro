@@ -450,7 +450,7 @@ async function repliquerSauvegardeDistante(fichier, { env = process.env } = {}) 
         fileName: path.basename(resolvedPath),
         size,
         sha256,
-        backupCreatedAt: new Date().toISOString()
+        backupCreatedAt: stat.mtime.toISOString()
       });
       return {
         bucket: config.bucket,
@@ -477,7 +477,7 @@ async function repliquerSauvegardeDistante(fichier, { env = process.env } = {}) 
  * viennent d'être relus et vérifiés. Il permet à un moniteur indépendant du VPS
  * de contrôler la fraîcheur sans lister tout le bucket.
  */
-async function publierManifesteDerniereSauvegarde(config, backup) {
+async async function publierManifesteDerniereSauvegarde(config, backup) {
   const manifestKey = `${config.prefix}/_monitor/latest.json`;
   const manifest = {
     schemaVersion: 1,
@@ -501,7 +501,7 @@ async function publierManifesteDerniereSauvegarde(config, backup) {
       'x-amz-meta-source': 'sunupilot-backup-manifest'
     },
     payloadHash: digest,
-    body: Readable.from(body),
+    body: Readable.from([body]),
     contentLength: body.length
   });
 
@@ -533,15 +533,15 @@ async function lireManifesteDerniereSauvegarde(config) {
     throw new Error('Le manifeste de supervision distant est absent ou invalide.');
   }
 
-  const prefixArchive = `${config.prefix}/samafacture-`;
+  const prefixArchive = `${config.prefix}/`;
   const nomArchive = typeof manifest?.key === 'string' ? path.basename(manifest.key) : '';
   const dateSauvegarde = Date.parse(manifest?.backupCreatedAt);
   if (
     manifest?.schemaVersion !== 1 ||
     manifest.bucket !== config.bucket ||
     typeof manifest.key !== 'string' ||
-    !manifest.key.startsWith(prefixArchive) ||
-    !nomArchive.endsWith('.sql.gz.enc') ||
+    manifest.key !== `${prefixArchive}${nomArchive}` ||
+    !/^samafacture-[A-Za-z0-9._-]+\\.sql\\.gz\\.enc$/.test(nomArchive) ||
     manifest.fileName !== nomArchive ||
     !Number.isSafeInteger(manifest.size) ||
     manifest.size <= 0 ||
