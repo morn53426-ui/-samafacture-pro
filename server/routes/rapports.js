@@ -192,7 +192,8 @@ router.get('/export-excel', async (req, res, next) => {
  *         description: >-
  *           Les paiements enregistrés et la TVA inscrite sur les factures sont agrégés par date d’émission.
  *           La TVA inclut tous les statuts de facture ; cet endpoint ne déduit pas de remboursements
- *           ni d’avoirs. Le champ benefice est un écart paiements moins dépenses, pas un résultat
+ *           ni la TVA des avoirs faute de ventilation HT/TVA ; les avoirs TTC validés sont exposés
+ *           séparément. Le champ benefice est un écart paiements moins dépenses, pas un résultat
  *           comptable certifié.
  */
 router.get('/comptabilite', async (req, res, next) => {
