@@ -1,4 +1,4 @@
-// v21 : synthèse TTC des avoirs et du solde client ajoutée aux PDF et impressions.
+// v22 : correction des styles inline de la vérification publique et synthèse des avoirs. synthèse TTC des avoirs et du solde client ajoutée aux PDF et impressions.
 // v20 : statuts d'avoirs cohérents sur les PDF/factures, portail client, relevés et rapports.
 // v19 : soldes factures corrigés par les avoirs validés (créances, vérification publique et portail).
 // v17 : centre de sécurité (alertes et investigations) dans l'espace professionnel.
@@ -9,7 +9,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v21';
+const CACHE_NAME = 'sunupilot-shell-v22';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
