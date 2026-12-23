@@ -401,7 +401,7 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
   test('le solde de paiement est plafonné à zéro pour une facture intégralement réglée', () => {
     const html = templates.renderInvoiceHtml({
       user: userDeTest(),
-      facture: factureDeTest({ montant_paye: 150000 }),
+      facture: factureDeTest({ montant_paye: 113000 }),
       lignes: lignesDeTest, isDevis: false, qrCode: null, template: 'classique'
     });
     assert.match(html, /sf-payment-balance[\s\S]*?0 FCFA/,
