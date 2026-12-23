@@ -11,7 +11,14 @@
   function statutReglementBadge(facture) {
     if (facture.etat_reglement === 'soldee_par_avoir') return '<span class="badge badge-payee">Soldée par avoir</span>';
     if (facture.etat_reglement === 'credit_client') return '<span class="badge badge-attente">Crédit client</span>';
+    if (facture.etat_reglement === 'soldee' && Number(facture.montant_avoirs_valides || 0) > 0) {
+      return '<span class="badge badge-payee">Soldée avec avoir</span>';
+    }
     if (facture.etat_reglement === 'soldee' && facture.statut !== 'payee') return '<span class="badge badge-payee">Soldée</span>';
+    if (facture.etat_reglement === 'partiellement_reglee') {
+      if (facture.statut === 'en_retard' && Number(facture.solde_restant || 0) > 0) return statutBadge('en_retard');
+      return '<span class="badge badge-attente">Paiement partiel</span>';
+    }
     return statutBadge(facture.statut);
   }
 
