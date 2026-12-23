@@ -187,7 +187,15 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       validProducts = new Set(products.map(p => Number(p.id)));
     }
     const lines = inputLines.map(l => ({ ...l, produit_id: validProducts.has(Number(l.produit_id)) ? Number(l.produit_id) : null }));
-    const totals = computeTotals(lines, req.body.remise, req.body.frais_livraison);
+    // Une remise ou des frais invalides sont une erreur de saisie (400), pas une panne :
+    // computeTotals lève une Error générique que next(err) transformait en 500, alors que
+    // la route interne /factures renvoie bien 400 pour les mêmes entrées.
+    let totals;
+    try {
+      totals = computeTotals(lines, req.body.remise, req.body.frais_livraison);
+    } catch (validationError) {
+      return res.status(400).json({ error: validationError.message || 'Les montants de la facture sont invalides.' });
+    }
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const quota = await reserveMonthlyInvoiceQuota(conn, uid);
@@ -223,7 +231,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     const numero = genererNumeroFactureApi(dateEmission.slice(0, 4));
     const [result] = await conn.query(
       'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key, idempotency_request_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, Number(req.body.frais_livraison) || 0, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
+      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await ajusterStockFacture(conn, result.insertId, uid, -1);

@@ -16,9 +16,10 @@
 <link rel="apple-touch-icon" href="images/icon-192.png" />
 </head>
 <body>
+<a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a>
 <div class="app-shell">
   <div id="sidebar-root"></div>
-  <main class="main-content workspace-page page-nouvelle-facture">
+  <main class="main-content workspace-page page-nouvelle-facture" id="main-content" tabindex="-1">
     <div class="page-header invoice-builder-header">
       <div>
         <div class="workspace-page-kicker">CRÉATION DE DOCUMENT</div>
@@ -91,8 +92,8 @@
         <button type="button" class="btn btn-outline btn-sm u-mt-10" data-sf-click="addLigne">+ Ajouter une ligne</button>
 
         <div class="grid u-grid-auto-220 u-gap-14 u-mt-20">
-          <div class="field"><label for="remise">Remise (montant)</label><input type="number" id="remise" value="0" step="0.01" /></div>
-          <div class="field"><label for="frais_livraison">Frais de livraison</label><input type="number" id="frais_livraison" value="0" step="0.01" /></div>
+          <div class="field"><label for="remise">Remise (montant)</label><input type="number" id="remise" value="0" min="0" step="0.01" /></div>
+          <div class="field"><label for="frais_livraison">Frais de livraison</label><input type="number" id="frais_livraison" value="0" min="0" step="0.01" /></div>
         </div>
         <div class="field"><label for="commentaires">Commentaires</label><textarea id="commentaires" placeholder="Merci pour votre confiance."></textarea></div>
       </div>

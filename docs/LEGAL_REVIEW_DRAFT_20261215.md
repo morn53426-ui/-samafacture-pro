@@ -27,7 +27,7 @@ Les champs `[À FOURNIR]` dépendent de l'exploitant. Ils ne sont volontairement
 - `[À FOURNIR]` Contact confidentialité (e-mail) et nom d'un éventuel délégué / point focal.
 - `[À FOURNIR]` Pays d'hébergement et liste des sous-traitants réellement utilisés. Candidats vus dans le code : Wave, PayDunya, serveur SMTP, Google OAuth (facultatif), Sentry (facultatif), CDN de polices.
 - `[À FOURNIR]` Durées de conservation par catégorie (voir §3).
-- `[À FOURNIR]` Droit applicable et juridiction compétente.
+- `[CONFIRMÉ 2026-12-21]` Droit applicable et juridiction : droit sénégalais, juridiction de Dakar (choix de l'exploitant ; à confirmer par le juriste lors de la rédaction finale).
 - `[À FOURNIR]` Délai de réponse aux demandes de droits d'accès, rectification, export, clôture.
 
 ## 3. Durées de conservation à arbitrer (aucune valeur proposée comme définitive)

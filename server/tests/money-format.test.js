@@ -28,3 +28,9 @@ test('une devise absente retombe sur FCFA et les valeurs invalides valent 0', ()
 test('le résultat ne contient pas d’espace insécable', () => {
   assert.ok(!/[\u202F\u00A0]/.test(formatAmountWithCurrency(1234567, 'FCFA')));
 });
+
+test('arrondi centimal correct : 10.075 → 10.08 (bug précédemment 10.07)', () => {
+  assert.equal(roundMoney(10.075), 10.08);
+  assert.equal(roundMoney(0.1 + 0.2), 0.30);
+  assert.equal(roundMoney(1999.9999999999998), 2000);
+});
