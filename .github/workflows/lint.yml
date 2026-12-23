@@ -26,6 +26,8 @@ on:
       - 'public/js/pages/register.js'
       - 'public/js/pages/verifier-email.js'
       - 'public/js/billing-ui.js'
+      - 'public/js/facture-templates.js'
+      - 'server/tests/templates.test.js'
       - 'public/js/pages/factures.js'
       - 'public/js/pages/paiements-professionnels.js'
       - 'public/js/pages/portail-client.js'
@@ -174,6 +176,8 @@ jobs:
           public/js/pages/register.js
           public/js/pages/verifier-email.js
           public/js/billing-ui.js
+          public/js/facture-templates.js
+          server/tests/templates.test.js
           public/js/pages/factures.js
           public/js/pages/paiements-professionnels.js
           public/js/pages/portail-client.js
