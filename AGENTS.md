@@ -74,3 +74,38 @@ Toute anomalie doit être reproduite par un test ou une preuve vérifiable avant
 5. Exécuter les tests ciblés, puis les vérifications adaptées.
 6. Résumer les preuves, risques, rollback et checks CI sans prétendre qu'ils sont passés s'ils ne l'ont pas été.
 7. Demander l'autorisation avant push sensible, approbation ou fusion de PR.
+
+## Skills d'ingénierie complémentaires — Addy Osmani
+
+Le dépôt officiel `addyosmani/agent-skills` est conservé en sous-module dans `agent/`. Pour rendre ses skills détectables par OpenCode, exécuter `git submodule update --init --recursive agent`, puis `node scripts/install-agent-skills.mjs`. Les skills sont installés dans le chemin existant `.agents/skills/`. Voir `docs/AGENT_SKILLS_OPENCODE.md`.
+
+Avant une tâche, charger uniquement les skills correspondant réellement à cette tâche avec l'outil `skill` d'OpenCode. Si cet outil n'est pas disponible, lire directement le fichier `SKILL.md` correspondant. Ne pas charger tous les skills systématiquement et ne pas sauter les étapes obligatoires d'un skill pertinent.
+
+| Type de travail | Skills Addy Osmani à consulter |
+|---|---|
+| Nouvelle fonctionnalité / changement métier | `spec-driven-development`, puis `incremental-implementation` et `test-driven-development` |
+| Planification / découpage | `planning-and-task-breakdown` |
+| Bug / comportement inattendu | `debugging-and-error-recovery` |
+| Revue de code | `code-review-and-quality` |
+| Simplification / refactorisation | `code-simplification` |
+| API et contrats d'interface | `api-and-interface-design` |
+| UI / frontend | `frontend-ui-engineering` |
+| Accessibilité | `accessibility-engineering` |
+| Tests navigateur / DevTools | `browser-testing-with-devtools` |
+| Performance | `performance-optimization` |
+| Sécurité / durcissement | `security-and-hardening` |
+| CI/CD et automatisation | `ci-cd-and-automation` |
+| Documentation / ADR | `documentation-and-adrs` |
+| Git / branches / versioning | `git-workflow-and-versioning` |
+| Observabilité | `observability-and-instrumentation` |
+| Migration / dépréciation | `deprecation-and-migration` |
+| Préparation d'une livraison | `shipping-and-launch` |
+| Recherche fondée sur les sources | `source-driven-development` |
+| Gestion du contexte agent | `context-engineering` |
+| Contraintes / quality gates | `constraint-driven-development` |
+| Vérification critique / réduction des suppositions | `doubt-driven-development` |
+| Affinage d'une idée | `idea-refine` |
+| Clarification des exigences | `interview-me` |
+| Découverte et choix des skills | `using-agent-skills` |
+
+Les skills SUNUPILOT déjà présents dans `.agents/skills/` ne doivent jamais être remplacés par les skills amont. En cas de chevauchement, appliquer les règles spécifiques SUNUPILOT et combiner les conseils complémentaires sans modifier les calculs comptables, les règles SYSCOHADA/OHADA, les paiements, les contrats API ou les autorisations hors demande explicite et tests dédiés.
