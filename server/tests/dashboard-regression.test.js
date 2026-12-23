@@ -28,7 +28,7 @@ describe('Dashboard — régression et scalabilité', () => {
   });
 
   test('les KPI factures émises et nouveaux clients sont calculés sur le compte courant', () => {
-    assert.match(source, /SUM\(CASE WHEN statut <> 'annulee' THEN 1 ELSE 0 END\) AS factures_emises/);
+    assert.match(source, /SUM\(CASE WHEN f\.statut <> 'annulee' THEN 1 ELSE 0 END\) AS factures_emises/);
     assert.match(source, /SELECT COUNT\(\*\) FROM clients c WHERE c\.user_id = \? AND c\.created_at >= DATE_SUB\(\?, INTERVAL 30 DAY\)/);
     assert.match(source, /factures_emises: Number\(summary\?\.factures_emises \|\| 0\)/);
     assert.match(source, /nouveaux_clients: Number\(summary\?\.nouveaux_clients \|\| 0\)/);
