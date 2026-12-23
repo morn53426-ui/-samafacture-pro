@@ -1,15 +1,16 @@
 {
   "name": "samafacture-pro-mobile",
   "version": "1.0.0",
-  "description": "Enveloppe native iOS/Android (Capacitor) pour Sunupilot — charge le site web existant, ne réécrit rien.",
+  "description": "Application native iOS/Android Sunupilot avec ressources web embarquées et API HTTPS distante.",
   "private": true,
   "scripts": {
-    "sync": "npm run preflight && npx cap sync",
+    "build:web": "node scripts/prepare-web-assets.js",
+    "preflight": "node scripts/check-capacitor-config.js",
+    "sync": "npm run build:web && npm run preflight && npx cap sync",
     "open:ios": "npx cap open ios",
     "open:android": "npx cap open android",
-    "preflight": "node scripts/check-capacitor-config.js",
-    "add:ios": "npm run preflight && npx cap add ios",
-    "add:android": "npm run preflight && npx cap add android"
+    "add:ios": "npm run build:web && npm run preflight && npx cap add ios",
+    "add:android": "npm run build:web && npm run preflight && npx cap add android"
   },
   "dependencies": {
     "@capacitor/core": "^6.1.0"

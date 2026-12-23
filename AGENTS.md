@@ -10,6 +10,12 @@ Ces instructions s'appliquent à tout agent qui modifie ce dépôt. Les skills r
 - Une modification d'interface ne doit pas changer les calculs de facturation, les soldes, les règles comptables OHADA, les contrats API ou les contrôles de sécurité sans demande explicite et tests dédiés.
 
 ## Skills à appliquer selon le travail
+7. **Audit visuel anti-interface générique / AI-looking UI** : lire `.agents/skills/unslop/SKILL.md` en plus des skills UI pertinents ci-dessus. Ce skill s'applique à la présentation des écrans (espacements, palette, icônes, microcopy, typographie, composition, détails et motion), pas aux calculs, règles comptables, contrats API, autorisations ni décisions métier.
+   - Conserver l'identité réelle de SUNUPILOT, ses fonctionnalités, ses contenus et l'ordre de ses sections ; ne pas inventer de données, témoignages, fonctionnalités ou promesses.
+   - Avant une refonte UI, dresser l'audit des signes de « slop » et proposer les cinq lignes de direction (produit, caractère, univers, moments, signature). Attendre l'accord utilisateur avant l'édition, sauf demande explicite de réalisation immédiate.
+   - Si l'écran est déjà satisfaisant, limiter les changements aux défauts constatés ; ne pas redesign-er pour le principe.
+   - Appliquer les passes du skill dans leur ordre, contrôler le rendu réel et comparer les corrections à l'audit. Ne pas prétendre qu'une vérification visuelle ou sur appareil a été faite sans l'avoir exécutée.
+   - Toute image générée payante ou tout service externe payant exige une approbation préalable. Respecter l'attribution CC BY 4.0 de Damir Sokolovsky si le skill est copié ou adapté.
 
 1. **Construction ou revue d'une interface / interaction** : lire `.agents/skills/emil-design-eng/SKILL.md`. Pour toute revue de code UI, utiliser le tableau `Before | After | Why` exigé par ce skill.
 2. **Écran affichant des données variables** (clients, entreprises, factures, tableaux, listes, compteurs, badges) : lire `.agents/skills/break-ui/SKILL.md` et `CATALOG.md`. Les cas limites doivent être plausibles ou basés sur les limites des schémas/API. Couvrir aussi les états vide, un élément et les grandes collections lorsque pertinent. Injecter les fixtures à la frontière des données, jamais en bricolant le DOM ou le CSS. Les sélecteurs de démonstration restent réservés au développement.
