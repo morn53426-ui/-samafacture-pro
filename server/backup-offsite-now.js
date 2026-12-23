@@ -2,6 +2,7 @@
 // télécharge une archive distante après vérification SHA-256 avant restauration.
 // Usage :
 //   node backup-offsite-now.js upload [chemin/archive.sql.gz.enc]
+//   node backup-offsite-now.js check
 //   node backup-offsite-now.js download <clé/objet> <dossier-cible>
 require('dotenv').config();
 const fs = require('fs');
@@ -64,6 +65,18 @@ async function trouverDerniereArchive() {
     }
   } catch (err) {
     console.error('Opération hors site échouée :', err.message);
+    const healthcheckUrl = String(process.env.BACKUP_OFFSITE_HEALTHCHECK_URL || '').trim();
+    if (healthcheckUrl) {
+      try {
+        const target = new URL(healthcheckUrl);
+        if (target.protocol !== 'https:') throw new Error('URL de supervision HTTPS obligatoire.');
+        target.pathname = `${target.pathname.replace(/\\/+$/, '')}/fail`;
+        const response = await fetch(target, { signal: AbortSignal.timeout(10000) });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      } catch (notifyError) {
+        console.error('Échec du signalement au service de supervision :', notifyError.message);
+      }
+    }
     process.exitCode = 1;
   }
 })();
