@@ -489,7 +489,7 @@ async async function publierManifesteDerniereSauvegarde(config, backup) {
     backupCreatedAt: backup.backupCreatedAt,
     verifiedAt: new Date().toISOString()
   };
-  const body = Buffer.from(JSON.stringify(manifest) + '\\n', 'utf8');
+  const body = Buffer.from(JSON.stringify(manifest), 'utf8');
   const digest = sha256Hex(body);
   await requeteS3Simple(config, {
     method: 'PUT',
