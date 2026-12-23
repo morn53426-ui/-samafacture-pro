@@ -79,7 +79,7 @@
         Icon('message-circle') + '</button>'
       );
 
-      if (f.statut === 'en_attente' || f.statut === 'en_retard') {
+      if (restant > 0 && (f.statut === 'en_attente' || f.statut === 'en_retard')) {
         actions.push(
           '<button type="button" class="billing-icon-action" aria-label="Relancer la facture ' + numero +
           '" title="Envoyer une relance""' + sfClick('openSendModal', id, f.client_email || '', 'relancer') + '>' +
