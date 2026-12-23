@@ -1,3 +1,4 @@
+// v20 : statuts d'avoirs cohérents sur les PDF/factures, portail client, relevés et rapports.
 // v19 : soldes factures corrigés par les avoirs validés (créances, vérification publique et portail).
 // v17 : centre de sécurité (alertes et investigations) dans l'espace professionnel.
 // v16 : styles propres aux pages externalisés (CSP style-src, P0-4 phase 1).
@@ -7,7 +8,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v19';
+const CACHE_NAME = 'sunupilot-shell-v20';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
