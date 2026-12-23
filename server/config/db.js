@@ -67,7 +67,7 @@ async function initDatabase() {
   }
 }
 
-async function initializeDatabaseOnce() {
+async function initializeDatabaseOnce({ connectionPool = pool, schemaPath = SCHEMA_PATH } = {}) {
   const dbName = process.env.DB_NAME || 'samafacture';
 
   // Connexion sans base sélectionnée, pour pouvoir la créer si besoin.
@@ -91,7 +91,7 @@ async function initializeDatabaseOnce() {
     await rootConn.end();
   }
 
-  const schema = fs.readFileSync(SCHEMA_PATH, 'utf8');
+  const schema = fs.readFileSync(schemaPath, 'utf8');
   const cleaned = schema
     .split(/\r?\n/)
     .filter(line => !line.trim().startsWith('--'))
@@ -101,7 +101,7 @@ async function initializeDatabaseOnce() {
     .map(s => s.trim())
     .filter(s => s.length > 0);
 
-  const conn = await pool.getConnection();
+  const conn = await connectionPool.getConnection();
   let lockAcquired = false;
   try {
     // GET_LOCK est la synchronisation inter-processus. L'appel en mémoire ci-dessus
@@ -157,7 +157,18 @@ async function initializeDatabaseOnce() {
         console.error('Impossible de libérer le verrou du schéma :', releaseErr.message);
       }
     }
-    conn.release();
+    // schema.sql désactive FOREIGN_KEY_CHECKS le temps de créer les tables : si une
+    // instruction échoue avant la réactivation finale, la connexion ne doit jamais
+    // retourner dans le pool avec les contrôles FK désactivés.
+    let connectionSafe = true;
+    try {
+      await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+    } catch (restoreErr) {
+      connectionSafe = false;
+      console.error('Impossible de restaurer FOREIGN_KEY_CHECKS ; connexion MySQL détruite :', restoreErr.message);
+    }
+    if (connectionSafe) conn.release();
+    else if (typeof conn.destroy === 'function') conn.destroy();
   }
 }
 
@@ -708,4 +719,4 @@ async function runMigrations(conn) {
 
 }
 
-module.exports = { pool, initDatabase };
+module.exports = { pool, initDatabase, initializeDatabaseOnce };

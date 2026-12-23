@@ -12,9 +12,15 @@ test('originesAutorisees : ALLOWED_ORIGINS prioritaire, repli sur APP_URL', () =
   assert.deepEqual(originesAutorisees({}), []);
 });
 
-test('hoteAttendu : X-Forwarded-Host prioritaire, première valeur, minuscules', () => {
-  assert.equal(hoteAttendu({ host: 'app:3000', 'x-forwarded-host': 'App.Sunupilot.test, proxy' }), 'app.sunupilot.test');
+test('hoteAttendu : X-Forwarded-Host retenu seulement s’il désigne une origine autorisée', () => {
+  assert.equal(
+    hoteAttendu({ host: 'app:3000', 'x-forwarded-host': 'App.Sunupilot.test, proxy' }, ['https://app.sunupilot.test']),
+    'app.sunupilot.test'
+  );
   assert.equal(hoteAttendu({ host: 'App.Test' }), 'app.test');
+  assert.equal(hoteAttendu({ host: 'app.test', 'x-forwarded-host': 'evil.test' }, ['https://app.test']), 'app.test');
+  assert.equal(hoteAttendu({ host: 'app.test', 'x-forwarded-host': 'evil.test' }), 'app.test');
+  assert.equal(hoteAttendu({ host: 'app:3000', 'x-forwarded-host': 'App.Sunupilot.test' }), 'app:3000');
   assert.equal(hoteAttendu({}), '');
 });
 
@@ -28,7 +34,7 @@ test('origineCorrespond : refuse origine absente, invalide ou tierce', () => {
 test('HTTP et Socket.IO donnent le même verdict derrière un proxy qui réécrit Host', () => {
   const saved = { ...process.env };
   try {
-    delete process.env.ALLOWED_ORIGINS;
+    process.env.ALLOWED_ORIGINS = 'https://app.sunupilot.test, https://admin.sunupilot.test';
     process.env.APP_URL = 'https://admin.sunupilot.test';
     const cas = [
       ['https://app.sunupilot.test', true],
@@ -44,6 +50,39 @@ test('HTTP et Socket.IO donnent le même verdict derrière un proxy qui réécri
         `Socket ${origin}`
       );
     }
+  } finally {
+    process.env = saved;
+  }
+});
+
+test('F-01 : un X-Forwarded-Host tiers ne valide ni origine HTTP ni origine Socket.IO', () => {
+  const saved = { ...process.env };
+  try {
+    delete process.env.ALLOWED_ORIGINS;
+    process.env.APP_URL = 'https://app.sunupilot.test';
+    const headers = {
+      origin: 'https://evil.test',
+      host: 'app.sunupilot.test',
+      'x-forwarded-host': 'evil.test',
+      'x-requested-with': 'SamaFacturePro'
+    };
+    assert.equal(hoteAttendu(headers, originesAutorisees()), 'app.sunupilot.test');
+    assert.equal(origineAutoriseePourCookie({ headers }), false);
+    assert.equal(
+      origineSocketAutorisee('https://evil.test', 'app.sunupilot.test', originesAutorisees(), 'evil.test'),
+      false
+    );
+
+    const legitime = {
+      origin: 'https://app.sunupilot.test',
+      host: 'app-interne:3000',
+      'x-forwarded-host': 'app.sunupilot.test'
+    };
+    assert.equal(origineAutoriseePourCookie({ headers: legitime }), true);
+    assert.equal(
+      origineSocketAutorisee('https://app.sunupilot.test', 'app-interne:3000', originesAutorisees(), 'app.sunupilot.test'),
+      true
+    );
   } finally {
     process.env = saved;
   }

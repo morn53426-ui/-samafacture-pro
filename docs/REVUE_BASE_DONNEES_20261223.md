@@ -90,3 +90,7 @@
 ## Limites
 
 Lecture statique uniquement : aucun `EXPLAIN`, aucun test de concurrence, aucune vérification de collation ou d'index réel n'a été exécuté dans cette revue. Toute correction devra être précédée d'une reproduction sur base de test locale (branche dédiée + PR + test de non-régression).
+
+## Suivi des correctifs ? 23 d?cembre 2026
+
+- **DB-01 corrig? :** le bloc `finally` d'`initializeDatabaseOnce()` (`server/config/db.js`) ex?cute toujours `SET FOREIGN_KEY_CHECKS = 1` avant de rendre la connexion au pool ; si cette restauration ?choue, la connexion est d?truite (`destroy()`) et jamais lib?r?e. La fonction accepte d?sormais un pool et un chemin de sch?ma injectables pour les tests. Tests NR : `server/tests/db-foreign-key-guard.test.js` (3/3 r?ussis : ?chec en milieu de sch?ma ? restauration puis release ; ?chec de restauration ? destroy sans release ; connexion r?elle du pool avec `@@FOREIGN_KEY_CHECKS = 1` et rejet d'une insertion orpheline). Tests adjacents `db-concurrency.test.js` + `security-alerts.test.js` : 6/6 r?ussis ; ESLint cibl? 0 erreur ; `git diff --check` propre.
