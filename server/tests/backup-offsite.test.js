@@ -15,7 +15,8 @@ const {
   signerRequeteS3,
   repliquerSauvegardeDistante,
   verifierObjetDistant,
-  telechargerSauvegardeDistante
+  telechargerSauvegardeDistante,
+  verifierDerniereSauvegardeDistante
 } = require('../services/backup-offsite');
 const { effectuerSauvegarde } = require('../config/backup');
 
@@ -190,6 +191,42 @@ describe('Sauvegarde hors site S3 compatible', () => {
     assert.deepEqual(await fs.promises.readFile(telecharge.path), contenu);
     const restes = (await fs.promises.readdir(cible)).filter((nom) => nom.includes('.part-'));
     assert.deepEqual(restes, [], 'aucun fichier partiel ne doit rester après un téléchargement réussi');
+  });
+
+  test('publie un manifeste de dernière sauvegarde et vérifie SHA-256, taille et fraîcheur depuis un moniteur externe', async () => {
+    const archive = path.join(tempRoot, 'samafacture-2026-12-23T02-00-00-monitor.sql.gz.enc');
+    const contenu = crypto.randomBytes(1024);
+    await fs.promises.writeFile(archive, contenu, { mode: 0o600 });
+
+    const resultat = await repliquerSauvegardeDistante(archive, { env: envTest() });
+    assert.equal(resultat.verified, true);
+    assert.equal(resultat.manifestVerified, true);
+    assert.equal(resultat.manifestKey, 'samafacture/test/_monitor/latest.json');
+
+    const storedManifest = objects.get('/test-bucket/' + resultat.manifestKey);
+    assert.ok(storedManifest, 'le pointeur distant doit être publié après la vérification de l’archive');
+    const manifest = JSON.parse(storedManifest.body.toString('utf8'));
+    assert.equal(manifest.key, resultat.key);
+    assert.equal(manifest.sha256, resultat.sha256);
+    assert.equal(manifest.size, resultat.size);
+    assert.equal(manifest.bucket, 'test-bucket');
+
+    const controle = await verifierDerniereSauvegardeDistante({
+      env: envTest(),
+      maxAgeHours: 1
+    });
+    assert.equal(controle.verified, true);
+    assert.equal(controle.sha256, resultat.sha256);
+    assert.equal(controle.size, resultat.size);
+
+    await assert.rejects(
+      verifierDerniereSauvegardeDistante({
+        env: envTest(),
+        maxAgeHours: 1,
+        now: new Date(Date.now() + 2 * 60 * 60 * 1000)
+      }),
+      /dernière sauvegarde hors site date de/
+    );
   });
 
   test('détecte une corruption distante à la vérification et refuse le téléchargement sans laisser de fichier partiel', async () => {
