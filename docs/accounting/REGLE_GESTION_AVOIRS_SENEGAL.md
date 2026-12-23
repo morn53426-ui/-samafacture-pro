@@ -15,6 +15,13 @@ Le CGI sénégalais impose notamment les règles suivantes :
 
 Ces textes impliquent qu'un simple montant global, sans détail fiscal et sans référence/document complet, ne suffit pas à produire automatiquement une note d'avoir fiscale complète ni une écriture d'avoir TVA fiable.
 
+**Textes consultés :**
+- OHADA — Acte uniforme relatif au droit comptable et à l'information financière (AUDCIF) : https://www.ohada.org/acte-uniforme-relatif-au-droit-comptable-et-a-linformation-financiere-audcif/
+- Copie institutionnelle du texte AUDCIF (Ministère de la Justice du Sénégal) : https://justice.sec.gouv.sn/wp-content/uploads/textes-reglements/OHADA/Acte-uniforme-relatif-droit-comptable-information-financiere-JAN-2017-JO.pdf
+- CGI du Sénégal — article 365 : https://www.lexenegal.sn/code/code-general-impots/cgi-article-365
+- CGI du Sénégal — article 447 : https://www.lexenegal.sn/code/code-general-impots/cgi-article-447
+
+
 ## 2. Règle de gestion mise en œuvre
 
 Dans le modèle existant, `factures.total` représente le TTC de la facture. Le champ historique `pro_avoirs.montant` est désormais traité par l'API et l'interface comme le **montant TTC** de l'avoir, dans la devise de la facture source. Cette convention est cohérente avec le contrôle historique du montant contre le total TTC de la facture ; les avoirs historiques doivent néanmoins être rapprochés de leurs pièces justificatives avant production fiscale.
