@@ -541,7 +541,7 @@ async function lireManifesteDerniereSauvegarde(config) {
     manifest.bucket !== config.bucket ||
     typeof manifest.key !== 'string' ||
     manifest.key !== `${prefixArchive}${nomArchive}` ||
-    !/^samafacture-[A-Za-z0-9._-]+\\.sql\\.gz\\.enc$/.test(nomArchive) ||
+    !/^samafacture-[A-Za-z0-9._-]+\.sql\.gz\.enc$/.test(nomArchive) ||
     manifest.fileName !== nomArchive ||
     !Number.isSafeInteger(manifest.size) ||
     manifest.size <= 0 ||
