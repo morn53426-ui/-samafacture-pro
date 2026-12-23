@@ -6,6 +6,7 @@ const { appendAuditEvent } = require('../utils/audit-ledger');
 const { computeTotals, insererLignesFacture, ajusterStockFacture } = require('./factures');
 const { reserveMonthlyInvoiceQuota } = require('../utils/invoice-quota');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
+const { addInvoiceBalances } = require('../utils/invoice-balance');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 const { generateVerificationCode } = require('../services/public-document-tokens');
@@ -80,7 +81,8 @@ router.get('/invoices', requireScope('invoices:read'), async (req, res, next) =>
       'SELECT f.id, f.numero, f.type, f.date_emission, f.date_echeance, f.statut, f.total, f.montant_paye, f.devise, c.nom AS client_nom FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id WHERE f.user_id = ? ORDER BY f.date_emission DESC, f.id DESC LIMIT ?',
       [req.apiUserId, limit]
     );
-    res.json({ data: rows });
+    const data = await addInvoiceBalances(pool, req.apiUserId, rows);
+    res.json({ data });
   } catch (err) { next(err); }
 });
 
