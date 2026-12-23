@@ -39,7 +39,7 @@ Les tests `restore-backup-safety.test.js` peuvent ignorer certaines assertions s
 - [ ] Restaurer l'archive dans une **base de test temporaire distincte**, jamais par-dessus staging ou production.
 - [ ] Vérifier les tables, les comptes de test, les factures et les montants restaurés.
 - [ ] Simuler un échec S3 et vérifier que l'archive locale reste disponible et que la journée n'est pas marquée sauvegardée à tort.
-- [ ] Consigner le résultat, la durée, l'emplacement de l'archive et mesurer RPO/RTO.
+- [ ] Consigner le résultat, la durée, l'emplacement de l'archive et mesurer RPO/RTO. Utiliser `docs/backup/RESTORE_DRILL_REPORT_TEMPLATE.md` et archiver une preuve expurgée.
 - [ ] Vérifier que `RESTORE_ALLOW_NON_EMPTY=true` est bien refusé avec `NODE_ENV=production`.
 
 ### 3.3 Limite de l'environnement local de cette branche
