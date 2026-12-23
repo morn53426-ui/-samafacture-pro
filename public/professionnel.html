@@ -57,7 +57,7 @@
     <section class="pro-module-launcher" data-professional-overview-only aria-labelledby="pro-module-launcher-title">
       <div class="pro-module-launcher-heading">
         <div><h2 id="pro-module-launcher-title">Modules opérationnels</h2><p>Retrouvez les outils métier sans parcourir une longue page.</p></div>
-        <span class="pro-status">9 modules</span>
+        <span class="pro-status">10 modules</span>
       </div>
       <div class="pro-module-launcher-grid">
         <a data-professional-view-link="pro-sales" href="professionnel.html?view=pro-sales"><i class="ic pro-module-launcher-icon" data-icon="clipboard-list" aria-hidden="true"></i><span>Ventes et documents commerciaux</span><small>Commandes, livraisons et avoirs</small></a>
@@ -69,6 +69,7 @@
         <a data-professional-view-link="pro-automation" href="professionnel.html?view=pro-automation"><i class="ic pro-module-launcher-icon" data-icon="repeat" aria-hidden="true"></i><span>Automatisations</span><small>Relances et facturation récurrente</small></a>
         <a data-professional-view-link="pro-integrations" href="professionnel.html?view=pro-integrations"><i class="ic pro-module-launcher-icon" data-icon="workflow" aria-hidden="true"></i><span>API et intégrations</span><small>Clés API et webhooks</small></a>
         <a data-professional-view-link="pro-audit" href="professionnel.html?view=pro-audit"><i class="ic pro-module-launcher-icon" data-icon="shield-check" aria-hidden="true"></i><span>Journal d’audit</span><small>Traçabilité des activités sensibles</small></a>
+        <a data-professional-view-link="pro-security-center" href="professionnel.html?view=pro-security-center"><i class="ic pro-module-launcher-icon" data-icon="alert-triangle" aria-hidden="true"></i><span>Centre de sécurité</span><small>Alertes et investigations</small></a>
       </div>
     </section>
 
@@ -167,6 +168,10 @@
               <label><input type="checkbox" value="integrations.read" /> Voir les intégrations</label>
               <label><input type="checkbox" value="integrations.manage" /> Gérer les intégrations</label>
               <label><input type="checkbox" value="audit.read" /> Lire le journal d’audit</label>
+              <label><input type="checkbox" value="security.alerts.read" /> Consulter les alertes de sécurité</label>
+              <label><input type="checkbox" value="security.alerts.manage" /> Prendre en charge les alertes</label>
+              <label><input type="checkbox" value="security.investigations.read" /> Consulter les investigations</label>
+              <label><input type="checkbox" value="security.investigations.manage" /> Gérer les investigations</label>
             </div>
             <button class="btn btn-outline" type="submit">Enregistrer le rôle</button>
           </form>
@@ -337,6 +342,54 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <section class="card pro-module" id="pro-security-center" data-professional-panel="pro-security-center" hidden>
+        <h2>Centre de sécurité</h2>
+        <p class="pro-muted">Alertes persistantes, prise en charge et dossiers d’investigation.</p>
+        <div class="pro-inline-fields" aria-live="polite">
+          <div class="pro-note"><strong id="security-open-count">0</strong><br />Alertes actives</div>
+          <div class="pro-note"><strong id="security-critical-count">0</strong><br />Critiques actives</div>
+          <div class="pro-note"><strong id="security-investigation-count">0</strong><br />Investigations ouvertes</div>
+        </div>
+        <div class="pro-subsection">
+          <h3>Alertes de sécurité</h3>
+          <p class="pro-muted">Déduplication par empreinte, occurrences et historique de prise en charge.</p>
+          <div class="pro-inline-fields">
+            <div class="field"><label for="security-alert-status">Statut</label>
+              <select id="security-alert-status">
+                <option value="">Tous les statuts</option>
+                <option value="open">Ouverte</option>
+                <option value="acknowledged">Prise en compte</option>
+                <option value="investigating">En investigation</option>
+                <option value="resolved">Résolue</option>
+                <option value="false_positive">Faux positif</option>
+              </select>
+            </div>
+            <div class="field" id="security-alert-assignee-wrap"><label for="security-alert-assignee">Responsable des alertes</label><select id="security-alert-assignee"><option value="">Choisir un membre actif</option></select></div>
+            <button class="btn btn-outline" id="security-refresh" type="button">Actualiser</button>
+          </div>
+          <div id="security-alerts-list" class="pro-list" aria-live="polite"></div>
+        </div>
+        <div class="pro-subsection" id="security-investigation-create-wrap">
+          <h3>Ouvrir une investigation manuelle</h3>
+          <form id="security-investigation-form" class="pro-form">
+            <div class="field"><label for="security-investigation-title">Objet du dossier *</label><input id="security-investigation-title" maxlength="190" required placeholder="Ex. Vérification d’une activité inhabituelle" /></div>
+            <div class="field"><label for="security-investigation-description">Contexte initial</label><textarea id="security-investigation-description" rows="3" maxlength="4000"></textarea></div>
+            <div class="field"><label for="security-investigation-priority">Priorité</label>
+              <select id="security-investigation-priority">
+                <option value="low">Faible</option><option value="medium" selected>Modérée</option><option value="high">Élevée</option><option value="critical">Critique</option>
+              </select>
+            </div>
+            <div class="field"><label for="security-investigation-assignee">Responsable du dossier</label><select id="security-investigation-assignee"><option value="">Non attribué</option></select></div>
+            <button class="btn btn-primary" type="submit">Créer le dossier</button>
+          </form>
+        </div>
+        <div class="pro-subsection">
+          <h3>Dossiers d’investigation</h3>
+          <div id="security-investigations-list" class="pro-list" aria-live="polite"></div>
+        </div>
+        <p id="security-center-feedback" class="pro-muted" role="status" aria-live="polite">Aucune alerte chargée.</p>
       </section>
     </div>
   </main>

@@ -4,8 +4,8 @@ const { isEnterprisePlan } = require('../utils/plans');
 const ROLE_PERMISSIONS = {
   proprietaire: ['*'],
   administrateur: ['*'],
-  manager: ['dashboard.read', 'clients.read', 'clients.write', 'products.read', 'products.write', 'invoices.read', 'invoices.write', 'payments.read', 'payments.write', 'expenses.read', 'expenses.write', 'reports.read', 'documents.read', 'documents.write', 'sales.read', 'sales.write', 'purchasing.read', 'purchasing.write', 'inventory.read', 'inventory.write', 'accounting.read', 'accounting.write', 'cash.read', 'cash.write', 'team.read', 'crm.read', 'crm.write', 'localization.read', 'localization.write', 'audit.read'],
-  comptable: ['dashboard.read', 'clients.read', 'products.read', 'invoices.read', 'payments.read', 'payments.write', 'expenses.read', 'expenses.write', 'reports.read', 'accounting.read', 'accounting.write', 'documents.read', 'documents.write', 'audit.read'],
+  manager: ['dashboard.read', 'clients.read', 'clients.write', 'products.read', 'products.write', 'invoices.read', 'invoices.write', 'payments.read', 'payments.write', 'expenses.read', 'expenses.write', 'reports.read', 'documents.read', 'documents.write', 'sales.read', 'sales.write', 'purchasing.read', 'purchasing.write', 'inventory.read', 'inventory.write', 'accounting.read', 'accounting.write', 'cash.read', 'cash.write', 'team.read', 'crm.read', 'crm.write', 'localization.read', 'localization.write', 'audit.read', 'security.alerts.read', 'security.alerts.manage', 'security.investigations.read', 'security.investigations.manage'],
+  comptable: ['dashboard.read', 'clients.read', 'products.read', 'invoices.read', 'payments.read', 'payments.write', 'expenses.read', 'expenses.write', 'reports.read', 'accounting.read', 'accounting.write', 'documents.read', 'documents.write', 'audit.read', 'security.alerts.read', 'security.investigations.read'],
   commercial: ['dashboard.read', 'clients.read', 'clients.write', 'products.read', 'invoices.read', 'invoices.write', 'sales.read', 'sales.write', 'crm.read', 'crm.write', 'documents.read'],
   caissier: ['dashboard.read', 'clients.read', 'invoices.read', 'payments.read', 'payments.write', 'cash.read', 'cash.write'],
   employe: ['dashboard.read', 'clients.read', 'products.read', 'invoices.read', 'sales.read'],
@@ -25,7 +25,8 @@ const ALLOWED_PERMISSIONS = new Set([
   'integrations.read', 'integrations.manage', 'automations.read', 'automations.manage',
   'purchasing.read', 'purchasing.write', 'inventory.read', 'inventory.write',
   'accounting.read', 'accounting.write', 'crm.read', 'crm.write',
-  'localization.read', 'localization.write', 'audit.read', 'audit.export'
+  'localization.read', 'localization.write', 'audit.read', 'audit.export',
+  'security.alerts.read', 'security.alerts.manage', 'security.investigations.read', 'security.investigations.manage'
 ]);
 
 function sanitizePermissionList(list) {
@@ -162,6 +163,9 @@ function permissionForRequest(req) {
       return method === 'GET' ? 'purchasing.read' : 'purchasing.write';
     }
     if (path.startsWith('/warehouses') || path.startsWith('/inventory')) return method === 'GET' ? 'inventory.read' : 'inventory.write';
+    if (path === '/security/assignees' && method === 'GET') return 'security.assignees.read';
+    if (path.startsWith('/security/alerts')) return method === 'GET' ? 'security.alerts.read' : 'security.alerts.manage';
+    if (path.startsWith('/security/investigations')) return method === 'GET' ? 'security.investigations.read' : 'security.investigations.manage';
     if (path.startsWith('/audit-events/export.')) return method === 'GET' ? 'audit.export' : 'admin.only';
     if (path.startsWith('/audit-events')) return method === 'GET' ? 'audit.read' : 'admin.only';
     if (path.startsWith('/audit')) return 'audit.read';
@@ -177,6 +181,16 @@ function permissionForRequest(req) {
 
 function requirePermission(req, res, next) {
   const permission = permissionForRequest(req);
+  if (permission === 'security.assignees.read') {
+    // Liste des assignables : lisible dès qu'un droit de lecture/gestion sécurité est détenu.
+    const readableSecurityPermissions = [
+      'security.alerts.read', 'security.alerts.manage',
+      'security.investigations.read', 'security.investigations.manage'
+    ];
+    const granted = Array.isArray(req.permissions) ? req.permissions : [];
+    if (granted.includes('*') || readableSecurityPermissions.some(item => granted.includes(item))) return next();
+    return res.status(403).json({ error: 'Cette action n’est pas autorisée pour votre rôle.' });
+  }
   const writeImpliesRead = {
     'clients.read': 'clients.write',
     'products.read': 'products.write',
@@ -193,7 +207,9 @@ function requirePermission(req, res, next) {
     'inventory.read': 'inventory.write',
     'accounting.read': 'accounting.write',
     'crm.read': 'crm.write',
-    'localization.read': 'localization.write'
+    'localization.read': 'localization.write',
+    'security.alerts.read': 'security.alerts.manage',
+    'security.investigations.read': 'security.investigations.manage'
   };
   const requiredPermissions = Array.isArray(permission) ? permission : [permission];
   const grantedPermissions = Array.isArray(req.permissions)

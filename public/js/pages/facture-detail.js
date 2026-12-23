@@ -121,7 +121,7 @@
       escapeHtml,
       formatDate: (iso) => formatDate(iso, user),
       statutBadge,
-      formatMontant: (n) => formatMontant(n, user.devise, user)
+      formatMontant: (n) => formatMontant(n, facture.devise || user.devise, user)
     });
 
     const isDevis = facture.type === 'devis';

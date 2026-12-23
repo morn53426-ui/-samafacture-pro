@@ -32,7 +32,7 @@
           '<td data-label="Client"><span class="billing-client-name">' + escapeHtml(f.client_nom || 'Client non renseigné') + '</span></td>' +
           '<td data-label="Émission">' + formatDate(f.date_emission) + '</td>' +
           '<td data-label="Échéance">' + formatDate(f.date_echeance) + '</td>' +
-          '<td data-label="Montant" class="mono billing-amount">' + formatMontant(f.total) + '</td>' +
+          '<td data-label="Montant" class="mono billing-amount">' + formatMontant(f.total, f.devise) + '</td>' +
           '<td data-label="Reste dû" class="mono">—</td>' +
           '<td data-label="Statut"><span class="badge badge-attente">À synchroniser</span></td>' +
           '<td data-label="Actions" class="billing-actions-cell"><span class="billing-offline-note">Envoi dès le retour de la connexion</span></td></tr>';
@@ -89,9 +89,9 @@
         '<td data-label="Client"><span class="billing-client-name">' + client + '</span></td>' +
         '<td data-label="Émission">' + formatDate(f.date_emission) + '</td>' +
         '<td data-label="Échéance">' + formatDate(f.date_echeance) + '</td>' +
-        '<td data-label="Montant" class="mono billing-amount">' + formatMontant(f.total) + '</td>' +
+        '<td data-label="Montant" class="mono billing-amount">' + formatMontant(f.total, f.devise) + '</td>' +
         '<td data-label="Reste dû" class="mono ' + (restant > 0 ? 'billing-balance-due' : 'billing-balance-clear') + '">' +
-        formatMontant(restant) + '</td>' +
+        formatMontant(restant, f.devise) + '</td>' +
         '<td data-label="Statut">' + statutBadge(f.statut) + '</td>' +
         '<td data-label="Actions" class="billing-actions-cell" data-sf-stop="true">' +
         '<div class="billing-row-actions">' + actions.join('') + '</div></td></tr>';
