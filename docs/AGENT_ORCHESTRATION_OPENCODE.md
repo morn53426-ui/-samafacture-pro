@@ -39,6 +39,14 @@ Les analyses read-only peuvent être menées en parallèle. Ne jamais lancer deu
 - Aucun profil n'est autorisé à effectuer un paiement live, une migration destructive, un déploiement, un push ou une fusion implicite.
 - Les règles spécifiques SUNUPILOT dans `AGENTS.md` restent prioritaires.
 
+## Mémoire centrale partagée
+
+SUNUPILOT utilise un clone séparé du dépôt privé claude-shared-memory, non inclus comme sous-module. Voir [SHARED_MEMORY_OPENCODE.md](SHARED_MEMORY_OPENCODE.md) pour l'installation et les limites.
+
+Le coordinateur doit lancer node scripts/check-shared-memory.mjs --strict avant toute lecture de la mémoire. L'identité opencode-workstation est actuellement en attente d'enrôlement ; tant que le contrôle échoue, aucun fichier mémoire SUNUPILOT ne doit être ouvert. Après autorisation, seuls SECURITY.md, RULES.md, ACCESS-CONTROL.json, PROJECTS/registry.json, PROJECTS/SUNUPILOT.md et TASKS/SUNUPILOT.md sont dans le périmètre. Aucun autre projet ni recherche globale.
+
+L'accès est en lecture seule. Les sous-agents reçoivent le contexte nécessaire via l'orchestrateur ; aucune écriture dans le dépôt mémoire, aucun commit ni push. Le propriétaire doit accorder séparément tout futur droit d'écriture.
+
 ## Vérification locale
 
 Depuis la racine du projet :
