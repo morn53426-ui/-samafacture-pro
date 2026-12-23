@@ -137,7 +137,9 @@ describe('Rapports', () => {
   });
 
   test('GET /rapports/comptabilite distingue les ventes nettes des encaissements et de la TVA brute après avoir', async () => {
-    const draft = await request(app)
+    await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [userId]);
+    try {
+      const draft = await request(app)
       .post('/api/pro/credit-notes')
       .set('Authorization', `Bearer ${token}`)
       .send({ facture_id: factureId, montant: 360, motif: 'Réduction commerciale de test' });
@@ -161,6 +163,9 @@ describe('Rapports', () => {
     assert.equal(Number(report.body.tva_collectee), 360,
       'la TVA brute reste affichée tant que sa ventilation sur l’avoir est indisponible');
     assert.equal(report.body.ventilation_tva_avoirs_disponible, false);
+    } finally {
+      await pool.query("UPDATE users SET plan = 'free' WHERE id = ?", [userId]);
+    }
   });
 
   test('GET /rapports/export-excel est refusé (403) sur le plan gratuit', async () => {
