@@ -1,6 +1,6 @@
 # Registre des risques — Sunupilot
 
-**Dernière mise à jour :** 21 décembre 2026
+**Dernière mise à jour :** 23 décembre 2026
 **Périmètre :** mise en production commerciale.  
 **Règle :** un risque n'est clos que lorsque la preuve est archivée (test, capture, rapport, ticket).
 
@@ -11,7 +11,7 @@
 | P0-1 | CGU, confidentialité, sous-traitants et durées non validés | Sanction CDP/RGPD, litige, refus de paiement | _à nommer_ | _à fixer_ | Ouvert | Documents datés, revus juridiquement, publiés |
 | P0-2 | Règles de conservation et d'effacement final à valider | Risque de rétention ou suppression incompatible avec les obligations applicables | _à nommer_ | _à fixer_ | Partiellement traité — export portable et clôture de compte implémentés et testés ; la clôture conserve les données | Validation DPO/juridique des durées, pièces comptables, sauvegardes et anonymisation ; recette opérateur |
 | P0-3 | Sauvegarde locale quotidienne chiffrée présente ; copie hors site et restauration depuis le bucket non opérationnelles | Perte définitive si l'hébergement local est perdu | _à nommer_ | _à fixer_ | **Ouvert** — code de réplication et contrôle SHA-256 présents, restauration locale chiffrée vérifiée en CI ; aucun bucket réel ni restauration distante établis | Bucket indépendant, transfert planifié et supervisé, test réel de restauration distante et rapport RPO/RTO |
-| P0-4 | Surface mobile Bearer et styles inline encore présents ; le web same-origin est cookie-only | Vol de session en cas de XSS sur un client natif ; défense en profondeur CSP partielle | _à nommer_ | _à fixer_ | Partiellement traité — web HttpOnly + CSRF et `script-src` sans `unsafe-inline` ; mobile conserve le Bearer | Revue stockage mobile, recette physique iOS/Android, réduction de `style-src 'unsafe-inline'` et recette CSP staging |
+| P0-4 | Client natif conserve un jeton Bearer dans le stockage WebView ; `style-src` conserve encore `unsafe-inline` pour les styles historiques | Vol de session en cas de XSS sur un client natif ; défense en profondeur CSP partielle | _à nommer_ | _à fixer_ | Partiellement traité — web HttpOnly + CSRF, `script-src` durci ; bundle Capacitor local préparé avec endpoint API HTTPS externe | Revue d'un stockage natif sécurisé, recette physique iOS/Android, réduction de `style-src 'unsafe-inline'` et recette CSP staging |
 | P0-5 | Confirmation email des nouveaux comptes et MFA plateforme | Usurpation d'adresse et compromission d'un compte d'administration | _à nommer_ | _à fixer_ | Partiellement traité — confirmation obligatoire pour nouveaux comptes email/mot de passe ; anciens comptes préservés ; TOTP plateforme en place | Recette email/SMPP sandbox, parcours de récupération TOTP et validation opérateur sur staging |
 
 ## P1 — à traiter sous 30 à 60 jours
@@ -28,7 +28,7 @@
 | P1-8 | Lint partiel, couverture non bloquante, pas de SAST | Régression non détectée | _à nommer_ | _à fixer_ | Lint élargi ; seuils et SAST à ajouter |
 | P1-9 | Pas de rotation versionnée des clés de sauvegarde | Archives illisibles après rotation | _à nommer_ | _à fixer_ | Partiellement traité — trousseau versionné (`BACKUP_ENCRYPTION_KEYRING`, format SFBK2 avec identifiant de clé authentifié) et procédure documentée (`BACKUP_OFFSITE_RUNBOOK.md`, section 5 bis) ; pas de rechiffrement automatique ; preuve de rotation et de restauration à exécuter en préproduction |
 | P1-10 | Pas de `limit_req`/WAF au bord | Déni de service applicatif | _à nommer_ | _à fixer_ | Ouvert |
-| P1-11 | Application mobile non finalisée | Blocage stores, jeton non sécurisé | _à nommer_ | _à fixer_ | Ouvert |
+| P1-11 | Application mobile non finalisée | Blocage stores, jeton non sécurisé | _à nommer_ | _à fixer_ | Partiellement traité — ressources locales préparées dans `mobile/www/` ; build réel dépend de `SUNUPILOT_API_URL` et de la liste CORS serveur |
 | P1-12 | Politique de mot de passe faible | Compromission de compte | _à nommer_ | _à fixer_ | Ouvert |
 
 ## P2/P3
@@ -125,7 +125,7 @@ Le P0-3 reste **ouvert** : le code de réplication distante et sa vérification 
 - **P0-2 (avoir / solde) :** point documenté comme décision métier (`docs/VALIDATION_PAIEMENTS.md` §4) ; non déduit automatiquement du solde — décision à valider par un expert-comptable.
 - **P0-3 (juridique) :** marqueurs `[À FOURNIR]` conservés volontairement dans `public/confidentialite.html` et `public/conditions.html` ; validation juridique humaine requise.
 - **P0-4 (paiements) :** `/api/abonnement/payer` renvoie 503 (blocage volontaire) ; signatures Wave/PayDunya validées par tests ; aucun paiement réel.
-- **P0-4 (mobile) :** `mobile/capacitor.config.json` contient encore `https://votredomaine.com` ; le preflight `check-capacitor-config.js` échoue — vrai domaine à fournir.
+- **P0-4 (mobile) :** le bundle Capacitor local est préparé ; le jeton natif reste Bearer et son stockage sécurisé n'est pas encore validé. La build réelle demande `SUNUPILOT_API_URL` et `ALLOWED_ORIGINS` configurés par l'exploitant.
 - **P1-1 (auth) :** mot de passe ≥ 8 caractères, confirmation email obligatoire, TOTP admin, anti-CSRF et révocation `token_version` en place et testés ciblés.
 - **P1-3 (attaques) :** `script-src` sans `'unsafe-inline'`, `script-src-attr 'none'` ; `style-src` conserve `'unsafe-inline'` jusqu'à la phase 5 du plan P0-4 (migration des styles JS inachevée). Tests ciblés verts (csp-no-inline-style, csp-no-inline, security-headers, pwa-assets, payments-signature).
 
@@ -166,3 +166,14 @@ Limites de cet audit : suite complète non aboutie dans la fenêtre ; Docker dae
 ### Conclusion de revue
 
 La plateforme est **techniquement viable pour une préproduction avec réserves**. Elle n'est **pas déclarée prête pour une ouverture commerciale** tant que P0-1 et P0-3 ne sont pas clos, que les validations DPO/juridique de P0-2 ne sont pas obtenues et que la recette de staging (Redis, SMTP, sandbox paiements, restauration distante, appareils physiques) n'a pas été exécutée et archivée.
+
+
+## Mise à jour du suivi mobile — 23 décembre 2026
+
+Branche de travail : fix/mobile-bundled-runtime-20261223.
+
+- Capacitor utilise les ressources web locales de mobile/www/ ; aucun server.url distant n'est livré dans capacitor.config.json.
+- Le build exige SUNUPILOT_API_URL (HTTPS public) et la configuration serveur ALLOWED_ORIGINS doit inclure capacitor://localhost et https://localhost, en plus des origines web légitimes.
+- La pré-vérification contrôle le bundle, l'ordre de chargement de native-config.js, le précache et la cohérence des caches.
+- En attente de validation CI sur le commit final ; aucune compilation native, aucun test sur appareil physique ni aucun déploiement réel n'a été effectué.
+- Les risques liés au stockage Bearer natif, à la recette matérielle et à la réduction de style-src unsafe-inline restent ouverts.
