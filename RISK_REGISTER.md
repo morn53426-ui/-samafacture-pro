@@ -177,3 +177,5 @@ Branche de travail : fix/mobile-bundled-runtime-20261223.
 - La pré-vérification contrôle le bundle, l'ordre de chargement de native-config.js, le précache et la cohérence des caches.
 - En attente de validation CI sur le commit final ; aucune compilation native, aucun test sur appareil physique ni aucun déploiement réel n'a été effectué.
 - Les risques liés au stockage Bearer natif, à la recette matérielle et à la réduction de style-src unsafe-inline restent ouverts.
+- Les parcours de retour de paiement et d'espace client utilisent maintenant `public/js/api-url.js` afin de joindre le endpoint configuré dans la WebView ; le résolveur est inclus dans le shell PWA v19. La vérification CI sur le commit final reste à confirmer.
+- Le skill Unslop et ses références/scripts sous licence CC BY 4.0 sont versionnés dans `.agents/skills/unslop/` ; `AGENTS.md` l'impose pour les travaux de présentation UI.
