@@ -153,7 +153,7 @@ npm run restore -- /tmp/samafacture-restore-test/samafacture-ARCHIVE.sql.gz.enc
 
 La restauration refuse une base cible non vide sans `RESTORE_ALLOW_NON_EMPTY=true`, vérifie l'authentification AES-256-GCM et le CRC gzip avant tout import. N'utilisez pas `RESTORE_ALLOW_NON_EMPTY=true` pour ce test : cette dérogation est de toute façon refusée lorsque `NODE_ENV=production`. Toute bascule vers la base de production doit être manuelle, contrôlée et précédée d'une vérification de la base isolée.
 
-Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO).
+Vérifiez ensuite les comptes de lignes/tables, les factures, les paiements, les clients et l'accès à l'application de test. Documentez la durée de restauration (RTO) et la perte maximale de données (RPO). Utilisez le procès-verbal prêt à compléter : `docs/backup/RESTORE_DRILL_REPORT_TEMPLATE.md`.
 
 ## 5 bis. Rotation de la clé de chiffrement des sauvegardes (P1-9)
 
