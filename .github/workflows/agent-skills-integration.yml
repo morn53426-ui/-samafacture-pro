@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - '.gitmodules'
+      - 'opencode.jsonc'
+      - '.opencode/agents/**'
+      - 'scripts/validate-agent-orchestration.mjs'
       - 'agent'
       - 'AGENTS.md'
       - 'scripts/install-agent-skills.mjs'
@@ -60,6 +63,11 @@ jobs:
 
       - name: Check installer syntax
         run: node --check scripts/install-agent-skills.mjs
+
+      - name: Validate OpenCode multi-agent orchestration
+        run: |
+          node --check scripts/validate-agent-orchestration.mjs
+          node scripts/validate-agent-orchestration.mjs
 
       - name: Preflight without changing files
         run: node scripts/install-agent-skills.mjs --check
