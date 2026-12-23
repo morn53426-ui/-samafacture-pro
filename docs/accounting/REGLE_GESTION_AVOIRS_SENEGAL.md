@@ -116,3 +116,8 @@ Avant toute mise en production, rapprocher chaque avoir historique avec :
 - le solde client restant ou créditeur.
 
 Ne pas fusionner ni déployer cette branche avant la réussite de la CI, la revue du diff et la validation comptable de l'entreprise.
+
+
+## Phase suivante : détail et comptabilisation
+
+Le schéma d'écriture et le modèle de données nécessaires à une véritable comptabilisation SYSCOHADA des avoirs sont détaillés dans `docs/accounting/PLAN_AVOIRS_DETAIL_ET_POSTING_SYSCOHADA.md`. Cette phase n'est pas incluse dans le correctif du solde commercial de la PR #482 : elle exige des lignes HT/TVA/TTC justifiées, la reprise des comptes réellement utilisés sur la facture d'origine et une validation du modèle par le professionnel comptable de l'entreprise.
