@@ -889,7 +889,7 @@ router.put('/:id/statut', async (req, res, next) => {
     const existingCreditNotesTotal = await getValidatedCreditNoteTotal(conn, req.tenantId, existing.id);
     const existingCreditCents = decimalToCents(existingCreditNotesTotal);
     if (existingPaidCents === null || existingTotalCents === null || existingCreditCents === null ||
-        existingCreditCents > existingTotalCents) {
+        existingPaidCents > existingTotalCents || existingCreditCents > existingTotalCents) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Les montants de facture ou d’avoirs validés sont incohérents. Le statut financier n’a pas été modifié.',
