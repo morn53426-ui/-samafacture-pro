@@ -1,3 +1,4 @@
+// v23 : résolveur d’URL API partagé pour le portail client et le retour de paiement.
 // v22 : correction des styles inline de la vérification publique et synthèse des avoirs. synthèse TTC des avoirs et du solde client ajoutée aux PDF et impressions.
 // v20 : statuts d'avoirs cohérents sur les PDF/factures, portail client, relevés et rapports.
 // v19 : soldes factures corrigés par les avoirs validés (créances, vérification publique et portail).
@@ -9,7 +10,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v22';
+const CACHE_NAME = 'sunupilot-shell-v23';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
@@ -38,6 +39,7 @@ const SHELL_FILES = [
   '/css/portail-client.css',
   '/css/verifier.css',
   '/js/api.js',
+  '/js/api-url.js',
   '/js/ui-actions.js',
   '/js/sidebar.js',
   '/js/workspace-views.js',

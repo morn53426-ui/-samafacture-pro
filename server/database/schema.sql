@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS factures (
   verification_code VARCHAR(64),
   legacy_consultation_allowed TINYINT(1) NOT NULL DEFAULT 0,
   idempotency_key VARCHAR(100),
+  idempotency_request_hash CHAR(64) NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_factures_user (user_id),
   KEY idx_factures_client (client_id),

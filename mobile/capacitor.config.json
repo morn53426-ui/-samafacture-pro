@@ -1,11 +1,8 @@
 {
   "appId": "com.samafacturepro.app",
   "appName": "Sunupilot",
-  "webDir": "../public",
-  "bundledWebRuntime": false,
-
+  "webDir": "www",
   "server": {
-    "url": "https://votredomaine.com",
     "cleartext": false
   }
 }

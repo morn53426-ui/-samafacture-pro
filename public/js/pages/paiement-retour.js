@@ -4,7 +4,7 @@ async function refreshPayment() {
   if (!/^[a-f0-9]{64}$/.test(reference)) { state.textContent = 'Référence de paiement invalide.'; return; }
   state.textContent = 'Vérification auprès du serveur…';
   try {
-    const response = await fetch('/api/payment-webhooks/' + encodeURIComponent(reference) + '/status', { cache: 'no-store', headers: { 'Accept': 'application/json' } });
+    const response = await fetch(sunupilotApiUrl('payment-webhooks/' + encodeURIComponent(reference) + '/status'), { cache: 'no-store', headers: { 'Accept': 'application/json' } });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'État indisponible.');
     const p = result.checkout;

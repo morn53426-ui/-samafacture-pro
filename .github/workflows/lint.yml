@@ -25,16 +25,11 @@ on:
       - 'public/js/decimal-input.js'
       - 'public/js/pages/register.js'
       - 'public/js/pages/verifier-email.js'
-      - 'public/js/billing-ui.js'
-      - 'public/js/facture-templates.js'
-      - 'public/js/pages/rapports.js'
-      - 'server/tests/rapports.test.js'
-      - 'server/tests/templates.test.js'
-      - 'public/js/pages/factures.js'
-      - 'public/js/pages/paiements-professionnels.js'
+      - 'public/js/api-url.js'
+      - 'public/js/pages/paiement-retour.js'
       - 'public/js/pages/portail-client.js'
-      - 'public/js/pages/professionnel.js'
-      - 'public/js/pages/verifier.js'
+      - 'server/tests/api-url.test.js'
+      - 'server/tests/pwa-assets.test.js'
       - 'server/middleware/auth.js'
       - 'server/realtime.js'
       - 'server/utils/session.js'
@@ -73,10 +68,6 @@ on:
       - 'server/tests/stock.test.js'
       - 'server/tests/produits-delete.test.js'
       - 'server/routes/public.js'
-      - 'server/routes/portal.js'
-      - 'server/utils/invoice-balance.js'
-      - 'server/tests/invoice-balance.test.js'
-      - 'server/tests/invoice-settlement-integrity.test.js'
       - 'server/routes/assistant.js'
       - 'server/routes/dashboard.js'
       - 'server/routes/rapports.js'
@@ -118,16 +109,27 @@ on:
       - 'server/utils/product-locking.js'
       - 'server/tests/product-locking.test.js'
       - 'server/tests/product-locking-races.test.js'
-      - 'server/app.js'
-      - 'server/utils/log-sanitizer.js'
-      - 'server/tests/log-sanitizer.test.js'
       - 'server/tests/mobile-config.test.js'
+      - 'mobile/scripts/prepare-web-assets.js'
       - 'server/tests/mobile-responsive-layout.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - 'server/utils/accounting-integrity.js'
       - 'server/tests/accounting-integrity.test.js'
       - 'server/tests/accounting-integrity-date.test.js'
       - '.github/workflows/lint.yml'
+      - 'public/js/billing-ui.js'
+      - 'public/js/facture-templates.js'
+      - 'public/js/pages/rapports.js'
+      - 'server/tests/rapports.test.js'
+      - 'server/tests/templates.test.js'
+      - 'public/js/pages/factures.js'
+      - 'public/js/pages/paiements-professionnels.js'
+      - 'public/js/pages/professionnel.js'
+      - 'public/js/pages/verifier.js'
+      - 'server/routes/portal.js'
+      - 'server/utils/invoice-balance.js'
+      - 'server/tests/invoice-balance.test.js'
+      - 'server/tests/invoice-settlement-integrity.test.js'
   push:
     branches:
       - feat/enterprise-workspace-ux-20261117
@@ -177,16 +179,11 @@ jobs:
           public/js/decimal-input.js
           public/js/pages/register.js
           public/js/pages/verifier-email.js
-          public/js/billing-ui.js
-          public/js/facture-templates.js
-          public/js/pages/rapports.js
-          server/tests/rapports.test.js
-          server/tests/templates.test.js
-          public/js/pages/factures.js
-          public/js/pages/paiements-professionnels.js
+          public/js/api-url.js
+          public/js/pages/paiement-retour.js
           public/js/pages/portail-client.js
-          public/js/pages/professionnel.js
-          public/js/pages/verifier.js
+          server/tests/api-url.test.js
+          server/tests/pwa-assets.test.js
           server/middleware/auth.js
           server/realtime.js
           server/utils/session.js
@@ -240,10 +237,6 @@ jobs:
           server/tests/stock.test.js
           server/tests/produits-delete.test.js
           server/routes/public.js
-          server/routes/portal.js
-          server/utils/invoice-balance.js
-          server/tests/invoice-balance.test.js
-          server/tests/invoice-settlement-integrity.test.js
           server/routes/assistant.js
           server/routes/dashboard.js
           server/routes/rapports.js
@@ -290,8 +283,22 @@ jobs:
           server/utils/log-sanitizer.js
           server/tests/log-sanitizer.test.js
           server/tests/mobile-config.test.js
+          mobile/scripts/prepare-web-assets.js
           server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js
+          public/js/billing-ui.js
+          public/js/facture-templates.js
+          public/js/pages/rapports.js
+          server/tests/rapports.test.js
+          server/tests/templates.test.js
+          public/js/pages/factures.js
+          public/js/pages/paiements-professionnels.js
+          public/js/pages/professionnel.js
+          public/js/pages/verifier.js
+          server/routes/portal.js
+          server/utils/invoice-balance.js
+          server/tests/invoice-balance.test.js
+          server/tests/invoice-settlement-integrity.test.js
       - name: Linter le test de dates comptables enfant lorsqu’il est présent
         run: |
           if [ -f server/tests/accounting-integrity-date.test.js ]; then

@@ -36,7 +36,7 @@ async function decide(id,decision,button){
   if(!window.confirm(labels[decision])) return;
   button.disabled=true;
   try{
-    const response=await fetch('/api/portal/quotes/'+encodeURIComponent(id)+'/decision',{
+    const response=await fetch(sunupilotApiUrl('portal/quotes/'+encodeURIComponent(id)+'/decision'),{
       method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-SF-Portal-Token':token},
       body:JSON.stringify({decision})
     });
@@ -48,7 +48,7 @@ async function decide(id,decision,button){
 async function load(){
   if(!/^[a-f0-9]{64}$/i.test(token)){root.innerHTML='<section class="portal-error"><h2>Lien invalide</h2><p>Demandez à votre entreprise de vous envoyer un nouveau lien personnel.</p></section>';return;}
   try{
-    const response=await fetch('/api/portal/',{headers:{Accept:'application/json','X-SF-Portal-Token':token},cache:'no-store'});
+    const response=await fetch(sunupilotApiUrl('portal/'),{headers:{Accept:'application/json','X-SF-Portal-Token':token},cache:'no-store'});
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||'Votre espace est indisponible.');
     render(data);
