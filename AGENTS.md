@@ -109,3 +109,21 @@ Avant une tâche, charger uniquement les skills correspondant réellement à cet
 | Découverte et choix des skills | `using-agent-skills` |
 
 Les skills SUNUPILOT déjà présents dans `.agents/skills/` ne doivent jamais être remplacés par les skills amont. En cas de chevauchement, appliquer les règles spécifiques SUNUPILOT et combiner les conseils complémentaires sans modifier les calculs comptables, les règles SYSCOHADA/OHADA, les paiements, les contrats API ou les autorisations hors demande explicite et tests dédiés.
+
+
+## Orchestration multi-agents OpenCode — SUNUPILOT
+
+La configuration de projet est définie dans `opencode.jsonc` et `.opencode/agents/`. L'agent principal par défaut est `sunupilot-orchestrator`.
+
+- `expert-comptable-syscohada` : analyse comptable en lecture seule.
+- `auditeur-securite` : audit sécurité en lecture seule.
+- `developpeur-backend` : changements backend soumis à approbation.
+- `developpeur-frontend` : changements frontend soumis à approbation.
+- `qa-validateur` : tests autorisés sur demande, sans modification des sources.
+- `reviewer-code` : revue indépendante en lecture seule.
+
+Les agents ne fixent pas de modèle fournisseur. Les sous-agents héritent du modèle sélectionné dans la session OpenCode parente. L'orchestrateur délègue les analyses indépendantes et n'autorise qu'un agent développeur à modifier une zone de code à la fois.
+
+Avant chaque changement, charger les skills pertinents, vérifier la branche et l'état Git, demander les validations spécialisées requises et conserver la revue ainsi que les preuves de test. Les autorisations d'édition et de shell restent soumises à confirmation. Aucun paiement réel, aucune migration destructive, aucun déploiement, push, merge ou fermeture de PR n'est autorisé implicitement.
+
+Le contrôle de cohérence des profils est exécuté par `node scripts/validate-agent-orchestration.mjs` dans le workflow CI d'intégration des Agent Skills.
