@@ -135,12 +135,12 @@
                 ? '<span class="badge badge-payee">Soldée avec avoir</span>'
                 : statutBadge(data.statut);
       const montantsHtml = isDevis
-        ? `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant proposé</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>`
-        : `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">TTC initial</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>
-          <div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Montant encaissé net</span><strong class="mono">${formatMontant(montantPaye, data.devise)}</strong></div>
-          ${avoirsTtc > 0 ? `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Avoirs validés TTC</span><strong class="mono">${formatMontant(avoirsTtc, data.devise)}</strong></div>` : ''}
-          <div style="display:flex; justify-content:space-between; gap:12px; padding:9px 0 3px; margin-top:4px; border-top:1px solid var(--line);"><span style="color:var(--ink-soft);">Solde dû</span><strong class="mono" style="color:var(--emerald);">${formatMontant(soldeRestant, data.devise)}</strong></div>
-          ${creditClient > 0 ? `<div style="display:flex; justify-content:space-between; gap:12px; padding:7px 0;"><span style="color:var(--ink-soft);">Crédit en faveur du client</span><strong class="mono">${formatMontant(creditClient, data.devise)}</strong></div>` : ''}`;
+        ? `<div class="public-verify-money-row"><span class="public-verify-money-label">Montant proposé</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>`
+        : `<div class="public-verify-money-row"><span class="public-verify-money-label">TTC initial</span><strong class="mono">${formatMontant(total, data.devise)}</strong></div>
+          <div class="public-verify-money-row"><span class="public-verify-money-label">Montant encaissé net</span><strong class="mono">${formatMontant(montantPaye, data.devise)}</strong></div>
+          ${avoirsTtc > 0 ? `<div class="public-verify-money-row"><span class="public-verify-money-label">Avoirs validés TTC</span><strong class="mono">${formatMontant(avoirsTtc, data.devise)}</strong></div>` : ''}
+          <div class="public-verify-money-row public-verify-money-total"><span class="public-verify-money-label">Solde dû</span><strong class="mono public-verify-money-due">${formatMontant(soldeRestant, data.devise)}</strong></div>
+          ${creditClient > 0 ? `<div class="public-verify-money-row"><span class="public-verify-money-label">Crédit en faveur du client</span><strong class="mono">${formatMontant(creditClient, data.devise)}</strong></div>` : ''}`;
 
       card.innerHTML = `
         ${stampHtml(true, isDevis)}
