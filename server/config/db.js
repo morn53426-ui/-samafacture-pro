@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 35;
+const CURRENT_SCHEMA_VERSION = 36;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -194,6 +194,8 @@ async function runMigrations(conn) {
   // v33 : jetons de consultation publique hachés, expirables et révocables, séparés du code QR de vérification minimale.
   // v34 : confirmation obligatoire pour les nouveaux comptes email/mot de passe ; les comptes historiques restent non bloqués.
   // v35 : alertes de sécurité persistantes et dossiers d'investigation (tables nouvelles, journal d'activité append-only).
+  // v36 : empreinte SHA-256 du corps des créations API publiques pour refuser
+  // une Idempotency-Key réutilisée avec un contenu différent.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -249,6 +251,7 @@ async function runMigrations(conn) {
     { table: 'produits', column: 'prix_achat', definition: 'DECIMAL(14,2) NOT NULL DEFAULT 0 AFTER prix_ht' },
     { table: 'factures', column: 'verification_code', definition: 'VARCHAR(64)' },
     { table: 'factures', column: 'idempotency_key', definition: 'VARCHAR(100)' },
+    { table: 'factures', column: 'idempotency_request_hash', definition: 'CHAR(64) NULL AFTER idempotency_key' },
     { table: 'factures', column: 'objet', definition: 'VARCHAR(190)' },
     { table: 'factures', column: 'reference_externe', definition: 'VARCHAR(100)' },
     { table: 'factures', column: 'date_validite', definition: 'DATE NULL' },

@@ -65,7 +65,7 @@ Idempotency-Key: commande-boutique-2026-00042
 
 La propriété `produit_id` est facultative. Lorsqu'elle est fournie, le produit doit appartenir au même compte que la clé API. Les lignes, la TVA, la remise éventuelle, la livraison et le stock suivent les règles de calcul de l'application.
 
-`Idempotency-Key` est recommandé : si la même opération est répétée avec la même clé, l'API retourne la facture déjà créée au lieu d'en créer une seconde.
+`Idempotency-Key` est recommandé : la clé est liée à une empreinte SHA-256 du corps JSON (les propriétés sont normalisées, leur ordre ne compte pas). Une répétition avec la même clé et le même contenu retourne la facture existante. La réutilisation de la clé avec un contenu différent renvoie HTTP 409 (`IDEMPOTENCY_KEY_CONFLICT`). Pour une facture créée avant l'enregistrement des empreintes, le rejeu est refusé avec HTTP 409 (`IDEMPOTENCY_KEY_FINGERPRINT_UNAVAILABLE`) plutôt que de supposer que le contenu correspond. Utilisez une clé unique par opération métier.
 
 ## Webhooks sortants
 
