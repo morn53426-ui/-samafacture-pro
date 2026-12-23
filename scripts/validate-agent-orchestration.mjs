@@ -93,8 +93,14 @@ for (const [id, rules] of Object.entries(expected)) {
 }
 
 const instructions = await readFile(path.join(root, "AGENTS.md"), "utf8");
+const orchestrator = await readFile(path.join(agentsDir, "sunupilot-orchestrator.md"), "utf8");
+const memoryGuide = await readFile(path.join(root, "docs", "SHARED_MEMORY_OPENCODE.md"), "utf8");
 assert(instructions.includes("sunupilot-orchestrator"), "AGENTS.md must document the orchestrator.");
 assert(instructions.includes("expert-comptable-syscohada"), "AGENTS.md must document accounting delegation.");
 assert(instructions.includes("auditeur-securite"), "AGENTS.md must document security delegation.");
+assert(instructions.includes("Mémoire centrale partagée"), "AGENTS.md must document shared memory.");
+assert(orchestrator.includes("check-shared-memory.mjs --strict"), "Orchestrator must check shared-memory authorization.");
+assert(memoryGuide.includes("opencode-workstation"), "Shared-memory guide must document the local client identity.");
+assert(memoryGuide.includes("lecture seule"), "Shared-memory integration must remain read-only.");
 
 console.log(`Validated ${expectedIds.length} OpenCode agents, default agent and permission boundaries.`);
