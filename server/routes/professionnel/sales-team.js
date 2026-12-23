@@ -299,8 +299,9 @@ router.post('/credit-notes', async (req, res, next) => {
     const [[sum]] = await conn.query("SELECT COALESCE(SUM(montant),0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'", [uid, invoiceId]);
     const totalCents = accountingAmountToCents(invoice.total);
     const issuedCents = accountingAmountToCents(sum.total || 0);
+    const paidCents = accountingAmountToCents(invoice.montant_paye);
     const amountCents = accountingAmountToCents(amount);
-    if (totalCents === null || issuedCents === null || amountCents === null) {
+    if (totalCents === null || issuedCents === null || paidCents === null || amountCents === null || paidCents > totalCents) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Les montants enregistrés sur cette facture sont invalides. Aucun avoir n’a été créé.',
