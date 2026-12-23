@@ -442,6 +442,29 @@ describe('Statut de règlement des factures avec avoirs', () => {
     }
   });
 
+  test('le PDF détaille le TTC net, le solde dû et le crédit après les avoirs validés', () => {
+    const facture = factureDeTest({
+      statut: 'payee',
+      montant_paye: 113000,
+      montant_avoirs_valides: 25000,
+      total_net_ttc: 88000,
+      solde_restant: 0,
+      solde_crediteur_client: 25000,
+      etat_reglement: 'credit_client'
+    });
+    const html = templates.renderInvoiceHtml({
+      user: userDeTest(), facture, lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template: 'classique'
+    });
+    assert.match(html, /Régularisation commerciale/);
+    assert.match(html, /Avoirs validés TTC/);
+    assert.match(html, /TTC net après avoirs/);
+    assert.match(html, /Encaissements nets enregistrés/);
+    assert.match(html, /Solde dû/);
+    assert.match(html, /Crédit en faveur du client/);
+    assert.match(html, /La ventilation HT et TVA des avoirs doit être justifiée séparément/);
+  });
+
   test('un avoir postérieur au règlement affiche un crédit client, et non Payée', () => {
     const facture = factureDeTest({
       statut: 'payee',
