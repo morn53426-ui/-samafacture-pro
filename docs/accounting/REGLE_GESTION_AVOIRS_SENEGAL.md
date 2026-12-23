@@ -22,6 +22,12 @@ Ces textes impliquent qu'un simple montant global, sans détail fiscal et sans r
 - CGI du Sénégal — article 447 : https://www.lexenegal.sn/code/code-general-impots/cgi-article-447
 
 
+### Facturation électronique : point de conformité distinct
+
+L'article 447, II, ajouté par l'article 25 de la loi n° 2025-02 du 6 janvier 2025, prévoit l'émission, la transmission et la réception des factures électroniques par un portail public ou une autre plateforme mise en place par l'administration ; les données de facturation sont transmises électroniquement à l'administration. Le texte prévoit également la possibilité d'autoriser des machines électroniques de facturation et renvoie les conditions et modalités d'application à un arrêté du ministre chargé des Finances.
+
+En conséquence, générer un PDF depuis SUNUPILOT ou envoyer une facture par email ne suffit pas, à lui seul, à démontrer la conformité à ce dispositif de facturation électronique. Avant la commercialisation comme solution conforme ou avant activation de la facturation réelle, il faudra vérifier auprès de la DGID les textes d'application, le calendrier d'entrée en vigueur, le portail ou les plateformes autorisés, les modalités d'agrément/connexion, les formats, les identifiants et les obligations de transmission en vigueur à la date de mise en production. Aucun raccordement DGID n'est prétendu par cette branche.
+
 ## 2. Règle de gestion mise en œuvre
 
 Dans le modèle existant, `factures.total` représente le TTC de la facture. Le champ historique `pro_avoirs.montant` est désormais traité par l'API et l'interface comme le **montant TTC** de l'avoir, dans la devise de la facture source. Cette convention est cohérente avec le contrôle historique du montant contre le total TTC de la facture ; les avoirs historiques doivent néanmoins être rapprochés de leurs pièces justificatives avant production fiscale.
