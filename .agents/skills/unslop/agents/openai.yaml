@@ -1,0 +1,5 @@
+# Source: https://github.com/heydamir/unslop/tree/main/skills/unslop. Author: Damir Sokolovsky (@heydamir). License: CC BY 4.0.
+interface:
+  display_name: "Unslop"
+  short_description: "Turn vibecoded, AI-looking UI into a designed interface"
+  default_prompt: "Use $unslop on this screen so it stops looking AI-generated."
