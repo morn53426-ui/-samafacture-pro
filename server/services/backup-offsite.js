@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
-const { Transform } = require('node:stream');
+const { Transform, Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
 /**
@@ -445,13 +445,22 @@ async function repliquerSauvegardeDistante(fichier, { env = process.env } = {}) 
         expectedSha256: sha256,
         expectedSize: size
       });
+      const manifest = await publierManifesteDerniereSauvegarde(config, {
+        key: objectKey,
+        fileName: path.basename(resolvedPath),
+        size,
+        sha256,
+        backupCreatedAt: new Date().toISOString()
+      });
       return {
         bucket: config.bucket,
         key: objectKey,
         size,
         sha256,
         etag: upload.headers.etag || verification.etag || null,
-        verified: true
+        verified: true,
+        manifestKey: manifest.manifestKey,
+        manifestVerified: true
       };
     } catch (err) {
       derniereErreur = err;
@@ -460,6 +469,141 @@ async function repliquerSauvegardeDistante(fichier, { env = process.env } = {}) 
     }
   }
   throw new Error(`Réplication et vérification distantes échouées (${config.bucket}/${objectKey}) : ${derniereErreur.message}`);
+}
+
+
+/**
+ * Publie un pointeur compact vers la dernière sauvegarde dont les octets distants
+ * viennent d'être relus et vérifiés. Il permet à un moniteur indépendant du VPS
+ * de contrôler la fraîcheur sans lister tout le bucket.
+ */
+async function publierManifesteDerniereSauvegarde(config, backup) {
+  const manifestKey = `${config.prefix}/_monitor/latest.json`;
+  const manifest = {
+    schemaVersion: 1,
+    bucket: config.bucket,
+    key: backup.key,
+    fileName: backup.fileName,
+    size: backup.size,
+    sha256: backup.sha256,
+    backupCreatedAt: backup.backupCreatedAt,
+    verifiedAt: new Date().toISOString()
+  };
+  const body = Buffer.from(JSON.stringify(manifest) + '\\n', 'utf8');
+  const digest = sha256Hex(body);
+  await requeteS3Simple(config, {
+    method: 'PUT',
+    key: manifestKey,
+    headers: {
+      'content-type': 'application/json',
+      'x-amz-meta-sha256': digest,
+      'x-amz-meta-size': String(body.length),
+      'x-amz-meta-source': 'sunupilot-backup-manifest'
+    },
+    payloadHash: digest,
+    body: Readable.from(body),
+    contentLength: body.length
+  });
+
+  // Relit le petit manifeste après publication : ne jamais annoncer une nouvelle
+  // sauvegarde au moniteur si le pointeur distant n'a pas été confirmé.
+  const lu = await requeteS3Simple(config, {
+    method: 'GET',
+    key: manifestKey,
+    payloadHash: EMPTY_SHA256
+  });
+  if (lu.text !== body.toString('utf8')) {
+    throw new Error('Le manifeste de supervision distant ne correspond pas au manifeste publié.');
+  }
+  return { ...manifest, manifestKey };
+}
+
+async function lireManifesteDerniereSauvegarde(config) {
+  const manifestKey = `${config.prefix}/_monitor/latest.json`;
+  const { text } = await requeteS3Simple(config, {
+    method: 'GET',
+    key: manifestKey,
+    payloadHash: EMPTY_SHA256
+  });
+
+  let manifest;
+  try {
+    manifest = JSON.parse(text);
+  } catch (_err) {
+    throw new Error('Le manifeste de supervision distant est absent ou invalide.');
+  }
+
+  const prefixArchive = `${config.prefix}/samafacture-`;
+  const nomArchive = typeof manifest?.key === 'string' ? path.basename(manifest.key) : '';
+  const dateSauvegarde = Date.parse(manifest?.backupCreatedAt);
+  if (
+    manifest?.schemaVersion !== 1 ||
+    manifest.bucket !== config.bucket ||
+    typeof manifest.key !== 'string' ||
+    !manifest.key.startsWith(prefixArchive) ||
+    !nomArchive.endsWith('.sql.gz.enc') ||
+    manifest.fileName !== nomArchive ||
+    !Number.isSafeInteger(manifest.size) ||
+    manifest.size <= 0 ||
+    typeof manifest.sha256 !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(manifest.sha256) ||
+    !Number.isFinite(dateSauvegarde) ||
+    !Number.isFinite(Date.parse(manifest?.verifiedAt))
+  ) {
+    throw new Error('Le manifeste de supervision distant ne respecte pas le format attendu.');
+  }
+
+  return { ...manifest, manifestKey };
+}
+
+/**
+ * Contrôle à exécuter depuis une machine de supervision indépendante du VPS.
+ * Le contrôle relit intégralement l'archive (pas seulement les métadonnées S3),
+ * compare SHA-256 et taille, puis vérifie le RPO maximal autorisé.
+ */
+async function verifierDerniereSauvegardeDistante({
+  env = process.env,
+  now = new Date(),
+  maxAgeHours = null
+} = {}) {
+  const config = getOffsiteConfig(env);
+  if (!config.enabled) {
+    throw new Error('La réplication hors site est désactivée (BACKUP_OFFSITE_ENABLED=true requis).');
+  }
+
+  const limiteAge = Number(
+    maxAgeHours ?? env.BACKUP_OFFSITE_MAX_AGE_HOURS ?? 30
+  );
+  if (!Number.isInteger(limiteAge) || limiteAge < 1 || limiteAge > 720) {
+    throw new Error('BACKUP_OFFSITE_MAX_AGE_HOURS doit être un entier compris entre 1 et 720.');
+  }
+
+  const manifest = await lireManifesteDerniereSauvegarde(config);
+  const ageMs = now.getTime() - Date.parse(manifest.backupCreatedAt);
+  if (ageMs < -5 * 60 * 1000) {
+    throw new Error('L’horodatage de la dernière sauvegarde distante est dans le futur.');
+  }
+  if (ageMs > limiteAge * 60 * 60 * 1000) {
+    throw new Error(
+      `La dernière sauvegarde hors site date de ${(ageMs / 3600000).toFixed(1)} h ; seuil autorisé : ${limiteAge} h.`
+    );
+  }
+
+  const integrity = await verifierObjetDistant(config, manifest.key, {
+    expectedSha256: manifest.sha256,
+    expectedSize: manifest.size
+  });
+  return {
+    bucket: manifest.bucket,
+    key: manifest.key,
+    size: integrity.size,
+    sha256: integrity.sha256,
+    backupCreatedAt: manifest.backupCreatedAt,
+    verifiedAt: manifest.verifiedAt,
+    ageHours: Math.max(0, ageMs / 3600000),
+    manifestKey: manifest.manifestKey,
+    verified: true
+  };
 }
 
 async function telechargerSauvegardeDistante(key, destinationDir, { env = process.env, expectedSha256 = null } = {}) {
@@ -546,5 +690,6 @@ module.exports = {
   sha256Fichier,
   verifierObjetDistant,
   repliquerSauvegardeDistante,
+  verifierDerniereSauvegardeDistante,
   telechargerSauvegardeDistante
 };
