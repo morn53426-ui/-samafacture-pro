@@ -496,7 +496,7 @@ router.get('/:id', async (req, res, next) => {
     delete facture.legacy_consultation_allowed;
 
     const [[invoiceLines], [paiements]] = await Promise.all([
-      pool.query('SELECT * FROM facture_lignes WHERE facture_id = ?', [facture.id]),
+      pool.query('SELECT * FROM facture_lignes WHERE facture_id = ? ORDER BY id ASC', [facture.id]),
       pool.query('SELECT * FROM paiements WHERE facture_id = ? AND user_id = ? ORDER BY date_paiement DESC', [facture.id, req.tenantId])
     ]);
     let lignes = invoiceLines;
@@ -505,7 +505,9 @@ router.get('/:id', async (req, res, next) => {
     if (snapshot) {
       const applied = applyDocumentSnapshot(facture, snapshot);
       Object.assign(facture, applied.facture);
-      lignes = applied.lignes || lignes;
+      // Les champs imprimés viennent de l'instantané ; les liens techniques
+      // (id, produit_id) restent ceux des lignes en base.
+      if (applied.lignes) lignes = applied.lignes.map((ligne, i) => ({ ...invoiceLines[i], ...ligne }));
       issuer = applied.issuer;
     }
     facture.statut = resolveInvoiceStatus(facture, localDateString(facture.company_timezone || 'Africa/Dakar'));
