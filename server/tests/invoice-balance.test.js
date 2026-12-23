@@ -56,6 +56,12 @@ describe('Solde de facture après avoirs validés', () => {
     assert.equal(balance.etat_reglement, 'soldee_par_avoir');
   });
 
+  test('un montant encaissé supérieur au TTC initial est une incohérence bloquante', () => {
+    const balance = computeInvoiceBalance({ total: '1000.00', montant_paye: '1000.01', montant_avoirs_valides: '0.00' });
+    assert.equal(balance.balance_valid, false);
+    assert.equal(balance.anomalie_encaissements_superieurs_facture, true);
+  });
+
   test('un cumul d’avoirs supérieur au TTC est une anomalie bloquante', () => {
     const balance = computeInvoiceBalance({
       total: '1000.00',
