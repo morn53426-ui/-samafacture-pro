@@ -24,7 +24,7 @@ const {
   randomRef,
   safeDateForUser
 } = require('./shared');
-const { computeInvoiceBalance, getValidatedCreditNoteTotal } = require('../../utils/invoice-balance');
+const { addInvoiceBalances, computeInvoiceBalance, getValidatedCreditNoteTotal } = require('../../utils/invoice-balance');
 
 module.exports = function registerSalesTeamRoutes(router) {
 /* ----------------------------- VENTES ---------------------------------- */
@@ -706,30 +706,30 @@ router.get('/clients/:id/statement', async (req, res, next) => {
     const client = await clientOwned(uid, clientId);
     if (!client) return res.status(404).json({ error: 'Client introuvable.' });
     const [factureRows] = await pool.query('SELECT id, numero, date_emission, date_echeance, total, montant_paye, statut, type, devise FROM factures WHERE user_id = ? AND client_id = ? ORDER BY date_emission DESC, id DESC', [uid, clientId]);
-    const facturesAvecSolde = await Promise.all(factureRows.map(async facture => {
-      const credits = await getValidatedCreditNoteTotal(pool, uid, facture.id);
-      return { ...facture, ...computeInvoiceBalance({ total: facture.total, montant_paye: facture.montant_paye, montant_avoirs_valides: credits }) };
-    }));
-    const factures = facturesAvecSolde;
+    const factures = await addInvoiceBalances(pool, uid, factureRows);
     const [paiements] = await pool.query(
       `SELECT p.id, p.facture_id, p.montant, p.methode, p.reference, p.date_paiement, f.numero FROM paiements p JOIN factures f ON f.id = p.facture_id WHERE p.user_id = ? AND f.user_id = ? AND f.client_id = ? AND f.type = 'facture' ORDER BY p.date_paiement DESC`,
       [uid, uid, clientId]
     );
     const [remboursements] = await pool.query(
-      "SELECT r.id, r.paiement_id, r.montant, r.motif, r.reference_prestataire, r.traite_le, f.numero FROM pro_refund_requests r JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id JOIN factures f ON f.id = p.facture_id AND f.user_id = p.user_id WHERE r.user_id = ? AND f.user_id = ? AND r.statut = 'rembourse' AND f.client_id = ? AND f.type = 'facture' ORDER BY r.traite_le DESC",
+      "SELECT r.id, r.paiement_id, r.montant, r.motif, r.reference_prestataire, r.traite_le, f.numero FROM pro_refund_requests r JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id JOIN factures f ON f.id = p.facture_id AND f.user_id = p.user_id WHERE r.user_id = ? AND f.user_id = ? AND r.statut = 'rembourse' AND f.client_id = ? AND f.type = 'facture' AND f.statut <> 'annulee' ORDER BY r.traite_le DESC",
       [uid, uid, clientId]
     );
     const creditNotesQuery = await pool.query(
-      "SELECT a.id, a.facture_id, a.numero, a.date_emission, a.montant, a.motif, a.statut, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? AND f.client_id = ? AND a.statut = 'valide' ORDER BY a.date_emission DESC, a.id DESC",
+      "SELECT a.id, a.facture_id, a.numero, a.date_emission, a.montant, a.motif, a.statut, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? AND f.client_id = ? AND a.statut = 'valide' AND f.statut <> 'annulee' ORDER BY a.date_emission DESC, a.id DESC",
       [uid, clientId]
     );
     const avoirs = creditNotesQuery[0];
-    const totalFacture = factures.filter(f => f.type === 'facture' && f.statut !== 'annulee').reduce((s, f) => s + Number(f.total), 0);
-    const totalPaye = paiements.reduce((s, p) => s + Number(p.montant), 0);
+    const facturesActives = factures.filter(f => f.type === 'facture' && f.statut !== 'annulee');
+    const totalFacture = facturesActives.reduce((s, f) => s + Number(f.total), 0);
+    // montant_paye est déjà diminué lors d'un remboursement réellement exécuté :
+    // ne pas réajouter les remboursements au calcul du solde (sinon double comptage).
+    const totalPayeNet = facturesActives.reduce((s, f) => s + Number(f.montant_paye), 0);
     const totalRembourse = remboursements.reduce((s, r) => s + Number(r.montant), 0);
     const totalAvoirs = avoirs.reduce((s, a) => s + Number(a.montant), 0);
-    const soldeNet = Math.round((totalFacture - totalPaye + totalRembourse - totalAvoirs) * 100) / 100;
-    res.json({ client, factures, paiements, remboursements, avoirs, total_paye: totalPaye, total_rembourse: totalRembourse, total_avoirs: totalAvoirs, solde: Math.max(0, soldeNet), solde_crediteur_client: Math.max(0, -soldeNet) });
+    const solde = Math.round(facturesActives.reduce((s, f) => s + Number(f.solde_restant || 0), 0) * 100) / 100;
+    const creditClient = Math.round(facturesActives.reduce((s, f) => s + Number(f.solde_crediteur_client || 0), 0) * 100) / 100;
+    res.json({ client, factures, paiements, remboursements, avoirs, total_facture: totalFacture, total_paye: totalPayeNet, total_rembourse: totalRembourse, total_avoirs: totalAvoirs, solde, solde_crediteur_client: creditClient });
   } catch (err) { next(err); }
 });
 
