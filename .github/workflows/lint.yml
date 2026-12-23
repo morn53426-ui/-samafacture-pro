@@ -25,6 +25,12 @@ on:
       - 'public/js/decimal-input.js'
       - 'public/js/pages/register.js'
       - 'public/js/pages/verifier-email.js'
+      - 'public/js/billing-ui.js'
+      - 'public/js/pages/factures.js'
+      - 'public/js/pages/paiements-professionnels.js'
+      - 'public/js/pages/portail-client.js'
+      - 'public/js/pages/professionnel.js'
+      - 'public/js/pages/verifier.js'
       - 'server/middleware/auth.js'
       - 'server/realtime.js'
       - 'server/utils/session.js'
@@ -167,6 +173,12 @@ jobs:
           public/js/decimal-input.js
           public/js/pages/register.js
           public/js/pages/verifier-email.js
+          public/js/billing-ui.js
+          public/js/pages/factures.js
+          public/js/pages/paiements-professionnels.js
+          public/js/pages/portail-client.js
+          public/js/pages/professionnel.js
+          public/js/pages/verifier.js
           server/middleware/auth.js
           server/realtime.js
           server/utils/session.js
