@@ -1484,7 +1484,14 @@ router.post('/:id/relancer', async (req, res, next) => {
     );
     const facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Facture introuvable.' });
-    if (facture.statut === 'payee') return res.status(400).json({ error: 'Cette facture est déjà payée.' });
+    const [factureAvecSolde] = await addInvoiceBalances(pool, req.tenantId, [facture]);
+    const soldeNetRestant = factureAvecSolde.solde_restant;
+    if (!factureAvecSolde.balance_valid) {
+      return res.status(409).json({ error: 'Le solde de cette facture est incohérent.', code: 'MONTANTS_FACTURE_INVALIDES' });
+    }
+    if (soldeNetRestant <= 0) {
+      return res.status(400).json({ error: 'Cette facture est soldée par ses règlements et avoirs validés.' });
+    }
 
     const destinataire = (req.body && req.body.email) || facture.client_email;
     if (!destinataire) return res.status(400).json({ error: "Aucune adresse email pour ce client." });
@@ -1500,7 +1507,7 @@ router.post('/:id/relancer', async (req, res, next) => {
     const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${relanceConsultationToken}`;
     const emetteur = facture.entreprise_nom || facture.user_nom;
-    const resteAPayer = Number(facture.total) - Number(facture.montant_paye);
+    const resteAPayer = soldeNetRestant;
     const resteAPayerFormate = formatAmountWithCurrency(resteAPayer, facture.devise);
     const safeResteAPayer = escapeHtmlEmail(resteAPayerFormate);
 
