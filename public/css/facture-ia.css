@@ -1,24 +1,7 @@
 /* Styles propres à la page public/facture-ia.html
    Externalisés du bloc <style> inline (P0-4 phase 1, CSP style-src). */
 
-  /* --- Styles spécifiques à la génération de facture par IA (frontend uniquement) --- */
-  .fia-intro {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 4px;
-  }
-  .fia-intro .badge-ia {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    background: var(--emerald-light);
-    color: var(--emerald-text);
-    font-size: 0.78rem;
-    font-weight: 700;
-  }
+  /* --- Styles spécifiques à la préparation de brouillon de facture (frontend uniquement) --- */
 
   .fia-prompt-card textarea {
     width: 100%;
@@ -90,21 +73,6 @@
     font-size: 0.85rem;
     font-weight: 600;
     margin-bottom: 16px;
-  }
-
-  .fia-field-ai {
-    position: relative;
-  }
-  .fia-ai-tag {
-    display: inline-block;
-    font-size: 0.68rem;
-    font-weight: 700;
-    color: var(--emerald);
-    background: var(--emerald-light);
-    padding: 1px 7px;
-    border-radius: 999px;
-    margin-left: 6px;
-    vertical-align: middle;
   }
 
   .fia-empty-preview {

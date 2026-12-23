@@ -2,7 +2,7 @@
   renderSidebar('assistant-ia');
 
   // ---------------------------------------------------------------------
-  // Connecté à l'API /api/assistant (Claude, Anthropic) — voir server/routes/assistant.js.
+  // Connecté à l'API /api/assistant — voir server/routes/assistant.js.
   // L'historique et les réponses viennent réellement du serveur.
   // ---------------------------------------------------------------------
 
@@ -69,7 +69,7 @@
     if (!conv || !conv.messages || conv.messages.length === 0) {
       box.innerHTML = `
         <div class="ia-empty-state">
-          <div class="ic">${Icon('sparkles')}</div>
+          <div class="ic">${Icon('message-circle')}</div>
           <h3>Comment puis-je vous aider ?</h3>
           <p>Choisissez une suggestion ci-dessous ou décrivez ce dont vous avez besoin.</p>
         </div>`;
@@ -77,7 +77,7 @@
     }
     box.innerHTML = conv.messages.map(m => `
       <div class="ia-msg ${m.role}">
-        <div class="ia-avatar-sm">${m.role === 'assistant' ? Icon('sparkles') : (escapeHtml(initials(Api.currentUser()?.nom)) || Icon('users'))}</div>
+        <div class="ia-avatar-sm">${m.role === 'assistant' ? Icon('message-circle') : (escapeHtml(initials(Api.currentUser()?.nom)) || Icon('users'))}</div>
         <div>
           <div class="ia-bubble">${escapeHtml(m.text)}</div>
           <div class="ia-msg-time">${escapeHtml(m.time)}</div>
@@ -130,7 +130,7 @@
     el.className = 'ia-msg assistant';
     el.id = 'ia-typing-row';
     el.innerHTML = `
-      <div class="ia-avatar-sm">${Icon('sparkles')}</div>
+      <div class="ia-avatar-sm">${Icon('message-circle')}</div>
       <div class="ia-bubble"><div class="ia-typing"><span></span><span></span><span></span></div></div>
     `;
     box.appendChild(el);
@@ -185,7 +185,11 @@
       renderHistory();
     } catch (err) {
       hideTyping();
-      conv.messages.push({ role: 'assistant', text: `⚠️ ${err.message}`, time: nowLabel() });
+      conv.messages.push({
+        role: 'assistant',
+        text: String(err.message || '').replace(/Assistant\s+IA/gu, 'Assistant'),
+        time: nowLabel()
+      });
       renderMessages();
     } finally {
       document.getElementById('ia-send-btn').disabled = false;

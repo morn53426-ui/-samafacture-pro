@@ -20,7 +20,7 @@
   const user = Api.currentUser() || {};
   const greetingName = String(user.prenom || user.nom || '').trim().split(/\s+/)[0];
   document.getElementById('dashboard-greeting').textContent = greetingName
-    ? 'Bonjour ' + greetingName + ' 👋'
+    ? 'Bonjour ' + greetingName
     : 'Bienvenue sur Sunupilot';
 
   function renderKpis(stats) {
