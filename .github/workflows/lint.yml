@@ -108,6 +108,7 @@ on:
       - 'server/utils/log-sanitizer.js'
       - 'server/tests/log-sanitizer.test.js'
       - 'server/tests/mobile-config.test.js'
+      - 'mobile/scripts/prepare-web-assets.js'
       - 'server/tests/mobile-responsive-layout.test.js'
       - 'mobile/scripts/check-capacitor-config.js'
       - 'server/utils/accounting-integrity.js'
@@ -262,6 +263,7 @@ jobs:
           server/utils/log-sanitizer.js
           server/tests/log-sanitizer.test.js
           server/tests/mobile-config.test.js
+          mobile/scripts/prepare-web-assets.js
           server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js
       - name: Linter le test de dates comptables enfant lorsqu’il est présent
