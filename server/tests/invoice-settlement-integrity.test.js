@@ -37,12 +37,12 @@ describe('Intégrité des règlements de facture', () => {
     await nettoyerUtilisateur(userId);
   });
 
-  async function createDocument(type = 'facture', amount = 1000) {
+  async function createDocument(type = 'facture', amount = 1000, targetClientId = clientId) {
     const response = await request(app)
       .post('/api/factures')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        client_id: clientId,
+        client_id: targetClientId,
         type,
         lignes: [{ designation: 'Prestation', quantite: 1, prix_unitaire: amount, tva: 0 }]
       });
@@ -305,7 +305,13 @@ describe('Intégrité des règlements de facture', () => {
   });
 
   test('un avoir validé réduit le solde dû sans diminuer les encaissements', async () => {
-    const facture = await createDocument('facture', 1000);
+    const statementClient = await request(app)
+      .post('/api/clients')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ nom: 'Client relevé isolé avoir' });
+    assert.equal(statementClient.status, 201, statementClient.text);
+    const statementClientId = statementClient.body.client.id;
+    const facture = await createDocument('facture', 1000, statementClientId);
     const paiement = await request(app)
       .post(`/api/factures/${facture.id}/paiements`)
       .set('Authorization', `Bearer ${token}`)
@@ -361,7 +367,7 @@ describe('Intégrité des règlements de facture', () => {
     assert.equal(finalPayment.body.facture.statut, 'payee');
 
     const statement = await request(app)
-      .get(`/api/pro/clients/${clientId}/statement`)
+      .get(`/api/pro/clients/${statementClientId}/statement`)
       .set('Authorization', `Bearer ${token}`);
     assert.equal(statement.status, 200, statement.text);
     assert.equal(Number(statement.body.total_avoirs), 200);
