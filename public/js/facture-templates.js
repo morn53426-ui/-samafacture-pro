@@ -194,10 +194,30 @@ function createFactureTemplates(helpers) {
 
   function paymentStampLabel(facture, isDevis) {
     if (isDevis) return 'Devis';
-    const total = Math.max(0, Number(facture.total) || 0);
+    const settlement = facture.etat_reglement;
+    if (settlement === 'soldee_par_avoir') return 'Soldée par avoir';
+    if (settlement === 'credit_client') return 'Crédit client';
+    if (settlement === 'soldee' && Number(facture.montant_avoirs_valides || 0) > 0) return 'Soldée avec avoir';
+    if (facture.statut === 'annulee') return 'Annulée';
+    if (settlement === 'soldee' || facture.statut === 'payee') return 'Payée';
+    if (facture.statut === 'en_retard') return 'En retard';
     const paid = Math.max(0, Number(facture.montant_paye) || 0);
-    if (facture.statut === 'payee' || (total > 0 && paid >= total)) return 'Payée';
     return paid > 0 ? 'Paiement partiel' : 'Non payée';
+  }
+
+  function paymentStampClass(facture, isDevis) {
+    return ['Payée', 'Soldée par avoir', 'Soldée avec avoir'].includes(paymentStampLabel(facture, isDevis))
+      ? ''
+      : 'stamp-clay';
+  }
+
+  function financialStatusBadge(facture, isDevis) {
+    if (isDevis || !['soldee_par_avoir', 'credit_client', 'soldee'].includes(facture.etat_reglement)) {
+      return statutBadge(facture.statut);
+    }
+    const label = paymentStampLabel(facture, false);
+    const modifier = facture.etat_reglement === 'credit_client' ? 'badge-attente' : 'badge-payee';
+    return `<span class="badge ${modifier}">${escapeHtml(label)}</span>`;
   }
 
   function footerHtml(user, facture, isDevis, stampClass, qrCode, personnalisation, extraClass = '') {
@@ -259,7 +279,7 @@ function createFactureTemplates(helpers) {
         <div style="width:280px;">${totalsRowsHtml(facture, 'var(--navy-950)', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -303,13 +323,13 @@ function createFactureTemplates(helpers) {
         <div style="width:290px; background:var(--emerald-light); border-radius:10px; padding:14px 18px;">${totalsRowsHtml(facture, 'var(--emerald)', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
   // --- Modèle Minimaliste : noir et blanc, épuré, sans couleurs ---
   function renderMinimaliste(user, facture, lignes, isDevis, qrCode, personnalisation) {
-    const statutLabel = !isDevis && paymentStampLabel(facture, false) === 'Paiement partiel' ? 'Paiement partiel' : ({ payee: 'Payée', en_attente: 'En attente', en_retard: 'En retard', annulee: 'Annulée' }[facture.statut] || facture.statut);
+    const statutLabel = isDevis ? ({ payee: 'Payée', en_attente: 'En attente', en_retard: 'En retard', annulee: 'Annulée' }[facture.statut] || facture.statut) : paymentStampLabel(facture, false);
     return `
       <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #111; padding-bottom:18px; margin-bottom:26px;">
         <div style="display:flex; align-items:center; gap:12px;">
@@ -386,7 +406,7 @@ function createFactureTemplates(helpers) {
         <div style="width:280px;">${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -418,7 +438,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="padding:14px 16px;">
           <div style="font-size:0.68rem; text-transform:uppercase; color:var(--ink-soft); margin-bottom:4px;">Statut</div>
-          ${!isDevis && paymentStampLabel(facture, false) === 'Paiement partiel' ? '<span class="badge">Paiement partiel</span>' : statutBadge(facture.statut)}
+          ${financialStatusBadge(facture, isDevis)}
         </div>
       </div>
 
@@ -542,7 +562,7 @@ function createFactureTemplates(helpers) {
         </div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -583,7 +603,7 @@ function createFactureTemplates(helpers) {
         <div style="width:280px;">${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -625,7 +645,7 @@ function createFactureTemplates(helpers) {
         <div style="width:270px;">${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -690,7 +710,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 60)}
-          <div class="stamp ${paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay'}">
+          <div class="stamp ${paymentStampClass(facture, isDevis)}">
             ${paymentStampLabel(facture, isDevis)}
           </div>
         </div>
@@ -746,7 +766,7 @@ function createFactureTemplates(helpers) {
         </div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -791,7 +811,7 @@ function createFactureTemplates(helpers) {
         <div style="width:280px;">${totalsRowsHtml(facture, 'var(--emerald)', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -839,7 +859,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div class="sf-platine-verification" style="display:flex; flex-direction:column; align-items:center; gap:6px;">
           ${qrCodeHtml(qrCode, 78)}
-          <div class="stamp ${paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay'}">
+          <div class="stamp ${paymentStampClass(facture, isDevis)}">
             ${paymentStampLabel(facture, isDevis)}
           </div>
         </div>
@@ -885,7 +905,7 @@ function createFactureTemplates(helpers) {
         <div style="width:280px; border:2px solid #C1622B; border-radius:8px; padding:14px 18px;">${totalsRowsHtml(facture, '#8A3F16', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
@@ -919,7 +939,7 @@ function createFactureTemplates(helpers) {
         <div style="width:270px; border-top:2px dashed var(--clay); padding-top:10px;">${totalsRowsHtml(facture, 'var(--clay)', personnalisation)}</div>
       </div>
 
-      ${footerHtml(user, facture, isDevis, paymentStampLabel(facture, isDevis) === 'Payée' ? '' : 'stamp-clay', qrCode, personnalisation)}
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
