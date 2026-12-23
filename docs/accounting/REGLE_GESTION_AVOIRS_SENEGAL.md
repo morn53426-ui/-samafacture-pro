@@ -74,7 +74,8 @@ La règle de solde est propagée dans les parcours suivants :
 - relevés clients, relances manuelles et automatisées ;
 - espace client et vérification publique de facture ;
 - tableaux de bord, prévisions et synthèses de créances de l'assistant ;
-- indicateurs de créances du groupe multi-sociétés.
+- indicateurs de créances du groupe multi-sociétés ;
+- rapport commercial personnalisé, avec séparation du TTC facturé, des avoirs validés, des ventes nettes et des encaissements.
 
 Les tests couvrent notamment les brouillons, les avoirs validés, les règlements plafonnés au nouveau solde, le crédit client après paiement, l'absence de faux remboursement et les calculs au centime.
 
@@ -90,7 +91,7 @@ En conséquence, cette branche :
 - n'invente pas de ventilation HT/TVA pour les avoirs historiques ;
 - ne transforme pas les indicateurs de gestion simplifiés en balance générale ou en résultat comptable certifié.
 
-Cette retenue est nécessaire : un avoir peut porter sur des lignes ou taux différents, sur une réduction générale, une remise, des frais accessoires ou des produits retournés. Sans allocation justifiée, une écriture automatique peut fausser le chiffre d'affaires et la TVA.
+Cette retenue est nécessaire : un avoir peut porter sur des lignes ou taux différents, sur une réduction générale, une remise, des frais accessoires ou des produits retournés. Sans allocation justifiée, une écriture automatique peut fausser le chiffre d'affaires et la TVA. Pour la même raison, le rapport de marge produit/service reste une estimation sur lignes de factures brutes et affiche un avertissement : il ne déduit pas les avoirs tant que ceux-ci ne sont pas affectés aux lignes d'origine.
 
 ## 6. Travaux indispensables avant conformité fiscale complète
 
