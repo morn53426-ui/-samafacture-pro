@@ -600,7 +600,7 @@ async function loadForecast() {
 async function loadCustomReport() {
   try {
     const data = await Api.get('/pro/reports/custom?group_by=month');
-    setList('analysis-result', data.rows.map(r => '<div class="pro-list-row"><strong>' + escapeHtml(r.label) + '</strong><span>' + r.nb_factures + ' facture(s) · ' + formatMontant(r.total) + ' · encaissé ' + formatMontant(r.encaisse) + '</span></div>').join(''));
+    setList('analysis-result', data.rows.map(r => '<div class="pro-list-row"><strong>' + escapeHtml(r.label) + '</strong><span>' + r.nb_factures + ' facture(s) · TTC facturé ' + formatMontant(r.total_facture_ttc ?? r.total) + ' · avoirs TTC ' + formatMontant(r.avoirs_valides_ttc || 0) + ' · ventes nettes ' + formatMontant(r.ventes_nettes_ttc ?? r.total) + ' · encaissé ' + formatMontant(r.encaisse) + '</span></div>').join('') + '<p class="pro-note">' + escapeHtml(data.avertissement || '') + '</p>');
   } catch (e) { alert(e.message); }
 }
 
