@@ -23,13 +23,14 @@ function createFixture(t) {
 
   fs.writeFileSync(
     path.join(sourceDir, 'index.html'),
-    '<!doctype html><html><head><script src="/js/theme.js"></script><script src="/js/api.js"></script></head><body>Home</body></html>'
+    '<!doctype html><html><head><script src="/js/theme.js"></script><script src="/js/api-url.js"></script><script src="/js/api.js"></script></head><body>Home</body></html>'
   );
   fs.writeFileSync(
     path.join(sourceDir, 'pages', 'login.html'),
-    '<!doctype html><html><head><title>Connexion</title><script src="/js/api.js"></script></head><body>Login</body></html>'
+    '<!doctype html><html><head><title>Connexion</title><script src="/js/api-url.js"></script><script src="/js/api.js"></script></head><body>Login</body></html>'
   );
   fs.writeFileSync(path.join(sourceDir, 'js', 'api.js'), 'window.Api = {};');
+  fs.writeFileSync(path.join(sourceDir, 'js', 'api-url.js'), 'window.sunupilotApiUrl = function(path) { return (window.SAMAFACTURE_API_URL || \'/api\') + \'/\' + String(path).replace(/^\\/+/, \'\'); };');
   fs.writeFileSync(path.join(sourceDir, 'js', 'theme.js'), 'window.Theme = {};');
   fs.writeFileSync(
     path.join(sourceDir, 'sw.js'),
@@ -37,7 +38,7 @@ function createFixture(t) {
       "const CACHE_NAME = 'sunupilot-shell-v18';",
       "const PAGES_CACHE = 'sunupilot-pages-v1';",
       "const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];",
-      "const SHELL_FILES = ['/js/api.js', '/js/theme.js'];"
+      "const SHELL_FILES = ['/js/api.js', '/js/api-url.js', '/js/theme.js'];"
     ].join('\n')
   );
 
@@ -96,6 +97,7 @@ test('construit un bundle mobile isolé sans modifier public/', (t) => {
   assert.equal(fs.readFileSync(path.join(fixture.sourceDir, 'index.html'), 'utf8'), originalIndex);
 
   const nativeConfig = fs.readFileSync(path.join(fixture.outputDir, 'js', 'native-config.js'), 'utf8');
+  assert.ok(fs.existsSync(path.join(fixture.outputDir, 'js', 'api-url.js')), 'le résolveur API doit être embarqué');
   assert.match(nativeConfig, /SAMAFACTURE_API_URL = "https:\/\/api\.sunupilot\.sn\/api"/);
   assert.match(nativeConfig, /SAMAFACTURE_NATIVE_APP = true/);
 
