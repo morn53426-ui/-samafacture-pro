@@ -9285,3 +9285,23 @@ body:not(.enterprise-console-shell) .app-topbar-search button:active {
   color: #52645E;
   font-size: 9px;
 }
+
+
+/* Lignes de montants de la vérification publique : classes dédiées, sans styles inline. */
+.public-verify-money-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+}
+.public-verify-money-label {
+  color: var(--ink-soft);
+}
+.public-verify-money-total {
+  margin-top: 4px;
+  padding: 9px 0 3px;
+  border-top: 1px solid var(--line);
+}
+.public-verify-money-due {
+  color: var(--emerald);
+}
