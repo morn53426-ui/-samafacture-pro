@@ -9,6 +9,8 @@ const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 const { generateVerificationCode } = require('../services/public-document-tokens');
+const { captureInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
+const { resolveInvoiceStatus } = require('../services/invoice-status');
 
 const router = express.Router();
 
@@ -135,10 +137,14 @@ router.get('/invoices', requireScope('invoices:read'), async (req, res, next) =>
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
     const [rows] = await pool.query(
-      'SELECT f.id, f.numero, f.type, f.date_emission, f.date_echeance, f.statut, f.total, f.montant_paye, f.devise, c.nom AS client_nom FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id WHERE f.user_id = ? ORDER BY f.date_emission DESC, f.id DESC LIMIT ?',
+      'SELECT f.id, f.numero, f.type, f.date_emission, f.date_echeance, f.statut, f.total, f.montant_paye, f.devise, c.nom AS client_nom, u.fuseau_horaire AS company_timezone FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id WHERE f.user_id = ? ORDER BY f.date_emission DESC, f.id DESC LIMIT ?',
       [req.apiUserId, limit]
     );
-    res.json({ data: rows });
+    res.json({ data: rows.map(row => {
+      const item = { ...row, statut: resolveInvoiceStatus(row, localDateString(row.company_timezone || 'Africa/Dakar')) };
+      delete item.company_timezone;
+      return item;
+    }) });
   } catch (err) { next(err); }
 });
 
@@ -234,6 +240,7 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
+    await captureInvoiceDocumentSnapshot(conn, uid, result.insertId);
     await ajusterStockFacture(conn, result.insertId, uid, -1);
     await appendAuditEvent({
       tenantId: Number(uid),

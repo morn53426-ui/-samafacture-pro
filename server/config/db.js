@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 36;
+const CURRENT_SCHEMA_VERSION = 37;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -207,6 +207,7 @@ async function runMigrations(conn) {
   // v35 : alertes de sécurité persistantes et dossiers d'investigation (tables nouvelles, journal d'activité append-only).
   // v36 : empreinte SHA-256 du corps des créations API publiques pour refuser
   // une Idempotency-Key réutilisée avec un contenu différent.
+  // v37 : instantanés documentaires immuables stockés dans une table dédiée.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -215,6 +216,21 @@ async function runMigrations(conn) {
       PRIMARY KEY (user_id, periode),
       CONSTRAINT fk_facture_usage_mensuelle_user
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // v37 : instantanés documentaires dans une table séparée pour éviter toute fuite
+  // via les routes historiques qui sérialisent SELECT * depuis factures.
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS facture_document_snapshots (
+      facture_id INT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      snapshot_json JSON NOT NULL,
+      captured_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (facture_id),
+      UNIQUE KEY uk_facture_document_snapshots_user (user_id, facture_id),
+      CONSTRAINT fk_facture_document_snapshots_invoice FOREIGN KEY (facture_id) REFERENCES factures(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
