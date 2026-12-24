@@ -21,7 +21,7 @@
     "test:visual": "node tests/visual/recette-visuelle.js"
   },
   "devDependencies": {
-    "supertest": "^7.0.0"
+    "supertest": "^7.3.2"
   },
   "dependencies": {
     "express": "^4.19.2",
