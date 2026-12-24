@@ -17,7 +17,7 @@ le navigateur, sans installation, et prend en charge le FCFA (XOF), l'EUR et l'U
 - QR code de vérification et lien de consultation publique pour chaque facture
 - Tableau de bord financier : trésorerie, bénéfices, prévisions
 - Rapports comptables : recettes, dépenses, bénéfice net, TVA collectée, export CSV
-- Assistant IA pour aider à la rédaction et à la génération de factures
+- Assistant pour aider à la rédaction et à la préparation de brouillons de factures
 - Plusieurs modèles de facture (classique, moderne, minimaliste, et modèles premium sur le plan Pro)
 - Signature électronique (plan Pro)
 

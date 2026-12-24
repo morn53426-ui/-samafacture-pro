@@ -3366,25 +3366,21 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
     host.appendChild(user);
     const assistant = document.createElement('div');
     assistant.className = 'ia-msg assistant';
-    assistant.innerHTML = '<div class="ia-avatar-sm">IA</div>';
+    assistant.innerHTML = '<div class="ia-avatar-sm">A</div>';
     host.appendChild(assistant);
   });
   const readAssistantTheme = () => assistantPage.evaluate(() => {
     const userBubble = document.querySelector('.page-assistant-ia .ia-msg.user .ia-bubble');
     const assistantAvatar = document.querySelector('.page-assistant-ia .ia-msg.assistant .ia-avatar-sm');
     const headerAvatar = document.querySelector('.page-assistant-ia .ia-avatar-bot');
-    const firstGradientStop = (element) => {
-      const match = getComputedStyle(element).backgroundImage.match(/rgb\([^)]+\)/);
-      return match ? match[0] : null;
-    };
     return {
       theme: document.documentElement.getAttribute('data-theme'),
       userText: getComputedStyle(userBubble).color,
       userBackground: getComputedStyle(userBubble).backgroundColor,
       assistantAvatarText: getComputedStyle(assistantAvatar).color,
-      assistantAvatarGradient: firstGradientStop(assistantAvatar),
+      assistantAvatarBackground: getComputedStyle(assistantAvatar).backgroundColor,
       headerAvatarText: getComputedStyle(headerAvatar).color,
-      headerAvatarGradient: firstGradientStop(headerAvatar),
+      headerAvatarBackground: getComputedStyle(headerAvatar).backgroundColor,
       historyBackground: getComputedStyle(document.querySelector('.ia-history')).backgroundColor,
       chatBackground: getComputedStyle(document.querySelector('.ia-chat')).backgroundColor,
       historyHeading: getComputedStyle(document.querySelector('.ia-history-head h3')).color,
@@ -3398,8 +3394,8 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
   const assistantDark = await readAssistantTheme();
   for (const [label, metrics] of [['clair', assistantLight], ['sombre', assistantDark]]) {
     const userContrast = contrastRatio(metrics.userText, metrics.userBackground);
-    const avatarContrast = contrastRatio(metrics.assistantAvatarText, metrics.assistantAvatarGradient);
-    const headerContrast = contrastRatio(metrics.headerAvatarText, metrics.headerAvatarGradient);
+    const avatarContrast = contrastRatio(metrics.assistantAvatarText, metrics.assistantAvatarBackground);
+    const headerContrast = contrastRatio(metrics.headerAvatarText, metrics.headerAvatarBackground);
     const historyContrast = contrastRatio(metrics.historyHeading, metrics.historyBackground);
     const chatContrast = contrastRatio(metrics.chatHeading, metrics.chatBackground);
     const newButtonContrast = contrastRatio(metrics.newButtonText, metrics.newButtonBackground);
@@ -3416,7 +3412,7 @@ async function verifyThemeConsistency(browser, baseUrl, fixtures) {
         'Le panneau de conversation ne doit pas rester blanc en thème sombre.');
     }
     assert.ok(userContrast >= 4.5,
-      'La bulle utilisateur de l’Assistant IA doit rester lisible en thème ' + label + '. Contraste : ' + userContrast.toFixed(2));
+      'La bulle utilisateur de l’Assistant doit rester lisible en thème ' + label + '. Contraste : ' + userContrast.toFixed(2));
     assert.ok(avatarContrast >= 4.5,
       'L’avatar de réponse doit rester lisible en thème ' + label + '. Contraste : ' + avatarContrast.toFixed(2));
     assert.ok(headerContrast >= 4.5,
