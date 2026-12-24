@@ -48,6 +48,8 @@ describe('Phase 4 — API publiques : plus de fuite de données internes', () =>
     devisId = devis.body.facture.id;
     devisCode = devis.body.facture.verification_code;
     await pool.query('UPDATE factures SET devise = ? WHERE id = ?', ['USD', devisId]);
+    // Ces modifications SQL directes simulent des documents historiques, sans instantané.
+    await pool.query('DELETE FROM facture_document_snapshots WHERE facture_id IN (?, ?)', [factureId, devisId]);
   });
 
   after(async () => {

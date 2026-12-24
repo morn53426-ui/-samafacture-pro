@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { pool } = require('../config/db');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { addInvoiceBalances } = require('../utils/invoice-balance');
 
 const router = express.Router();
 
@@ -69,18 +70,25 @@ router.get('/', async (req, res, next) => {
         total_ligne: Number(line.total_ligne)
       });
     }
-    const safeDocuments = documents.map(doc => ({
+    const documentsAvecSolde = await addInvoiceBalances(pool, access.user_id, documents);
+    const safeDocuments = documentsAvecSolde.map(doc => ({
       ...doc,
       total: Number(doc.total),
       montant_paye: Number(doc.montant_paye),
-      solde: Math.max(0, Number(doc.total) - Number(doc.montant_paye)),
+      solde: Number(doc.solde_restant || 0),
       lignes: lineMap.get(Number(doc.id)) || []
     }));
     const [[summary]] = await pool.query(
       `SELECT COUNT(*) AS nb_factures,
-              COALESCE(SUM(CASE WHEN type = 'facture' AND statut <> 'annulee' THEN total - montant_paye ELSE 0 END),0) AS solde_du,
-              COUNT(CASE WHEN type = 'devis' THEN 1 END) AS nb_devis
-       FROM factures WHERE user_id = ? AND client_id = ?`,
+              COALESCE(SUM(CASE WHEN f.type = 'facture' AND f.statut <> 'annulee' THEN GREATEST(f.total - f.montant_paye - COALESCE(credits.total,0), 0) ELSE 0 END),0) AS solde_du,
+              COUNT(CASE WHEN f.type = 'devis' THEN 1 END) AS nb_devis
+       FROM factures f
+       LEFT JOIN (
+         SELECT facture_id, user_id, SUM(montant) AS total
+           FROM pro_avoirs WHERE statut = 'valide'
+          GROUP BY user_id, facture_id
+       ) credits ON credits.user_id = f.user_id AND credits.facture_id = f.id
+       WHERE f.user_id = ? AND f.client_id = ?`,
       [access.user_id, access.client_id]
     );
     res.set('Cache-Control', 'no-store');

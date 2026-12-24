@@ -10,6 +10,7 @@ const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 const { generateVerificationCode, ensureVerificationCode, createConsultationToken } = require('../services/public-document-tokens');
 const { queueRecurringInvoiceEmail } = require('../services/recurring-invoice-email');
+const { captureInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
 
 const router = express.Router();
 function parseBooleanInput(value, fieldName, fallback) {
@@ -602,6 +603,7 @@ async function genererFactureDepuisModele(id, userId, { onlyIfDue = false, actor
     const factureId = result.insertId;
 
     await insererLignesFacture(conn, factureId, computedLignes);
+    await captureInvoiceDocumentSnapshot(conn, userId, factureId);
     // Le magasin utilisé est mémorisé sur la facture et dans le journal de stock,
     // afin que les annulations et suppressions restituent au bon endroit.
     await ajusterStockFacture(conn, factureId, userId, -1, invoiceWarehouse.id);

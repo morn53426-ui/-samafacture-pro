@@ -194,6 +194,7 @@ async function detectRepeatedLoginFailures(input) {
         AND entity_type = 'account'
         AND entity_id = ?
         AND outcome = 'failure'
+        AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(metadata_json, '$.reason')), '') <> 'email_not_verified'
         AND created_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL ? MINUTE)`,
     [tenantId, accountId, windowMinutes]
   );

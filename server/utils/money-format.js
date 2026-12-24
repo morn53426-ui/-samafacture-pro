@@ -11,7 +11,9 @@ function normalizeCurrency(devise) {
 function roundMoney(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 0;
-  return Math.round((n + Number.EPSILON) * 100) / 100;
+  // Arrondi centimal robuste : addition de 0.005 avant Math.round évite
+  // les erreurs binaires de Float32/64 sur des valeurs comme 10.075 → 10.08.
+  return Math.round(n * 100 + 0.005) / 100;
 }
 
 function formatAmountWithCurrency(amount, devise) {

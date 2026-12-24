@@ -16,6 +16,7 @@ const {
   teardownTestEnvironment
 } = require('./setup');
 const { verifyAuditChain } = require('../utils/audit-ledger');
+const { createOrRefreshSecurityAlert } = require('../utils/security-alerts');
 
 let ownerA;
 let ownerB;
@@ -306,8 +307,75 @@ test('investigation : création liée, notes filtrées, changement de statut et 
   assert.equal(detail.status, 200, detail.text);
   assert.ok(detail.body.activity.length >= 3);
 
+  // B-03 : chaque événement d'audit d'investigation doit viser l'ID d'investigation,
+  // pas l'ID de l'alerte à laquelle le dossier est rattaché.
+  const [investigationAuditEvents] = await pool.query(
+    "SELECT event_type, entity_type, entity_id FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type IN ('security.investigation.created', 'security.investigation.updated', 'security.investigation.note_added') ORDER BY chain_sequence",
+    [ownerA]
+  );
+  assert.ok(investigationAuditEvents.length >= 3, 'les événements d’audit d’investigation doivent être journalisés');
+  for (const event of investigationAuditEvents) {
+    assert.equal(event.entity_type, 'security_investigation');
+    assert.equal(event.entity_id, String(investigationId),
+      `${event.event_type} doit référencer l’investigation ${investigationId}, pas l’alerte`);
+  }
+  const [alertAuditEvents] = await pool.query(
+    "SELECT event_type, entity_id FROM pro_audit_events WHERE tenant_scope_id = ? AND event_type IN ('security.alert.investigation_opened', 'security.alert.resolved_by_investigation') ORDER BY chain_sequence",
+    [ownerA]
+  );
+  assert.ok(alertAuditEvents.length >= 2);
+  for (const event of alertAuditEvents) {
+    assert.equal(event.entity_id, String(alertId),
+      `${event.event_type} doit référencer l’alerte ${alertId}`);
+  }
+
   const integrity = await verifyAuditChain(ownerA);
   assert.equal(integrity.valid, true, JSON.stringify(integrity));
+});
+
+test('B-04 : la clôture d’une investigation n’écrit pas de résolution d’alerte sans mise à jour réelle', async () => {
+  const b04Alert = await createOrRefreshSecurityAlert({
+    tenantId: ownerA,
+    alertType: 'test.b04.noop_resolution',
+    category: 'security',
+    severity: 'low',
+    title: 'Alerte de test B-04',
+    description: 'Alerte dédiée au contrôle de non-régression sur la résolution.',
+    entityType: 'account',
+    entityId: String(ownerA),
+    deduplicationKey: 'b04-noop-resolution'
+  });
+  const b04AlertId = Number(b04Alert.id);
+  const created = await request(app)
+    .post('/api/pro/security/investigations')
+    .set('Authorization', 'Bearer ' + ownerAToken)
+    .send({ alert_id: b04AlertId, title: 'Investigation B-04' });
+  assert.equal(created.status, 201, created.text);
+  const b04InvestigationId = Number(created.body.investigation.id);
+
+  const directResolve = await request(app)
+    .post('/api/pro/security/alerts/' + b04AlertId + '/resolve')
+    .set('Authorization', 'Bearer ' + ownerAToken)
+    .send({ resolution_note: 'Alerte résolue directement hors investigation.' });
+  assert.equal(directResolve.status, 200, directResolve.text);
+
+  const closed = await request(app)
+    .patch('/api/pro/security/investigations/' + b04InvestigationId)
+    .set('Authorization', 'Bearer ' + ownerAToken)
+    .send({ status: 'closed', resolution_note: 'Clôture du dossier après résolution directe de l’alerte.' });
+  assert.equal(closed.status, 200, closed.text);
+
+  const [resolutionActivities] = await pool.query(
+    "SELECT id FROM pro_security_case_activity WHERE tenant_scope_id = ? AND investigation_id = ? AND activity_type = 'alert.resolved_by_investigation'",
+    [ownerA, b04InvestigationId]
+  );
+  assert.equal(resolutionActivities.length, 0,
+    'aucune activité alert.resolved_by_investigation ne doit être écrite si l’alerte n’a pas changé de statut');
+  const [alertAfter] = await pool.query(
+    'SELECT status FROM pro_security_alerts WHERE tenant_scope_id = ? AND id = ?',
+    [ownerA, b04AlertId]
+  );
+  assert.equal(alertAfter[0].status, 'resolved');
 });
 
 after(async () => {
