@@ -9,7 +9,7 @@
     --ia-accent-text: #08694E;
     --ia-input-bg: transparent;
     --ia-user-bubble-bg: var(--navy-900);
-    --ia-avatar-gradient: linear-gradient(135deg, var(--navy-900), var(--emerald));
+    --ia-avatar-bg: var(--navy-900);
   }
   :root[data-theme="dark"] .page-assistant-ia {
     --ia-contrast-text: #F3EFE6;
@@ -18,7 +18,7 @@
     --ia-accent-text: #9DE7BC;
     --ia-input-bg: var(--cream);
     --ia-user-bubble-bg: #24263D;
-    --ia-avatar-gradient: linear-gradient(135deg, #24263D, #087A57);
+    --ia-avatar-bg: #24263D;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]):not([data-theme="dark"]) .page-assistant-ia {
@@ -28,11 +28,11 @@
       --ia-accent-text: #9DE7BC;
       --ia-input-bg: var(--cream);
       --ia-user-bubble-bg: #24263D;
-      --ia-avatar-gradient: linear-gradient(135deg, #24263D, #087A57);
+      --ia-avatar-bg: #24263D;
     }
   }
 
-  /* --- Styles spécifiques à l'Assistant IA (connecté à /api/assistant, voir server/routes/assistant.js) --- */
+  /* --- Styles spécifiques à l'Assistant (connecté à /api/assistant, voir server/routes/assistant.js) --- */
   .ia-shell {
     display: grid;
     grid-template-columns: 280px 1fr;
@@ -132,7 +132,7 @@
   .ia-chat-head .who { display: flex; align-items: center; gap: 10px; }
   .ia-avatar-bot {
     width: 36px; height: 36px; border-radius: 50%;
-    background: var(--ia-avatar-gradient);
+    background: var(--ia-avatar-bg);
     color: var(--ia-contrast-text);
     display: flex; align-items: center; justify-content: center;
     font-size: 1.05rem; flex-shrink: 0;
@@ -161,7 +161,7 @@
     background: var(--line); color: var(--ink);
   }
   .ia-msg.assistant .ia-avatar-sm {
-    background: var(--ia-avatar-gradient);
+    background: var(--ia-avatar-bg);
     color: var(--ia-contrast-text);
   }
   .ia-bubble {

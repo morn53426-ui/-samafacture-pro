@@ -1,3 +1,14 @@
+// Décide de l'état du menu latéral sur ordinateur. Le défaut est le même sur TOUTES
+// les pages (menu complet) : changer de page ne doit pas replier le menu sans action
+// de l'utilisateur. Une préférence enregistrée reste prioritaire, et le centre Groupe
+// garde son rail compact par défaut.
+function sidebarCollapsedFor({ isDesktop, isEnterpriseConsole, preference }) {
+  if (!isDesktop) return false;
+  if (isEnterpriseConsole) return true;
+  if (preference === null || preference === undefined) return false;
+  return preference !== 'false';
+}
+
 function renderSidebar(activePage) {
   const user = Api.currentUser();
   const nav = [
@@ -11,10 +22,8 @@ function renderSidebar(activePage) {
       { id: 'crm', icon: 'contact-round', label: 'CRM & suivi client', href: 'crm.html' },
       { id: 'factures-recurrentes', icon: 'repeat', label: 'Factures récurrentes', href: 'factures-recurrentes.html' }
     ]},
-    { key: 'catalogue', icon: 'package', short: 'C', group: 'Catalogue', items: [
-      { id: 'produits', icon: 'package', label: 'Produits & services', href: 'produits.html' }
-    ]},
-    { key: 'purchases', icon: 'truck', short: 'A', group: 'Achats & stocks', items: [
+    { key: 'catalogue', icon: 'package', short: 'C', group: 'Catalogue & achats', items: [
+      { id: 'produits', icon: 'package', label: 'Produits & services', href: 'produits.html' },
       { id: 'achats', icon: 'truck', label: 'Approvisionnements & stocks', href: 'achats.html' }
     ]},
     { key: 'finance', icon: 'hand-coins', short: 'F', group: 'Gestion financière', items: [
@@ -23,8 +32,9 @@ function renderSidebar(activePage) {
       { id: 'depenses', icon: 'receipt', label: 'Dépenses', href: 'depenses.html' },
       { id: 'rapports', icon: 'bar-chart', label: 'Rapports financiers', href: 'rapports.html' }
     ]},
-    { key: 'ohada', icon: 'landmark', short: 'OH', group: 'Comptabilité OHADA', items: [
-      { id: 'comptabilite', icon: 'landmark', label: 'Centre comptable OHADA', href: 'comptabilite.html?view=overview' }
+    // Destination unique : lien direct plutôt qu'un groupe repliable à un seul élément.
+    { group: null, items: [
+      { id: 'comptabilite', icon: 'landmark', label: 'Comptabilité OHADA', href: 'comptabilite.html?view=overview' }
     ]},
     { key: 'enterprise', icon: 'briefcase-business', short: 'E', group: 'Espace entreprise', items: [
       { id: 'professionnel', icon: 'briefcase-business', label: 'Vue d’ensemble', href: 'professionnel.html' },
@@ -33,9 +43,9 @@ function renderSidebar(activePage) {
       { id: 'pro-configurations', icon: 'globe', label: 'Configurations', href: 'professionnel.html?view=configurations' }
     ]},
     { key: 'tools', icon: 'workflow', short: 'O', group: 'Outils & automatisations', items: [
-      { id: 'assistant-ia', icon: 'sparkles', label: 'Assistant IA', href: 'assistant-ia.html' },
+      { id: 'assistant-ia', icon: 'message-circle', label: 'Assistant', href: 'assistant-ia.html' },
       { id: 'automatisations', icon: 'workflow', label: 'Automatisations', href: 'automatisations.html' },
-      { id: 'facture-ia', icon: 'wand', label: 'Facture par IA', href: 'facture-ia.html' }
+      { id: 'facture-ia', icon: 'file-plus', label: 'Brouillon de facture', href: 'facture-ia.html' }
     ]},
     { key: 'settings', icon: 'settings', short: 'P', group: 'Paramètres & compte', items: [
       { id: 'pro-company', icon: 'building', label: 'Informations entreprise', href: 'parametres.html?view=company' },
@@ -62,9 +72,7 @@ function renderSidebar(activePage) {
     const accountIndex = nav.findIndex(section => section.key === 'settings');
     if (accountIndex >= 0) {
       nav.splice(accountIndex, 0, {
-        key: 'company-group',
-        short: 'G',
-        group: 'Groupe & sociétés',
+        group: null,
         items: [{
           id: 'groupe-entreprise',
           icon: 'building-2',
@@ -78,20 +86,13 @@ function renderSidebar(activePage) {
   const planLabels = { gratuit: 'Plan Gratuit', starter: 'Plan Standard', pro: 'Plan Pro', entreprise: 'Plan Entreprise' };
   const isEnterpriseConsole = location.pathname.endsWith('/groupe-entreprise.html');
   document.body.classList.toggle('enterprise-console-shell', isEnterpriseConsole);
-  // Le centre Entreprise démarre en rail compact ; les autres pages respectent la préférence
-  // enregistrée. Le rail compact garde les libellés visibles sous les icônes sur ordinateur.
-  const sidebarCollapsed = window.matchMedia('(min-width: 901px)').matches && (
-    isEnterpriseConsole || (() => {
-      try {
-        const preference = localStorage.getItem('sf-sidebar-collapsed');
-        // Sur le tableau de bord, le menu complet est le défaut visuel ; une préférence
-        // enregistrée par l'utilisateur reste prioritaire sur toutes les pages.
-        return preference === null ? activePage !== 'dashboard' : preference !== 'false';
-      } catch {
-        return activePage !== 'dashboard';
-      }
+  const sidebarCollapsed = sidebarCollapsedFor({
+    isDesktop: window.matchMedia('(min-width: 901px)').matches,
+    isEnterpriseConsole,
+    preference: (() => {
+      try { return localStorage.getItem('sf-sidebar-collapsed'); } catch { return null; }
     })()
-  );
+  });
   // Évite de montrer le menu en position développée pendant son repli initial.
   // La transition reste disponible après l'initialisation pour les clics utilisateur.
   document.body.classList.add('sidebar-initializing');
@@ -186,6 +187,19 @@ function renderSidebar(activePage) {
   if (sidebarNav) sidebarNav.scrollTop = 0;
   document.querySelectorAll('.nav-group-toggle').forEach(button => {
     button.addEventListener('click', () => {
+      // Dans le rail compact, un groupe ne se déplie jamais sur place (une colonne de
+      // 76 px ne peut pas afficher des libellés de liens) : le clic déploie le menu
+      // complet puis ouvre le groupe demandé.
+      const railDesktop = document.body.classList.contains('sidebar-collapsed') &&
+        window.matchMedia('(min-width: 901px)').matches;
+      if (railDesktop) {
+        toggleDesktopSidebar();
+        button.setAttribute('aria-expanded', 'true');
+        const railPanel = document.getElementById(button.getAttribute('aria-controls'));
+        if (railPanel) railPanel.hidden = false;
+        button.closest('.nav-group')?.classList.add('is-open');
+        return;
+      }
       const expanded = button.getAttribute('aria-expanded') === 'true';
       const panel = document.getElementById(button.getAttribute('aria-controls'));
       button.setAttribute('aria-expanded', String(!expanded));

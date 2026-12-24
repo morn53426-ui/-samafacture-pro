@@ -1049,7 +1049,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
  *               facture_personnalisation:
  *                 type: object
  *                 nullable: true
- *                 description: "Personnalisation visuelle appliquée par-dessus le modèle choisi. Toutes les clés sont optionnelles ; omettre le champ conserve la personnalisation existante à l'identique."
+ *                 description: "Personnalisation visuelle appliquée par-dessus le modèle choisi. Toutes les clés sont optionnelles. Cet endpoint remplace l'intégralité du profil (ce n'est pas un PATCH) : omettre le champ, ou envoyer null, efface la personnalisation existante. Le frontend doit renvoyer l'objet complet pour la conserver."
  *                 properties:
  *                   couleur_principale: { type: string, example: '#1a2b3c', description: 'Couleur hex ou rgb(). Remplace l’accent des totaux.' }
  *                   couleur_secondaire: { type: string, example: '#a1b2c3', description: 'Couleur hex ou rgb(). Colore le tampon de statut (Payée/Non payée/Devis).' }

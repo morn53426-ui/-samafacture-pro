@@ -125,8 +125,10 @@ describe('Dashboard Sunupilot — structure de référence', () => {
     assert.match(styles, /prefers-reduced-motion: reduce[\s\S]*?\.dashboard-module-card/);
   });
 
-  test('la sidebar du tableau de bord est développée par défaut sans écraser une préférence enregistrée', () => {
-    assert.match(sidebar, /preference === null \? activePage !== 'dashboard' : preference !== 'false'/);
+  test('la sidebar est développée par défaut sur toutes les pages sans écraser une préférence enregistrée', () => {
+    // Le défaut ne dépend plus de la page : le menu garde la même forme quand on navigue.
+    assert.match(sidebar, /if \(preference === null \|\| preference === undefined\) return false;/);
+    assert.match(sidebar, /return preference !== 'false';/);
     assert.match(sidebar, /localStorage\.setItem\('sf-sidebar-collapsed', String\(isCollapsed\)\)/);
   });
 });

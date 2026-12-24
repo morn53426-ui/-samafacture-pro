@@ -82,6 +82,8 @@ test('origineSocketAutorisee n’accepte que l’hôte courant ou une origine ex
   assert.equal(origineSocketAutorisee('https://app.sunupilot.test', 'app.sunupilot.test', allowed), true);
   assert.equal(origineSocketAutorisee('https://admin.sunupilot.test', 'app.sunupilot.test', allowed), true);
   assert.equal(origineSocketAutorisee('https://evil.example', 'app.sunupilot.test', allowed), false);
+  assert.equal(origineSocketAutorisee('https://evil.example', 'app.sunupilot.test', allowed, 'evil.example'), false);
+  assert.equal(origineSocketAutorisee('https://admin.sunupilot.test', 'app-interne:3000', allowed, 'admin.sunupilot.test'), true);
   assert.equal(origineSocketAutorisee('null', 'app.sunupilot.test', allowed), false);
   assert.equal(origineSocketAutorisee(undefined, 'app.sunupilot.test', allowed), false);
 });

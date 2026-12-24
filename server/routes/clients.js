@@ -8,6 +8,7 @@ const { notifierUtilisateur } = require('../realtime');
 const { ajusterStockFacture } = require('./factures');
 const { queueWebhookEvent } = require('../utils/pro-webhooks');
 const { appendAuditEvent } = require('../utils/audit-ledger');
+const { addInvoiceBalances } = require('../utils/invoice-balance');
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
@@ -53,8 +54,9 @@ router.get('/', async (req, res, next) => {
 
     const baseSql = `
       SELECT c.*,
-        COALESCE(SUM(CASE WHEN f.type = 'facture' THEN f.total END), 0) as total_facture,
-        COALESCE(SUM(CASE WHEN f.type = 'facture' THEN f.montant_paye END), 0) as total_paye
+        COALESCE(SUM(CASE WHEN f.type = 'facture' AND f.statut <> 'annulee' THEN f.total END), 0) as total_facture,
+        COALESCE(SUM(CASE WHEN f.type = 'facture' AND f.statut <> 'annulee' THEN f.montant_paye END), 0) as total_paye,
+        COALESCE((SELECT SUM(a.montant) FROM pro_avoirs a JOIN factures af ON af.id = a.facture_id AND af.user_id = a.user_id WHERE a.user_id = c.user_id AND af.client_id = c.id AND af.statut = 'valide' AND af.type = 'facture' AND af.statut <> 'annulee'), 0) as total_avoirs_valides
       FROM clients c
       LEFT JOIN factures f ON f.client_id = c.id AND f.user_id = c.user_id
       WHERE c.user_id = ?${q ? ' AND (c.nom LIKE ? OR c.email LIKE ? OR c.telephone LIKE ?)' : ''}
@@ -64,7 +66,14 @@ router.get('/', async (req, res, next) => {
       [req.tenantId, ...searchParams, limite, offset]
     );
 
-    const withTotals = rows.map(c => ({ ...c, total_du: c.total_facture - c.total_paye }));
+    const withTotals = rows.map(c => {
+      const soldeNet = Number(c.total_facture) - Number(c.total_paye) - Number(c.total_avoirs_valides || 0);
+      return {
+        ...c,
+        total_du: Math.max(0, Math.round(soldeNet * 100) / 100),
+        solde_crediteur_client: Math.max(0, Math.round(-soldeNet * 100) / 100)
+      };
+    });
 
     res.json({ clients: withTotals, pagination: buildPaginationMeta(page, limite, total) });
   } catch (err) { next(err); }
@@ -94,8 +103,9 @@ router.get('/:id', async (req, res, next) => {
     const client = rows[0];
     if (!client) return res.status(404).json({ error: 'Client introuvable.' });
     const [factures] = await pool.query('SELECT * FROM factures WHERE client_id = ? AND user_id = ? ORDER BY date_emission DESC', [client.id, req.tenantId]);
+    const facturesAvecSolde = await addInvoiceBalances(pool, req.tenantId, factures);
     // Le code protège les liens publics et n'est pas requis pour l'historique client.
-    const facturesSansCode = factures.map(({ verification_code, ...facture }) => facture);
+    const facturesSansCode = facturesAvecSolde.map(({ verification_code, legacy_consultation_allowed, ...facture }) => facture);
     res.json({ client, factures: facturesSansCode });
   } catch (err) { next(err); }
 });

@@ -3,12 +3,61 @@ const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { idempotentCreate } = require('../middleware/idempotency');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
-const { positiveNumber } = require('../utils/validation');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { getPagination, buildPaginationMeta } = require('../utils/pagination');
 
 const router = express.Router();
 router.use(requireAuth, resolveTenant, requirePermission);
+
+/**
+ * Montant de dépense valide, arrondi au centime, ou null.
+ * `positiveNumber(value, 0)` ne suffisait pas : il transformait -500, "abc" ou {} en 0
+ * et laissait enregistrer une dépense nulle ou silencieusement fausse.
+ */
+function expenseAmount(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'number' && !Number.isFinite(value)) return null;
+  const raw = typeof value === 'number' ? String(value) : value.trim();
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(raw);
+  if (!match) return null;
+  const integer = match[1].replace(/^0+(?=\d)/, '');
+  const fraction = match[2] || '';
+  let cents = BigInt(integer) * 100n + BigInt((fraction + '00').slice(0, 2));
+  if (fraction.length > 2 && Number(fraction[2]) >= 5) cents += 1n;
+  // DECIMAL(14,2) : 12 chiffres avant la virgule au maximum, et un montant
+  // strictement positif une fois arrondi au centime (0.001 devient 0 et est refusé).
+  if (cents <= 0n || cents > 99999999999999n) return null;
+  return Number(cents) / 100;
+}
+
+/**
+ * Texte facultatif borné (libelle/categorie/notes). Retourne `{ ok, value }`.
+ * Les types non textuels sont refusés au lieu d'être coercés (`String([5])`).
+ */
+function expenseText(value, maxLength) {
+  if (value === undefined || value === null) return { ok: true, value: null };
+  if (typeof value !== 'string') return { ok: false, value: null };
+  const trimmed = value.trim();
+  if (trimmed.length > maxLength) return { ok: false, value: null };
+  return { ok: true, value: trimmed || null };
+}
+
+/**
+ * Date civile AAAA-MM-JJ valide, null si absente (défaut : aujourd'hui), undefined si
+ * invalide. Une date impossible (2026-02-30) était auparavant transmise à MySQL et
+ * produisait une erreur 500 au lieu d'un refus 400 explicite.
+ */
+function expenseDate(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return undefined;
+  const [year, month, day] = text.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? text
+    : undefined;
+}
 
 /**
  * @openapi
@@ -96,9 +145,22 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
   try {
     const { libelle, montant, categorie, date_depense, notes } = req.body;
     const modeReglement = req.body.mode_reglement === undefined ? 'caisse' : req.body.mode_reglement;
-    if (!libelle || !montant) return res.status(400).json({ error: 'Le libellé et le montant sont obligatoires.' });
-    if (!(Number(montant) > 0) || !Number.isFinite(Number(montant))) {
-      return res.status(400).json({ error: 'Le montant doit être un nombre positif.' });
+    const montantValide = expenseAmount(montant);
+    const libelleValide = expenseText(libelle, 190);
+    if (!libelleValide.ok || !libelleValide.value || montantValide === null) {
+      return res.status(400).json({ error: 'Le libellé est obligatoire (190 caractères maximum) et le montant doit être un nombre positif.' });
+    }
+    const categorieValide = expenseText(categorie, 100);
+    if (!categorieValide.ok) {
+      return res.status(400).json({ error: 'La catégorie doit être un texte de 100 caractères maximum.' });
+    }
+    const notesValide = expenseText(notes, 2000);
+    if (!notesValide.ok) {
+      return res.status(400).json({ error: 'Les notes doivent être un texte de 2000 caractères maximum.' });
+    }
+    const dateDepense = expenseDate(date_depense);
+    if (dateDepense === undefined) {
+      return res.status(400).json({ error: 'La date de la dépense est invalide (format attendu : AAAA-MM-JJ).' });
     }
     if (!['caisse', 'banque'].includes(modeReglement)) {
       return res.status(400).json({ error: 'Le mode de règlement doit être caisse ou banque.', code: 'MODE_REGLEMENT_INVALIDE' });
@@ -114,7 +176,7 @@ router.post('/', idempotentCreate('depenses'), async (req, res, next) => {
     }
     const [result] = await conn.query(
       `INSERT INTO depenses (user_id, libelle, montant, categorie, mode_reglement, date_depense, notes) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [req.tenantId, libelle, positiveNumber(montant, 0), categorie || null, modeReglement, date_depense || new Date().toISOString().slice(0, 10), notes || null]
+      [req.tenantId, libelleValide.value, montantValide, categorieValide.value, modeReglement, dateDepense || new Date().toISOString().slice(0, 10), notesValide.value]
     );
     const [rows] = await conn.query('SELECT * FROM depenses WHERE id = ? AND user_id = ?', [result.insertId, req.tenantId]);
     await appendAuditEvent({
@@ -190,13 +252,45 @@ router.put('/:id', async (req, res, next) => {
       });
     }
     const { libelle, montant, categorie, date_depense, notes } = req.body;
-    if (libelle !== undefined && !String(libelle).trim()) {
-      await conn.rollback();
-      return res.status(400).json({ error: 'Le libellé est obligatoire.' });
+    let libelleValeur = existing.libelle;
+    if (libelle !== undefined) {
+      const libelleValide = expenseText(libelle, 190);
+      if (!libelleValide.ok || !libelleValide.value) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'Le libellé est obligatoire (190 caractères maximum).' });
+      }
+      libelleValeur = libelleValide.value;
     }
-    if (montant !== undefined && (!(Number(montant) > 0) || !Number.isFinite(Number(montant)))) {
+    // Un montant fourni mais invalide est refusé : l'ancien code retombait sur la valeur
+    // existante et répondait 200, comme si la modification avait été appliquée.
+    const montantValide = montant === undefined ? existing.montant : expenseAmount(montant);
+    if (montantValide === null) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant doit être un nombre positif.' });
+    }
+    const dateFournie = date_depense === undefined ? null : expenseDate(date_depense);
+    if (date_depense !== undefined && dateFournie === undefined) {
+      await conn.rollback();
+      return res.status(400).json({ error: 'La date de la dépense est invalide (format attendu : AAAA-MM-JJ).' });
+    }
+    const dateDepense = dateFournie || existing.date_depense;
+    let categorieValeur = existing.categorie;
+    if (categorie !== undefined && categorie !== null) {
+      const categorieValide = expenseText(categorie, 100);
+      if (!categorieValide.ok) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'La catégorie doit être un texte de 100 caractères maximum.' });
+      }
+      categorieValeur = categorieValide.value;
+    }
+    let notesValeur = existing.notes;
+    if (notes !== undefined && notes !== null) {
+      const notesValide = expenseText(notes, 2000);
+      if (!notesValide.ok) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'Les notes doivent être un texte de 2000 caractères maximum.' });
+      }
+      notesValeur = notesValide.value;
     }
     const modeReglement = req.body.mode_reglement === undefined
       ? (existing.mode_reglement || 'caisse')
@@ -208,12 +302,12 @@ router.put('/:id', async (req, res, next) => {
     await conn.query(
       'UPDATE depenses SET libelle=?, montant=?, categorie=?, mode_reglement=?, date_depense=?, notes=? WHERE id = ? AND user_id = ?',
       [
-        libelle !== undefined ? String(libelle).trim() : existing.libelle,
-        montant !== undefined ? positiveNumber(montant, existing.montant) : existing.montant,
-        categorie ?? existing.categorie,
+        libelleValeur,
+        montantValide,
+        categorieValeur,
         modeReglement,
-        date_depense ?? existing.date_depense,
-        notes ?? existing.notes,
+        dateDepense,
+        notesValeur,
         existing.id,
         req.tenantId
       ]

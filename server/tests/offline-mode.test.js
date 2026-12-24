@@ -283,6 +283,40 @@ describe('Mode hors ligne — saisie et file d’attente', () => {
     assert.equal(items[0].summary.total, 2360, 'total TTC affiché dans le détail de la file');
   });
 
+  test('le total hors ligne applique la remise avant la TVA, comme le serveur', async () => {
+    await h.Api.post('/factures', {
+      client_id: '5', type: 'facture',
+      lignes: [{ designation: 'Prestation', quantite: 1, prix_unitaire: 10000, tva: 18 }],
+      remise: 1000, frais_livraison: 0
+    });
+    const items = Array.from(h.indexedDB.stores('sunupilot-offline').stores.get('queue').data.values());
+    // 10 000 HT − 1 000 de remise = 9 000 de base taxable à 18 % → 1 620 de TVA → 10 620 TTC.
+    // Avant correctif, la TVA était calculée sur 10 000 (1 800) et le total affichait 10 800.
+    assert.equal(items[0].summary.total, 10620);
+  });
+
+  test('le total hors ligne répartit la remise entre lignes de taux différents et plafonne au sous-total', async () => {
+    await h.Api.post('/factures', {
+      client_id: '5', type: 'facture',
+      lignes: [
+        { designation: 'A', quantite: 1, prix_unitaire: 1000, tva: 18 },
+        { designation: 'B', quantite: 1, prix_unitaire: 3000, tva: 0 }
+      ],
+      remise: 400, frais_livraison: 50
+    });
+    let items = Array.from(h.indexedDB.stores('sunupilot-offline').stores.get('queue').data.values());
+    // Remise répartie au prorata 100/300 : base taxable A = 900 → 162 de TVA ; 4 000 − 400 + 162 + 50.
+    assert.equal(items[0].summary.total, 3812);
+
+    await h.Api.post('/factures', {
+      client_id: '5', type: 'facture',
+      lignes: [{ designation: 'C', quantite: 1, prix_unitaire: 500, tva: 0 }],
+      remise: 5000, frais_livraison: 0
+    });
+    items = Array.from(h.indexedDB.stores('sunupilot-offline').stores.get('queue').data.values());
+    assert.equal(items[1].summary.total, 0, 'une remise supérieure au sous-total est plafonnée, jamais négative');
+  });
+
   test('un devis hors ligne est libellé « Devis »', async () => {
     await h.Api.post('/factures', { client_id: '5', type: 'devis', lignes: [{ designation: 'x', quantite: 1, prix_unitaire: 100, tva: 0 }] });
     const items = Array.from(h.indexedDB.stores('sunupilot-offline').stores.get('queue').data.values());

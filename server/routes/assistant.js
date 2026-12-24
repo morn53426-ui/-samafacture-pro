@@ -71,11 +71,15 @@ const TOOLS = [
 
 async function execFacturesEnRetard(userId) {
   const [rows] = await pool.query(
-    `SELECT f.numero, f.date_echeance, f.total, (f.total - f.montant_paye) AS solde_restant, c.nom as client,
-            DATEDIFF(CURDATE(), f.date_echeance) as jours_retard
+    `SELECT f.numero, f.date_echeance, f.total,
+            GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) AS solde_restant,
+            c.nom as client, DATEDIFF(CURDATE(), f.date_echeance) as jours_retard
      FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
+     LEFT JOIN (SELECT user_id, facture_id, SUM(montant) AS total FROM pro_avoirs WHERE statut = 'valide' GROUP BY user_id, facture_id) a
+       ON a.user_id = f.user_id AND a.facture_id = f.id
      WHERE f.user_id = ? AND f.type = 'facture' AND f.statut IN ('en_attente', 'en_retard')
-       AND f.date_echeance IS NOT NULL AND f.date_echeance < CURDATE() AND f.total > f.montant_paye
+       AND f.date_echeance IS NOT NULL AND f.date_echeance < CURDATE()
+       AND GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01
      ORDER BY f.date_echeance ASC
      LIMIT 30`,
     [userId]
@@ -96,10 +100,15 @@ async function execResumeVentes(userId, { periode }) {
   const dateFinSql = periode === 'mois_dernier' ? `DATE_FORMAT(CURDATE(), '%Y-%m-01')` : `DATE_ADD(CURDATE(), INTERVAL 1 DAY)`;
 
   const [[ventes]] = await pool.query(
-    `SELECT COUNT(*) as nb_factures, COALESCE(SUM(total), 0) as chiffre_affaires
-     FROM factures WHERE user_id = ? AND type = 'facture' AND statut <> 'annulee'
-       AND date_emission >= ${dateDebut} AND date_emission < ${dateFinSql}`,
-    [userId]
+    `SELECT
+       (SELECT COUNT(*) FROM factures f WHERE f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
+         AND f.date_emission >= ${dateDebut} AND f.date_emission < ${dateFinSql}) AS nb_factures,
+       (SELECT COALESCE(SUM(f.total), 0) FROM factures f WHERE f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
+         AND f.date_emission >= ${dateDebut} AND f.date_emission < ${dateFinSql}) -
+       (SELECT COALESCE(SUM(a.montant), 0) FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id
+         WHERE a.user_id = ? AND a.statut = 'valide' AND f.type = 'facture'
+           AND a.date_emission >= ${dateDebut} AND a.date_emission < ${dateFinSql}) AS chiffre_affaires`,
+    [userId, userId, userId]
   );
   const [[depenses]] = await pool.query(
     `SELECT COALESCE(SUM(montant), 0) as total
@@ -118,10 +127,14 @@ async function execResumeVentes(userId, { periode }) {
 async function execTopClients(userId, { limite }) {
   const n = Math.min(Math.max(Number(limite) || 5, 1), 20);
   const [rows] = await pool.query(
-    `SELECT c.nom as client, COUNT(*) as nb_factures, COALESCE(SUM(f.total), 0) as total
-     FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
-     WHERE f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
-     GROUP BY c.id, c.nom ORDER BY total DESC LIMIT ?`,
+    `SELECT c.nom AS client,
+       (SELECT COUNT(*) FROM factures f WHERE f.user_id = c.user_id AND f.client_id = c.id AND f.type = 'facture' AND f.statut <> 'annulee') AS nb_factures,
+       (SELECT COALESCE(SUM(f.total),0) FROM factures f WHERE f.user_id = c.user_id AND f.client_id = c.id AND f.type = 'facture' AND f.statut <> 'annulee') -
+       (SELECT COALESCE(SUM(a.montant),0) FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id
+         WHERE a.user_id = c.user_id AND f.client_id = c.id AND f.type = 'facture' AND a.statut = 'valide') AS total
+     FROM clients c WHERE c.user_id = ?
+       AND EXISTS (SELECT 1 FROM factures f WHERE f.user_id = c.user_id AND f.client_id = c.id AND f.type = 'facture' AND f.statut <> 'annulee')
+     ORDER BY total DESC LIMIT ?`,
     [userId, n]
   );
   return rows;
@@ -130,7 +143,16 @@ async function execTopClients(userId, { limite }) {
 async function execPrevisionTresorerie(userId, { horizon_jours }) {
   const horizon = [7, 30, 60, 90].includes(Number(horizon_jours)) ? Number(horizon_jours) : 30;
   const [[summary]] = await pool.query(
-    "SELECT COALESCE(SUM(CASE WHEN date_echeance < CURDATE() THEN total - montant_paye ELSE 0 END),0) AS deja_en_retard, COALESCE(SUM(CASE WHEN date_echeance >= CURDATE() AND date_echeance <= DATE_ADD(CURDATE(), INTERVAL ? DAY) THEN total - montant_paye ELSE 0 END),0) AS attendu_horizon, COUNT(CASE WHEN date_echeance BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY) THEN 1 END) AS nb_echeances FROM factures WHERE user_id = ? AND type = 'facture' AND statut IN ('en_attente','en_retard') AND total > montant_paye AND date_echeance IS NOT NULL",
+    `SELECT
+       COALESCE(SUM(CASE WHEN f.date_echeance < CURDATE() THEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) ELSE 0 END),0) AS deja_en_retard,
+       COALESCE(SUM(CASE WHEN f.date_echeance >= CURDATE() AND f.date_echeance <= DATE_ADD(CURDATE(), INTERVAL ? DAY) THEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) ELSE 0 END),0) AS attendu_horizon,
+       COUNT(CASE WHEN f.date_echeance BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)
+                   AND GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01 THEN 1 END) AS nb_echeances
+     FROM factures f
+     LEFT JOIN (SELECT user_id, facture_id, SUM(montant) AS total FROM pro_avoirs WHERE statut = 'valide' GROUP BY user_id, facture_id) a
+       ON a.user_id = f.user_id AND a.facture_id = f.id
+     WHERE f.user_id = ? AND f.type = 'facture' AND f.statut IN ('en_attente','en_retard')
+       AND GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01 AND f.date_echeance IS NOT NULL`,
     [horizon, horizon, userId]
   );
   return {
@@ -162,7 +184,16 @@ async function execClientsInactifs(userId, { jours_inactivite, limite }) {
   const days = [30, 60, 90, 180].includes(Number(jours_inactivite)) ? Number(jours_inactivite) : 60;
   const n = Math.min(Math.max(Number(limite) || 20, 1), 100);
   const [rows] = await pool.query(
-    "SELECT c.nom AS client, c.email, MAX(f.date_emission) AS derniere_facture, COALESCE(SUM(CASE WHEN f.type = 'facture' AND f.statut <> 'annulee' THEN f.total - f.montant_paye ELSE 0 END),0) AS solde_du, DATEDIFF(CURDATE(), COALESCE(MAX(f.date_emission), c.created_at)) AS jours_sans_activite FROM clients c LEFT JOIN factures f ON f.client_id = c.id AND f.user_id = c.user_id WHERE c.user_id = ? GROUP BY c.id, c.nom, c.email, c.created_at HAVING jours_sans_activite >= ? ORDER BY derniere_facture ASC LIMIT ?",
+    `SELECT c.nom AS client, c.email, MAX(f.date_emission) AS derniere_facture,
+       COALESCE(SUM(CASE WHEN f.type = 'facture' AND f.statut <> 'annulee'
+         THEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) ELSE 0 END),0) AS solde_du,
+       DATEDIFF(CURDATE(), COALESCE(MAX(f.date_emission), c.created_at)) AS jours_sans_activite
+     FROM clients c
+     LEFT JOIN factures f ON f.client_id = c.id AND f.user_id = c.user_id
+     LEFT JOIN (SELECT user_id, facture_id, SUM(montant) AS total FROM pro_avoirs WHERE statut = 'valide' GROUP BY user_id, facture_id) a
+       ON a.user_id = f.user_id AND a.facture_id = f.id
+     WHERE c.user_id = ? GROUP BY c.id, c.nom, c.email, c.created_at
+     HAVING jours_sans_activite >= ? ORDER BY derniere_facture ASC LIMIT ?`,
     [userId, days, n]
   );
   return rows.map(row => ({ ...row, solde_du: Number(row.solde_du), jours_sans_activite: Number(row.jours_sans_activite) }));
@@ -351,7 +382,7 @@ router.delete('/conversations/:id', async (req, res, next) => {
 router.post('/message', assistantLimiter, async (req, res, next) => {
   try {
     if (!isConfigured()) {
-      return res.status(503).json({ error: "L'Assistant IA n'est pas encore configuré sur ce serveur (clé ANTHROPIC_API_KEY manquante)." });
+      return res.status(503).json({ error: "L'Assistant n'est pas encore configuré sur ce serveur (clé ANTHROPIC_API_KEY manquante)." });
     }
 
     const { conversation_id, message } = req.body;
