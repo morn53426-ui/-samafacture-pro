@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { encryptEmailPayload } = require('../../utils/email-outbox-crypto');
 const { formatAmountWithCurrency, normalizeCurrency } = require('../../utils/money-format');
 const { localDateString } = require('../../utils/local-date');
+const { optionalIsoDate } = require('../../utils/optional-fields');
 const { pool } = require('../../config/db');
 const { appendAuditEvent } = require('../../utils/audit-ledger');
 const { queueWebhookEvent } = require('../../utils/pro-webhooks');
@@ -509,8 +510,23 @@ router.get('/deposits', async (req, res, next) => {
 router.post('/deposits', async (req, res, next) => {
   let conn;
   try {
-    const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
+    const uid = owner(req);
+    if (!idOk(req.body.facture_id)) {
+      return res.status(400).json({ error: 'Identifiant de facture invalide.' });
+    }
+    const invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
     if (!amount) return res.status(400).json({ error: 'Le montant de l’acompte doit être positif.' });
+    let dateEmission = null;
+    const rawDateEmission = req.body.date_emission;
+    if (rawDateEmission !== undefined && rawDateEmission !== null && rawDateEmission !== '') {
+      if (typeof rawDateEmission !== 'string') {
+        return res.status(400).json({ error: 'La date d’émission est invalide (format attendu : AAAA-MM-JJ).' });
+      }
+      dateEmission = optionalIsoDate(rawDateEmission);
+      if (!dateEmission) {
+        return res.status(400).json({ error: 'La date d’émission est invalide (format attendu : AAAA-MM-JJ).' });
+      }
+    }
     await reconcileInvoiceCheckoutsForInvoice(uid, invoiceId);
     conn = await pool.getConnection();
     await conn.beginTransaction();
@@ -536,6 +552,10 @@ router.post('/deposits', async (req, res, next) => {
         code: 'AVOIR_EN_ATTENTE'
       });
     }
+    // Seuls les acomptes encore À ENCAISSER réservent du solde. Un acompte « encaisse »
+    // est déjà compris dans factures.montant_paye (voir /deposits/:id/receive) : le
+    // recompter ici réduirait deux fois le solde disponible et bloquerait à tort un
+    // second acompte sur le reste de la facture.
     const [[sum]] = await conn.query(
       "SELECT COALESCE(SUM(montant),0) AS total FROM pro_acomptes WHERE user_id = ? AND facture_id = ? AND statut = 'a_encaisser'",
       [uid, invoiceId]
@@ -565,7 +585,7 @@ router.post('/deposits', async (req, res, next) => {
     const numero = randomRef('ACP');
     const [result] = await conn.query(
       'INSERT INTO pro_acomptes (user_id, facture_id, numero, date_emission, montant) VALUES (?, ?, ?, ?, ?)',
-      [uid, invoiceId, numero, await safeDateForUser(req.body.date_emission, uid), amount]
+      [uid, invoiceId, numero, dateEmission || await safeDateForUser(undefined, uid), amount]
     );
     await appendAuditEvent({
       tenantId: uid,
@@ -1028,12 +1048,30 @@ router.get('/payment-links', async (req, res, next) => {
 router.post('/payment-links', async (req, res, next) => {
   let conn;
   try {
-    const uid = owner(req), invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
+    const uid = owner(req);
+    if (!idOk(req.body.facture_id)) {
+      return res.status(400).json({ error: 'Identifiant de facture invalide.' });
+    }
+    const invoiceId = Number(req.body.facture_id), amount = money(req.body.montant);
     if (!amount) return res.status(400).json({ error: 'Le montant du lien doit être positif.' });
+    let expireJours = null;
+    const rawExpire = req.body.expire_jours;
+    if (rawExpire !== undefined && rawExpire !== null && rawExpire !== '') {
+      const texteExpire = typeof rawExpire === 'number'
+        ? String(rawExpire)
+        : (typeof rawExpire === 'string' ? rawExpire.trim() : '');
+      const jours = /^\d+$/.test(texteExpire) ? Number(texteExpire) : NaN;
+      if (!Number.isSafeInteger(jours) || jours < 1 || jours > 90) {
+        return res.status(400).json({ error: 'La durée d’expiration doit être un entier compris entre 1 et 90 jours.' });
+      }
+      expireJours = jours;
+    }
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query('SELECT * FROM factures WHERE id = ? AND user_id = ? FOR UPDATE', [invoiceId, uid]);
     const invoice = invoiceRows[0];
+    // Même éligibilité que pour les acomptes : un devis n'a pas de solde à régler et une
+    // facture annulée ne doit plus recevoir de nouveau lien de paiement.
     if (!invoice || invoice.type !== 'facture' || invoice.statut === 'annulee') {
       await conn.rollback();
       return res.status(404).json({ error: 'Facture introuvable ou non éligible.' });
@@ -1058,7 +1096,7 @@ router.post('/payment-links', async (req, res, next) => {
     }
     const token = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-    const expires = req.body.expire_jours ? new Date(Date.now() + Math.min(90, Math.max(1, Number(req.body.expire_jours))) * 86400000) : null;
+    const expires = expireJours === null ? null : new Date(Date.now() + expireJours * 86400000);
     const rawCurrency = req.body.devise;
     const devise = normalizeCurrency(
       rawCurrency === undefined || rawCurrency === null || String(rawCurrency).trim() === ''
@@ -1074,6 +1112,11 @@ router.post('/payment-links', async (req, res, next) => {
       return res.status(409).json({ error: 'La devise du lien doit correspondre à celle de la facture.' });
     }
     const [result] = await conn.query('INSERT INTO pro_payment_links (user_id, facture_id, token_hash, montant, devise, expire_at) VALUES (?, ?, ?, ?, ?, ?)', [uid, invoiceId, tokenHash, amount, devise, expires]);
+    // Le QR code est généré avant le commit : un échec de génération annule le lien
+    // pour ne jamais laisser un jeton orphelin que le client n'a jamais reçu.
+    const base = (process.env.APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\/$/, '');
+    const url = base + '/paiement.html?token=' + token;
+    const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 320 });
     await appendAuditEvent({
       tenantId: uid,
       actorUserId: actor(req),
@@ -1095,9 +1138,6 @@ router.post('/payment-links', async (req, res, next) => {
       }
     }, conn);
     await conn.commit();
-    const base = (process.env.APP_URL || (req.protocol + '://' + req.get('host'))).replace(/\/$/, '');
-    const url = base + '/paiement.html?token=' + token;
-    const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 1, width: 320 });
     await audit(req, 'lien_paiement.cree', 'facture', invoiceId, { montant: amount, link_id: result.insertId });
     res.status(201).json({ id: result.insertId, url, qr_code: qr, montant: amount, devise, mode: 'demande_de_paiement' });
   } catch (err) {

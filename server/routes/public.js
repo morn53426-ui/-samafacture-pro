@@ -11,6 +11,9 @@ const {
 } = require('../services/public-document-tokens');
 const { accountingAmountToCents } = require('./professionnel/shared');
 const { computeInvoiceBalance, getValidatedCreditNoteTotal } = require('../utils/invoice-balance');
+const { localDateString } = require('../utils/local-date');
+const { resolveInvoiceStatus } = require('../services/invoice-status');
+const { applyDocumentSnapshot, loadInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
 
 const router = express.Router();
 
@@ -85,29 +88,35 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
       return res.status(404).json({ error: 'Document introuvable ou code de vérification invalide.' });
     }
     const [rows] = await pool.query(
-      `SELECT f.user_id, f.id AS facture_id, f.numero, f.type, f.date_emission, f.total, f.devise, f.statut, f.montant_paye, u.entreprise_nom, u.nom as user_nom
+      `SELECT f.user_id AS invoice_user_id, f.numero, f.type, f.date_emission, f.date_echeance, f.total, f.devise, f.statut, f.montant_paye, u.entreprise_nom, u.nom as user_nom, u.fuseau_horaire AS company_timezone
        FROM factures f JOIN users u ON u.id = f.user_id
        WHERE f.id = ? AND f.verification_code = ?`,
       [req.params.id, req.params.code]
     );
     const facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou code de vérification invalide.' });
-
-    const credits = facture.type === 'facture'
-      ? await getValidatedCreditNoteTotal(pool, facture.user_id, facture.facture_id)
+    const snapshot = await loadInvoiceDocumentSnapshot(pool, facture.invoice_user_id, req.params.id);
+    const issued = snapshot?.document || {};
+        const invoiceTotal = issued.total ?? facture.total;
+    const type = issued.type || facture.type;
+    const credits = type === 'facture'
+      ? await getValidatedCreditNoteTotal(pool, facture.invoice_user_id, req.params.id)
       : 0;
-    const balance = facture.type === 'facture'
-      ? computeInvoiceBalance({ total: facture.total, montant_paye: facture.montant_paye, montant_avoirs_valides: credits })
+    const balance = type === 'facture'
+      ? computeInvoiceBalance({ total: invoiceTotal, montant_paye: facture.montant_paye, montant_avoirs_valides: credits })
       : null;
-    const soldeRestant = facture.type === 'devis' ? null : (balance?.balance_valid ? balance.solde_restant : null);
+    const statut = resolveInvoiceStatus(
+      { ...facture, ...issued, statut: facture.statut, montant_paye: facture.montant_paye, montant_avoirs_valides: credits },
+      localDateString(facture.company_timezone || 'Africa/Dakar'));
+    const soldeRestant = balance?.balance_valid ? balance.solde_restant : null;
 
     res.json({
-      numero: facture.numero,
-      type: facture.type,
-      date_emission: facture.date_emission,
-      total: facture.total,
-      devise: facture.devise || 'FCFA',
-      statut: facture.statut,
+      numero: issued.numero || facture.numero,
+      type: issued.type || facture.type,
+      date_emission: issued.date_emission || facture.date_emission,
+      total: invoiceTotal,
+      devise: issued.devise || facture.devise || 'FCFA',
+      statut,
       montant_paye: facture.montant_paye,
       montant_avoirs_valides: balance?.montant_avoirs_valides ?? 0,
       total_net_ttc: balance?.total_net_ttc ?? null,
@@ -115,7 +124,7 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
       solde_crediteur_client: balance?.solde_crediteur_client ?? 0,
       etat_reglement: balance?.etat_reglement ?? null,
       verifie_le: new Date().toISOString(),
-      entreprise: facture.entreprise_nom || facture.user_nom
+      entreprise: snapshot?.issuer?.entreprise_nom || snapshot?.issuer?.nom || facture.entreprise_nom || facture.user_nom
     });
   } catch (err) { next(err); }
 });
@@ -174,44 +183,54 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
       `SELECT f.user_id, f.id AS facture_id, f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,
               f.objet, f.reference_externe, f.conditions_reglement, f.devise, f.statut, f.remise,
               f.frais_livraison, f.mode_paiement, f.commentaires, f.sous_total, f.total_tva,
-              f.total, f.montant_paye,
+              f.total, f.montant_paye, f.user_id AS invoice_user_id,
               c.nom as client_nom, c.email as client_email, c.telephone as client_telephone, c.adresse as client_adresse,
               u.entreprise_nom, u.nom as user_nom, u.entreprise_adresse, u.entreprise_telephone,
               u.entreprise_email, u.entreprise_logo, u.entreprise_ninea, u.entreprise_rccm,
               u.entreprise_site_web,
               u.entreprise_conditions_reglement, u.entreprise_mentions_legales,
-              u.signature_default, u.facture_template, u.facture_personnalisation
+              u.signature_default, u.facture_template, u.facture_personnalisation, u.fuseau_horaire AS company_timezone
        FROM factures f
        JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
        JOIN users u ON u.id = f.user_id
        WHERE f.id = ?`,
       [id]
     );
-    const facture = rows[0];
+    let facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou lien invalide.' });
-    const validatedCredits = facture.type === 'facture'
-      ? await getValidatedCreditNoteTotal(pool, facture.user_id, facture.facture_id)
-      : 0;
-    const balance = facture.type === 'facture'
-      ? computeInvoiceBalance({ total: facture.total, montant_paye: facture.montant_paye, montant_avoirs_valides: validatedCredits })
-      : null;
-    if (balance) Object.assign(facture, balance);
+    const snapshot = await loadInvoiceDocumentSnapshot(pool, facture.invoice_user_id, id);
+    const invoiceUserId = facture.invoice_user_id;
+    delete facture.invoice_user_id;
     delete facture.user_id;
     delete facture.facture_id;
-    try {
-      facture.facture_personnalisation = facture.facture_personnalisation
-        ? JSON.parse(facture.facture_personnalisation)
-        : null;
-    } catch (_) {
-      facture.facture_personnalisation = null;
+    if (snapshot) facture = applyDocumentSnapshot(facture, snapshot).facture;
+    if (facture.type === 'facture') {
+      const montant_avoirs_valides = await getValidatedCreditNoteTotal(pool, invoiceUserId, id);
+      Object.assign(facture, computeInvoiceBalance({ total: facture.total, montant_paye: facture.montant_paye, montant_avoirs_valides }));
+    }
+    facture.statut = resolveInvoiceStatus(facture, localDateString(facture.company_timezone || 'Africa/Dakar'));
+    delete facture.company_timezone;
+    // Ne jamais exposer les coordonnées bancaires dans cette API publique.
+    delete facture.entreprise_banque;
+    delete facture.entreprise_rib;
+    delete facture.contact_telephone;
+    if (typeof facture.facture_personnalisation === 'string') {
+      try { facture.facture_personnalisation = JSON.parse(facture.facture_personnalisation); }
+      catch (_) { facture.facture_personnalisation = null; }
     }
 
     // req.params.id reste un identifiant sûr pour cette deuxième requête : la première a
     // déjà confirmé que le jeton de consultation correspond à cette facture.
-    const [lignes] = await pool.query(
-      'SELECT designation, quantite, prix_unitaire, tva, total_ligne FROM facture_lignes WHERE facture_id = ?',
-      [id]
-    );
+    let lignes;
+    if (snapshot) {
+      lignes = snapshot.lines.map(line => ({ ...line }));
+    } else {
+      const [legacyLines] = await pool.query(
+        'SELECT designation, quantite, prix_unitaire, tva, total_ligne FROM facture_lignes WHERE facture_id = ?',
+        [id]
+      );
+      lignes = legacyLines;
+    }
     res.json({ facture, lignes });
   } catch (err) { next(err); }
 });

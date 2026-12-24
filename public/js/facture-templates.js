@@ -518,19 +518,19 @@ function createFactureTemplates(helpers) {
             <div style="color:var(--ink-soft); font-size:0.82rem;">${escapeHtml(user.entreprise_adresse)}</div>
           </div>
         </div>
-        <div style="background:var(--gold); color:var(--navy-950); padding:10px 20px; border-radius:999px; text-align:center;">
-          <div style="font-family:var(--font-display); font-weight:800; font-size:0.95rem;">${isDevis ? '✨ DEVIS' : '🧾 FACTURE'}</div>
+        <div style="background:var(--gold); color:var(--navy-950); padding:10px 20px; border-radius:999px; text-align:center; font-family:var(--font-display); font-weight:800; font-size:0.95rem;">
+          <div><i class="ic" data-icon="receipt"></i> <span>${isDevis ? 'DEVIS' : 'FACTURE'}</span></div>
           <div class="mono" style="font-size:0.76rem;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
       <div class="grid grid-2" style="margin-bottom:22px;">
         <div style="background:var(--emerald-light); border-radius:14px; padding:14px 18px;">
-          <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--emerald); font-weight:700; margin-bottom:6px;">🙋 Facturé à</div>
+          <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--emerald); font-weight:700; margin-bottom:6px;"><i class="ic" data-icon="users"></i> Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="background:var(--gold-light); border-radius:14px; padding:14px 18px; text-align:right;">
-          <div>📅 ${formatDate(facture.date_emission)} → ${formatDate(facture.date_echeance)}</div>
+          <div data-sf-dates>${formatDate(facture.date_emission)} → ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
@@ -548,8 +548,8 @@ function createFactureTemplates(helpers) {
 
       <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:36px;">
         <div style="max-width:60%; color:var(--ink-soft); font-size:0.85rem;">
-          ${facture.commentaires ? `<div>💬 ${escapeHtml(facture.commentaires)}</div>` : ''}
-          ${facture.mode_paiement ? `<div style="margin-top:6px;">💳 ${escapeHtml(facture.mode_paiement)}</div>` : ''}
+          ${facture.commentaires ? `<span><i class="ic" data-icon="mail"></i> ${escapeHtml(facture.commentaires)}</span>` : ''}
+          ${facture.mode_paiement ? `<span><i class="ic" data-icon="credit-card"></i> ${escapeHtml(facture.mode_paiement)}</span>` : ''}
           ${signatureHtml(user, 180)}
         </div>
         <div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
@@ -1595,7 +1595,7 @@ function createFactureTemplates(helpers) {
     // Les modèles Créatif et Corporate avaient deux dates séparées par une flèche,
     // sans en préciser la nature. Nommer explicitement émission et échéance/validité.
     const secondDateLabel = isDevis ? 'Validité du devis' : 'Échéance de paiement';
-    html = html.replace(/<div>📅 ([^<]+) → ([^<]+)<\/div>/g,
+    html = html.replace(/<div data-sf-dates>([^<]+) → ([^<]+)<\/div>/g,
       '<div><span>Date d’émission :</span> $1<br/><span>' + secondDateLabel + ' :</span> $2</div>');
     html = html.replace(/<div style="font-size:0\.85rem;">([^<]+) → ([^<]+)<\/div>/,
       '<div><span>Date d’émission :</span> $1<br/><span>' + secondDateLabel + ' :</span> $2</div>');

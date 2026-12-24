@@ -10,6 +10,8 @@ const { addInvoiceBalances } = require('../utils/invoice-balance');
 const { localDateString } = require('../utils/local-date');
 const { lockTenantProductIds, detachMissingProductIds } = require('../utils/product-locking');
 const { generateVerificationCode } = require('../services/public-document-tokens');
+const { captureInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
+const { resolveInvoiceStatus } = require('../services/invoice-status');
 
 const router = express.Router();
 
@@ -136,11 +138,15 @@ router.get('/invoices', requireScope('invoices:read'), async (req, res, next) =>
   try {
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
     const [rows] = await pool.query(
-      'SELECT f.id, f.numero, f.type, f.date_emission, f.date_echeance, f.statut, f.total, f.montant_paye, f.devise, c.nom AS client_nom FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id WHERE f.user_id = ? ORDER BY f.date_emission DESC, f.id DESC LIMIT ?',
+      'SELECT f.id, f.numero, f.type, f.date_emission, f.date_echeance, f.statut, f.total, f.montant_paye, f.devise, c.nom AS client_nom, u.fuseau_horaire AS company_timezone FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id JOIN users u ON u.id = f.user_id WHERE f.user_id = ? ORDER BY f.date_emission DESC, f.id DESC LIMIT ?',
       [req.apiUserId, limit]
     );
-    const data = await addInvoiceBalances(pool, req.apiUserId, rows);
-    res.json({ data });
+    const rowsWithBalances = await addInvoiceBalances(pool, req.apiUserId, rows);
+    res.json({ data: rowsWithBalances.map(row => {
+      const item = { ...row, statut: resolveInvoiceStatus(row, localDateString(row.company_timezone || 'Africa/Dakar')) };
+      delete item.company_timezone;
+      return item;
+    }) });
   } catch (err) { next(err); }
 });
 
@@ -189,7 +195,15 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       validProducts = new Set(products.map(p => Number(p.id)));
     }
     const lines = inputLines.map(l => ({ ...l, produit_id: validProducts.has(Number(l.produit_id)) ? Number(l.produit_id) : null }));
-    const totals = computeTotals(lines, req.body.remise, req.body.frais_livraison);
+    // Une remise ou des frais invalides sont une erreur de saisie (400), pas une panne :
+    // computeTotals lève une Error générique que next(err) transformait en 500, alors que
+    // la route interne /factures renvoie bien 400 pour les mêmes entrées.
+    let totals;
+    try {
+      totals = computeTotals(lines, req.body.remise, req.body.frais_livraison);
+    } catch (validationError) {
+      return res.status(400).json({ error: validationError.message || 'Les montants de la facture sont invalides.' });
+    }
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const quota = await reserveMonthlyInvoiceQuota(conn, uid);
@@ -225,9 +239,10 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     const numero = genererNumeroFactureApi(dateEmission.slice(0, 4));
     const [result] = await conn.query(
       'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key, idempotency_request_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, Number(req.body.frais_livraison) || 0, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
+      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
+    await captureInvoiceDocumentSnapshot(conn, uid, result.insertId);
     await ajusterStockFacture(conn, result.insertId, uid, -1);
     await appendAuditEvent({
       tenantId: Number(uid),

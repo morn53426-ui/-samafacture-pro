@@ -10,7 +10,7 @@
 |---|---|---|---|---|---|---|
 | P0-1 | CGU, confidentialité, sous-traitants et durées non validés | Sanction CDP/RGPD, litige, refus de paiement | _à nommer_ | _à fixer_ | Ouvert | Documents datés, revus juridiquement, publiés |
 | P0-2 | Règles de conservation et d'effacement final à valider | Risque de rétention ou suppression incompatible avec les obligations applicables | _à nommer_ | _à fixer_ | Partiellement traité — export portable et clôture de compte implémentés et testés ; la clôture conserve les données | Validation DPO/juridique des durées, pièces comptables, sauvegardes et anonymisation ; recette opérateur |
-| P0-3 | Sauvegarde locale quotidienne chiffrée présente ; copie hors site et restauration depuis le bucket non opérationnelles | Perte définitive si l'hébergement local est perdu | _à nommer_ | _à fixer_ | **Ouvert** — code de réplication et contrôle SHA-256 présents, restauration locale chiffrée vérifiée en CI ; aucun bucket réel ni restauration distante établis | Bucket indépendant, transfert planifié et supervisé, test réel de restauration distante et rapport RPO/RTO |
+| P0-3 | Sauvegarde locale quotidienne chiffrée présente ; copie hors site et restauration depuis le bucket non opérationnelles | Perte définitive si l'hébergement local est perdu | _à nommer_ | _à fixer_ | **Ouvert** — manifeste de fraîcheur et commande de contrôle SHA-256 ajoutés sur branche dédiée ; aucun bucket réel, supervision externe configurée ni restauration distante établis | Bucket indépendant, clé de supervision en lecture seule, contrôle planifié hors VPS, test réel de restauration distante et rapport RPO/RTO |
 | P0-4 | Client natif conserve un jeton Bearer dans le stockage WebView ; `style-src` conserve encore `unsafe-inline` pour les styles historiques | Vol de session en cas de XSS sur un client natif ; défense en profondeur CSP partielle | _à nommer_ | _à fixer_ | Partiellement traité — web HttpOnly + CSRF, `script-src` durci ; bundle Capacitor local préparé avec endpoint API HTTPS externe | Revue d'un stockage natif sécurisé, recette physique iOS/Android, réduction de `style-src 'unsafe-inline'` et recette CSP staging |
 | P0-5 | Confirmation email des nouveaux comptes et MFA plateforme | Usurpation d'adresse et compromission d'un compte d'administration | _à nommer_ | _à fixer_ | Partiellement traité — confirmation obligatoire pour nouveaux comptes email/mot de passe ; anciens comptes préservés ; TOTP plateforme en place | Recette email/SMPP sandbox, parcours de récupération TOTP et validation opérateur sur staging |
 
@@ -167,6 +167,42 @@ Limites de cet audit : suite complète non aboutie dans la fenêtre ; Docker dae
 
 La plateforme est **techniquement viable pour une préproduction avec réserves**. Elle n'est **pas déclarée prête pour une ouverture commerciale** tant que P0-1 et P0-3 ne sont pas clos, que les validations DPO/juridique de P0-2 ne sont pas obtenues et que la recette de staging (Redis, SMTP, sandbox paiements, restauration distante, appareils physiques) n'a pas été exécutée et archivée.
 
+## Audit technique du 22 décembre 2026 — correctifs et points ouverts
+
+**Branche :** `audit-technique-20261221`. Aucun commit, push, PR, fusion ou déploiement effectué dans cette passe. Aucune modification de `main`, des migrations existantes ou des données de production.
+**Preuves :** `docs/RAPPORT_AUDIT_TECHNIQUE.md` §11.3 (suite complète), §12.1 (correctifs) et §13 (risques résiduels).
+
+### Corrigés et couverts par un test de non-régression
+
+Chaque anomalie a été reproduite sur le code d'origine (rejeu de `git show HEAD:...` hors dépôt, ou fichiers serveur remis temporairement à `HEAD` puis restaurés à l'identique par contrôle SHA-256) avant correctif.
+
+- **P0 frontend — encaissement :** la modale vidait `#pay-facture-id` juste après l'avoir rempli (`reset()` après assignation) ; le POST partait sur `/factures//paiements`. Corrigé dans `public/js/pages/factures.js` ; test `billing-ui-regressions.test.js`.
+- **P1 frontend — total hors ligne :** la TVA était calculée sur le HT brut au lieu du HT net de remise ; la remise est maintenant répartie au prorata avant TVA, comme le serveur (10 800 → 10 620 sur 10 000 HT à 18 % avec 1 000 de remise). Corrigé dans `public/js/api.js` ; test `offline-mode.test.js`.
+- **P1 frontend — devise :** liste et détail affichaient la devise courante de l'utilisateur au lieu de celle, figée, du document. Corrigé dans `public/js/billing-ui.js` et `public/js/pages/facture-detail.js` ; test `billing-ui-regressions.test.js`.
+- **P2 frontend :** label `date_validite` associé, `min="0"` et bornage des montants négatifs (remise, livraison) dans l'aperçu et le payload ; test `nouvelle-facture-accessibility.test.js`.
+- **P1 backend — acomptes :** un acompte déjà encaissé était déduit une seconde fois du solde disponible (déjà compris dans `factures.montant_paye`) ; seuls les acomptes `a_encaisser` réservent désormais. Test `professional-deposits-payment-links.test.js`.
+- **P2 backend — liens de paiement :** refusés (404) sur un devis ou une facture annulée. Même test.
+- **P2 backend — dépenses :** montant négatif/non numérique et date impossible refusés en 400 (au lieu d'enregistrer 0 ou de provoquer un 500 MySQL). Tests `validation-update.test.js`.
+- **P2 backend — webhook Wave :** secret absent → rejet propre (401) au lieu d'une exception (500). Test `payments-signature.test.js`.
+- **P2 backend — API publique :** remise/frais invalides → 400 au lieu de 500. Test `public-api-currency.test.js`.
+- **P2 backend — dashboard :** `top_clients` et `top_produits` excluent les factures annulées, comme les autres agrégats. Test `rapports.test.js`.
+- **Documentation OpenAPI :** `facture_personnalisation` décrite conformément au comportement réel d'un PUT complet (omettre le champ l'efface).
+
+### Vérifications exécutées
+
+- Suite complète : **1114 tests, 1106 réussis, 2 échecs, 6 ignorés** (~38,5 min). Les 2 échecs sont qualifiés environnement local : `account-export` (table résiduelle `pro_avoir_lignes`) et export PDF du journal d'audit (message Puppeteer trompeur sur Windows ; relancé isolément : 6/6 réussis). Aucune autre régression.
+- ESLint 10.15.0 sur les 19 fichiers modifiés : 0 erreur ; `node --check` : 0 échec ; tests ciblés : 64/64 (sans base) et 19/19 (avec base) après correctif.
+
+### Ouverts / à arbitrer (non corrigés)
+
+- **Idempotence API publique :** une même `Idempotency-Key` avec un corps différent rejoue la première facture sans conflit. Nécessite une empreinte de requête (migration additive sur `factures` ou réutilisation d'`idempotency_receipts`) — décision de schéma à valider.
+- **`total_ligne` :** calculé hors remise et arrondi par ligne ; sémantique d'affichage à qualifier avant toute modification.
+- **Cookie historique `sf_token` :** encore accepté en production, ce qui contourne la protection `__Host-` ; durcissement = changement de contrôle de sécurité à décider explicitement (un test existant l'affirme volontairement).
+- **Écritures système futures :** `postSystemEntry` n'applique pas `assertNotFuture`, contrairement aux écritures manuelles.
+- **Relevé client :** les paiements de factures annulées restent agrégés ; le solde peut être négatif après annulation d'une facture payée (remboursement dû ou bug à qualifier).
+- **`X-Forwarded-For` :** comportement non modifié à l'aveugle, à vérifier en staging derrière le reverse-proxy.
+- **Déjà bloqués, inchangés :** sauvegarde hors site réelle (pas de bucket), domaine mobile `votredomaine.com`, paiements sandbox réels, SMTP réel, recette matérielle iOS/Android, validation juridique et comptable.
+---
 
 ## Mise à jour du suivi mobile — 23 décembre 2026
 

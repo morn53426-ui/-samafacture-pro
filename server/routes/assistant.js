@@ -382,7 +382,7 @@ router.delete('/conversations/:id', async (req, res, next) => {
 router.post('/message', assistantLimiter, async (req, res, next) => {
   try {
     if (!isConfigured()) {
-      return res.status(503).json({ error: "L'Assistant IA n'est pas encore configuré sur ce serveur (clé ANTHROPIC_API_KEY manquante)." });
+      return res.status(503).json({ error: "L'Assistant n'est pas encore configuré sur ce serveur (clé ANTHROPIC_API_KEY manquante)." });
     }
 
     const { conversation_id, message } = req.body;

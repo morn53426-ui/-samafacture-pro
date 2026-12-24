@@ -25,7 +25,11 @@ function parseCookieHeader(header) {
 // sans contrôle d'origine, un site tiers pourrait ouvrir une connexion avec le cookie de la
 // victime (CSWSH). On n'accepte donc que l'hôte courant ou une origine explicitement autorisée.
 function origineSocketAutorisee(origin, host, allowedOrigins, forwardedHost) {
-  return origineCorrespond(origin, hoteAttendu({ host, 'x-forwarded-host': forwardedHost }), allowedOrigins);
+  return origineCorrespond(
+    origin,
+    hoteAttendu({ host, 'x-forwarded-host': forwardedHost }, allowedOrigins),
+    allowedOrigins
+  );
 }
 
 let io = null;

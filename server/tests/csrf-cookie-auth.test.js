@@ -172,7 +172,7 @@ describe('requireAuth — repli sur le cookie sf_token (migration progressive)',
 describe('origineAutoriseePourCookie — défense en profondeur CSRF', () => {
   test('absence d’Origin, hôte identique, hôte autorisé et origine invalide', () => {
     const previous = process.env.ALLOWED_ORIGINS;
-    process.env.ALLOWED_ORIGINS = 'https://admin.example.test, https://autre.example.test';
+    process.env.ALLOWED_ORIGINS = 'https://app.example.test, https://admin.example.test, https://autre.example.test';
     try {
       assert.equal(origineAutoriseePourCookie({ headers: { host: 'app.example.test' } }), true);
       assert.equal(origineAutoriseePourCookie({
@@ -186,6 +186,17 @@ describe('origineAutoriseePourCookie — défense en profondeur CSRF', () => {
       }), true);
       assert.equal(origineAutoriseePourCookie({
         headers: { host: 'app.example.test', origin: 'https://evil.example' }
+      }), false);
+      assert.equal(origineAutoriseePourCookie({
+        headers: { host: 'app.example.test', 'x-forwarded-host': 'evil.example', origin: 'https://evil.example' }
+      }), false);
+      assert.equal(origineAutoriseePourCookie({
+        headers: {
+          host: 'app.example.test',
+          'x-forwarded-host': 'evil.example',
+          origin: 'https://evil.example',
+          'x-requested-with': 'SamaFacturePro'
+        }
       }), false);
       assert.equal(origineAutoriseePourCookie({
         headers: { host: 'app.example.test', origin: 'null' }

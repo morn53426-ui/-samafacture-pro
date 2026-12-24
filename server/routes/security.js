@@ -119,6 +119,9 @@ async function recordActivity(conn, req, entry) {
       metadata === null ? null : JSON.stringify(metadata)
     ]
   );
+  const entityId = entry.entityType === 'security_investigation'
+    ? entry.investigationId
+    : entry.alertId;
   await appendAuditEvent({
     tenantId: tenant(req),
     actorUserId: actor(req),
@@ -127,7 +130,7 @@ async function recordActivity(conn, req, entry) {
     category: 'security',
     severity: entry.severity || 'medium',
     entityType: entry.entityType,
-    entityId: entry.alertId || entry.investigationId,
+    entityId,
     outcome: 'success',
     metadata: entry.auditMetadata || entry.details || {}
   }, conn);
@@ -145,6 +148,30 @@ function mapActivity(row) {
   return { ...row, details: readJson(row.details_json) };
 }
 
+/**
+ * @openapi
+ * /pro/security/assignees:
+ *   get:
+ *     summary: Liste les utilisateurs assignables aux alertes et investigations
+ *     tags: [Sécurité]
+ *     responses:
+ *       200:
+ *         description: Responsables disponibles dans l'entreprise.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 assignees:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id: { type: integer }
+ *                       nom: { type: string }
+ *       401: { description: "Authentification requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       403: { description: "Permission security.assignees.read requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.get('/security/assignees', async (req, res, next) => {
   noStore(res);
   try {
@@ -162,6 +189,26 @@ router.get('/security/assignees', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/**
+ * @openapi
+ * /pro/security/alerts/summary:
+ *   get:
+ *     summary: Compteurs synthétiques des alertes de sécurité
+ *     tags: [Sécurité]
+ *     responses:
+ *       200:
+ *         description: Répartition des alertes par statut et par gravité active.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 total: { type: integer }
+ *                 by_status: { type: object, additionalProperties: { type: integer } }
+ *                 active_by_severity: { type: object, additionalProperties: { type: integer } }
+ *       401: { description: "Authentification requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       403: { description: "Permission security.alerts.read requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.get('/security/alerts/summary', async (req, res, next) => {
   noStore(res);
   try {
@@ -186,6 +233,47 @@ router.get('/security/alerts/summary', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/**
+ * @openapi
+ * /pro/security/alerts:
+ *   get:
+ *     summary: Liste paginée des alertes de sécurité de l'entreprise
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+ *       - in: query
+ *         name: status
+ *         schema: { type: string, enum: [open, acknowledged, investigating, resolved, false_positive] }
+ *       - in: query
+ *         name: severity
+ *         schema: { type: string, enum: [low, medium, high, critical] }
+ *     responses:
+ *       200:
+ *         description: Alertes de l'entreprise avec pagination.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 alerts:
+ *                   type: array
+ *                   items: { type: object, additionalProperties: true }
+ *                 pagination:
+ *                   type: object
+ *                   properties:
+ *                     page: { type: integer }
+ *                     limit: { type: integer }
+ *                     total: { type: integer }
+ *                     total_pages: { type: integer }
+ *       400: { description: "Filtres ou pagination invalides.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       401: { description: "Authentification requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       403: { description: "Permission security.alerts.read requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.get('/security/alerts', async (req, res, next) => {
   noStore(res);
   try {
@@ -227,6 +315,33 @@ router.get('/security/alerts', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/**
+ * @openapi
+ * /pro/security/alerts/{id}:
+ *   get:
+ *     summary: Détail d'une alerte avec son historique et ses investigations
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     responses:
+ *       200:
+ *         description: Alerte, activité et investigations rattachées.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 alert: { type: object, additionalProperties: true }
+ *                 activity: { type: array, items: { type: object, additionalProperties: true } }
+ *                 investigations: { type: array, items: { type: object, additionalProperties: true } }
+ *       400: { description: "Identifiant d'alerte invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       401: { description: "Authentification requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       403: { description: "Permission security.alerts.read requise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Alerte introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.get('/security/alerts/:id', async (req, res, next) => {
   noStore(res);
   const alertId = positiveId(req.params.id);
@@ -246,6 +361,30 @@ router.get('/security/alerts/:id', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/**
+ * @openapi
+ * /pro/security/alerts/{id}/acknowledge:
+ *   post:
+ *     summary: Prend en compte une alerte ouverte
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     responses:
+ *       200:
+ *         description: Alerte prise en compte.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 alert: { type: object, additionalProperties: true }
+ *       400: { description: "Identifiant d'alerte invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Alerte introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       409: { description: "Seules les alertes ouvertes peuvent être prises en compte.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.post('/security/alerts/:id/acknowledge', async (req, res, next) => {
   const alertId = positiveId(req.params.id);
   if (!alertId) return res.status(400).json({ error: 'Identifiant d’alerte invalide.' });
@@ -280,6 +419,38 @@ router.post('/security/alerts/:id/acknowledge', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /pro/security/alerts/{id}/assign:
+ *   post:
+ *     summary: Assigne une alerte à un membre de l'entreprise
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [assigned_to_user_id]
+ *             properties:
+ *               assigned_to_user_id: { type: integer, minimum: 1 }
+ *     responses:
+ *       200:
+ *         description: Alerte assignée.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 alert: { type: object, additionalProperties: true }
+ *       400: { description: "Alerte ou responsable invalide, ou hors entreprise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Alerte introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.post('/security/alerts/:id/assign', async (req, res, next) => {
   const alertId = positiveId(req.params.id);
   const assigneeId = positiveId(req.body.assigned_to_user_id);
@@ -354,9 +525,139 @@ async function finalizeAlert(req, res, next, finalStatus) {
   }
 }
 
+/**
+ * @openapi
+ * /pro/security/alerts/{id}/resolve:
+ *   post:
+ *     summary: Clôture une alerte comme résolue
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [resolution_note]
+ *             properties:
+ *               resolution_note: { type: string, minLength: 10, maxLength: 1000 }
+ *     responses:
+ *       200:
+ *         description: Alerte résolue.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 alert: { type: object, additionalProperties: true }
+ *       400: { description: "Identifiant ou décision de clôture invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Alerte introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       409: { description: "Alerte déjà clôturée.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.post('/security/alerts/:id/resolve', (req, res, next) => finalizeAlert(req, res, next, 'resolved'));
+/**
+ * @openapi
+ * /pro/security/alerts/{id}/false-positive:
+ *   post:
+ *     summary: Clôture une alerte comme faux positif
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [resolution_note]
+ *             properties:
+ *               resolution_note: { type: string, minLength: 10, maxLength: 1000 }
+ *     responses:
+ *       200:
+ *         description: Alerte clôturée comme faux positif.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 alert: { type: object, additionalProperties: true }
+ *       400: { description: "Identifiant ou décision de clôture invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Alerte introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       409: { description: "Alerte déjà clôturée.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.post('/security/alerts/:id/false-positive', (req, res, next) => finalizeAlert(req, res, next, 'false_positive'));
 
+/**
+ * @openapi
+ * /pro/security/investigations:
+ *   get:
+ *     summary: Liste paginée des dossiers d'investigation de l'entreprise
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema: { type: integer, minimum: 1, maximum: 100000, default: 1 }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+ *       - in: query
+ *         name: status
+ *         schema: { type: string, enum: [open, in_progress, pending_review, resolved, closed] }
+ *     responses:
+ *       200:
+ *         description: Investigations de l'entreprise avec pagination.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 investigations:
+ *                   type: array
+ *                   items: { type: object, additionalProperties: true }
+ *                 pagination:
+ *                   type: object
+ *                   properties:
+ *                     page: { type: integer }
+ *                     limit: { type: integer }
+ *                     total: { type: integer }
+ *                     total_pages: { type: integer }
+ *       400: { description: "Filtres ou pagination invalides.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *   post:
+ *     summary: Ouvre un dossier d'investigation, éventuellement lié à une alerte
+ *     tags: [Sécurité]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [title]
+ *             properties:
+ *               title: { type: string, maxLength: 190 }
+ *               description: { type: string, maxLength: 4000 }
+ *               alert_id: { type: integer, minimum: 1, nullable: true }
+ *               priority: { type: string, enum: [low, medium, high, critical], default: medium }
+ *               assigned_to_user_id: { type: integer, minimum: 1, nullable: true }
+ *     responses:
+ *       201:
+ *         description: Investigation créée.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 investigation: { type: object, additionalProperties: true }
+ *       400: { description: "Données du dossier invalides ou responsable hors entreprise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Alerte liée introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       409: { description: "Alerte clôturée ou investigation active déjà existante.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.get('/security/investigations', async (req, res, next) => {
   noStore(res);
   try {
@@ -397,6 +698,30 @@ router.get('/security/investigations', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/**
+ * @openapi
+ * /pro/security/investigations/{id}:
+ *   get:
+ *     summary: Détail d'un dossier d'investigation et de son activité
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     responses:
+ *       200:
+ *         description: Investigation et historique d'activité.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 investigation: { type: object, additionalProperties: true }
+ *                 activity: { type: array, items: { type: object, additionalProperties: true } }
+ *       400: { description: "Identifiant d'investigation invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Investigation introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.get('/security/investigations/:id', async (req, res, next) => {
   noStore(res);
   const investigationId = positiveId(req.params.id);
@@ -505,6 +830,40 @@ router.post('/security/investigations', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /pro/security/investigations/{id}:
+ *   patch:
+ *     summary: Met à jour ou clôture un dossier d'investigation
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               status: { type: string, enum: [open, in_progress, pending_review, resolved, closed] }
+ *               priority: { type: string, enum: [low, medium, high, critical] }
+ *               assigned_to_user_id: { type: integer, minimum: 1, nullable: true }
+ *               resolution_note: { type: string, minLength: 10, maxLength: 2000, description: "Obligatoire pour clôturer (resolved ou closed)." }
+ *     responses:
+ *       200:
+ *         description: Investigation mise à jour.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 investigation: { type: object, additionalProperties: true }
+ *       400: { description: "Mise à jour invalide ou responsable hors entreprise.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Investigation introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.patch('/security/investigations/:id', async (req, res, next) => {
   const investigationId = positiveId(req.params.id);
   if (!investigationId) return res.status(400).json({ error: 'Identifiant d’investigation invalide.' });
@@ -569,19 +928,21 @@ router.patch('/security/investigations/:id', async (req, res, next) => {
         entityType: 'security_investigation'
       });
       if (current.alert_id && status !== undefined && ['resolved', 'closed'].includes(status)) {
-        await conn.query(
+        const [alertUpdate] = await conn.query(
           "UPDATE pro_security_alerts SET status = 'resolved', resolved_by_user_id = ?, resolved_at = UTC_TIMESTAMP(6), resolution_note = ? WHERE id = ? AND tenant_scope_id = ? AND status = 'investigating'",
           [actor(req), resolutionNote || 'Investigation clôturée.', current.alert_id, tenant(req)]
         );
-        await recordActivity(conn, req, {
-          alertId: current.alert_id,
-          investigationId,
-          activityType: 'alert.resolved_by_investigation',
-          previousStatus: 'investigating',
-          newStatus: 'resolved',
-          auditEventType: 'security.alert.resolved_by_investigation',
-          entityType: 'security_alert'
-        });
+        if (alertUpdate.affectedRows > 0) {
+          await recordActivity(conn, req, {
+            alertId: current.alert_id,
+            investigationId,
+            activityType: 'alert.resolved_by_investigation',
+            previousStatus: 'investigating',
+            newStatus: 'resolved',
+            auditEventType: 'security.alert.resolved_by_investigation',
+            entityType: 'security_alert'
+          });
+        }
       }
       return findInvestigation(conn, tenant(req), investigationId);
     });
@@ -593,6 +954,38 @@ router.patch('/security/investigations/:id', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /pro/security/investigations/{id}/notes:
+ *   post:
+ *     summary: Ajoute une note filtrée à un dossier d'investigation
+ *     tags: [Sécurité]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [note]
+ *             properties:
+ *               note: { type: string, minLength: 3, maxLength: 4000 }
+ *     responses:
+ *       201:
+ *         description: Note ajoutée à l'historique du dossier.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 activity: { type: object, additionalProperties: true }
+ *       400: { description: "Identifiant invalide ou note absente/trop longue.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Investigation introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.post('/security/investigations/:id/notes', async (req, res, next) => {
   const investigationId = positiveId(req.params.id);
   const note = safeCaseNote(req.body.note);

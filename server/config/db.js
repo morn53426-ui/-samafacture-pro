@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 36;
+const CURRENT_SCHEMA_VERSION = 37;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -67,7 +67,7 @@ async function initDatabase() {
   }
 }
 
-async function initializeDatabaseOnce() {
+async function initializeDatabaseOnce({ connectionPool = pool, schemaPath = SCHEMA_PATH } = {}) {
   const dbName = process.env.DB_NAME || 'samafacture';
 
   // Connexion sans base sélectionnée, pour pouvoir la créer si besoin.
@@ -91,7 +91,7 @@ async function initializeDatabaseOnce() {
     await rootConn.end();
   }
 
-  const schema = fs.readFileSync(SCHEMA_PATH, 'utf8');
+  const schema = fs.readFileSync(schemaPath, 'utf8');
   const cleaned = schema
     .split(/\r?\n/)
     .filter(line => !line.trim().startsWith('--'))
@@ -101,7 +101,7 @@ async function initializeDatabaseOnce() {
     .map(s => s.trim())
     .filter(s => s.length > 0);
 
-  const conn = await pool.getConnection();
+  const conn = await connectionPool.getConnection();
   let lockAcquired = false;
   try {
     // GET_LOCK est la synchronisation inter-processus. L'appel en mémoire ci-dessus
@@ -157,7 +157,18 @@ async function initializeDatabaseOnce() {
         console.error('Impossible de libérer le verrou du schéma :', releaseErr.message);
       }
     }
-    conn.release();
+    // schema.sql désactive FOREIGN_KEY_CHECKS le temps de créer les tables : si une
+    // instruction échoue avant la réactivation finale, la connexion ne doit jamais
+    // retourner dans le pool avec les contrôles FK désactivés.
+    let connectionSafe = true;
+    try {
+      await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+    } catch (restoreErr) {
+      connectionSafe = false;
+      console.error('Impossible de restaurer FOREIGN_KEY_CHECKS ; connexion MySQL détruite :', restoreErr.message);
+    }
+    if (connectionSafe) conn.release();
+    else if (typeof conn.destroy === 'function') conn.destroy();
   }
 }
 
@@ -196,6 +207,7 @@ async function runMigrations(conn) {
   // v35 : alertes de sécurité persistantes et dossiers d'investigation (tables nouvelles, journal d'activité append-only).
   // v36 : empreinte SHA-256 du corps des créations API publiques pour refuser
   // une Idempotency-Key réutilisée avec un contenu différent.
+  // v37 : instantanés documentaires immuables stockés dans une table dédiée.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -204,6 +216,21 @@ async function runMigrations(conn) {
       PRIMARY KEY (user_id, periode),
       CONSTRAINT fk_facture_usage_mensuelle_user
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
+  // v37 : instantanés documentaires dans une table séparée pour éviter toute fuite
+  // via les routes historiques qui sérialisent SELECT * depuis factures.
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS facture_document_snapshots (
+      facture_id INT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      snapshot_json JSON NOT NULL,
+      captured_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (facture_id),
+      UNIQUE KEY uk_facture_document_snapshots_user (user_id, facture_id),
+      CONSTRAINT fk_facture_document_snapshots_invoice FOREIGN KEY (facture_id) REFERENCES factures(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
@@ -708,4 +735,4 @@ async function runMigrations(conn) {
 
 }
 
-module.exports = { pool, initDatabase };
+module.exports = { pool, initDatabase, initializeDatabaseOnce };

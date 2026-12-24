@@ -24,8 +24,10 @@
   }
 
   function openPayModal(id) {
-    document.getElementById('pay-facture-id').value = id;
+    // reset() doit précéder l'assignation : il restaure chaque contrôle à sa valeur par
+    // défaut, et le champ caché #pay-facture-id n'a pas d'attribut value (il repasserait à '').
     document.getElementById('pay-form').reset();
+    document.getElementById('pay-facture-id').value = id;
     document.getElementById('pay-error').innerHTML = '';
     const facture = (window.__sfBillingInvoices || []).find(item => String(item.id) === String(id));
     const context = document.getElementById('pay-context');
