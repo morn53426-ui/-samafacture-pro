@@ -71,7 +71,7 @@ test('le partage utilise le contact actuel du client, le document garde le conta
   const { construireLienWhatsApp } = require('../../public/js/whatsapp-share.js');
   const share = construireLienWhatsApp({
     ...facture, id: 1,
-    consultation_url: 'https://exemple.test/consulter.html?id=1&code=' + 'a'.repeat(64)
-  });
+    consultation_url: 'https://samafacture.example/consulter.html?id=1&code=' + 'a'.repeat(64)
+  }, { baseUrl: 'https://samafacture.example/' });
   assert.equal(share.telephone, '221780000099');
 });
