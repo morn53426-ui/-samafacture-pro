@@ -86,6 +86,9 @@ async function nettoyerUtilisateur(userId) {
   // Les supprimer explicitement avant l'utilisateur permet ensuite aux cascades des
   // factures et paiements de s'exécuter sans contourner l'intégrité référentielle.
   await pool.query('DELETE FROM pro_refund_requests WHERE user_id = ?', [userId]);
+  // Les avoirs protègent leur facture d’origine (ON DELETE RESTRICT) : supprimer
+  // les pièces commerciales avant la cascade users -> factures.
+  await pool.query('DELETE FROM pro_avoirs WHERE user_id = ?', [userId]);
   // Les commandes professionnelles référencent les clients avec ON DELETE RESTRICT.
   // Les supprimer d'abord évite que la cascade users -> clients soit bloquée.
   await pool.query('DELETE FROM pro_commandes WHERE user_id = ?', [userId]);

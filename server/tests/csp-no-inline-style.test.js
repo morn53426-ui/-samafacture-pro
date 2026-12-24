@@ -53,7 +53,7 @@ const BASELINE = {
     'js/pages/produits.js': 1,
     'js/pages/professionnel.js': 1,
     'js/pages/support.js': 1,
-    'js/pages/verifier.js': 31,
+    'js/pages/verifier.js': 22,
     'js/sidebar.js': 1
   },
   // Phase 1 P0-4 : plus aucun <style> créé dynamiquement (feuille externe + CSSOM).

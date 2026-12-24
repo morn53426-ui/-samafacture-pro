@@ -9255,6 +9255,65 @@ body:not(.enterprise-console-shell) .sidebar.is-collapsed .nav-group.is-open .na
     margin-top: 3px;
 }
 
+
+/* Synthèse des avoirs validés sur les factures et les consultations PDF. */
+.sf-credit-note-settlement {
+  margin-top: 18px;
+  padding: 13px 16px;
+  border: 1px solid #D8E2E8;
+  border-left: 4px solid #287A65;
+  border-radius: 6px;
+  background: #F7FAF8;
+  color: #20322E;
+  break-inside: avoid;
+}
+.sf-credit-note-title {
+  margin-bottom: 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.sf-credit-note-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 4px 0;
+}
+.sf-credit-note-row-total {
+  margin-top: 4px;
+  padding: 6px 0 2px;
+  border-top: 1px solid #D8E2E8;
+}
+.sf-credit-note-client-credit strong {
+  color: #287A65;
+}
+.sf-credit-note-footnote {
+  margin-top: 7px;
+  color: #52645E;
+  font-size: 9px;
+}
+
+
+/* Lignes de montants de la vérification publique : classes dédiées, sans styles inline. */
+.public-verify-money-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+}
+.public-verify-money-label {
+  color: var(--ink-soft);
+}
+.public-verify-money-total {
+  margin-top: 4px;
+  padding: 9px 0 3px;
+  border-top: 1px solid var(--line);
+}
+.public-verify-money-due {
+  color: var(--emerald);
+}
+
 /* Rail replié : même identité que le menu déployé (graphite + accent émeraude).
    Le rail historique était blanc en thème clair alors que le menu déployé est
    toujours graphite : replier le menu changeait toute la couleur de la barre.

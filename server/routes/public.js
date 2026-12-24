@@ -10,6 +10,7 @@ const {
   resolveConsultationAccess
 } = require('../services/public-document-tokens');
 const { accountingAmountToCents } = require('./professionnel/shared');
+const { computeInvoiceBalance, getValidatedCreditNoteTotal } = require('../utils/invoice-balance');
 const { localDateString } = require('../utils/local-date');
 const { resolveInvoiceStatus } = require('../services/invoice-status');
 const { applyDocumentSnapshot, loadInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
@@ -96,16 +97,18 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou code de vérification invalide.' });
     const snapshot = await loadInvoiceDocumentSnapshot(pool, facture.invoice_user_id, req.params.id);
     const issued = snapshot?.document || {};
-    const invoiceForStatus = { ...facture, ...issued, statut: facture.statut, montant_paye: facture.montant_paye };
-    const invoiceTotal = issued.total ?? facture.total;
-    const factureTotalCents = accountingAmountToCents(invoiceTotal || 0);
-    const facturePaidCents = accountingAmountToCents(facture.montant_paye || 0);
-    const statut = resolveInvoiceStatus(invoiceForStatus, localDateString(facture.company_timezone || 'Africa/Dakar'));
-    const soldeRestant = (issued.type || facture.type) === 'devis'
-      ? null
-      : (factureTotalCents === null || facturePaidCents === null
-        ? null
-        : Number(factureTotalCents > facturePaidCents ? factureTotalCents - facturePaidCents : 0n) / 100);
+        const invoiceTotal = issued.total ?? facture.total;
+    const type = issued.type || facture.type;
+    const credits = type === 'facture'
+      ? await getValidatedCreditNoteTotal(pool, facture.invoice_user_id, req.params.id)
+      : 0;
+    const balance = type === 'facture'
+      ? computeInvoiceBalance({ total: invoiceTotal, montant_paye: facture.montant_paye, montant_avoirs_valides: credits })
+      : null;
+    const statut = resolveInvoiceStatus(
+      { ...facture, ...issued, statut: facture.statut, montant_paye: facture.montant_paye, montant_avoirs_valides: credits },
+      localDateString(facture.company_timezone || 'Africa/Dakar'));
+    const soldeRestant = balance?.balance_valid ? balance.solde_restant : null;
 
     res.json({
       numero: issued.numero || facture.numero,
@@ -115,7 +118,11 @@ router.get('/verifier/:id/:code', verifyLimiter, async (req, res, next) => {
       devise: issued.devise || facture.devise || 'FCFA',
       statut,
       montant_paye: facture.montant_paye,
+      montant_avoirs_valides: balance?.montant_avoirs_valides ?? 0,
+      total_net_ttc: balance?.total_net_ttc ?? null,
       solde_restant: soldeRestant,
+      solde_crediteur_client: balance?.solde_crediteur_client ?? 0,
+      etat_reglement: balance?.etat_reglement ?? null,
       verifie_le: new Date().toISOString(),
       entreprise: snapshot?.issuer?.entreprise_nom || snapshot?.issuer?.nom || facture.entreprise_nom || facture.user_nom
     });
@@ -173,7 +180,7 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
     // API publique : elles restent disponibles uniquement dans le PDF/envoyé au client et dans
     // l'espace authentifié de l'entreprise.
     const [rows] = await pool.query(
-      `SELECT f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,
+      `SELECT f.user_id, f.id AS facture_id, f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,
               f.objet, f.reference_externe, f.conditions_reglement, f.devise, f.statut, f.remise,
               f.frais_livraison, f.mode_paiement, f.commentaires, f.sous_total, f.total_tva,
               f.total, f.montant_paye, f.user_id AS invoice_user_id,
@@ -192,8 +199,15 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
     let facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Document introuvable ou lien invalide.' });
     const snapshot = await loadInvoiceDocumentSnapshot(pool, facture.invoice_user_id, id);
+    const invoiceUserId = facture.invoice_user_id;
     delete facture.invoice_user_id;
+    delete facture.user_id;
+    delete facture.facture_id;
     if (snapshot) facture = applyDocumentSnapshot(facture, snapshot).facture;
+    if (facture.type === 'facture') {
+      const montant_avoirs_valides = await getValidatedCreditNoteTotal(pool, invoiceUserId, id);
+      Object.assign(facture, computeInvoiceBalance({ total: facture.total, montant_paye: facture.montant_paye, montant_avoirs_valides }));
+    }
     facture.statut = resolveInvoiceStatus(facture, localDateString(facture.company_timezone || 'Africa/Dakar'));
     delete facture.company_timezone;
     // Ne jamais exposer les coordonnées bancaires dans cette API publique.
@@ -231,19 +245,22 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
      if (!/^[a-f0-9]{64}$/i.test(token)) return res.status(404).json({ error: 'Lien de paiement introuvable ou expiré.' });
      const hash = crypto.createHash('sha256').update(token).digest('hex');
      const [rows] = await pool.query(
-       'SELECT l.id, l.montant, l.devise, l.statut, l.expire_at, f.numero, f.total, f.montant_paye, u.entreprise_nom, u.nom AS user_nom, u.entreprise_telephone, u.entreprise_email, u.entreprise_adresse FROM pro_payment_links l JOIN factures f ON f.id = l.facture_id AND f.user_id = l.user_id JOIN users u ON u.id = l.user_id WHERE l.token_hash = ? AND l.statut = ? AND f.type = \'facture\' AND f.statut <> \'annulee\' AND (l.expire_at IS NULL OR l.expire_at > NOW()) LIMIT 1',
+       'SELECT l.id, l.montant, l.devise, l.statut, l.expire_at, f.id AS facture_id, f.user_id, f.numero, f.total, f.montant_paye, u.entreprise_nom, u.nom AS user_nom, u.entreprise_telephone, u.entreprise_email, u.entreprise_adresse FROM pro_payment_links l JOIN factures f ON f.id = l.facture_id AND f.user_id = l.user_id JOIN users u ON u.id = l.user_id WHERE l.token_hash = ? AND l.statut = ? AND f.type = \'facture\' AND f.statut <> \'annulee\' AND (l.expire_at IS NULL OR l.expire_at > NOW()) LIMIT 1',
        [hash, 'actif']
      );
      if (!rows.length) return res.status(404).json({ error: 'Lien de paiement introuvable ou expiré.' });
      const item = rows[0];
+     const creditsTotal = await getValidatedCreditNoteTotal(pool, item.user_id, item.facture_id);
      const totalCents = accountingAmountToCents(item.total || 0);
      const paidCents = accountingAmountToCents(item.montant_paye || 0);
+     const creditsCents = accountingAmountToCents(creditsTotal);
      const linkCents = accountingAmountToCents(item.montant);
-     if (totalCents === null || paidCents === null || linkCents === null) {
+     if (totalCents === null || paidCents === null || creditsCents === null || creditsCents > totalCents || linkCents === null) {
        await pool.query("UPDATE pro_payment_links SET statut = 'expire' WHERE id = ? AND statut = 'actif'", [item.id]);
        return res.status(409).json({ error: 'Le solde de cette facture a changé. Demandez un nouveau lien de paiement à l’entreprise.' });
      }
-     const remainingCents = totalCents > paidCents ? totalCents - paidCents : 0n;
+     const netTotalCents = totalCents - creditsCents;
+     const remainingCents = netTotalCents > paidCents ? netTotalCents - paidCents : 0n;
      if (remainingCents < linkCents) {
        await pool.query("UPDATE pro_payment_links SET statut = 'expire' WHERE id = ? AND statut = 'actif'", [item.id]);
        return res.status(409).json({ error: 'Le solde de cette facture a changé. Demandez un nouveau lien de paiement à l’entreprise.' });

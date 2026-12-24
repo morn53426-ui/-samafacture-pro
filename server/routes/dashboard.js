@@ -2,7 +2,7 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { localDateString } = require('../utils/local-date');
-const { invoiceStatusSql } = require('../services/invoice-status');
+const { invoiceStatusSql, validatedCreditsSql } = require('../services/invoice-status');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 
 const router = express.Router();
@@ -66,11 +66,11 @@ async function buildDashboard(userId) {
        COUNT(*) AS invoice_count,
        COALESCE(SUM(f.montant_paye),0) AS chiffre_affaires,
        COALESCE(SUM(CASE WHEN f.statut_calcule = 'payee' THEN 1 ELSE 0 END),0) AS payees_n,
-       COALESCE(SUM(CASE WHEN f.statut_calcule = 'payee' THEN f.total ELSE 0 END),0) AS payees_total,
-       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_attente' THEN 1 ELSE 0 END),0) AS attente_n,
-       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_attente' THEN f.total ELSE 0 END),0) AS attente_total,
-       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_retard' THEN 1 ELSE 0 END),0) AS retard_n,
-       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_retard' THEN f.total ELSE 0 END),0) AS retard_total,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'payee' THEN f.montant_paye ELSE 0 END),0) AS payees_total,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_attente' AND f.reste_du > 0 THEN 1 ELSE 0 END),0) AS attente_n,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_attente' THEN f.reste_du ELSE 0 END),0) AS attente_total,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_retard' AND f.reste_du > 0 THEN 1 ELSE 0 END),0) AS retard_n,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_retard' THEN f.reste_du ELSE 0 END),0) AS retard_total,
        SUM(CASE WHEN f.statut_calcule <> 'annulee' THEN 1 ELSE 0 END) AS factures_emises,
        (SELECT COUNT(*) FROM clients c WHERE c.user_id = ? AND c.created_at >= DATE_SUB(?, INTERVAL 30 DAY)) AS nouveaux_clients,
        (SELECT COALESCE(SUM(GREATEST(0, COALESCE(stocks.quantite, p.stock)) * p.prix_achat),0)
@@ -83,7 +83,8 @@ async function buildDashboard(userId) {
           ) stocks ON stocks.produit_id = p.id
          WHERE p.user_id = ?) AS valeur_stock,
        (SELECT COALESCE(SUM(d.montant),0) FROM depenses d WHERE d.user_id = ?) AS total_depenses
-     FROM (SELECT x.*, ${invoiceStatusSql('x')} AS statut_calcule
+     FROM (SELECT x.*, ${invoiceStatusSql('x')} AS statut_calcule,
+                  GREATEST(x.total - x.montant_paye - ${validatedCreditsSql('x')}, 0) AS reste_du
              FROM factures x WHERE x.user_id = ? AND x.type = 'facture') f`,
     [userId, localToday, userId, userId, userId, localToday, userId]
   );

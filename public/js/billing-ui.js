@@ -2,7 +2,24 @@
   'use strict';
 
   function montantRestant(facture) {
+    if (facture.solde_restant !== undefined && facture.solde_restant !== null) {
+      return Math.max(0, Number(facture.solde_restant) || 0);
+    }
     return Math.max(0, Number(facture.total || 0) - Number(facture.montant_paye || 0));
+  }
+
+  function statutReglementBadge(facture) {
+    if (facture.etat_reglement === 'soldee_par_avoir') return '<span class="badge badge-payee">Soldée par avoir</span>';
+    if (facture.etat_reglement === 'credit_client') return '<span class="badge badge-attente">Crédit client</span>';
+    if (facture.etat_reglement === 'soldee' && Number(facture.montant_avoirs_valides || 0) > 0) {
+      return '<span class="badge badge-payee">Soldée avec avoir</span>';
+    }
+    if (facture.etat_reglement === 'soldee' && facture.statut !== 'payee') return '<span class="badge badge-payee">Soldée</span>';
+    if (facture.etat_reglement === 'partiellement_reglee') {
+      if (facture.statut === 'en_retard' && Number(facture.solde_restant || 0) > 0) return statutBadge('en_retard');
+      return '<span class="badge badge-attente">Paiement partiel</span>';
+    }
+    return statutBadge(facture.statut);
   }
 
   window.partagerFactureBilling = function (id) {
@@ -43,7 +60,7 @@
       const restant = montantRestant(f);
       const actions = [];
 
-      if (f.statut !== 'payee') {
+      if (restant > 0) {
         actions.push(
           '<button type="button" class="billing-icon-action is-primary" aria-label="Encaisser la facture ' + numero +
           '" title="Enregistrer un règlement""' + sfClick('openPayModal', id) + '>' +
@@ -69,7 +86,7 @@
         Icon('message-circle') + '</button>'
       );
 
-      if (f.statut === 'en_attente' || f.statut === 'en_retard') {
+      if (restant > 0 && (f.statut === 'en_attente' || f.statut === 'en_retard')) {
         actions.push(
           '<button type="button" class="billing-icon-action" aria-label="Relancer la facture ' + numero +
           '" title="Envoyer une relance""' + sfClick('openSendModal', id, f.client_email || '', 'relancer') + '>' +
@@ -92,7 +109,7 @@
         '<td data-label="Montant" class="mono billing-amount">' + formatMontant(f.total, f.devise) + '</td>' +
         '<td data-label="Reste dû" class="mono ' + (restant > 0 ? 'billing-balance-due' : 'billing-balance-clear') + '">' +
         formatMontant(restant, f.devise) + '</td>' +
-        '<td data-label="Statut">' + statutBadge(f.statut) + '</td>' +
+        '<td data-label="Statut">' + statutReglementBadge(f) + '</td>' +
         '<td data-label="Actions" class="billing-actions-cell" data-sf-stop="true">' +
         '<div class="billing-row-actions">' + actions.join('') + '</div></td></tr>';
     }).join('');

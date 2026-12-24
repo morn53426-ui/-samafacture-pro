@@ -27,6 +27,7 @@ const {
 } = require('../services/public-document-tokens');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
+const { addInvoiceBalances, getValidatedCreditNoteTotal } = require('../utils/invoice-balance');
 const paymentWebhooksRoutes = require('./payment-webhooks');
 const { reconcileInvoiceCheckoutsForInvoice } = paymentWebhooksRoutes;
 
@@ -440,8 +441,10 @@ router.get('/', async (req, res, next) => {
        ORDER BY f.date_emission DESC, f.id DESC LIMIT ? OFFSET ?`,
       [...params, limite, offset]
     );
+    // Les avoirs validés diminuent le solde exigible, sans modifier les encaissements.
+    const rowsWithBalances = await addInvoiceBalances(pool, req.tenantId, rows);
     // Le code protège les liens publics; la liste n'en a pas besoin, contrairement au détail.
-    const factures = rows.map((row) => {
+    const factures = rowsWithBalances.map((row) => {
       const safeRow = { ...row, statut: resolveInvoiceStatus(row, localToday) };
       delete safeRow.verification_code;
       delete safeRow.legacy_consultation_allowed;
@@ -493,6 +496,8 @@ router.get('/:id', async (req, res, next) => {
     // Les factures créées avant l'ajout de cette fonctionnalité n'ont pas encore de code —
     // on le génère à la volée au premier affichage plutôt que de migrer toute la table.
     facture.verification_code = await ensureVerificationCode(pool, req.tenantId, facture);
+    const [factureAvecSolde] = await addInvoiceBalances(pool, req.tenantId, [facture]);
+    Object.assign(facture, factureAvecSolde);
     delete facture.legacy_consultation_allowed;
 
     const [[invoiceLines], [paiements]] = await Promise.all([
@@ -867,6 +872,22 @@ router.put('/:id/statut', async (req, res, next) => {
 
     const { statut: statutDemande } = req.body;
     if (statutDemande === 'annulee') {
+      const [[validatedCreditNotes]] = await conn.query(
+        "SELECT COUNT(*) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut = 'valide'",
+        [req.tenantId, existing.id]
+      );
+      if (Number(validatedCreditNotes.total) > 0) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Cette facture porte déjà un avoir validé. Son annulation nécessite une pièce de régularisation dédiée afin d’éviter une double réduction de la créance.',
+          code: 'AVOIR_VALIDE_BLOQUE_ANNULATION'
+        });
+      }
+      const draftCreditNote = await findDraftInvoiceCreditNote(conn, req.tenantId, existing.id);
+      if (draftCreditNote) {
+        await conn.rollback();
+        return res.status(409).json({ error: 'Un avoir reste en brouillon sur cette facture. Rejetez-le avant l’annulation.', code: 'AVOIR_EN_ATTENTE' });
+      }
       const activeCheckout = await findActiveInvoiceCheckout(conn, req.tenantId, existing.id);
       if (activeCheckout) {
         await conn.rollback();
@@ -884,24 +905,41 @@ router.put('/:id/statut', async (req, res, next) => {
 
     const existingPaidCents = decimalToCents(existing.montant_paye);
     const existingTotalCents = decimalToCents(existing.total);
-    if (statutDemande === 'payee' &&
-        (existing.type !== 'facture' ||
-         existingPaidCents === null || existingTotalCents === null ||
-         existingPaidCents < existingTotalCents)) {
+    const existingCreditNotesTotal = await getValidatedCreditNoteTotal(conn, req.tenantId, existing.id);
+    const existingCreditCents = decimalToCents(existingCreditNotesTotal);
+    if (existingPaidCents === null || existingTotalCents === null || existingCreditCents === null ||
+        existingPaidCents > existingTotalCents || existingCreditCents > existingTotalCents) {
       await conn.rollback();
       return res.status(409).json({
-        error: 'Impossible de marquer cette facture comme payée tant que son montant total n’a pas été encaissé et enregistré.',
+        error: 'Les montants de facture ou d’avoirs validés sont incohérents. Le statut financier n’a pas été modifié.',
+        code: 'MONTANTS_FACTURE_INVALIDES'
+      });
+    }
+    const existingNetTotalCents = existingTotalCents - existingCreditCents;
+    const soldeeUniquementParAvoir = existingCreditCents > 0n && existingNetTotalCents === 0n && existingPaidCents === 0n;
+    if (statutDemande === 'payee' && soldeeUniquementParAvoir) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Cette facture est soldée par un avoir, sans encaissement. Conservez le statut de régularisation par avoir ; ne la marquez pas comme payée.',
+        code: 'FACTURE_SOLDEE_PAR_AVOIR'
+      });
+    }
+    if (statutDemande === 'payee' &&
+        (existing.type !== 'facture' || existingPaidCents < existingNetTotalCents)) {
+      await conn.rollback();
+      return res.status(409).json({
+        error: 'Impossible de solder cette facture : le solde net doit être couvert par des encaissements enregistrés et/ou des avoirs validés.',
         code: 'PAIEMENT_INCOMPLET'
       });
     }
 
-    // Le statut financier prime sur un statut manuel contradictoire :
-    // une facture dont le total est déjà encaissé reste payée, y compris après réactivation.
+    // Le statut financier prime sur un statut manuel contradictoire : la facture peut
+    // être soldée par encaissements, par avoirs validés, ou par les deux. Le champ
+    // montant_paye reste toutefois exclusivement le cumul des encaissements.
     const factureEntierementReglee =
       existing.type === 'facture' &&
-      existingPaidCents !== null &&
-      existingTotalCents !== null &&
-      existingPaidCents >= existingTotalCents;
+      !soldeeUniquementParAvoir &&
+      existingPaidCents >= existingNetTotalCents;
     const statut = factureEntierementReglee && statutDemande !== 'annulee'
       ? 'payee'
       : statutDemande;
@@ -1467,7 +1505,14 @@ router.post('/:id/relancer', async (req, res, next) => {
     );
     const facture = rows[0];
     if (!facture) return res.status(404).json({ error: 'Facture introuvable.' });
-    if (facture.statut === 'payee') return res.status(400).json({ error: 'Cette facture est déjà payée.' });
+    const [factureAvecSolde] = await addInvoiceBalances(pool, req.tenantId, [facture]);
+    const soldeNetRestant = factureAvecSolde.solde_restant;
+    if (!factureAvecSolde.balance_valid) {
+      return res.status(409).json({ error: 'Le solde de cette facture est incohérent.', code: 'MONTANTS_FACTURE_INVALIDES' });
+    }
+    if (soldeNetRestant <= 0) {
+      return res.status(400).json({ error: 'Cette facture est soldée par ses règlements et avoirs validés.' });
+    }
 
     const destinataire = (req.body && req.body.email) || facture.client_email;
     if (!destinataire) return res.status(400).json({ error: "Aucune adresse email pour ce client." });
@@ -1483,7 +1528,7 @@ router.post('/:id/relancer', async (req, res, next) => {
     const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     const consultUrl = `${baseUrl}/consulter.html?id=${facture.id}&code=${relanceConsultationToken}`;
     const emetteur = facture.entreprise_nom || facture.user_nom;
-    const resteAPayer = Number(facture.total) - Number(facture.montant_paye);
+    const resteAPayer = soldeNetRestant;
     const resteAPayerFormate = formatAmountWithCurrency(resteAPayer, facture.devise);
     const safeResteAPayer = escapeHtmlEmail(resteAPayerFormate);
 
@@ -1681,7 +1726,8 @@ router.post('/:id/paiements', async (req, res, next) => {
       [existingPayment.facture_id, req.tenantId]
     );
     if (!existingFacture.length) return res.status(404).json({ error: 'Facture introuvable.' });
-    return res.status(200).json({ facture: existingFacture[0], idempotent_replay: true });
+    const [factureAvecSolde] = await addInvoiceBalances(pool, req.tenantId, existingFacture);
+    return res.status(200).json({ facture: factureAvecSolde, idempotent_replay: true });
   };
 
   try {
@@ -1767,15 +1813,20 @@ router.post('/:id/paiements', async (req, res, next) => {
 
     const factureTotalCents = decimalToCents(facture.total);
     const montantDejaPayeCents = decimalToCents(facture.montant_paye);
-    if (factureTotalCents === null || montantDejaPayeCents === null ||
-        montantDejaPayeCents > factureTotalCents) {
+    const avoirsValidesTotal = await getValidatedCreditNoteTotal(conn, req.tenantId, facture.id);
+    const avoirsValidesCents = decimalToCents(avoirsValidesTotal);
+    if (factureTotalCents === null || montantDejaPayeCents === null || avoirsValidesCents === null ||
+        montantDejaPayeCents > factureTotalCents || avoirsValidesCents > factureTotalCents) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Les montants enregistrés sur cette facture sont invalides. Aucun règlement n’a été ajouté.',
         code: 'MONTANTS_FACTURE_INVALIDES'
       });
     }
-    const resteAPayerCents = factureTotalCents - montantDejaPayeCents;
+    const totalNetExigibleCents = factureTotalCents - avoirsValidesCents;
+    const resteAPayerCents = totalNetExigibleCents > montantDejaPayeCents
+      ? totalNetExigibleCents - montantDejaPayeCents
+      : 0n;
     const resteAPayerAvant = centsToAmount(resteAPayerCents);
     if (montantCents > resteAPayerCents) {
       await conn.rollback();
@@ -1791,7 +1842,7 @@ router.post('/:id/paiements', async (req, res, next) => {
 
     const nouveauMontantPayeCents = montantDejaPayeCents + montantCents;
     const nouveauMontantPaye = centsToAmount(nouveauMontantPayeCents);
-    const nouveauStatut = nouveauMontantPayeCents >= factureTotalCents ? 'payee' : facture.statut;
+    const nouveauStatut = nouveauMontantPayeCents >= totalNetExigibleCents ? 'payee' : facture.statut;
     await conn.query(
       'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
       [nouveauMontantPaye, nouveauStatut, facture.id, req.tenantId]
@@ -1816,10 +1867,11 @@ router.post('/:id/paiements', async (req, res, next) => {
       'SELECT * FROM factures WHERE id = ? AND user_id = ?',
       [facture.id, req.tenantId]
     );
+    const [factureAvecSolde] = await addInvoiceBalances(pool, req.tenantId, updatedRows);
     if (nouveauStatut === 'payee' && facture.statut !== 'payee') {
-      notifierUtilisateur(req.tenantId, 'facture_payee', { facture: updatedRows[0] });
+      notifierUtilisateur(req.tenantId, 'facture_payee', { facture: factureAvecSolde });
     }
-    return res.status(201).json({ facture: updatedRows[0] });
+    return res.status(201).json({ facture: factureAvecSolde });
   } catch (err) {
     if (conn) await conn.rollback().catch(() => {});
     if (err?.code === 'ER_DUP_ENTRY' && idempotencyKey) {

@@ -92,7 +92,7 @@ router.get('/reports/margins', async (req, res, next) => {
       [...params, 'facture', 'annulee']
     );
     const data = rows.map(r => ({ ...r, marge_estimee: Number(r.marge_estimee || 0), chiffre_affaires_ht: Number(r.chiffre_affaires_ht || 0), cout_estime: Number(r.cout_estime || 0), marge_pourcent: Number(r.chiffre_affaires_ht) > 0 ? Number(r.marge_estimee) / Number(r.chiffre_affaires_ht) * 100 : null }));
-    res.json({ marges: data, avertissement: 'Les marges sont estimatives : renseignez le prix d’achat de chaque produit. Les frais indirects et coûts de service ne sont pas inclus.' });
+    res.json({ marges: data, avertissement: 'Marges estimatives sur factures brutes : les avoirs ne sont pas ventilés par ligne dans le modèle actuel. Renseignez le prix d’achat ; frais indirects et coûts de service non inclus.' });
   } catch (err) { next(err); }
 });
 
@@ -123,13 +123,63 @@ router.get('/reports/custom', async (req, res, next) => {
   try {
     const group = ['day','month','client'].includes(req.query.group_by) ? req.query.group_by : 'month';
     const dateExpr = group === 'day' ? 'f.date_emission' : group === 'client' ? 'c.nom' : "DATE_FORMAT(f.date_emission, '%Y-%m')";
+    const creditDateExpr = group === 'day' ? 'a.date_emission' : group === 'client' ? 'c.nom' : "DATE_FORMAT(a.date_emission, '%Y-%m')";
     const params = [owner(req), 'facture'];
     let where = '';
-    if (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) { where += ' AND f.date_emission >= ?'; params.push(req.query.from); }
-    if (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) { where += ' AND f.date_emission <= ?'; params.push(req.query.to); }
-    if (idOk(req.query.client_id)) { where += ' AND f.client_id = ?'; params.push(Number(req.query.client_id)); }
-    const [rows] = await pool.query('SELECT ' + dateExpr + ' AS label, COUNT(*) AS nb_factures, SUM(f.total) AS total, SUM(f.montant_paye) AS encaisse FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id WHERE f.user_id = ? AND f.type = ? AND f.statut != ?' + where + ' GROUP BY label ORDER BY label', [params[0], params[1], 'annulee', ...params.slice(2)]);
-    res.json({ groupe: group, rows });
+    let creditWhere = '';
+    if (req.query.from && /^\d{4}-\d{2}-\d{2}$/.test(req.query.from)) {
+      where += ' AND f.date_emission >= ?';
+      creditWhere += ' AND a.date_emission >= ?';
+      params.push(req.query.from);
+    }
+    if (req.query.to && /^\d{4}-\d{2}-\d{2}$/.test(req.query.to)) {
+      where += ' AND f.date_emission <= ?';
+      creditWhere += ' AND a.date_emission <= ?';
+      params.push(req.query.to);
+    }
+    if (idOk(req.query.client_id)) {
+      where += ' AND f.client_id = ?';
+      creditWhere += ' AND f.client_id = ?';
+      params.push(Number(req.query.client_id));
+    }
+    const [invoiceRows] = await pool.query(
+      'SELECT ' + dateExpr + ' AS label, COUNT(*) AS nb_factures, SUM(f.total) AS total_facture_ttc, SUM(f.montant_paye) AS encaisse ' +
+      'FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id ' +
+      'WHERE f.user_id = ? AND f.type = ? AND f.statut != ?' + where +
+      ' GROUP BY label ORDER BY label',
+      [params[0], params[1], 'annulee', ...params.slice(2)]
+    );
+    const [creditRows] = await pool.query(
+      'SELECT ' + creditDateExpr + ' AS label, SUM(a.montant) AS avoirs_valides_ttc ' +
+      'FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id ' +
+      'JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id ' +
+      "WHERE a.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee' AND a.statut = 'valide'" + creditWhere +
+      ' GROUP BY label ORDER BY label',
+      [params[0], ...params.slice(2)]
+    );
+    const creditsByLabel = new Map(creditRows.map(row => [String(row.label), Number(row.avoirs_valides_ttc || 0)]));
+    const invoicesByLabel = new Map(invoiceRows.map(row => [String(row.label), row]));
+    for (const row of creditRows) {
+      const label = String(row.label);
+      if (!invoicesByLabel.has(label)) {
+        invoicesByLabel.set(label, { label: row.label, nb_factures: 0, total_facture_ttc: 0, encaisse: 0 });
+      }
+    }
+    const rows = [...invoicesByLabel.values()].map(row => {
+      const grossTtc = Number(row.total_facture_ttc || 0);
+      const creditsTtc = creditsByLabel.get(String(row.label)) || 0;
+      return {
+        ...row,
+        total: grossTtc,
+        avoirs_valides_ttc: creditsTtc,
+        ventes_nettes_ttc: Math.round((grossTtc - creditsTtc) * 100) / 100
+      };
+    }).sort((a,b) => String(a.label).localeCompare(String(b.label)));
+    res.json({
+      groupe: group,
+      rows,
+      avertissement: 'Les ventes nettes déduisent les avoirs à leur date d’émission ; les encaissements restent distincts et les avoirs ne sont pas ventilés par taux de TVA.'
+    });
   } catch (err) { next(err); }
 });
 

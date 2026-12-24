@@ -29,3 +29,12 @@ describe('Statut canonique de facture', () => {
     assert.match(invoiceStatusSql('f'), /date_echeance < \?/);
   });
 });
+
+test('une facture soldée par avoir n’est ni en retard ni payée', () => {
+  const { resolveInvoiceStatus } = require('../services/invoice-status');
+  const facture = { type: 'facture', statut: 'en_attente', total: '100.00', montant_paye: '40.00',
+    date_echeance: '2020-01-01' };
+  assert.equal(resolveInvoiceStatus({ ...facture, montant_avoirs_valides: 60 }, '2026-12-24'), 'en_attente');
+  assert.equal(resolveInvoiceStatus({ ...facture, statut: 'en_retard', montant_avoirs_valides: 60 }, '2026-12-24'), 'en_attente');
+  assert.equal(resolveInvoiceStatus({ ...facture, montant_avoirs_valides: 30 }, '2026-12-24'), 'en_retard');
+});
