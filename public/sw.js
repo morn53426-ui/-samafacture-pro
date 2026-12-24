@@ -1,3 +1,8 @@
+// v23 : polices Geist et Geist Mono auto-hébergées (fin de la dépendance Google Fonts,
+//   graisses normalisées 400/500/600/700 pour un rendu écran, PWA et PDF cohérent).
+// v22 : barre latérale épurée (icônes sans fond, boutons et libellés sans animation,
+//   thème sombre restauré par jetons --sf-sb-*).
+// v21 : barre latérale blanche professionnelle (thème clair, rail et tiroir mobile).
 // v20 : retrait des signes visuels de produit IA (libellés, icônes, avatars et styles).
 // v19 : résolveur d’URL API partagé pour les pages portail client et retour de paiement.
 // v18 : total hors ligne avec remise, devise par document dans les listes.
@@ -9,7 +14,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v20';
+const CACHE_NAME = 'sunupilot-shell-v23';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
@@ -22,6 +27,10 @@ const NAVIGATION_TIMEOUT_MS = 6000;
 // Les données API ne sont jamais mises en cache ici : elles sont gérées par js/api.js.
 const SHELL_FILES = [
   '/css/style.css',
+  '/fonts/geist/geist-latin.woff2',
+  '/fonts/geist/geist-latin-ext.woff2',
+  '/fonts/geist/geist-mono-latin.woff2',
+  '/fonts/geist/geist-mono-latin-ext.woff2',
   '/css/workspace-polish.css',
   '/css/enterprise-workspace.css',
   '/css/assistant-ia.css',

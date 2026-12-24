@@ -206,6 +206,8 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     for (const required of [
       '/css/style.css',
       '/css/workspace-polish.css',
+      '/fonts/geist/geist-latin.woff2',
+      '/fonts/geist/geist-mono-latin.woff2',
       '/js/api.js',
       '/js/api-url.js',
       '/js/sidebar.js',

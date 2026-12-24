@@ -215,7 +215,7 @@ describe('Génération PDF de facture', () => {
         pdfLatin1.matchAll(/\/(?:BaseFont|FontName)\s*\/([^\s/]+)/g),
         match => match[1]
       );
-      const sansIntegree = nomsPolicesPdf.some(name => /IBMPlexSans/i.test(name));
+      const sansIntegree = nomsPolicesPdf.some(name => /Geist/i.test(name) && !/Mono/i.test(name));
       if (!sansIntegree) {
         // Conserver le vrai PDF fautif dans l'artefact de diagnostic CI pour analyser
         // les ressources de police avec pdffonts/PDFium, sans affaiblir l'assertion.
@@ -224,9 +224,9 @@ describe('Génération PDF de facture', () => {
         fs.writeFileSync(path.join(diagnosticDir, 'police-manquante-' + modele + '.pdf'), res.body);
       }
       assert.ok(sansIntegree,
-        modele + ' doit intégrer IBM Plex Sans dans le vrai PDF, polices trouvées : ' + nomsPolicesPdf.join(', '));
-      assert.ok(nomsPolicesPdf.some(name => /IBMPlexMono/i.test(name)),
-        modele + ' doit intégrer IBM Plex Mono dans le vrai PDF, polices trouvées : ' + nomsPolicesPdf.join(', '));
+        modele + ' doit intégrer Geist dans le vrai PDF, polices trouvées : ' + nomsPolicesPdf.join(', '));
+      assert.ok(nomsPolicesPdf.some(name => /GeistMono/i.test(name)),
+        modele + ' doit intégrer Geist Mono dans le vrai PDF, polices trouvées : ' + nomsPolicesPdf.join(', '));
     }
   });
 
@@ -283,10 +283,10 @@ describe('Génération PDF de facture', () => {
         pdfLatin1.matchAll(/\/(?:BaseFont|FontName)\s*\/([^\s/]+)/g),
         match => match[1]
       );
-      assert.ok(fontNames.some(name => /IBMPlexSans/i.test(name)),
-        modele + ' doit intégrer IBM Plex Sans au PDF du devis, polices trouvées : ' + fontNames.join(', '));
-      assert.ok(fontNames.some(name => /IBMPlexMono/i.test(name)),
-        modele + ' doit intégrer IBM Plex Mono au PDF du devis, polices trouvées : ' + fontNames.join(', '));
+      assert.ok(fontNames.some(name => /Geist/i.test(name) && !/Mono/i.test(name)),
+        modele + ' doit intégrer Geist au PDF du devis, polices trouvées : ' + fontNames.join(', '));
+      assert.ok(fontNames.some(name => /GeistMono/i.test(name)),
+        modele + ' doit intégrer Geist Mono au PDF du devis, polices trouvées : ' + fontNames.join(', '));
     }
   });
 
@@ -350,13 +350,13 @@ describe('Génération PDF de facture', () => {
             : []
         };
       });
-      assert.match(typographie.documentFont, /IBM Plex Sans/);
-      assert.match(typographie.headingFont, /IBM Plex Sans/);
-      assert.match(typographie.tableFont, /IBM Plex Sans/);
-      assert.ok(typographie.loadedFontFaces.includes('IBM Plex Sans'),
-        'IBM Plex Sans doit réellement être chargé, pas seulement déclaré en CSS.');
-      assert.ok(typographie.loadedFontFaces.includes('IBM Plex Mono'),
-        'IBM Plex Mono doit réellement être chargé pour les montants et références.');
+      assert.match(typographie.documentFont, /Geist/);
+      assert.match(typographie.headingFont, /Geist/);
+      assert.match(typographie.tableFont, /Geist/);
+      assert.ok(typographie.loadedFontFaces.includes('Geist'),
+        'Geist doit réellement être chargé, pas seulement déclaré en CSS.');
+      assert.ok(typographie.loadedFontFaces.includes('Geist Mono'),
+        'Geist Mono doit réellement être chargé pour les montants et références.');
 
       const mobileScreenLayout = await page.evaluate(() => {
         const table = document.querySelector('.sf-document-table');
