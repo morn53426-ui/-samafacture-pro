@@ -8,7 +8,13 @@ const { optionalText, optionalIsoDate } = require('../../utils/optional-fields')
 
 const owner = (req) => Number(req.tenantId);
 const actor = (req) => Number(req.actorId || req.user.id);
-const idOk = (value) => /^\d+$/.test(String(value || '')) && Number(value) > 0;
+const idOk = (value) => {
+  if (typeof value !== 'number' && typeof value !== 'string') return false;
+  const text = String(value);
+  if (!/^\d+$/.test(text)) return false;
+  const n = Number(text);
+  return Number.isSafeInteger(n) && n > 0;
+};
 const money = (value) => {
   const cents = accountingAmountToCents(value);
   if (cents === null || cents <= 0n) return null;

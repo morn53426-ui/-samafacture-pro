@@ -48,7 +48,7 @@
       id: 'pro',
       nom: 'Pro',
       description: 'Pour travailler avec des outils avancés.',
-      icon: 'sparkles',
+      icon: 'star',
       popular: true,
       comingSoon: true,
       features: [
@@ -102,7 +102,7 @@
       if (trialBanner) {
         const endLabel = end ? new Intl.DateTimeFormat('fr-SN', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(end) : 'date de fin indisponible';
         trialBanner.hidden = false;
-        trialBanner.innerHTML = '<div class="trial-status-copy"><span class="subscription-overline">ESSAI GRATUIT EN COURS</span>' +
+        trialBanner.innerHTML = '<div class="trial-status-copy"><span class="subscription-overline">Essai gratuit en cours</span>' +
           '<h2>Votre formule ' + escapeHtml(trialPlan) + ' est offerte pendant 7 jours</h2>' +
           '<p>Fin de l’essai : <strong>' + escapeHtml(endLabel) + '</strong>. Le compteur ne redémarre pas lorsque vous changez de formule.</p>' +
           '<small>Aucune carte bancaire et aucun prélèvement automatique. À l’échéance, votre compte repasse au plan Gratuit et vos données restent conservées.</small></div>' +
@@ -120,7 +120,7 @@
       if (trialBanner) {
         if (user.trial_status === 'expired') {
           trialBanner.hidden = false;
-          trialBanner.innerHTML = '<div class="trial-status-copy"><span class="subscription-overline">PÉRIODE D’ESSAI TERMINÉE</span><h2>Votre compte est sur le plan Gratuit</h2><p>Votre espace, vos clients, vos factures et vos documents restent conservés.</p><small>Aucun paiement ni prélèvement automatique n’a été effectué.</small></div>';
+          trialBanner.innerHTML = '<div class="trial-status-copy"><span class="subscription-overline">Période d\'essai terminée</span><h2>Votre compte est sur le plan Gratuit</h2><p>Votre espace, vos clients, vos factures et vos documents restent conservés.</p><small>Aucun paiement ni prélèvement automatique n’a été effectué.</small></div>';
         } else {
           trialBanner.hidden = true;
           trialBanner.innerHTML = '';

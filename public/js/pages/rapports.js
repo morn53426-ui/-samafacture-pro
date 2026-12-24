@@ -63,6 +63,12 @@
     document.getElementById('rec-depenses').textContent = formatMontant(stats.depenses);
     document.getElementById('rec-benefice').textContent = formatMontant(stats.benefice);
     document.getElementById('rec-tva').textContent = formatMontant(stats.tva_collectee);
+    const netSales = document.getElementById('rec-sales-net-summary');
+    if (netSales) {
+      netSales.textContent = 'TTC facturé : ' + formatMontant(stats.factures_ttc_hors_annulees) +
+        ' · Avoirs validés TTC : ' + formatMontant(stats.avoirs_valides_ttc) +
+        ' · Ventes nettes TTC après avoirs : ' + formatMontant(stats.ventes_nettes_ttc_apres_avoirs);
+    }
   }
 
   async function loadVentes() {

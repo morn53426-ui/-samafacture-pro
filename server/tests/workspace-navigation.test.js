@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { describe, test } = require('node:test');
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
@@ -56,6 +57,16 @@ describe('Navigation et structure des pages métier', () => {
     });
   }
 
+  // Ces pages chargent style.css mais pas workspace-polish.css : même exigence
+  // d'évitement du contenu (WCAG 2.4.1) et même repère focusable.
+  for (const file of ['abonnement.html', 'facture-ia.html', 'nouvelle-facture.html']) {
+    test(file + ' expose aussi le lien d’évitement et le repère principal', () => {
+      const html = fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8');
+      assert.match(html, /class="workspace-skip-link" href="#main-content"/);
+      assert.match(html, /<main\b[^>]*id="main-content"[^>]*tabindex="-1"/);
+    });
+  }
+
 
   test('le centre Entreprise aligne le rail et le contenu sur la largeur responsive', () => {
     assert.ok(enterpriseStyles.includes('width: var(--sidebar-collapsed-w) !important'));
@@ -91,14 +102,29 @@ describe('Navigation et structure des pages métier', () => {
     }
   });
 
-  test('la navigation principale regroupe les destinations en neuf domaines repliables sans doublons OHADA', () => {
+  test('la navigation principale regroupe les destinations en sept domaines repliables et des liens directs', () => {
     const groups = [...sidebarScript.matchAll(/key: '([^']+)'[^\n]*group: '([^']+)'/g)];
-    assert.equal(groups.length, 9, 'Neuf domaines principaux doivent être disponibles.');
+    assert.equal(groups.length, 7, 'Sept domaines regroupent réellement plusieurs destinations.');
     const compactLabels = [...sidebarScript.matchAll(/short: '([^']+)'/g)].map(match => match[1]);
     assert.equal(new Set(compactLabels).size, compactLabels.length,
       'Chaque domaine doit avoir un repère unique dans le rail compact.');
     const groupIcons = [...sidebarScript.matchAll(/key: '[^']+', icon: '([^']+)'/g)].map(match => match[1]);
-    assert.equal(groupIcons.length, 9, 'Chaque domaine doit avoir une icône dédiée.');
+    assert.equal(groupIcons.length, 7, 'Chaque domaine doit avoir une icône dédiée.');
+
+    // Un groupe repliable à une seule destination coûte un clic inutile : les domaines
+    // à destination unique sont des liens directs.
+    const navSource = sidebarScript.match(/const nav = (\[[\s\S]*?\n  \]);/);
+    assert.ok(navSource, 'La liste des destinations doit être lisible.');
+    const nav = vm.runInNewContext(navSource[1]);
+    for (const section of nav.filter(section => section.group)) {
+      assert.ok(section.items.length >= 2,
+        'Le domaine ' + section.group + ' doit regrouper au moins deux destinations.');
+    }
+    const directIds = nav.filter(section => !section.group).flatMap(section => section.items.map(item => item.id));
+    assert.ok(directIds.includes('comptabilite'),
+      'Comptabilité OHADA reste accessible en lien direct');
+    assert.match(sidebarScript, /nav\.splice\(accountIndex, 0, \{\s*group: null,/,
+      'Groupe & sociétés est un lien direct conditionnel, pas un groupe à un seul élément');
     const iconDefinitions = new Set(
       [...iconCatalogue.matchAll(/^\s*(?:['"]([^'"]+)['"]|([A-Za-z][\w-]*))\s*:/gm)]
         .map(match => match[1] || match[2])

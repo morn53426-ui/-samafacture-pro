@@ -109,9 +109,6 @@ on:
       - 'server/utils/product-locking.js'
       - 'server/tests/product-locking.test.js'
       - 'server/tests/product-locking-races.test.js'
-      - 'server/app.js'
-      - 'server/utils/log-sanitizer.js'
-      - 'server/tests/log-sanitizer.test.js'
       - 'server/tests/mobile-config.test.js'
       - 'mobile/scripts/prepare-web-assets.js'
       - 'server/tests/mobile-responsive-layout.test.js'
@@ -120,6 +117,19 @@ on:
       - 'server/tests/accounting-integrity.test.js'
       - 'server/tests/accounting-integrity-date.test.js'
       - '.github/workflows/lint.yml'
+      - 'public/js/billing-ui.js'
+      - 'public/js/facture-templates.js'
+      - 'public/js/pages/rapports.js'
+      - 'server/tests/rapports.test.js'
+      - 'server/tests/templates.test.js'
+      - 'public/js/pages/factures.js'
+      - 'public/js/pages/paiements-professionnels.js'
+      - 'public/js/pages/professionnel.js'
+      - 'public/js/pages/verifier.js'
+      - 'server/routes/portal.js'
+      - 'server/utils/invoice-balance.js'
+      - 'server/tests/invoice-balance.test.js'
+      - 'server/tests/invoice-settlement-integrity.test.js'
   push:
     branches:
       - feat/enterprise-workspace-ux-20261117
@@ -276,6 +286,19 @@ jobs:
           mobile/scripts/prepare-web-assets.js
           server/tests/mobile-responsive-layout.test.js
           mobile/scripts/check-capacitor-config.js
+          public/js/billing-ui.js
+          public/js/facture-templates.js
+          public/js/pages/rapports.js
+          server/tests/rapports.test.js
+          server/tests/templates.test.js
+          public/js/pages/factures.js
+          public/js/pages/paiements-professionnels.js
+          public/js/pages/professionnel.js
+          public/js/pages/verifier.js
+          server/routes/portal.js
+          server/utils/invoice-balance.js
+          server/tests/invoice-balance.test.js
+          server/tests/invoice-settlement-integrity.test.js
       - name: Linter le test de dates comptables enfant lorsqu’il est présent
         run: |
           if [ -f server/tests/accounting-integrity-date.test.js ]; then

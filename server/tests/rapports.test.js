@@ -5,7 +5,7 @@ const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardown
 
 // /api/rapports (ventes, comptabilité, export Excel) n'était couvert par aucun test jusqu'ici.
 describe('Rapports', () => {
-  let userId, token, clientId;
+  let userId, token, clientId, factureId;
 
   before(async () => {
     await setupTestDatabase();
@@ -26,8 +26,9 @@ describe('Rapports', () => {
       .post('/api/factures')
       .set('Authorization', `Bearer ${token}`)
       .send({ client_id: clientId, type: 'facture', lignes: [{ designation: 'Prestation', quantite: 1, prix_unitaire: 2000, tva: 18 }] });
+    factureId = facture.body.facture.id;
     await request(app)
-      .post(`/api/factures/${facture.body.facture.id}/paiements`)
+      .post(`/api/factures/${factureId}/paiements`)
       .set('Authorization', `Bearer ${token}`)
       .send({ montant: 2360, methode: 'Espèces' });
 
@@ -96,6 +97,17 @@ describe('Rapports', () => {
       assert.equal(tableauBord.status, 200);
       assert.equal(tableauBord.body.evolution_mensuelle.reduce((sum, row) => sum + Number(row.total), 0), 2360,
         'la prévision financière exclut les factures annulées de ses ventes mensuelles');
+      const topClient = tableauBord.body.top_clients.find(row => Number(row.id) === Number(clientId));
+      assert.ok(topClient, 'le client doit rester présent dans le top');
+      assert.equal(Number(topClient.total), 2360,
+        'le top clients exclut la facture annulée, comme l’évolution mensuelle');
+      assert.equal(Number(topClient.nb_factures), 1,
+        'le top clients ne compte pas la facture annulée');
+      assert.equal(
+        tableauBord.body.top_produits.some(row => row.designation === 'Vente annulée de test'),
+        false,
+        'le top produits exclut la facture annulée'
+      );
 
       const historique = await request(app)
         .get('/api/rapports/ventes?group_by=month')
@@ -133,6 +145,38 @@ describe('Rapports', () => {
     assert.equal(Number(res.body.benefice), 2360 - 500);
     assert.equal(Number(res.body.tva_collectee), 360, '18% de 2000');
     assert.ok(res.body.depenses_par_categorie.some(c => c.categorie === 'Bureau'));
+  });
+
+  test('GET /rapports/comptabilite distingue les ventes nettes des encaissements et de la TVA brute après avoir', async () => {
+    await pool.query("UPDATE users SET plan = 'pro' WHERE id = ?", [userId]);
+    try {
+      const draft = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: factureId, montant: 360, motif: 'Réduction commerciale de test' });
+    assert.equal(draft.status, 201, draft.text);
+
+    const approved = await request(app)
+      .put(`/api/pro/credit-notes/${draft.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(approved.status, 200, approved.text);
+
+    const report = await request(app)
+      .get('/api/rapports/comptabilite')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(report.status, 200, report.text);
+    assert.equal(Number(report.body.recettes), 2360,
+      'les encaissements historiques restent distincts des avoirs');
+    assert.equal(Number(report.body.factures_ttc_hors_annulees), 2360);
+    assert.equal(Number(report.body.avoirs_valides_ttc), 360);
+    assert.equal(Number(report.body.ventes_nettes_ttc_apres_avoirs), 2000);
+    assert.equal(Number(report.body.tva_collectee), 360,
+      'la TVA brute reste affichée tant que sa ventilation sur l’avoir est indisponible');
+    assert.equal(report.body.ventilation_tva_avoirs_disponible, false);
+    } finally {
+      await pool.query("UPDATE users SET plan = 'free' WHERE id = ?", [userId]);
+    }
   });
 
   test('GET /rapports/export-excel est refusé (403) sur le plan gratuit', async () => {

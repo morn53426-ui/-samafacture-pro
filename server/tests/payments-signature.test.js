@@ -52,6 +52,21 @@ describe('Signature Wave (HMAC-SHA256 + anti-rejeu)', () => {
     const { verifierSignatureWave } = require('../config/payments');
     assert.equal(verifierSignatureWave('{}', undefined), false);
   });
+
+  // Sans WAVE_SIGNING_SECRET, createHmac levait une TypeError : l'endpoint public
+  // répondait 500 au lieu de rejeter la notification (401).
+  test('un secret de signature absent est rejeté sans exception', () => {
+    const secretSauve = process.env.WAVE_SIGNING_SECRET;
+    delete process.env.WAVE_SIGNING_SECRET;
+    try {
+      const { verifierSignatureWave } = require('../config/payments');
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const signature = crypto.createHmac('sha256', 'un-autre-secret').update(timestamp + '{}').digest('hex');
+      assert.equal(verifierSignatureWave('{}', `t=${timestamp},v1=${signature}`), false);
+    } finally {
+      process.env.WAVE_SIGNING_SECRET = secretSauve;
+    }
+  });
 });
 
 describe('Hash IPN PayDunya', () => {

@@ -30,7 +30,7 @@ const BASELINE = {
   jsStyleAttrs: {
     'js/api.js': 3,
     'js/auth-slider.js': 5,
-    'js/facture-templates.js': 600,
+    'js/facture-templates.js': 598,
     'js/icons.js': 1,
     'js/pages/abonnement-retour.js': 11,
     'js/pages/achats.js': 2,
@@ -53,7 +53,7 @@ const BASELINE = {
     'js/pages/produits.js': 1,
     'js/pages/professionnel.js': 1,
     'js/pages/support.js': 1,
-    'js/pages/verifier.js': 31,
+    'js/pages/verifier.js': 22,
     'js/sidebar.js': 1
   },
   // Phase 1 P0-4 : plus aucun <style> créé dynamiquement (feuille externe + CSSOM).

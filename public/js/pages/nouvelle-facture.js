@@ -167,7 +167,9 @@
     const lignes = getLignes();
     const sousTotal = round2(lignes.reduce((s, l) => s + l.quantite * l.prix_unitaire, 0));
     const remise = Math.min(Math.max(parseFloat(document.getElementById('remise').value) || 0, 0), sousTotal);
-    const livraison = parseFloat(document.getElementById('frais_livraison').value) || 0;
+    // Un montant négatif saisi à la main ne doit ni fausser l'aperçu ni être envoyé :
+    // le serveur le refuse (factures.js, parseDecimalInput).
+    const livraison = Math.max(0, parseFloat(document.getElementById('frais_livraison').value) || 0);
     const ligneTvaInvalide = lignes.find(l => l.designation.trim() && l.quantite > 0 && !l.tvaValide);
     const taxError = document.getElementById('invoice-tax-error');
 
@@ -238,8 +240,8 @@
       objet: document.getElementById('objet').value,
       reference_externe: document.getElementById('reference_externe').value,
       conditions_reglement: document.getElementById('conditions_reglement').value,
-      remise: parseFloat(document.getElementById('remise').value) || 0,
-      frais_livraison: parseFloat(document.getElementById('frais_livraison').value) || 0,
+      remise: Math.max(0, parseFloat(document.getElementById('remise').value) || 0),
+      frais_livraison: Math.max(0, parseFloat(document.getElementById('frais_livraison').value) || 0),
       mode_paiement: document.getElementById('mode_paiement').value,
       commentaires: document.getElementById('commentaires').value,
       lignes

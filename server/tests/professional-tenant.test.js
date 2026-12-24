@@ -201,24 +201,35 @@ test('un avoir est refusé pour un devis ou une facture annulée', async () => {
       );
 
       if (fixture.eligible) {
+        const blockedCancellation = await request(app)
+          .put('/api/factures/' + invoiceId + '/statut')
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .send({ statut: 'annulee' });
+        assert.equal(blockedCancellation.status, 409, blockedCancellation.text);
+        assert.equal(blockedCancellation.body.code, 'AVOIR_EN_ATTENTE');
+
+        const rejected = await request(app)
+          .put('/api/pro/credit-notes/' + response.body.id + '/status')
+          .set('Authorization', 'Bearer ' + ownerToken)
+          .send({ statut: 'rejete' });
+        assert.equal(rejected.status, 200, rejected.text);
+
         const canceled = await request(app)
           .put('/api/factures/' + invoiceId + '/statut')
           .set('Authorization', 'Bearer ' + ownerToken)
           .send({ statut: 'annulee' });
         assert.equal(canceled.status, 200, canceled.text);
 
-        const validation = await request(app)
-          .put('/api/pro/credit-notes/' + response.body.id + '/status')
+        const afterCancellation = await request(app)
+          .post('/api/pro/credit-notes')
           .set('Authorization', 'Bearer ' + ownerToken)
-          .send({ statut: 'valide' });
-        assert.equal(validation.status, 409, validation.text);
-        assert.equal(validation.body.code, 'AVOIR_FACTURE_INELIGIBLE');
-
-        const [[stillDraft]] = await pool.query(
-          'SELECT statut FROM pro_avoirs WHERE id = ? AND user_id = ?',
-          [response.body.id, ownerId]
-        );
-        assert.equal(stillDraft.statut, 'brouillon');
+          .send({
+            facture_id: invoiceId,
+            montant: 100,
+            motif: 'Avoir interdit après annulation'
+          });
+        assert.equal(afterCancellation.status, 409, afterCancellation.text);
+        assert.equal(afterCancellation.body.code, 'AVOIR_FACTURE_INELIGIBLE');
       }
     }
   } finally {
