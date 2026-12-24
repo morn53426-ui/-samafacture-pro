@@ -6,7 +6,7 @@
 <script src="js/icons.js"></script>
 <script src="js/tooltip.js"></script>
 <meta charset="UTF-8" />
-<title>Facture par IA — Sunupilot</title>
+<title>Brouillon de facture — Sunupilot</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <link rel="stylesheet" href="css/style.css" />
@@ -17,15 +17,15 @@
 <link rel="stylesheet" href="css/facture-ia.css" />
 </head>
 <body>
+<a class="workspace-skip-link" href="#main-content">Aller au contenu principal</a>
 <div class="app-shell">
   <div id="sidebar-root"></div>
-  <main class="main-content workspace-page page-facture-ia">
+  <main class="main-content workspace-page page-facture-ia" id="main-content" tabindex="-1">
     <div class="page-header">
       <div>
-        <div class="fia-intro"><span class="badge-ia"><i class="ic" data-icon="wand"></i> Génération par IA</span></div>
-        <div class="workspace-page-kicker">CRÉATION ASSISTÉE</div>
-        <h1>Facture par IA</h1>
-        <p>Décrivez votre facture en langage naturel, l'IA prépare un brouillon que vous pouvez modifier</p>
+        <div class="workspace-page-kicker">SAISIE RAPIDE</div>
+        <h1>Brouillon de facture</h1>
+        <p>Décrivez votre facture en quelques phrases pour préparer un brouillon que vous pouvez modifier.</p>
       </div>
     </div>
 
@@ -37,8 +37,8 @@
       <div class="fia-examples" id="fia-examples"></div>
 
       <div class="fia-actions-row">
-        <span class="fia-hint">Aucune donnée n'est envoyée à un serveur — génération simulée pour l'aperçu de l'interface.</span>
-        <button type="button" class="btn btn-primary" id="fia-generate-btn" data-sf-click="generateFacture"><i class="ic" data-icon="sparkles"></i> Générer la facture</button>
+        <span class="fia-hint">Aucune donnée n'est envoyée à un serveur — aperçu de l'interface.</span>
+        <button type="button" class="btn btn-primary" id="fia-generate-btn" data-sf-click="generateFacture"><i class="ic" data-icon="file-plus"></i> Préparer le document</button>
       </div>
     </div>
 

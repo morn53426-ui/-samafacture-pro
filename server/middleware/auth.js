@@ -25,7 +25,8 @@ const VALEUR_ANTI_CSRF = 'SamaFacturePro';
 function origineAutoriseePourCookie(req) {
   const origin = req.headers && req.headers.origin;
   if (!origin) return true;
-  return origineCorrespond(origin, hoteAttendu(req.headers), originesAutorisees());
+  const allowedOrigins = originesAutorisees();
+  return origineCorrespond(origin, hoteAttendu(req.headers, allowedOrigins), allowedOrigins);
 }
 
 async function requireAuth(req, res, next) {

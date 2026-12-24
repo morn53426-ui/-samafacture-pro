@@ -24,15 +24,19 @@
   }
 
   function openPayModal(id) {
-    document.getElementById('pay-facture-id').value = id;
+    // reset() doit précéder l'assignation : il restaure chaque contrôle à sa valeur par
+    // défaut, et le champ caché #pay-facture-id n'a pas d'attribut value (il repasserait à '').
     document.getElementById('pay-form').reset();
+    document.getElementById('pay-facture-id').value = id;
     document.getElementById('pay-error').innerHTML = '';
     const facture = (window.__sfBillingInvoices || []).find(item => String(item.id) === String(id));
     const context = document.getElementById('pay-context');
     const amount = document.getElementById('pay-montant');
     const hint = document.getElementById('pay-remaining-hint');
     if (facture) {
-      const restant = Math.max(0, Math.round((Number(facture.total || 0) - Number(facture.montant_paye || 0) + Number.EPSILON) * 100) / 100);
+      const restant = facture.solde_restant !== undefined && facture.solde_restant !== null
+        ? Math.max(0, Number(facture.solde_restant) || 0)
+        : Math.max(0, Math.round((Number(facture.total || 0) - Number(facture.montant_paye || 0) + Number.EPSILON) * 100) / 100);
       document.getElementById('pay-currency').textContent = facture.devise || 'FCFA';
       context.innerHTML = '<span>Facture <strong>' + escapeHtml(facture.numero) + '</strong></span><span>Client : ' + escapeHtml(facture.client_nom || '—') + '</span><span class="payment-context-balance">Solde restant : <strong>' + formatMontant(restant, facture.devise) + '</strong></span>';
       amount.max = String(restant);

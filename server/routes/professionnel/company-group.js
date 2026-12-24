@@ -896,17 +896,22 @@ router.get('/company-group/dashboard', async (req, res, next) => {
       `SELECT f.user_id, f.devise, COUNT(*) AS nombre_factures,
               COALESCE(SUM(f.total),0) AS total_facture,
               COALESCE(SUM(f.montant_paye),0) AS total_encaisse,
-              COALESCE(SUM(GREATEST(f.total - f.montant_paye,0)),0) AS total_impaye,
-              SUM(CASE WHEN GREATEST(f.total - f.montant_paye,0) > 0.01 THEN 1 ELSE 0 END) AS nombre_impayees,
+              COALESCE(SUM(GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0)),0) AS total_impaye,
+              SUM(CASE WHEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01 THEN 1 ELSE 0 END) AS nombre_impayees,
               COALESCE(SUM(CASE
-                WHEN GREATEST(f.total - f.montant_paye,0) > 0.01
+                WHEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01
                  AND (f.statut = 'en_retard' OR (f.date_echeance IS NOT NULL AND f.date_echeance < ${dateCase}))
-                THEN GREATEST(f.total - f.montant_paye,0) ELSE 0 END),0) AS total_en_retard,
+                THEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) ELSE 0 END),0) AS total_en_retard,
               SUM(CASE
-                WHEN GREATEST(f.total - f.montant_paye,0) > 0.01
+                WHEN GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01
                  AND (f.statut = 'en_retard' OR (f.date_echeance IS NOT NULL AND f.date_echeance < ${dateCase}))
                 THEN 1 ELSE 0 END) AS nombre_en_retard
        FROM factures f
+       LEFT JOIN (
+         SELECT user_id, facture_id, SUM(montant) AS total
+           FROM pro_avoirs WHERE statut = 'valide'
+          GROUP BY user_id, facture_id
+       ) a ON a.user_id = f.user_id AND a.facture_id = f.id
        WHERE f.user_id IN (${slots}) AND f.type = 'facture' AND f.statut <> 'annulee'
        GROUP BY f.user_id, f.devise`,
       [...dateCaseParams, ...dateCaseParams, ...ids]

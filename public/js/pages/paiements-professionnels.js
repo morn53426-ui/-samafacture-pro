@@ -51,9 +51,12 @@ $('gateway-form').addEventListener('submit', async event => {
 async function loadInvoices() {
   if(!can('invoices.read')||!can('payments.write'))return;
   const data = await Api.get('/factures?type=facture');
-  const invoices = (data.factures || []).filter(f => f.statut !== 'annulee' && Number(f.total) > Number(f.montant_paye));
+  const balanceDue = f => f.solde_restant !== undefined && f.solde_restant !== null
+    ? Math.max(0, Number(f.solde_restant) || 0)
+    : Math.max(0, Number(f.total) - Number(f.montant_paye));
+  const invoices = (data.factures || []).filter(f => f.statut !== 'annulee' && balanceDue(f) > 0);
   $('checkout-invoice').innerHTML = '<option value="">Sélectionner une facture</option>' + invoices.map(f =>
-    '<option value="' + Number(f.id) + '">' + escapeHtml(f.numero) + ' · ' + escapeHtml(f.client_nom || '') + ' · Solde ' + formatMontant(Number(f.total)-Number(f.montant_paye)) + '</option>'
+    '<option value="' + Number(f.id) + '">' + escapeHtml(f.numero) + ' · ' + escapeHtml(f.client_nom || '') + ' · Solde ' + formatMontant(balanceDue(f), f.devise) + '</option>'
   ).join('');
 }
 $('checkout-form').addEventListener('submit', async event => {

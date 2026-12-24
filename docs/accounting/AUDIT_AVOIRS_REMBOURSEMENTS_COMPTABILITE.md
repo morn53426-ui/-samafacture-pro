@@ -1,32 +1,32 @@
 # Audit — intégration comptable des avoirs et remboursements
 
-**Statut :** audit de conception, aucune modification du comportement applicatif dans cette branche.  
+**Statut :** audit de conception initial, complété par une correction du sous-grand-livre opérationnel dans la branche `fix/accounting-credit-note-balances-20261223`. Cette branche ne génère toujours pas d'écriture SYSCOHADA automatique pour les avoirs.  
 **Base d'analyse :** `main` au commit `a0b6da41210ecd90d61cfe470a92e1ae792542b1`.  
 **Périmètre :** avoirs, remboursements, écritures automatiques et synthèse de comptabilité.
 
 ## 1. Résumé exécutif
 
-Le cycle de remboursement d'un paiement possède déjà une logique de contre-écriture de trésorerie et de lettrage client. En revanche, le cycle des avoirs n'est pas relié au grand livre : la validation d'un avoir change uniquement son statut.
+Le cycle de remboursement d'un paiement possède une logique de contre-écriture de trésorerie et de lettrage client. Avant cette branche, la validation des avoirs changeait leur statut, mais n'ajustait pas les soldes opérationnels. La branche dédiée ajoute maintenant un calcul distinct entre TTC net exigible, encaissements nets et crédit client ; les avoirs ne sont pas assimilés à des paiements.
 
-Il ne faut pas ajouter une écriture automatique à partir du seul champ `montant` avant d'avoir défini la ventilation HT/TVA et les lignes de vente concernées. Une facture peut contenir plusieurs lignes et plusieurs taux de TVA ; un montant global ne permet pas de déterminer sans ambiguïté quels comptes de produits et quelles bases de TVA doivent être corrigés.
+La validation d'un avoir n'est toujours pas reliée au grand livre : aucune écriture SYSCOHADA automatique n'est créée. Cette restriction reste volontaire. Une facture peut contenir plusieurs lignes, remises, frais et taux de TVA ; le montant global conservé par `pro_avoirs` ne permet pas de déterminer sans justificatif les comptes de produits et la TVA à corriger.
 
-**Décision technique recommandée :** rendre la ventilation de l'avoir explicite et immuable, puis comptabiliser sa validation dans la même transaction que le changement de statut. Les rapports doivent ensuite distinguer chiffre d'affaires, encaissements, avoirs et remboursements.
+**Décision de conception :** la branche corrige les créances et les plafonds de règlement au niveau opérationnel. La ventilation détaillée de l'avoir doit ensuite être explicitée et immuable avant tout posting comptable. Les rapports doivent distinguer chiffre d'affaires, encaissements, avoirs et remboursements.
 
 ## 2. État actuel vérifié dans le code
 
 ### 2.1 Création et validation des avoirs
 
 Fichiers et points d'entrée :
-- `server/routes/professionnel.js` — `POST /credit-notes`
-- `server/routes/professionnel.js` — `PUT /credit-notes/:id/status`
+- `server/routes/professionnel/sales-team.js` — `POST /credit-notes`
+- `server/routes/professionnel/sales-team.js` — `PUT /credit-notes/:id/status`
 - `server/database/migrations/003_professional_modules.sql` — table `pro_avoirs`
 
 Constats :
 - La table `pro_avoirs` stocke actuellement `user_id`, `facture_id`, `numero`, `date_emission`, `montant`, `motif`, `statut` et `created_at`.
 - Elle ne conserve pas de lignes d'avoir, de taux/base de TVA, de ventilation HT/TTC, de répartition de remise ni de compte de vente.
-- La création compare le montant de l'avoir au solde calculé depuis `factures.total`. Cela suggère un montant TTC, mais le contrat de l'API ne documente pas formellement cette convention.
-- La route de validation accepte `valide` ou `rejete` et met à jour le statut d'un brouillon. Elle ne crée ni écriture comptable ni événement de comptabilisation.
-- Aucun verrou transactionnel n'englobe actuellement la validation du statut et un éventuel posting comptable, puisqu'il n'y a pas encore de posting d'avoir.
+- Le montant de l'avoir est désormais explicitement présenté comme TTC dans l'interface et exposé par l'API sous `montant_ttc`. L'ancien champ de stockage `montant` est conservé pour compatibilité ; les avoirs historiques n'ont pas de marqueur persistant garantissant leur ventilation fiscale et doivent être rapprochés des pièces sources.
+- La création compare le cumul des avoirs non rejetés au TTC de la facture source. La validation verrouille la facture et l'avoir, empêche que le cumul validé dépasse le TTC d'origine et renvoie le solde net, le crédit éventuel et le statut de règlement.
+- La validation ne crée toujours pas d'écriture comptable. L'audit de validation est conservé, mais l'absence de lignes HT/TVA et de snapshots de comptes interdit un posting automatique fiable.
 
 ### 2.2 Comptabilisation des factures
 
@@ -39,7 +39,7 @@ Dans `server/routes/professionnel.js` :
 - `postSystemEntry` vérifie l'équilibre débit/crédit et utilise une source idempotente.
 - La migration comptable définit une contrainte unique sur `(user_id, source_type, source_id)` pour une écriture automatique.
 
-Point d'attention : la table `facture_lignes` conserve un taux `tva`, mais le builder de l'écriture de facture utilise actuellement le total agrégé `factures.total_tva`. Pour un avoir partiel qui ne porte que sur certaines lignes, la ventilation doit donc être spécifiée et vérifiée, et ne peut pas être déduite d'un simple montant de l'avoir.
+Point d'attention : la table `facture_lignes` conserve un taux `tva`, mais le builder de l'écriture de facture utilise actuellement le total agrégé `factures.total_tva`. Pour un avoir partiel qui ne porte que sur certaines lignes, la ventilation doit donc être spécifiée et vérifiée, et ne peut pas être déduite d'un simple montant TTC. La branche actuelle ne modifie pas ce constat.
 
 ### 2.3 Remboursements
 
@@ -141,4 +141,4 @@ Un rejeu doit retourner l'écriture existante sans doubler les mouvements. Une r
 | 5 | Rapports nets et exports | Totaux réconciliés avec le grand livre |
 | 6 | Recette SYSCOHADA / fiscale locale | Validation par référent comptable local documentée |
 
-**Périmètre de cette note :** documenter les constats et le plan seulement. Aucun compte n'est modifié, aucune écriture n'est créée, aucune donnée n'est migrée et aucun paiement n'est déclenché.
+**Périmètre de cette note :** expliquer les constats comptables persistants et le plan de conformité complète. La branche associée modifie le calcul du solde opérationnel et ajoute des tests ; elle ne modifie aucun compte, ne crée aucune écriture d'avoir, ne migre aucune donnée historique et ne déclenche aucun paiement.

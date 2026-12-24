@@ -2,6 +2,7 @@ const express = require('express');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { localDateString } = require('../utils/local-date');
+const { invoiceStatusSql, validatedCreditsSql } = require('../services/invoice-status');
 const { resolveTenant, requirePermission } = require('../middleware/tenant');
 
 const router = express.Router();
@@ -63,14 +64,14 @@ async function buildDashboard(userId) {
   const [summaryRows] = await pool.query(
     `SELECT
        COUNT(*) AS invoice_count,
-       COALESCE(SUM(montant_paye),0) AS chiffre_affaires,
-       COALESCE(SUM(CASE WHEN statut = 'payee' THEN 1 ELSE 0 END),0) AS payees_n,
-       COALESCE(SUM(CASE WHEN statut = 'payee' THEN total ELSE 0 END),0) AS payees_total,
-       COALESCE(SUM(CASE WHEN statut = 'en_attente' AND (date_echeance IS NULL OR date_echeance >= ?) THEN 1 ELSE 0 END),0) AS attente_n,
-       COALESCE(SUM(CASE WHEN statut = 'en_attente' AND (date_echeance IS NULL OR date_echeance >= ?) THEN total ELSE 0 END),0) AS attente_total,
-       COALESCE(SUM(CASE WHEN statut = 'en_retard' OR (statut = 'en_attente' AND date_echeance IS NOT NULL AND date_echeance < ?) THEN 1 ELSE 0 END),0) AS retard_n,
-       COALESCE(SUM(CASE WHEN statut = 'en_retard' OR (statut = 'en_attente' AND date_echeance IS NOT NULL AND date_echeance < ?) THEN total ELSE 0 END),0) AS retard_total,
-       SUM(CASE WHEN statut <> 'annulee' THEN 1 ELSE 0 END) AS factures_emises,
+       COALESCE(SUM(f.montant_paye),0) AS chiffre_affaires,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'payee' THEN 1 ELSE 0 END),0) AS payees_n,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'payee' THEN f.montant_paye ELSE 0 END),0) AS payees_total,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_attente' AND f.reste_du > 0 THEN 1 ELSE 0 END),0) AS attente_n,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_attente' THEN f.reste_du ELSE 0 END),0) AS attente_total,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_retard' AND f.reste_du > 0 THEN 1 ELSE 0 END),0) AS retard_n,
+       COALESCE(SUM(CASE WHEN f.statut_calcule = 'en_retard' THEN f.reste_du ELSE 0 END),0) AS retard_total,
+       SUM(CASE WHEN f.statut_calcule <> 'annulee' THEN 1 ELSE 0 END) AS factures_emises,
        (SELECT COUNT(*) FROM clients c WHERE c.user_id = ? AND c.created_at >= DATE_SUB(?, INTERVAL 30 DAY)) AS nouveaux_clients,
        (SELECT COALESCE(SUM(GREATEST(0, COALESCE(stocks.quantite, p.stock)) * p.prix_achat),0)
           FROM produits p
@@ -82,9 +83,10 @@ async function buildDashboard(userId) {
           ) stocks ON stocks.produit_id = p.id
          WHERE p.user_id = ?) AS valeur_stock,
        (SELECT COALESCE(SUM(d.montant),0) FROM depenses d WHERE d.user_id = ?) AS total_depenses
-     FROM factures
-     WHERE user_id = ? AND type = 'facture'`,
-    [localToday, localToday, localToday, localToday, userId, localToday, userId, userId, userId, userId]
+     FROM (SELECT x.*, ${invoiceStatusSql('x')} AS statut_calcule,
+                  GREATEST(x.total - x.montant_paye - ${validatedCreditsSql('x')}, 0) AS reste_du
+             FROM factures x WHERE x.user_id = ? AND x.type = 'facture') f`,
+    [userId, localToday, userId, userId, userId, localToday, userId]
   );
   const summary = summaryRows?.[0] || {};
 
@@ -151,25 +153,25 @@ async function buildDashboard(userId) {
     pool.query(
       `SELECT c.id, c.nom, COUNT(f.id) as nb_factures, COALESCE(SUM(f.total),0) as total
        FROM clients c JOIN factures f ON f.client_id = c.id AND f.user_id = c.user_id
-       WHERE c.user_id = ? AND f.type = 'facture'
+       WHERE c.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
        GROUP BY c.id, c.nom ORDER BY total DESC LIMIT 5`,
       [userId]
     ),
     pool.query(
       `SELECT fl.designation, SUM(fl.quantite) as quantite_totale, COALESCE(SUM(fl.total_ligne),0) as total
        FROM facture_lignes fl JOIN factures f ON f.id = fl.facture_id
-       WHERE f.user_id = ? AND f.type = 'facture'
+       WHERE f.user_id = ? AND f.type = 'facture' AND f.statut <> 'annulee'
        GROUP BY fl.designation ORDER BY total DESC LIMIT 5`,
       [userId]
     ),
     pool.query(
-      `SELECT f.id, f.numero, f.date_emission, f.statut, f.total, f.devise, c.nom AS client_nom
+      `SELECT f.id, f.numero, f.date_emission, ${invoiceStatusSql('f')} AS statut, f.total, f.devise, c.nom AS client_nom
        FROM factures f
        LEFT JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
        WHERE f.user_id = ? AND f.type = 'facture'
        ORDER BY f.date_emission DESC, f.id DESC
        LIMIT 5`,
-      [userId]
+      [localToday, userId]
     ),
     pool.query(
       `SELECT

@@ -28,7 +28,7 @@ describe('Dashboard — régression et scalabilité', () => {
   });
 
   test('les KPI factures émises et nouveaux clients sont calculés sur le compte courant', () => {
-    assert.match(source, /SUM\(CASE WHEN statut <> 'annulee' THEN 1 ELSE 0 END\) AS factures_emises/);
+    assert.match(source, /SUM\(CASE WHEN f\.statut_calcule <> 'annulee' THEN 1 ELSE 0 END\) AS factures_emises/);
     assert.match(source, /SELECT COUNT\(\*\) FROM clients c WHERE c\.user_id = \? AND c\.created_at >= DATE_SUB\(\?, INTERVAL 30 DAY\)/);
     assert.match(source, /factures_emises: Number\(summary\?\.factures_emises \|\| 0\)/);
     assert.match(source, /nouveaux_clients: Number\(summary\?\.nouveaux_clients \|\| 0\)/);
@@ -103,7 +103,7 @@ describe('Dashboard — régression et scalabilité', () => {
     const dbSource = fs.readFileSync(path.join(__dirname, '..', 'config', 'db.js'), 'utf8');
     const professionalSource = require('./helpers/professional-source').readProfessionalSource();
     const schemaSource = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf8');
-    assert.match(dbSource, /CURRENT_SCHEMA_VERSION = 36/);
+    assert.match(dbSource, /CURRENT_SCHEMA_VERSION = 37/);
     assert.match(dbSource, /v19 : historique des contrepassations/);
     assert.match(dbSource, /v20 : mode de règlement des dépenses/);
     assert.match(dbSource, /v21 : état et dates UTC de l'essai gratuit/);
@@ -123,8 +123,8 @@ describe('Dashboard — régression et scalabilité', () => {
 
   test('les statuts et tendances utilisent la date civile du fuseau de l’entreprise', () => {
     assert.match(source, /localDateString\(accountRows\?\.\[0\]\?\.fuseau_horaire \|\| 'Africa\/Dakar'\)/);
-    assert.match(source, /date_echeance >= \?/);
-    assert.match(source, /date_echeance < \?/);
+    assert.match(source, /invoiceStatusSql\('x'\)/);
+    assert.match(require('../services/invoice-status').invoiceStatusSql('x'), /x\.date_echeance < \?/);
     assert.match(source, /date_emission >= DATE_SUB\(DATE_FORMAT\(\?, '%Y-%m-01'\), INTERVAL 5 MONTH\)/);
     assert.match(source, /AND statut <> 'annulee'[\s\S]*?date_emission >= DATE_SUB\(DATE_FORMAT\(\?, '%Y-%m-01'\), INTERVAL 5 MONTH\)[\s\S]*?AND date_emission <= \?/);
     assert.doesNotMatch(source, /date_echeance .*CURDATE\(\)/);

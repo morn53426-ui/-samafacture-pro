@@ -48,6 +48,12 @@ describe('Titres des pages métier sur petit écran', () => {
     assert.match(styles, /\.main-content\.workspace-page\.workspace-page-has-heading\s*> #topbar-root,[\s\S]*?\.app-topbar\s*\{[\s\S]*?grid-row:\s*2/);
   });
 
+  test('le tableau de bord place aussi son titre avant la barre d’outils sur petit écran', () => {
+    assert.match(styles, /@media \(max-width: 900px\)[\s\S]*?\.main-content\.workspace-page\.page-dashboard\s*\{[\s\S]*?display:\s*grid/);
+    assert.match(styles, /\.main-content\.workspace-page\.page-dashboard\s*> \.dashboard-welcome\s*\{[^}]*grid-row:\s*1/);
+    assert.match(styles, /\.main-content\.workspace-page\.page-dashboard\s*> #topbar-root\s*\{[^}]*grid-row:\s*2/);
+  });
+
   test('le titre garde une taille lisible et ne peut pas être masqué sur téléphone', () => {
     assert.match(styles, /body \.main-content\.workspace-page > \.page-header h1,\s*body \.main-content\.workspace-page > \.workspace-page-header h1\s*\{[\s\S]*?display:\s*block[\s\S]*?visibility:\s*visible[\s\S]*?font-size:\s*clamp\(1\.55rem, 6\.5vw, 1\.9rem\)/);
     assert.match(styles, /@media \(max-width: 380px\)[\s\S]*?font-size:\s*1\.5rem/);
