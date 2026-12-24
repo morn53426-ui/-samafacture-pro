@@ -199,6 +199,7 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
     // Ne jamais exposer les coordonnées bancaires dans cette API publique.
     delete facture.entreprise_banque;
     delete facture.entreprise_rib;
+    delete facture.contact_telephone;
     if (typeof facture.facture_personnalisation === 'string') {
       try { facture.facture_personnalisation = JSON.parse(facture.facture_personnalisation); }
       catch (_) { facture.facture_personnalisation = null; }

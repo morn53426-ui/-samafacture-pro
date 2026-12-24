@@ -56,3 +56,22 @@ describe('Instantané historique des documents', () => {
     assert.equal(applied.lignes[0].designation, 'Prestation');
   });
 });
+
+test('le partage utilise le contact actuel du client, le document garde le contact émis', () => {
+  const snapshot = buildDocumentSnapshot({
+    invoice: {}, issuer: {}, lines: [],
+    client: { telephone: '+221770000001', whatsapp: '+221770000001' }
+  });
+  const { facture } = applyDocumentSnapshot(
+    { client_telephone: '+221780000099', client_whatsapp: null }, snapshot);
+  assert.equal(facture.client_telephone, '+221770000001');
+  assert.equal(facture.client_whatsapp, null);
+  assert.equal(facture.contact_telephone, '+221780000099');
+
+  const { construireLienWhatsApp } = require('../../public/js/whatsapp-share.js');
+  const share = construireLienWhatsApp({
+    ...facture, id: 1,
+    consultation_url: 'https://exemple.test/consulter.html?id=1&code=' + 'a'.repeat(64)
+  });
+  assert.equal(share.telephone, '221780000099');
+});

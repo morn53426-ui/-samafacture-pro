@@ -77,7 +77,9 @@ function applyDocumentSnapshot(invoice, snapshot) {
     client_nom: valid.client.nom,
     client_email: valid.client.email,
     client_telephone: valid.client.telephone,
-    client_whatsapp: valid.client.whatsapp,
+    // Les coordonnées de contact ne s'impriment pas : le partage doit viser le
+    // numéro actuel du client (client_whatsapp reste donc vivant).
+    contact_telephone: invoice.client_telephone,
     client_adresse: valid.client.adresse,
     client_pays_code: valid.issuer.pays_code,
     entreprise_nom: valid.issuer.entreprise_nom,
