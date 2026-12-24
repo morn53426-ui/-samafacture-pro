@@ -48,7 +48,7 @@
       id: 'pro',
       nom: 'Pro',
       description: 'Pour travailler avec des outils avancés.',
-      icon: 'sparkles',
+      icon: 'star',
       popular: true,
       comingSoon: true,
       features: [

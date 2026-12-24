@@ -43,9 +43,9 @@ function renderSidebar(activePage) {
       { id: 'pro-configurations', icon: 'globe', label: 'Configurations', href: 'professionnel.html?view=configurations' }
     ]},
     { key: 'tools', icon: 'workflow', short: 'O', group: 'Outils & automatisations', items: [
-      { id: 'assistant-ia', icon: 'sparkles', label: 'Assistant IA', href: 'assistant-ia.html' },
+      { id: 'assistant-ia', icon: 'message-circle', label: 'Assistant', href: 'assistant-ia.html' },
       { id: 'automatisations', icon: 'workflow', label: 'Automatisations', href: 'automatisations.html' },
-      { id: 'facture-ia', icon: 'wand', label: 'Facture par IA', href: 'facture-ia.html' }
+      { id: 'facture-ia', icon: 'file-plus', label: 'Brouillon de facture', href: 'facture-ia.html' }
     ]},
     { key: 'settings', icon: 'settings', short: 'P', group: 'Paramètres & compte', items: [
       { id: 'pro-company', icon: 'building', label: 'Informations entreprise', href: 'parametres.html?view=company' },

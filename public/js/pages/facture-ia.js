@@ -2,9 +2,9 @@
   renderSidebar('facture-ia');
 
   // ---------------------------------------------------------------------
-  // Frontend uniquement : aucune requête n'est envoyée à un backend ou à un
-  // modèle d'IA. La "génération" ci-dessous est simulée côté client pour
-  // prévisualiser l'expérience finale (extraction très simplifiée du texte).
+  // Frontend uniquement : aucune requête n'est envoyée à un backend.
+  // La préparation ci-dessous est simulée côté client pour prévisualiser
+  // l'interface (extraction très simplifiée du texte).
   // ---------------------------------------------------------------------
 
   const EXAMPLES = [
@@ -71,16 +71,16 @@
     const text = document.getElementById('fia-prompt').value.trim();
     const zone = document.getElementById('fia-result-zone');
     if (!text) {
-      zone.innerHTML = `<div class="error-box">Décrivez d'abord la facture à générer.</div>`;
+      zone.innerHTML = `<div class="error-box">Décrivez d'abord le document à préparer.</div>`;
       return;
     }
 
     const btn = document.getElementById('fia-generate-btn');
-    const restore = setButtonLoading(btn, 'Génération…');
+    const restore = setButtonLoading(btn, 'Préparation…');
     zone.innerHTML = `
       <div class="card fia-loading">
         <div class="fia-spinner"></div>
-        <div>L'IA analyse votre description et prépare un brouillon…</div>
+        <div>Préparation du brouillon à partir de votre description…</div>
       </div>`;
 
     // Simulation locale (pas d'appel réseau).
@@ -95,13 +95,13 @@
     ligneCount = 0;
     const zone = document.getElementById('fia-result-zone');
     zone.innerHTML = `
-      <div class="fia-result-banner">${Icon('check-circle')} Brouillon généré — vérifiez et ajustez les informations avant de créer le document.</div>
+      <div class="fia-result-banner">${Icon('check-circle')} Brouillon préparé — vérifiez et ajustez les informations avant de créer le document.</div>
 
       <div class="grid grid-2">
         <div class="card">
-          <h3>Informations générales <span class="fia-ai-tag">Suggéré par l'IA</span></h3>
+          <h3>Informations générales</h3>
           <div class="grid" style="grid-template-columns: 1fr 1fr; gap:14px;">
-            <div class="field fia-field-ai">
+            <div class="field">
               <label>Client</label>
               <input type="text" id="fia-client" value="${escapeHtml(data.client)}" />
             </div>
@@ -129,7 +129,7 @@
           </div>
           ${data.dateNote ? `<p class="fia-hint">${Icon('calendar')} Indice détecté dans le texte : « ${escapeHtml(data.dateNote)} » — pensez à vérifier l'échéance.</p>` : ''}
 
-          <h3 style="margin-top:14px;">Articles <span class="fia-ai-tag">Suggéré par l'IA</span></h3>
+          <h3 style="margin-top:14px;">Articles</h3>
           <table>
             <thead><tr><th>Désignation</th><th style="width:100px;">Qté</th><th style="width:130px;">Prix U.</th><th style="width:80px;">TVA%</th><th style="width:120px;">Total</th><th></th></tr></thead>
             <tbody id="fia-lignes-body"></tbody>
@@ -151,8 +151,8 @@
             <span>Total</span><span class="mono" id="fia-rec-total" style="color:var(--emerald);">0 FCFA</span>
           </div>
           <button type="button" class="btn btn-primary" style="width:100%; padding:12px;" data-sf-click="confirmerFacture">Créer le document</button>
-          <button type="button" class="btn btn-outline" style="width:100%; padding:12px; margin-top:8px;" data-sf-click="generateFacture">${Icon('repeat')} Régénérer</button>
-          <p class="fia-hint" style="margin-top:10px;">Tous les champs proposés par l'IA restent modifiables avant la création.</p>
+          <button type="button" class="btn btn-outline" style="width:100%; padding:12px; margin-top:8px;" data-sf-click="generateFacture">${Icon('repeat')} Recommencer</button>
+          <p class="fia-hint" style="margin-top:10px;">Tous les champs restent modifiables avant la création.</p>
         </div>
       </div>
     `;
@@ -214,7 +214,7 @@
     const zone = document.getElementById('fia-result-zone');
     zone.insertAdjacentHTML('afterbegin', `
       <div class="fia-result-banner" style="background: var(--gold-light, #FDF2DC); color:#B87415;">
-        ${Icon('help-circle')} Aperçu d'interface : le bouton « Créer le document » enverra ces informations à la création réelle de facture une fois le backend IA connecté.
+        ${Icon('help-circle')} Aperçu d'interface : la création réelle du document n'est pas encore disponible depuis cet écran.
       </div>
     `);
     window.scrollTo({ top: 0, behavior: 'smooth' });
