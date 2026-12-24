@@ -13,6 +13,7 @@ const { localDateString } = require('../utils/local-date');
 const { confirmedTerminalCheckoutStatus } = require('../services/invoice-checkout-lifecycle');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { accountingAmountToCents } = require('./professionnel/shared');
+const { getValidatedCreditNoteTotal } = require('../utils/invoice-balance');
 
 const router = express.Router();
 
@@ -66,10 +67,13 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
     const paidAmount = Number(paidCents) / 100;
     const totalCents = accountingAmountToCents(invoice.total);
     const previousPaidCents = accountingAmountToCents(invoice.montant_paye);
-    if (totalCents === null || previousPaidCents === null) {
-      throw new Error('Les montants enregistrés sur la facture sont invalides.');
+    const validatedCredits = await getValidatedCreditNoteTotal(conn, checkout.user_id, invoice.id);
+    const creditCents = accountingAmountToCents(validatedCredits);
+    if (totalCents === null || previousPaidCents === null || creditCents === null || creditCents > totalCents) {
+      throw new Error('Les montants enregistrés sur la facture ou les avoirs validés sont invalides.');
     }
-    const remainingCents = totalCents - previousPaidCents;
+    const netTotalCents = totalCents - creditCents;
+    const remainingCents = netTotalCents > previousPaidCents ? netTotalCents - previousPaidCents : 0n;
     if (paidCents > remainingCents) {
       throw new Error('Le paiement dépasse le solde restant de la facture.');
     }
@@ -92,7 +96,7 @@ async function applySuccessfulCheckout(checkoutId, providerRef, amount, method, 
     // checkouts concurrents ; affectedRows=0 signifie que cette référence était déjà payée.
     const totalPaidCents = previousPaidCents + (insertPayment.affectedRows ? paidCents : 0n);
     const totalPaid = Number(totalPaidCents) / 100;
-    const isFullyPaid = totalPaidCents >= totalCents;
+    const isFullyPaid = totalPaidCents >= netTotalCents;
     let isOverdue = false;
     if (invoice.date_echeance) {
       const [[account]] = await conn.query(

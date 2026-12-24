@@ -60,7 +60,9 @@ async function creerSessionWave({ amount, reference, successUrl, errorUrl, crede
  *  Rejette également les timestamps de plus de 5 min dans le passé ou 30 s dans le futur,
  *  conformément à la fenêtre anti-rejeu documentée par Wave. */
 function verifierSignatureWave(rawBody, signatureHeader, signingSecret = process.env.WAVE_SIGNING_SECRET) {
-  if (!signatureHeader) return false;
+  // Sans secret configuré, createHmac lèverait une TypeError : le webhook public
+  // répondait alors 500 au lieu de rejeter proprement (401). Même règle que PayDunya.
+  if (!signingSecret || !signatureHeader) return false;
   // Wave peut inclure plusieurs valeurs v1 pendant une rotation de secret.
   // Conserver toutes les signatures au lieu d'écraser les clés dupliquées dans un objet.
   const parts = signatureHeader.split(',').reduce((acc, part) => {

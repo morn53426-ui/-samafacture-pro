@@ -138,6 +138,19 @@ CREATE TABLE IF NOT EXISTS factures (
   UNIQUE KEY uk_factures_user_idempotency (user_id, idempotency_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Instantané documentaire privé : séparé de factures pour ne pas être exposé
+-- indirectement par les anciennes API qui sérialisent SELECT *.
+CREATE TABLE IF NOT EXISTS facture_document_snapshots (
+  facture_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  snapshot_json JSON NOT NULL,
+  captured_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (facture_id),
+  UNIQUE KEY uk_facture_document_snapshots_user (user_id, facture_id),
+  CONSTRAINT fk_facture_document_snapshots_invoice FOREIGN KEY (facture_id) REFERENCES factures(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ---------------------------------------------------------------------------
 -- Lignes de facture / devis
 -- ---------------------------------------------------------------------------

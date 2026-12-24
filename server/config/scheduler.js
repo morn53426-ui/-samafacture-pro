@@ -249,11 +249,15 @@ async function executerRelancesAutomatiques() {
             const jours = Math.min(120, Math.max(1, Number(config.jours_retard) || 7));
             const frequence = Math.min(90, Math.max(1, Number(config.frequence_jours) || 7));
             const [invoices] = await pool.query(
-              "SELECT c.id AS client_id, c.nom, c.email, f.numero, f.total, f.montant_paye, f.devise " +
+              "SELECT c.id AS client_id, c.nom, c.email, f.numero, f.total, f.montant_paye, f.devise, " +
+              "COALESCE(a.total,0) AS montant_avoirs_valides " +
               "FROM factures f JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id " +
+              "LEFT JOIN (SELECT user_id, facture_id, SUM(montant) AS total FROM pro_avoirs WHERE statut = 'valide' GROUP BY user_id, facture_id) a " +
+              "ON a.user_id = f.user_id AND a.facture_id = f.id " +
               "WHERE f.user_id = ? AND f.type = 'facture' AND f.statut IN ('en_attente','en_retard') " +
               "AND f.date_echeance IS NOT NULL AND f.date_echeance <= DATE_SUB(?, INTERVAL ? DAY) " +
-              "AND f.total > f.montant_paye AND c.email IS NOT NULL AND c.email <> '' " +
+              "AND GREATEST(f.total - f.montant_paye - COALESCE(a.total,0),0) > 0.01 " +
+              "AND c.email IS NOT NULL AND c.email <> '' " +
               "ORDER BY c.id ASC, f.devise ASC, f.date_echeance ASC, f.id ASC",
               [automation.user_id, companyLocalDate, jours]
             );
@@ -273,7 +277,7 @@ async function executerRelancesAutomatiques() {
                 };
                 remindersByClientCurrency.set(key, reminder);
               }
-              const reste = Number(invoice.total) - Number(invoice.montant_paye);
+              const reste = Math.max(0, Number(invoice.total) - Number(invoice.montant_paye) - Number(invoice.montant_avoirs_valides || 0));
               reminder.factures.push({ numero: invoice.numero, reste });
               reminder.solde += reste;
             }

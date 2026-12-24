@@ -63,7 +63,7 @@
     // du téléphone principal, dès lors que celui-ci est un numéro exploitable.
     const telephone = [
       doc.client_whatsapp,
-      doc.client_telephone
+      doc.contact_telephone !== undefined ? doc.contact_telephone : doc.client_telephone
     ].map(value => normaliserTelephoneWhatsApp(value, doc.client_pays_code)).find(Boolean) || '';
     const destination = telephone ? 'https://wa.me/' + telephone : 'https://wa.me/';
     return {

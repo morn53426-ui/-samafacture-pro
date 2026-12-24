@@ -111,16 +111,21 @@
     // que soit le modèle choisi). On récupère maintenant l'utilisateur via GET /auth/me, qui ne
     // dépend que du token (présent dans les deux contextes) — et on obtient au passage des
     // données toujours à jour (logo/modèle/personnalisation tout juste enregistrés).
-    const [{ user: freshUser }, { facture, lignes, qr_code }] = await Promise.all([
+    const [{ user: freshUser }, { facture, lignes, qr_code, issuer }] = await Promise.all([
       Api.get('/auth/me'),
       Api.get(`/factures/${id}`)
     ]);
-    user = freshUser;
+    // Une pièce émise utilise l'identité, le logo, le modèle et la personnalisation
+    // figés à l'émission. Les documents historiques sans instantané gardent le repli actuel.
+    user = issuer ? { ...freshUser, ...issuer } : freshUser;
     window.__sfCurrentInvoice = facture;
     templates = createFactureTemplates({
       escapeHtml,
       formatDate: (iso) => formatDate(iso, user),
       statutBadge,
+      // La devise est figée par document : afficher celle de la facture, pas celle du
+      // réglage courant de l'utilisateur (elle peut différer pour un document historique
+      // ou créé via une autre intégration). user.devise ne sert que de repli.
       formatMontant: (n) => formatMontant(n, facture.devise || user.devise, user)
     });
 

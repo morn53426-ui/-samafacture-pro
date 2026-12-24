@@ -244,7 +244,7 @@ test('une base v8 reçoit les migrations v9 à v36 sans perdre les données exis
   assert.equal(child.status, 0, child.stderr || child.stdout || 'La migration v8 → v36 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
-  assert.equal(Number(meta.version), 36, 'la version doit inclure les migrations v19 à v36 après le socle v18.');
+  assert.equal(Number(meta.version), 37, 'la version doit inclure les migrations v19 à v37 après le socle v18.');
 
   const [[afterUser]] = await pool.query(
     'SELECT id, email FROM users WHERE id = ? LIMIT 1',
