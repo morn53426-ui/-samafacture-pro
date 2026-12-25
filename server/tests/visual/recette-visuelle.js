@@ -1882,7 +1882,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
             const guide = document.querySelector('.pro-workspace-guide');
             const rect = guide?.getBoundingClientRect();
             const links = Array.from(document.querySelectorAll('.pro-module-launcher-grid a[data-professional-view-link^="pro-"]'));
-            const domainLinks = Array.from(document.querySelectorAll('.pro-workspace-guide a[href]'));
+            const domainLinks = Array.from(document.querySelectorAll('.pro-workspace-guide-links a[href]'));
             return {
               found: Boolean(guide),
               left: rect ? rect.left : -1,
