@@ -38,6 +38,9 @@ test('les en-têtes de sécurité de base et la CSP bloquent cadrage, objets et 
   assert.doesNotMatch(csp, /script-src [^;]*'unsafe-inline'/);
   assert.match(csp, /script-src-attr 'none'/);
   assert.match(csp, /style-src [^;]*'unsafe-inline'/);
+  assert.doesNotMatch(csp, /fonts\.googleapis\.com|fonts\.gstatic\.com/,
+    'Les polices auto-hébergées ne doivent plus ouvrir la CSP aux domaines Google Fonts.');
+  assert.match(csp, /font-src 'self' data:/);
 });
 
 test('toutes les réponses d’API interdisent la mise en cache, y compris les données métier', () => {

@@ -520,17 +520,31 @@ describe('Impression et génération PDF', () => {
       'La génération PDF serveur doit aussi ignorer le thème sombre mémorisé.');
   });
 
-  test("les polices écran et PDF utilisent les familles réellement chargées", () => {
-    assert.match(cssSource, /@import url\('https:\/\/fonts\.googleapis\.com\/css2\?family=IBM\+Plex\+Mono/);
-    assert.match(cssSource, /--font-display:\s*'IBM Plex Sans', Arial, sans-serif/);
-    assert.match(cssSource, /--font-body:\s*'IBM Plex Sans', Arial, sans-serif/);
-    assert.match(cssSource, /--font-mono:\s*'IBM Plex Mono', 'Courier New', monospace/);
+  test("les polices écran et PDF sont auto-hébergées et réellement chargées", () => {
+    assert.doesNotMatch(cssSource, /fonts\.googleapis\.com|fonts\.gstatic\.com/,
+      'Aucune police ne doit dépendre de Google Fonts : le rendu hors ligne et PDF doit rester identique.');
+    assert.match(cssSource, /font-family:\s*'Geist';[\s\S]*?src:\s*url\('\.\.\/fonts\/geist\/geist-latin\.woff2'\)/);
+    assert.match(cssSource, /font-family:\s*'Geist Mono';[\s\S]*?src:\s*url\('\.\.\/fonts\/geist\/geist-mono-latin\.woff2'\)/);
+    assert.match(cssSource, /--font-display:\s*'Geist', 'Segoe UI', Arial, sans-serif/);
+    assert.match(cssSource, /--font-body:\s*'Geist', 'Segoe UI', Arial, sans-serif/);
+    assert.match(cssSource, /--font-mono:\s*'Geist Mono', 'Cascadia Mono', 'Courier New', monospace/);
+    assert.match(pdfSource, /document\.fonts\.load\('400 12px "Geist"'\)/,
+      'La génération PDF doit attendre explicitement le chargement de Geist.');
+    assert.match(pdfSource, /document\.fonts\.load\('400 12px "Geist Mono"'\)/,
+      'La génération PDF doit attendre explicitement le chargement de Geist Mono.');
+    for (const police of [
+      'geist-latin.woff2', 'geist-latin-ext.woff2',
+      'geist-mono-latin.woff2', 'geist-mono-latin-ext.woff2'
+    ]) {
+      assert.ok(fs.existsSync(path.resolve(__dirname, '../../public/fonts/geist', police)),
+        'Fichier de police auto-hébergé manquant : ' + police);
+    }
     assert.match(cssSource, /\.invoice-doc\s*\{[^}]*font-family:\s*var\(--font-body\)/s,
       'Le document doit déclarer explicitement sa famille de texte, sans dépendre de body.');
     assert.match(cssSource, /\.invoice-doc h1,[\s\S]*?font-family:\s*var\(--font-display\)/,
       'Les titres imprimés doivent utiliser explicitement la police display.');
-    assert.doesNotMatch(cssSource, /--font-(?:display|body|mono):\s*'(?:Manrope|Inter|JetBrains Mono)'/,
-      'Les variables ne doivent pas demander des polices qui ne sont pas chargées.');
+    assert.doesNotMatch(cssSource, /font-weight:\s*(?:750|800|850)\b/,
+      'Les graisses lourdes 750/800/850 doivent être ramenées à 700 maximum.');
   });
 
   test("la police personnalisée pilote également les titres qui utilisent les variables du modèle", () => {

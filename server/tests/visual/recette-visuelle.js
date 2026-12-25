@@ -1537,10 +1537,10 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
   if (tableHeadingPages.includes(pageDefinition.name)) {
     assert.equal(layoutAudit.dataHeading, true, pageDefinition.name + ' doit titrer sa zone de données.');
   }
-  assert.ok(layoutAudit.headingFont.toLowerCase().includes('ibm plex sans'),
-    pageDefinition.name + ' doit utiliser IBM Plex Sans pour les titres.');
-  assert.ok(layoutAudit.bodyFont.toLowerCase().includes('ibm plex sans'),
-    pageDefinition.name + ' doit utiliser IBM Plex Sans pour les textes.');
+  assert.ok(layoutAudit.headingFont.toLowerCase().includes('geist'),
+    pageDefinition.name + ' doit utiliser Geist pour les titres.');
+  assert.ok(layoutAudit.bodyFont.toLowerCase().includes('geist'),
+    pageDefinition.name + ' doit utiliser Geist pour les textes.');
   if (['clients', 'rapports'].includes(pageDefinition.name)) {
     assert.equal(layoutAudit.filterPanel, true, pageDefinition.name + ' doit séparer les filtres du contenu métier.');
   }
@@ -1882,7 +1882,7 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
             const guide = document.querySelector('.pro-workspace-guide');
             const rect = guide?.getBoundingClientRect();
             const links = Array.from(document.querySelectorAll('.pro-module-launcher-grid a[data-professional-view-link^="pro-"]'));
-            const domainLinks = Array.from(document.querySelectorAll('.pro-workspace-guide a[href]'));
+            const domainLinks = Array.from(document.querySelectorAll('.pro-workspace-guide-links a[href]'));
             return {
               found: Boolean(guide),
               left: rect ? rect.left : -1,
@@ -2353,6 +2353,43 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     }
   }
 
+  if (pageDefinition.name === 'clients' && DATASET !== 'empty') {
+    const clientLayout = await page.evaluate(() => {
+      const card = document.querySelector('.workspace-data-card');
+      const cardRect = card.getBoundingClientRect();
+      return {
+        cardScrolls: card.scrollWidth > card.clientWidth + 1,
+        rows: Array.from(document.querySelectorAll('#clients-body tr:not(.row-skeleton)')).map(row => {
+          const name = row.querySelector('.client-name');
+          const actions = row.querySelector('td:last-child');
+          const nameRect = name?.getBoundingClientRect();
+          const actionsRect = actions?.getBoundingClientRect();
+          return {
+            nameWidth: nameRect ? Math.round(nameRect.width) : 0,
+            nameOverflows: Boolean(name && name.scrollWidth > name.clientWidth + 1),
+            actionsVisible: Boolean(actionsRect &&
+              actionsRect.left >= cardRect.left - 1 && actionsRect.right <= cardRect.right + 1)
+          };
+        })
+      };
+    });
+    assert.ok(clientLayout.rows.length > 0, 'clients doit afficher des lignes de clients.');
+    assert.equal(clientLayout.cardScrolls, false,
+      'clients : la carte ne doit pas masquer une colonne derrière un défilement horizontal à ' +
+      viewport.width + 'px : ' + JSON.stringify(clientLayout));
+    for (const row of clientLayout.rows) {
+      assert.ok(row.nameWidth >= 150,
+        'clients : le nom du client ne doit pas être compressé à ' + viewport.width + 'px : ' +
+        JSON.stringify(clientLayout));
+      assert.equal(row.nameOverflows, false,
+        'clients : le nom du client ne doit pas déborder de sa colonne à ' + viewport.width + 'px : ' +
+        JSON.stringify(clientLayout));
+      assert.equal(row.actionsVisible, true,
+        'clients : les actions client doivent rester visibles dans la carte à ' + viewport.width +
+        'px : ' + JSON.stringify(clientLayout));
+    }
+  }
+
   if (viewport.width <= 640 && pageDefinition.responsiveTable && DATASET !== 'empty') {
     const labels = await page.evaluate((selector) => Array.from(
       document.querySelectorAll(selector + ' tr:not(.row-skeleton) td:not([colspan])')
@@ -2596,23 +2633,24 @@ async function verifyMotion(browser, baseUrl, fixtures) {
   assert.ok(bounds, 'Le bouton de contrôle doit être visible pour la mesure.');
   await normalPage.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   await normalPage.mouse.down();
-  // Laisser la transition de 130 ms atteindre son état final avant de lire la matrice.
-  await new Promise((resolve) => setTimeout(resolve, 180));
-  const buttonState = await pressButton.evaluate((element) => ({
-    active: element.matches(':active'),
-    transform: getComputedStyle(element).transform
-  }));
+  const buttonState = await pressButton.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      active: element.matches(':active'),
+      transform: style.transform,
+      transitionDuration: style.transitionDuration,
+      animationName: style.animationName
+    };
+  });
   await normalPage.mouse.up();
   await pressButton.dispose();
   assert.equal(buttonState.active, true, 'Le bouton doit rester actif pendant la mesure.');
-  const pressMatrix = buttonState.transform.match(/^matrix\(([^)]+)\)$/);
-  const pressScale = pressMatrix ? pressMatrix[1].split(',').map(Number) : [];
-  assert.ok(pressScale.length === 6 &&
-    Math.abs(pressScale[0] - 0.97) < 0.002 &&
-    Math.abs(pressScale[3] - 0.97) < 0.002 &&
-    Math.abs(pressScale[1]) < 0.001 &&
-    Math.abs(pressScale[2]) < 0.001,
-    'Le bouton doit fournir un retour press scale(0.97). Valeur observée : ' + buttonState.transform);
+  assert.equal(buttonState.transform, 'none',
+    'Le bouton ne doit plus être mis à l’échelle à l’appui. Valeur observée : ' + buttonState.transform);
+  assert.ok(buttonState.transitionDuration.split(',').every((value) => parseFloat(value) <= 0.001),
+    'Le bouton ne doit plus animer son appui. Durée observée : ' + buttonState.transitionDuration);
+  assert.equal(buttonState.animationName, 'none',
+    'Le bouton ne doit pas dépendre d’une animation CSS. Valeur observée : ' + buttonState.animationName);
   await normalPage.close();
 
   const reducedPage = await preparePage(browser, baseUrl, fixtures, true);
@@ -3108,8 +3146,8 @@ async function verifyCompactSidebar(browser, baseUrl, fixtures) {
       [...document.querySelectorAll('.nav-label')].every(element => getComputedStyle(element).display !== 'none'),
     promoRemoved: !document.querySelector('.sidebar-promo'),
     toggleExpanded: document.getElementById('sidebar-collapse-toggle')?.getAttribute('aria-expanded'),
-    headingFont: getComputedStyle(document.querySelector('.page-header h1') || document.querySelector('h1')).fontFamily,
-    bodyFont: getComputedStyle(document.body).fontFamily,
+    headingFont: getComputedStyle(document.querySelector('.page-header h1') || document.querySelector('h1')).fontFamily.replace(/"/g, ''),
+    bodyFont: getComputedStyle(document.body).fontFamily.replace(/"/g, ''),
     iconsConsistent: [...document.querySelectorAll('.nav-item svg.icon')].length > 0 &&
       [...document.querySelectorAll('.nav-item svg.icon')].every(icon =>
         icon.getAttribute('viewBox') === '0 0 24 24' &&
@@ -3135,8 +3173,8 @@ async function verifyCompactSidebar(browser, baseUrl, fixtures) {
     labelsVisible: true,
     promoRemoved: true,
     toggleExpanded: 'true',
-    headingFont: '"IBM Plex Sans", sans-serif',
-    bodyFont: '"IBM Plex Sans", sans-serif',
+    headingFont: 'Geist, sans-serif',
+    bodyFont: 'Geist, sans-serif',
     iconsConsistent: true,
     iconsLegible: true,
     topbarQuickActionsDoNotOverlap: true
@@ -5497,8 +5535,8 @@ async function verifyInvoiceAndQuoteFlows(browser, baseUrl, fixtures) {
       type + ' : les lignes doivent garder un espacement vertical régulier à l’impression.');
     assert.ok(Math.abs(parseFloat(printMetrics.tableCellLineHeight) - 16.2) < 0.2,
       type + ' : la hauteur de ligne imprimée doit rester confortable sans réduire la police.');
-    assert.match(printMetrics.documentFontFamily, /IBM Plex Sans/i,
-      type + ' : la pile typographique IBM Plex Sans doit rester prioritaire pour le document imprimé.');
+    assert.match(printMetrics.documentFontFamily, /Geist/i,
+      type + ' : la pile typographique Geist doit rester prioritaire pour le document imprimé.');
 
     const pdf = await page.pdf({
       format: 'A4',

@@ -160,12 +160,12 @@ async function genererPdfFacture(factureId, user) {
         // document.fonts.ready seul peut se résoudre avant que toutes les variantes
         // attendues soient matérialisées dans le média d'impression.
         await Promise.all([
-          document.fonts.load('400 12px "IBM Plex Sans"'),
-          document.fonts.load('500 12px "IBM Plex Sans"'),
-          document.fonts.load('600 12px "IBM Plex Sans"'),
-          document.fonts.load('700 12px "IBM Plex Sans"'),
-          document.fonts.load('400 12px "IBM Plex Mono"'),
-          document.fonts.load('500 12px "IBM Plex Mono"')
+          document.fonts.load('400 12px "Geist"'),
+          document.fonts.load('500 12px "Geist"'),
+          document.fonts.load('600 12px "Geist"'),
+          document.fonts.load('700 12px "Geist"'),
+          document.fonts.load('400 12px "Geist Mono"'),
+          document.fonts.load('500 12px "Geist Mono"')
         ]);
         await document.fonts.ready;
       }
