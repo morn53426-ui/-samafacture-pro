@@ -1383,7 +1383,7 @@ const Offline = (() => {
   }
 
   async function editQueued(id, body) {
-    if (!isQueuedEditable(id)) throw new Error('Saisie non modifiable : déjà envoyée, en cours de synchronisation, ou société différente.');
+    if (!(await isQueuedEditable(id))) throw new Error('Saisie non modifiable : déjà envoyée, en cours de synchronisation, ou société différente.');
     const item = (await queueItems()).find((item) => item.id === id);
     if (!item) throw new Error('Saisie introuvable');
     const updated = {
@@ -1394,25 +1394,25 @@ const Offline = (() => {
     };
     const stored = await tx('queue', 'readwrite', (store) => store.put(updated));
     if (!stored) throw new Error(MSG_STORAGE_FAILED);
+    await refresh();
     return updated;
   }
 
   async function deleteQueued(id) {
     const item = (await queueItems()).find((item) => item.id === id);
     if (!item) throw new Error('Saisie introuvable');
-    // Refuser si dépendance référencée (client ou produit créé en file hors ligne)
-    if (item.kind === 'facture' && item.body && item.body.client_id && typeof item.body.client_id === 'string' && item.body.client_id.startsWith('local-')) {
-      throw new Error('Impossible de supprimer : la facture fait référence à un client créé hors ligne non résolu. Supprimez d\'abord le client.');
-    }
-    if (item.kind === 'facture' && item.body && item.body.lignes && Array.isArray(item.body.lignes)) {
-      for (const line of item.body.lignes) {
-        if (line && line.produit_id && typeof line.produit_id === 'string' && line.produit_id.startsWith('local-')) {
-          throw new Error('Impossible de supprimer : la facture fait référence à un produit créé hors ligne non résolu. Supprimez d\'abord le produit.');
-        }
-      }
+    // Un client ou un produit saisi hors ligne ne peut pas être retiré tant qu'une facture en
+    // attente l'utilise : elle ne pourrait plus jamais être synchronisée.
+    if (item.kind === 'client' || item.kind === 'produit') {
+      const used = (await queueItems()).some((other) => other.kind === 'facture' && other.body && (
+        other.body.client_id === item.id
+        || (Array.isArray(other.body.lignes) && other.body.lignes.some((line) => line && line.produit_id === item.id))
+      ));
+      if (used) throw new Error('Impossible de supprimer : une facture en attente utilise cette saisie. Supprimez d’abord la facture.');
     }
     const deleted = await tx('queue', 'readwrite', (store) => store.delete(item.id));
-    if (!deleted) throw new Error(MSG_STORAGE_FAILED);
+    if (deleted === undefined && (await queueItems()).some((other) => other.id === id)) throw new Error(MSG_STORAGE_FAILED);
+    await refresh();
     return { deleted: true };
   }
 
@@ -1556,6 +1556,11 @@ const Offline = (() => {
         'X-SF-Client': bearer ? 'native' : 'web'
       }, Api.authHeaders());
       if (item.companyOwner) headers['X-SF-Company-Owner'] = item.companyOwner;
+      // Noté avant l'envoi : même si la réponse se perd, la saisie a pu atteindre le serveur et
+      // ne doit plus être modifiée.
+      item.attemptedAt = Date.now();
+      item.attemptCount = Number(item.attemptCount || 0) + 1;
+      await tx('queue', 'readwrite', (store) => store.put(item));
       let res;
       try {
         res = await fetchWithTimeout(API_BASE + item.path, {
@@ -1634,8 +1639,7 @@ const Offline = (() => {
   }
 
   async function discard(id) {
-    await tx('queue', 'readwrite', (store) => store.delete(id));
-    await refresh();
+    try { await deleteQueued(id); } catch (err) { toast(err.message, 'error'); }
   }
   async function retry(id) {
     const row = await tx('queue', 'readonly', (store) => store.get(id));
@@ -1775,7 +1779,13 @@ const Offline = (() => {
         list.hidden = !list.hidden;
         button.setAttribute('aria-expanded', String(!list.hidden));
       }
-      if (action === 'discard' && window.confirm('Supprimer définitivement cet élément de l’appareil ? Il ne sera pas envoyé au serveur.')) discard(button.dataset.id);
+      if (action === 'discard') {
+        const item = state.items.find((entry) => entry.id === button.dataset.id);
+        const warning = item && item.status === 'pending' && item.attemptedAt
+          ? ' Un envoi a déjà été tenté : vérifiez qu’il n’est pas déjà enregistré sur le serveur.'
+          : ' Il ne sera pas envoyé au serveur.';
+        if (window.confirm('Supprimer définitivement cet élément de l’appareil ?' + warning)) discard(button.dataset.id);
+      }
       if (action === 'retry') retry(button.dataset.id);
     });
     document.body.appendChild(bar);
@@ -1791,7 +1801,7 @@ const Offline = (() => {
     if (nothing) return;
 
     // Réspecter prefers-reduced-motion : si activé, masquer les animations/transitions
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prefersReducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     bar.style.transition = prefersReducedMotion ? 'none' : '';
 
     const parts = [];
@@ -1818,7 +1828,7 @@ const Offline = (() => {
 
     // Label ARIA complet pour les lecteurs d'écran
     const ariaLabel = [
-      navigator.onLine === false ? 'Hors ligne' : 'Serveur injoignable',
+      state.reachable ? '' : (navigator.onLine === false ? 'Hors ligne' : 'Serveur injoignable'),
       state.staleSince ? 'données du ' + new Date(state.staleSince).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '',
       state.syncing ? 'synchronisation en cours' : '',
       state.authNeeded ? 'reconnectez-vous pour synchroniser' : '',
@@ -1860,41 +1870,25 @@ const Offline = (() => {
       const totalText = item.summary && item.summary.total != null ? ' — ' + formatMoney(item.summary.total) : '';
       title.textContent = item.label + (item.provisionalNumber ? ' ' + item.provisionalNumber : '') + (item.summary && item.summary.objet ? ' · ' + item.summary.objet : '') + totalText;
       row.appendChild(title);
-      if (item.status === 'failed') {
-        const reason = document.createElement('span');
-        reason.className = 'offline-bar-error';
-        reason.textContent = item.error || 'Refusé par le serveur';
-        row.appendChild(reason);
-        // Boutons Réessayer et Supprimer pour les éléments failed
-        ['Réessayer', 'Supprimer'].forEach((label, i) => {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'offline-bar-btn';
-          button.dataset.action = i === 0 ? 'retry' : 'discard';
-          buttonDataset.id = item.id;
-          button.textContent = label;
-          // ARIA pour les boutons d'action
-          button.setAttribute('aria-label', label.toLowerCase() + ' l\'élément ' + item.id);
-          row.appendChild(button);
-        });
-      } else {
-        const wait = document.createElement('span');
-        wait.className = 'offline-bar-wait';
-        wait.textContent = 'en attente';
-        row.appendChild(wait);
-      }
+      const failed = item.status === 'failed';
+      const info = document.createElement('span');
+      info.className = failed ? 'offline-bar-error' : 'offline-bar-wait';
+      info.textContent = failed ? (item.error || 'Refusé par le serveur') : 'en attente';
+      row.appendChild(info);
+      const actions = failed ? [['retry', 'Réessayer'], ['discard', 'Supprimer']]
+        : (state.syncing ? [] : [['discard', 'Supprimer']]);
+      actions.forEach(([action, label]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'offline-bar-btn';
+        button.dataset.action = action;
+        button.dataset.id = item.id;
+        button.textContent = label;
+        button.setAttribute('aria-label', label + ' : ' + title.textContent);
+        row.appendChild(button);
+      });
       list.appendChild(row);
     });
-    
-    // Styles d'impression : le bandeau doit rester lisible en impression
-    if (window.matchMedia) {
-      const printMQ = window.matchMedia('print');
-      if (printMQ.matches) {
-        bar.style.display = 'block';
-        bar.style.fontSize = '12pt';
-        bar.style.lineHeight = '1.4';
-      }
-    }
   }
 
   async function init() {
