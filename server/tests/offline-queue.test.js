@@ -53,3 +53,14 @@ describe('Mode hors ligne — saisies en attente', () => {
     assert.equal(h.Offline.state.pending, 0);
   });
 });
+
+describe('Mode hors ligne — signalement de la connexion', () => {
+  test('des requêtes réussies n’affichent aucune bulle qui masquerait le formulaire', async () => {
+    const h = createHarness();
+    await tick();
+    await h.Api.get('/clients');
+    await h.Api.get('/produits');
+    await tick();
+    assert.equal(h.toasts.length, 0);
+  });
+});

@@ -1700,11 +1700,6 @@ const Offline = (() => {
       state.unreachableUntil = now + state.backoffMs;
       render();
     }
-    // Toujours réémettre l'événement d'état
-    if (typeof showToast === 'function') {
-      if (ok) showToast('Serveur joignable', 'success');
-      else showToast('Serveur injoignable', 'error');
-    }
   }
   // --- Résilience lecture pendant cooldown (SC-RES-04) ---
   // Retourne true si on peut servir le cache immédiatement pendant qu'on attend le backoff.
