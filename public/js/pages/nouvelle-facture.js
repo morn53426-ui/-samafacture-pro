@@ -13,6 +13,73 @@
   document.getElementById('date_emission').value = dateCivileAujourdhui();
 
   async function init() {
+    // Vérifier s'il existe un brouillon hors ligne non envoyé
+    const offlineState = Api.Offline && Api.Offline.state;
+    const draftItem = offlineState && offlineState.items && offlineState.items.find(
+      item => item.kind === 'facture' && (item.status === 'pending' || item.status === 'failed')
+    );
+    if (draftItem) {
+      // Pré-remplir le formulaire avec les valeurs du brouillon
+      document.getElementById('client_id').value = draftItem.client_id || '';
+      document.getElementById('devise').value = draftItem.devise || 'FCFA';
+      document.getElementById('conditions_reglement').value = draftItem.conditions_reglement || '';
+      // Remplir les lignes du brouillon
+      if (draftItem.lignes && draftItem.lignes.length) {
+        // Nettoyer les lignes existantes
+        document.getElementById('lignes-body').innerHTML = '';
+        draftItem.lignes.forEach((ligne, idx) => {
+          const id = 'l' + (idx + 1);
+          const row = document.createElement('tr');
+          row.id = id;
+          row.innerHTML = `
+            <td data-label="Produit" class="ligne-produit-cell">
+              <label class="ligne-mobile-label" for="${id}-produit">Produit ou service du catalogue (optionnel)</label>
+              <select id="${id}-produit" class="ligne-produit">
+                <option value="">Sélectionner un produit ou service</option>
+                ${ligne.produit_id ? `<option value="${ligne.produit_id}" selected>${ligne.nom_produit || ''}</option>` : ''}
+                ${ligne.service_id ? `<option value="${ligne.service_id}" selected>${ligne.nom_service || ''}</option>` : ''}
+              </select>
+            </td>
+            <td data-label="Désignation" class="ligne-designation-cell">
+              <label class="ligne-mobile-label" for="${id}-designation">Désignation</label>
+              <input id="${id}-designation" type="text" class="ligne-designation" value="${ligne.designation || ''}" autocomplete="off" />
+            </td>
+            <td data-label="Quantité">
+              <div class="ligne-mobile-field">
+                <label class="ligne-mobile-label" for="${id}-quantite">Quantité</label>
+                <input id="${id}-quantite" type="number" class="ligne-qte ligne-input-sm" value="${ligne.quantite || 1}" min="0" step="1" inputmode="decimal" />
+              </div>
+            </td>
+            <td data-label="Prix unitaire">
+              <div class="ligne-mobile-field">
+                <label class="ligne-mobile-label" for="${id}-prix">Prix unitaire en ${draftItem.devise || 'FCFA'}</label>
+                <input id="${id}-prix" type="number" class="ligne-pu ligne-input-sm" value="${ligne.prix_unitaire || 0}" min="0" step="${currencyStep()}" inputmode="decimal" />
+              </div>
+            </td>
+            <td data-label="Total">
+              <div class="ligne-mobile-field">
+                <span class="montant-ligne">${ligne.total || 0}</span>
+              </div>
+            </td>
+            <td data-label="Actions">
+              <button type="button" class="btn btn-danger btn-sm" data-action="discard-draft" data-id="${draftItem.id}">Supprimer</button>
+            </td>
+          `;
+          document.getElementById('lignes-body').appendChild(row);
+        });
+      }
+      // Afficher le message de reprise
+      document.getElementById('draft-notice').hidden = false;
+      document.getElementById('draft-notice').innerHTML = `
+        <div class="alert alert-warning">
+          <strong>Brouillon récupéré !</strong> Vous avez une facture ${draftItem.status === 'failed' ? 'dont l\'envoi a échoué' : 'en attente'} du ${new Date(draftItem.createdAt).toLocaleDateString('fr-FR')}. <a href="#" class="retry-draft" data-id="${draftItem.id}">Réessayer l'envoi</a> ou <a href="#" class="delete-draft" data-id="${draftItem.id}">Supprimer le brouillon</a>.
+        </div>
+      `;
+      // Remplacer le titre par "Reprendre brouillon"
+      document.getElementById('page-title').textContent = 'Reprendre brouillon de facture';
+      // Masquer le bouton de soumission normal temporairement
+      document.getElementById('submit-facture-btn').hidden = true;
+    }
     const [{ clients: c }, { produits: p }] = await Promise.all([
       Api.get('/clients'), Api.get('/produits')
     ]);
@@ -207,8 +274,47 @@
   document.getElementById('frais_livraison').addEventListener('input', recalc);
 
   async function submitFacture() {
+    // Vérifier s'il y a un brouillon existant en file offline
+    const offlineState = Api.Offline && Api.Offline.state;
+    const draftItem = offlineState && offlineState.items && offlineState.items.find(
+      item => item.kind === 'facture' && (item.status === 'pending' || item.status === 'failed')
+    );
     const errorBox = document.getElementById('error-box');
     errorBox.innerHTML = '';
+    
+    // S'il y a un brouillon existant, on l'édite en file plutôt que de créer nouveau
+    if (draftItem) {
+      // Si le brouillon est en échec, on signale le motif
+      if (draftItem.status === 'failed') {
+        errorBox.innerHTML = `<div class="error-box">Ce brouillon précédent a échoué : ${draftItem.error || 'Erreur inconnue'}. ` +
+          `Voulez-vous réessayer l'envoi ou créer une nouvelle facture ?</div>`;
+        document.getElementById('retry-draft').onclick = () => {
+          Api.Offline && Api.Offline.editQueued(draftItem.id, {
+            client_id: document.getElementById('client_id').value,
+            type: document.querySelector('input[name=doc_type]:checked').value,
+            lignes: getLignes(),
+            // Autres champs du formulaire...
+          });
+          location.href = 'factures.html';
+        };
+        document.getElementById('create-new').onclick = () => {
+          // Réinitialiser et continuer normalement
+          document.getElementById('draft-notice').hidden = true;
+          document.getElementById('submit-facture-btn').hidden = false;
+          document.getElementById('page-title').textContent = document.querySelector('input[name=doc_type]:checked').value === 'devis' ? 'Nouveau devis' : 'Nouvelle facture';
+        };
+      } else {
+        // Brouillon en attente : on simplement édite les valeurs
+        Api.Offline && Api.Offline.editQueued(draftItem.id, {
+          client_id: document.getElementById('client_id').value,
+          type: docType,
+          lignes: getLignes(),
+          // ... autres champs
+        });
+        location.href = 'factures.html';
+      }
+      return;
+    }
     const lignesAvecEtat = getLignes();
     const lignesActives = lignesAvecEtat.filter(l => l.designation.trim() && l.quantite > 0);
     const ligneTvaInvalide = lignesActives.find(l => !l.tvaValide);

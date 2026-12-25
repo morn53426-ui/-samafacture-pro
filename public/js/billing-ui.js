@@ -44,15 +44,32 @@
       // Document créé hors ligne, pas encore enregistré par le serveur : aucune action possible
       // (consulter, encaisser, envoyer… exigent un identifiant serveur). Il est géré depuis le bandeau.
       if (f.offline_pending) {
+        const provisionalNumber = f.provisionalNumber ? ' ' + f.provisionalNumber : '';
+        const statusBadge = f.neverAttempted ? 'À synchroniser' : 'En attente';
+        const badgeClass = f.neverAttempted ? 'badge-attente' : 'badge-attente';
+        const actions = f.neverAttempted
+          ? '<button type="button" class="billing-icon-action is-primary" aria-label="Modifier la facture ' + escapeHtml(f.numero || '') + '" title="Modifier""' + ' data-action="edit" data-id="' + f.id + '>' + Icon('edit-3') + ' Modifier</button>'
+          : '';
+        const retryHtml = f.status === 'failed'
+          ? '<button type="button" class="billing-icon-action" aria-label="Réessayer l\'envoi de la facture ' + escapeHtml(f.numero || '') + '" title="Réessayer""' + ' data-action="retry" data-id="' + f.id + '>' + Icon('repeat') + ' Réessayer</button>'
+          : '';
+        const discardHtml = f.status === 'failed' || !f.neverAttempted
+          ? '<button type="button" class="billing-icon-action" aria-label="Supprimer la facture de la file hors ligne ' + escapeHtml(f.numero || '') + '" title="Supprimer""' + ' data-action="discard" data-id="' + f.id + '>' + Icon('trash-2') + ' Supprimer</button>'
+          : '';
         return '<tr class="billing-invoice-row is-offline-pending" data-offline-id="' + escapeHtml(String(f.id)) + '">' +
-          '<td data-label="Référence"><span class="billing-reference">' + escapeHtml(f.numero || '') + '</span></td>' +
+          '<td data-label="Référence"><span class="billing-reference">' + escapeHtml(f.numero || '') + provisionalNumber + '</span></td>' +
           '<td data-label="Client"><span class="billing-client-name">' + escapeHtml(f.client_nom || 'Client non renseigné') + '</span></td>' +
           '<td data-label="Émission">' + formatDate(f.date_emission) + '</td>' +
           '<td data-label="Échéance">' + formatDate(f.date_echeance) + '</td>' +
           '<td data-label="Montant" class="mono billing-amount">' + formatMontant(f.total, f.devise) + '</td>' +
           '<td data-label="Reste dû" class="mono">—</td>' +
-          '<td data-label="Statut"><span class="badge badge-attente">À synchroniser</span></td>' +
-          '<td data-label="Actions" class="billing-actions-cell"><span class="billing-offline-note">Envoi dès le retour de la connexion</span></td></tr>';
+          '<td data-label="Statut"><span class="badge ' + badgeClass + '">' + statusBadge + '</span></td>' +
+          '<td data-label="Actions" class="billing-actions-cell">' +
+            (actions || '') +
+            (retryHtml || '') +
+            (discardHtml || '') +
+            '<span class="billing-offline-note">Envoi dès le retour de la connexion</span>' +
+          '</td></tr>';
       }
       const id = Number(f.id);
       const numero = escapeHtml(f.numero || '');

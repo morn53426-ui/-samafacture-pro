@@ -31,22 +31,42 @@
     await syncCompanyCurrency();
     const { produits: rows, pagination } = await Api.get(`/produits?page=${currentPage}`);
     produits = rows;
-    document.getElementById('produits-body').innerHTML = produits.length ? produits.map(p => `
-      <tr class="row-clickable" tabindex="0" role="button" aria-label="Modifier ${escapeHtml(p.nom)}"
-          ${sfClick('editProduit', p.id)}${sfKeydown('editProduit', p.id)}>
-        <td data-label="Nom" class="product-name">${escapeHtml(p.nom)}</td>
-        <td data-label="Type">${p.type_catalogue === 'produit' ? 'Produit' : p.type_catalogue === 'service' ? 'Service' : 'Non classé'}</td>
-        <td data-label="Référence" class="mono">${escapeHtml(p.reference) || '—'}</td>
-        <td data-label="Prix HT" class="mono">${formatMontant(p.prix_ht, companyCurrency)}</td>
-        <td data-label="Prix d'achat" class="mono">${formatMontant(p.prix_achat || 0, companyCurrency)}</td>
-        <td data-label="TVA" class="mono">${p.tva}%</td>
-        <td data-label="Stock" class="mono">${p.type_catalogue === 'service' ? '—' : p.stock}</td>
-        <td data-label="Actions" style="text-align:right;" data-sf-stop="true">
-          <button class="btn btn-sm btn-outline" ${sfClick('editProduit', p.id)}>${Icon('edit-3')} Modifier</button>
-          <button class="btn btn-sm btn-danger" ${sfClick('deleteProduit', p.id)}>${Icon('trash-2')} Supprimer</button>
-        </td>
-      </tr>
-    `).join('') : `<tr><td colspan="8"><div class="empty-state"><div class="ic">${Icon('package')}</div>Aucune fiche dans le catalogue. Ajoutez un produit ou un service !</div></td></tr>`;
+    // Badges d état hors ligne : matcher avec state.items
+    const offlineItems = (Api.Offline && Api.Offline.state && Api.Offline.state.items) || [];
+    // Construction de la table avec badges offline
+    document.getElementById('produits-body').innerHTML = produits.length ? produits.map(p => {
+      const offline = offlineItems.find(o => String(o.id) === String(p.id)) || {};
+      const isFailed = offline.status === 'failed';
+      const isPending = offline.status === 'pending' && !isFailed;
+      const badgeHtml = isFailed
+        ? `<span class="offline-badge offline-badge-failed" title="Échec : ${offline.error || ''}">Échec</span>`
+        : isPending
+          ? `<span class="offline-badge offline-badge-pending" title="En attente">En attente</span>`
+          : '';
+      const actionButtons = isPending
+        ? `<button class="btn btn-sm btn-outline" data-action="retry" data-id="${p.id}">${Icon('repeat')} Réessayer</button>
+            <button class="btn btn-sm btn-danger" data-action="discard" data-id="${p.id}">${Icon('trash-2')} Supprimer</button>`
+        : isFailed
+          ? `<button class="btn btn-sm btn-outline" data-action="retry" data-id="${p.id}">${Icon('repeat')} Réessayer</button>
+            <button class="btn btn-sm btn-danger" data-action="discard" data-id="${p.id}">${Icon('trash-2')} Supprimer</button>`
+          : `<button class="${sfClick('editProduit', p.id)}">${Icon('edit-3')} Modifier</button>
+            <button ${sfClick('deleteProduit', p.id)}>${Icon('trash-2')} Supprimer</button>`;
+      return `
+        <tr class="row-clickable" tabindex="0" role="button" aria-label="Modifier ${escapeHtml(p.nom)}"
+            ${sfClick('editProduit', p.id)}${sfKeydown('editProduit', p.id)}>
+          <td data-label="Nom" class="product-name">${escapeHtml(p.nom)}</td>
+          <td data-label="Type">${p.type_catalogue === 'produit' ? 'Produit' : p.type_catalogue === 'service' ? 'Service' : 'Non classé'}</td>
+          <td data-label="Référence" class="mono">${escapeHtml(p.reference) || '—'}</td>
+          <td data-label="Prix HT" class="mono">${formatMontant(p.prix_ht, companyCurrency)}</td>
+          <td data-label="Prix d'achat" class="mono">${formatMontant(p.prix_achat || 0, companyCurrency)}</td>
+          <td data-label="TVA" class="mono">${p.tva}%</td>
+          <td data-label="Stock" class="mono">${p.type_catalogue === 'service' ? '—' : p.stock}</td>
+          <td data-label="Actions" style="text-align:right;" data-sf-stop="true">
+            ${actionButtons}
+          </td>
+        </tr>
+      `;
+    }).join('') : `<tr><td colspan="8"><div class="empty-state"><div class="ic">${Icon('package')}</div>Aucune fiche dans le catalogue. Ajoutez un produit ou un service !</div></td></tr>`;
     renderPagination('pagination', pagination, (p) => load(p));
   }
 
@@ -133,3 +153,22 @@
   });
 
   load().catch(err => showFatalError(err.message));
+
+  // Gestionnaire pour les actions dans la liste produits (réessayer, supprimer)
+  document.getElementById('produits-body').addEventListener('click', (e) => {
+    const target = e.target.closest('[data-action]');
+    if (!target) return;
+    const id = target.dataset.id;
+    const action = target.dataset.action;
+    if (action === 'retry') {
+      if (window.confirm('Réessayer l\'envoi de ce produit ? Il sera transmis au serveur.')) {
+        Api.Offline && Api.Offline.retry && Api.Offline.retry(id);
+        load().catch(err => alert(err.message));
+      }
+    } else if (action === 'discard') {
+      if (window.confirm('Supprimer définitivement ce produit de la file hors ligne ? Il ne sera pas envoyé au serveur.')) {
+        Api.Offline && Api.Offline.deleteQueued && Api.Offline.deleteQueued(id);
+        load().catch(err => alert(err.message));
+      }
+    }
+  });

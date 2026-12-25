@@ -5,17 +5,36 @@
   async function load() {
     const { depenses: rows } = await Api.get('/depenses');
     depenses = rows;
-    document.getElementById('depenses-body').innerHTML = depenses.length ? depenses.map(d => `
-      <tr>
-        <td data-label="Libellé" class="depense-libelle">${escapeHtml(d.libelle)}</td>
-        <td data-label="Catégorie">${escapeHtml(d.categorie) || '—'}</td>
-        <td data-label="Règlement">${d.mode_reglement === 'banque' ? 'Banque (521)' : 'Caisse (571)'}</td>
-        <td data-label="Date">${formatDate(d.date_depense)}</td>
-        <td data-label="Montant" class="mono" style="color:var(--clay-text);">${formatMontant(d.montant)}</td>
-        <td data-label="Actions" class="depense-actions-cell">
-          ${Number(d.comptabilisee) ? '<span class="workspace-data-type">Comptabilisée</span>' : `<button class="btn btn-sm btn-outline" ${sfClick('editDepense', d.id)}>${Icon('edit-3')} Modifier</button> <button class="btn btn-sm btn-danger" ${sfClick('deleteDepense', d.id)}>${Icon('trash-2')} Supprimer</button>`}
-        </td>
-      </tr>
+    // Badges d état hors ligne : matcher avec state.items
+    const offlineItems = (Api.Offline && Api.Offline.state && Api.Offline.state.items) || [];
+    // Construction de la table avec badges offline
+    document.getElementById('depenses-body').innerHTML = depenses.length ? depenses.map(d => {
+      const offline = offlineItems.find(o => String(o.id) === String(d.id)) || {};
+      const isFailed = offline.status === 'failed';
+      const isPending = offline.status === 'pending' && !isFailed;
+      const badgeHtml = isFailed
+        ? `<span class="offline-badge offline-badge-failed" title="Échec : ${offline.error || ''}">Échec</span>`
+        : isPending
+          ? `<span class="offline-badge offline-badge-pending" title="En attente">En attente</span>`
+          : '';
+      const actionButtons = isPending
+        ? `<button class="btn btn-sm btn-outline" data-action="retry" data-id="${d.id}">${Icon('repeat')} Réessayer</button>
+            <button class="btn btn-sm btn-danger" data-action="discard" data-id="${d.id}">${Icon('trash-2')} Supprimer</button>`
+        : isFailed
+          ? `<button class="btn btn-sm btn-outline" data-action="retry" data-id="${d.id}">${Icon('repeat')} Réessayer</button>
+            <button class="btn btn-sm btn-danger" data-action="discard" data-id="${d.id}">${Icon('trash-2')} Supprimer</button>`
+          : `${Number(d.comptabilisee) ? '<span class="workspace-data-type">Comptabilisée</span>' : `<button class="btn btn-sm btn-outline" data-action="edit" data-id="${d.id}">${Icon('edit-3')} Modifier</button> <button class="btn btn-sm btn-danger" data-action="delete" data-id="${d.id}">${Icon('trash-2')} Supprimer</button>`}`;
+      return `
+        <tr>
+          <td data-label="Libellé" class="depense-libelle">${escapeHtml(d.libelle)}</td>
+          <td data-label="Catégorie">${escapeHtml(d.categorie) || '—'}</td>
+          <td data-label="Règlement">${d.mode_reglement === 'banque' ? 'Banque (521)' : 'Caisse (571)'}</td>
+          <td data-label="Date">${formatDate(d.date_depense)}</td>
+          <td data-label="Montant" class="mono" style="color:var(--clay-text);">${formatMontant(d.montant)}</td>
+          <td data-label="Actions" class="depense-actions-cell">
+            ${actionButtons}
+          </td>
+        </tr>
     `).join('') : `<tr><td colspan="6"><div class="empty-state"><div class="ic">${Icon('wallet')}</div>Aucune dépense enregistrée</div></td></tr>`;
   }
 
@@ -78,3 +97,22 @@
   });
 
   load().catch(err => showFatalError(err.message));
+
+  // Gestionnaire pour les actions dans la liste des dépenses (réessayer, supprimer, modifier)
+  document.getElementById('depenses-body').addEventListener('click', (e) => {
+    const target = e.target.closest('[data-action]');
+    if (!target) return;
+    const id = target.dataset.id;
+    const action = target.dataset.action;
+    if (action === 'retry') {
+      if (window.confirm('Réessayer l\'envoi de cette dépense ? Il sera transmis au serveur.')) {
+        Api.Offline && Api.Offline.retry && Api.Offline.retry(id);
+        load().catch(err => alert(err.message));
+      }
+    } else if (action === 'discard') {
+      if (window.confirm('Supprimer définitivement cette dépense de la file hors ligne ? Elle ne sera pas envoyée au serveur.')) {
+        Api.Offline && Api.Offline.deleteQueued && Api.Offline.deleteQueued(id);
+        load().catch(err => alert(err.message));
+      }
+    }
+  });

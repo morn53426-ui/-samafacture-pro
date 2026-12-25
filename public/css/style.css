@@ -8564,6 +8564,25 @@ body.info-page .lp-content{scroll-margin-top:100px}
   .offline-bar-btn { transition: none; }
 }
 
+/* Badges d état hors ligne dans les listes clients/produits/dépenses */
+.offline-badge {
+  display: inline-block;
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.offline-badge-pending {
+  background: var(--clay-light);
+  color: var(--clay-text);
+}
+.offline-badge-failed {
+  background: var(--clay-error-light);
+  color: var(--clay-error);
+}
+
 /* Ligne de facture créée hors ligne (js/billing-ui.js) : texte seul, sans actions. */
 .billing-invoice-row.is-offline-pending { cursor: default; }
 .billing-offline-note { display: block; font-size: 0.8rem; line-height: 1.4; color: var(--ink-soft, inherit); opacity: 0.8; overflow-wrap: anywhere; }
