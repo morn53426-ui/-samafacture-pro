@@ -7,7 +7,7 @@
 .workspace-skip-link:focus{transform:translateY(0);outline:0}
 
 .group-section-nav{
-  display:flex;align-items:center;gap:6px;min-width:0;margin:-5px 0 20px;padding:7px;
+  display:flex;align-items:center;gap:8px;min-width:0;margin:-4px 0 20px;padding:8px;
   overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
   border:1px solid var(--line);border-radius:13px;background:var(--paper);
   box-shadow:var(--shadow-xs);scrollbar-width:thin
@@ -15,7 +15,7 @@
 .group-section-nav[hidden]{display:none}
 .group-section-nav a{
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:40px;
-  padding:8px 13px;border-radius:9px;color:var(--ink-soft);font-size:.82rem;font-weight:700;
+  padding:8px 16px;border-radius:9px;color:var(--ink-soft);font-size:.82rem;font-weight:700;
   text-decoration:none;white-space:nowrap;transition:background var(--dur-fast),color var(--dur-fast)
 }
 .group-section-nav a:focus-visible{
