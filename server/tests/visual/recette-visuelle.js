@@ -3146,8 +3146,8 @@ async function verifyCompactSidebar(browser, baseUrl, fixtures) {
       [...document.querySelectorAll('.nav-label')].every(element => getComputedStyle(element).display !== 'none'),
     promoRemoved: !document.querySelector('.sidebar-promo'),
     toggleExpanded: document.getElementById('sidebar-collapse-toggle')?.getAttribute('aria-expanded'),
-    headingFont: getComputedStyle(document.querySelector('.page-header h1') || document.querySelector('h1')).fontFamily,
-    bodyFont: getComputedStyle(document.body).fontFamily,
+    headingFont: getComputedStyle(document.querySelector('.page-header h1') || document.querySelector('h1')).fontFamily.replace(/"/g, ''),
+    bodyFont: getComputedStyle(document.body).fontFamily.replace(/"/g, ''),
     iconsConsistent: [...document.querySelectorAll('.nav-item svg.icon')].length > 0 &&
       [...document.querySelectorAll('.nav-item svg.icon')].every(icon =>
         icon.getAttribute('viewBox') === '0 0 24 24' &&
@@ -3173,8 +3173,8 @@ async function verifyCompactSidebar(browser, baseUrl, fixtures) {
     labelsVisible: true,
     promoRemoved: true,
     toggleExpanded: 'true',
-    headingFont: '"Geist", sans-serif',
-    bodyFont: '"Geist", sans-serif',
+    headingFont: 'Geist, sans-serif',
+    bodyFont: 'Geist, sans-serif',
     iconsConsistent: true,
     iconsLegible: true,
     topbarQuickActionsDoNotOverlap: true
