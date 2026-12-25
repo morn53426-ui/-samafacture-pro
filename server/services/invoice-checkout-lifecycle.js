@@ -1,5 +1,7 @@
 'use strict';
 
+const { computeInvoiceBalance, getValidatedCreditNoteTotal } = require('../utils/invoice-balance');
+
 function checkoutConflict(message, code = 'CHECKOUT_DEJA_ACTIF', status = 409) {
   const error = new Error(message);
   error.code = code;
@@ -116,9 +118,18 @@ async function reserveInvoiceCheckout(connection, {
     );
   }
 
-  const remaining = Math.round((Number(invoice.total) - Number(invoice.montant_paye)) * 100) / 100;
-  if (!Number.isFinite(remaining) || remaining <= 0) {
-    throw checkoutConflict('Cette facture est déjà soldée.', 'FACTURE_DEJA_SOLDEE');
+  const validatedCredits = await getValidatedCreditNoteTotal(connection, userId, invoice.id);
+  const balance = computeInvoiceBalance({
+    total: invoice.total,
+    montant_paye: invoice.montant_paye,
+    montant_avoirs_valides: validatedCredits
+  });
+  if (!balance.balance_valid) {
+    throw checkoutConflict('Les montants de facture ou d’avoirs validés sont incohérents.', 'MONTANTS_FACTURE_INVALIDES');
+  }
+  const remaining = balance.solde_restant;
+  if (remaining <= 0) {
+    throw checkoutConflict('Cette facture est déjà soldée par ses règlements et avoirs validés.', 'FACTURE_DEJA_SOLDEE');
   }
 
   const currency = String(invoice.devise || 'FCFA').toUpperCase();

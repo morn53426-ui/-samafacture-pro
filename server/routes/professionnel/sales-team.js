@@ -25,6 +25,7 @@ const {
   randomRef,
   safeDateForUser
 } = require('./shared');
+const { addInvoiceBalances, computeInvoiceBalance, getValidatedCreditNoteTotal } = require('../../utils/invoice-balance');
 
 module.exports = function registerSalesTeamRoutes(router) {
 /* ----------------------------- VENTES ---------------------------------- */
@@ -265,7 +266,7 @@ router.get('/delivery-notes', async (req, res, next) => {
 
 router.get('/credit-notes', async (req, res, next) => {
   try {
-    const [rows] = await pool.query('SELECT a.*, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? ORDER BY a.date_emission DESC, a.id DESC LIMIT 250', [owner(req)]);
+    const [rows] = await pool.query('SELECT a.*, a.montant AS montant_ttc, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? ORDER BY a.date_emission DESC, a.id DESC LIMIT 250', [owner(req)]);
     res.json({ avoirs: rows });
   } catch (err) { next(err); }
 });
@@ -299,8 +300,9 @@ router.post('/credit-notes', async (req, res, next) => {
     const [[sum]] = await conn.query("SELECT COALESCE(SUM(montant),0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut != 'rejete'", [uid, invoiceId]);
     const totalCents = accountingAmountToCents(invoice.total);
     const issuedCents = accountingAmountToCents(sum.total || 0);
+    const paidCents = accountingAmountToCents(invoice.montant_paye);
     const amountCents = accountingAmountToCents(amount);
-    if (totalCents === null || issuedCents === null || amountCents === null) {
+    if (totalCents === null || issuedCents === null || paidCents === null || amountCents === null || paidCents > totalCents) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Les montants enregistrés sur cette facture sont invalides. Aucun avoir n’a été créé.',
@@ -334,7 +336,7 @@ router.post('/credit-notes', async (req, res, next) => {
     }, conn);
     await conn.commit();
     await audit(req, 'avoir.cree', 'avoir', result.insertId, { facture_id: invoiceId, montant: amount, numero });
-    res.status(201).json({ id: result.insertId, numero, statut: 'brouillon', montant: amount });
+    res.status(201).json({ id: result.insertId, numero, statut: 'brouillon', montant: amount, montant_ttc: amount, devise: normalizeCurrency(invoice.devise) });
   } catch (err) {
     if (conn) { try { await conn.rollback(); } catch (_) {} }
     next(err);
@@ -365,7 +367,7 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
     const [invoiceRows] = await conn.query(
-      'SELECT id, type, statut FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
+      'SELECT id, type, statut, total, montant_paye FROM factures WHERE id = ? AND user_id = ? FOR UPDATE',
       [reference.facture_id, uid]
     );
     const invoice = invoiceRows[0];
@@ -375,7 +377,7 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
     }
 
     const [creditNoteRows] = await conn.query(
-      'SELECT id, facture_id, statut FROM pro_avoirs WHERE id = ? AND user_id = ? FOR UPDATE',
+      'SELECT id, facture_id, statut, montant FROM pro_avoirs WHERE id = ? AND user_id = ? FOR UPDATE',
       [req.params.id, uid]
     );
     const creditNote = creditNoteRows[0];
@@ -393,6 +395,21 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
     }
 
     if (statut === 'valide') {
+      const [[approvedSum]] = await conn.query(
+        "SELECT COALESCE(SUM(montant), 0) AS total FROM pro_avoirs WHERE user_id = ? AND facture_id = ? AND statut = 'valide'",
+        [uid, reference.facture_id]
+      );
+      const totalCents = accountingAmountToCents(invoice.total);
+      const approvedCents = accountingAmountToCents(approvedSum.total || 0);
+      const noteCents = accountingAmountToCents(creditNote.montant);
+      if (totalCents === null || approvedCents === null || noteCents === null ||
+          approvedCents + noteCents > totalCents) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'Le cumul des avoirs validés dépasserait le TTC de la facture. L’avoir n’a pas été validé.',
+          code: 'AVOIRS_SUPERIEURS_FACTURE'
+        });
+      }
       const activeCheckout = await findActiveInvoiceCheckout(conn, uid, reference.facture_id);
       if (activeCheckout) {
         await conn.rollback();
@@ -429,9 +446,47 @@ router.put('/credit-notes/:id/status', async (req, res, next) => {
         amount: Number(reference.montant)
       }
     }, conn);
+    const validatedTotal = await getValidatedCreditNoteTotal(conn, uid, invoice.id);
+    const balance = computeInvoiceBalance({
+      total: invoice.total,
+      montant_paye: invoice.montant_paye,
+      montant_avoirs_valides: validatedTotal
+    });
+    if (!balance.balance_valid) {
+      await conn.rollback();
+      return res.status(409).json({ error: 'Le solde de la facture est incohérent après validation de l’avoir.', code: 'MONTANTS_FACTURE_INVALIDES' });
+    }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'credit_note.balance_applied',
+      category: 'billing',
+      severity: 'info',
+      entityType: 'invoice',
+      entityId: String(invoice.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {
+        credit_note_id: Number(reference.id),
+        credit_note_amount_ttc: Number(reference.montant),
+        validated_credit_notes_ttc: Number(balance.montant_avoirs_valides),
+        remaining_due_ttc: Number(balance.solde_restant),
+        customer_credit_ttc: Number(balance.solde_crediteur_client)
+      }
+    }, conn);
     await conn.commit();
     await audit(req, 'avoir.statut_modifie', 'avoir', req.params.id, { statut });
-    res.json({ success: true, statut });
+    res.json({
+      success: true,
+      statut,
+      montant_avoirs_valides: balance.montant_avoirs_valides,
+      total_net_ttc: balance.total_net_ttc,
+      solde_restant: balance.solde_restant,
+      solde_crediteur_client: balance.solde_crediteur_client,
+      etat_reglement: balance.etat_reglement
+    });
   } catch (err) {
     if (conn) await conn.rollback().catch(() => {});
     next(err);
@@ -507,16 +562,22 @@ router.post('/deposits', async (req, res, next) => {
     );
     const totalCents = accountingAmountToCents(invoice.total);
     const paidCents = accountingAmountToCents(invoice.montant_paye);
+    const creditsTotal = await getValidatedCreditNoteTotal(conn, uid, invoice.id);
+    const creditsCents = accountingAmountToCents(creditsTotal);
     const reservedCents = accountingAmountToCents(sum.total || 0);
     const amountCents = accountingAmountToCents(amount);
-    if (totalCents === null || paidCents === null || reservedCents === null || amountCents === null) {
+    if (totalCents === null || paidCents === null || creditsCents === null || reservedCents === null || amountCents === null ||
+        creditsCents > totalCents) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Les montants enregistrés sur cette facture sont invalides. Aucun acompte n’a été créé.',
         code: 'MONTANTS_FACTURE_INVALIDES'
       });
     }
-    const availableCents = totalCents - paidCents - reservedCents;
+    const netTotalCents = totalCents - creditsCents;
+    const availableCents = netTotalCents > paidCents + reservedCents
+      ? netTotalCents - paidCents - reservedCents
+      : 0n;
     if (amountCents > availableCents) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant dépasse le solde qui peut encore être demandé en acompte.' });
@@ -600,15 +661,18 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     }
     const totalCents = accountingAmountToCents(invoice.total);
     const paidBeforeCents = accountingAmountToCents(invoice.montant_paye);
+    const creditsTotal = await getValidatedCreditNoteTotal(conn, uid, invoice.id);
+    const creditsCents = accountingAmountToCents(creditsTotal);
     const depositCents = accountingAmountToCents(deposit.montant);
-    if (totalCents === null || paidBeforeCents === null || depositCents === null || depositCents <= 0n) {
+    if (totalCents === null || paidBeforeCents === null || creditsCents === null || creditsCents > totalCents || depositCents === null || depositCents <= 0n) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Les montants enregistrés sur cet acompte ou cette facture sont invalides.',
         code: 'MONTANTS_FACTURE_INVALIDES'
       });
     }
-    const remainingCents = totalCents > paidBeforeCents ? totalCents - paidBeforeCents : 0n;
+    const netTotalCents = totalCents - creditsCents;
+    const remainingCents = netTotalCents > paidBeforeCents ? netTotalCents - paidBeforeCents : 0n;
     if (depositCents > remainingCents) {
       await conn.rollback();
       return res.status(409).json({ error: 'Le solde de la facture est devenu inférieur au montant de cet acompte.' });
@@ -616,7 +680,7 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     const depositAmount = Number(depositCents) / 100;
     const paidCents = paidBeforeCents + depositCents;
     const paid = Number(paidCents) / 100;
-    const status = paidCents >= totalCents ? 'payee' : invoice.statut;
+    const status = paidCents >= netTotalCents ? 'payee' : invoice.statut;
     const [paymentResult] = await conn.query(
       'INSERT INTO paiements (user_id, facture_id, montant, methode, reference) VALUES (?, ?, ?, ?, ?)',
       [uid, invoice.id, depositAmount, methode, reference || ('ACOMPTE-' + deposit.numero)]
@@ -645,8 +709,9 @@ router.post('/deposits/:id/receive', async (req, res, next) => {
     await conn.commit();
     await audit(req, 'acompte.encaisse', 'acompte', deposit.id, { facture_id: invoice.id, montant: depositAmount, methode });
     queueWebhookEvent(uid, 'payment.received', { invoice_id: invoice.id, montant: depositAmount, methode, type: 'acompte' }).catch(err => console.warn('Webhook acompte ignoré :', err.message));
-    const remainingAfter = totalCents > paidCents ? Number(totalCents - paidCents) / 100 : 0;
-    res.json({ success: true, facture_id: invoice.id, montant_encaisse: depositAmount, solde_restant: remainingAfter });
+    const remainingAfter = netTotalCents > paidCents ? Number(netTotalCents - paidCents) / 100 : 0;
+    const customerCreditAfter = paidCents > netTotalCents ? Number(paidCents - netTotalCents) / 100 : 0;
+    res.json({ success: true, facture_id: invoice.id, montant_encaisse: depositAmount, solde_restant: remainingAfter, solde_crediteur_client: customerCreditAfter });
   } catch (err) {
     try { await conn.rollback(); } catch (_) {}
     next(err);
@@ -661,7 +726,8 @@ router.get('/clients/:id/statement', async (req, res, next) => {
     const uid = owner(req), clientId = Number(req.params.id);
     const client = await clientOwned(uid, clientId);
     if (!client) return res.status(404).json({ error: 'Client introuvable.' });
-    const [factures] = await pool.query('SELECT id, numero, date_emission, date_echeance, total, montant_paye, statut, type FROM factures WHERE user_id = ? AND client_id = ? ORDER BY date_emission DESC, id DESC', [uid, clientId]);
+    const [factureRows] = await pool.query('SELECT id, numero, date_emission, date_echeance, total, montant_paye, statut, type, devise FROM factures WHERE user_id = ? AND client_id = ? ORDER BY date_emission DESC, id DESC', [uid, clientId]);
+    const factures = await addInvoiceBalances(pool, uid, factureRows);
     const [paiements] = await pool.query(
       `SELECT p.id, p.facture_id, p.montant, p.methode, p.reference, p.date_paiement, f.numero FROM paiements p JOIN factures f ON f.id = p.facture_id WHERE p.user_id = ? AND f.user_id = ? AND f.client_id = ? AND f.type = 'facture' ORDER BY p.date_paiement DESC`,
       [uid, uid, clientId]
@@ -670,10 +736,21 @@ router.get('/clients/:id/statement', async (req, res, next) => {
       "SELECT r.id, r.paiement_id, r.montant, r.motif, r.reference_prestataire, r.traite_le, f.numero FROM pro_refund_requests r JOIN paiements p ON p.id = r.paiement_id AND p.user_id = r.user_id JOIN factures f ON f.id = p.facture_id AND f.user_id = p.user_id WHERE r.user_id = ? AND f.user_id = ? AND r.statut = 'rembourse' AND f.client_id = ? AND f.type = 'facture' ORDER BY r.traite_le DESC",
       [uid, uid, clientId]
     );
-    const totalFacture = factures.filter(f => f.type === 'facture' && f.statut !== 'annulee').reduce((s, f) => s + Number(f.total), 0);
-    const totalPaye = paiements.reduce((s, p) => s + Number(p.montant), 0);
+    const creditNotesQuery = await pool.query(
+      "SELECT a.id, a.facture_id, a.numero, a.date_emission, a.montant, a.motif, a.statut, f.numero AS facture_numero FROM pro_avoirs a JOIN factures f ON f.id = a.facture_id AND f.user_id = a.user_id WHERE a.user_id = ? AND f.client_id = ? AND a.statut = 'valide' AND f.statut <> 'annulee' ORDER BY a.date_emission DESC, a.id DESC",
+      [uid, clientId]
+    );
+    const avoirs = creditNotesQuery[0];
+    const facturesActives = factures.filter(f => f.type === 'facture' && f.statut !== 'annulee');
+    const totalFacture = facturesActives.reduce((s, f) => s + Number(f.total), 0);
+    // montant_paye est déjà diminué lors d'un remboursement réellement exécuté :
+    // ne pas réajouter les remboursements au calcul du solde (sinon double comptage).
+    const totalPayeNet = facturesActives.reduce((s, f) => s + Number(f.montant_paye), 0);
     const totalRembourse = remboursements.reduce((s, r) => s + Number(r.montant), 0);
-    res.json({ client, factures, paiements, remboursements, total_paye: totalPaye, total_rembourse: totalRembourse, solde: Math.round((totalFacture - totalPaye + totalRembourse) * 100) / 100 });
+    const totalAvoirs = avoirs.reduce((s, a) => s + Number(a.montant), 0);
+    const solde = Math.round(facturesActives.reduce((s, f) => s + Number(f.solde_restant || 0), 0) * 100) / 100;
+    const creditClient = Math.round(facturesActives.reduce((s, f) => s + Number(f.solde_crediteur_client || 0), 0) * 100) / 100;
+    res.json({ client, factures, paiements, remboursements, avoirs, total_facture: totalFacture, total_paye: totalPayeNet, total_rembourse: totalRembourse, total_avoirs: totalAvoirs, solde, solde_crediteur_client: creditClient });
   } catch (err) { next(err); }
 });
 
@@ -682,14 +759,17 @@ router.post('/clients/:id/remind', async (req, res, next) => {
     const uid = owner(req), clientId = Number(req.params.id), canal = req.body.canal || 'email';
     const client = await clientOwned(uid, clientId);
     if (!client) return res.status(404).json({ error: 'Client introuvable.' });
-    const [rows] = await pool.query("SELECT numero, total, montant_paye, date_echeance, devise FROM factures WHERE user_id = ? AND client_id = ? AND type = 'facture' AND statut IN ('en_attente','en_retard') ORDER BY date_echeance ASC", [uid, clientId]);
-    const dues = rows.filter(f => Number(f.total) > Number(f.montant_paye));
+    const [rows] = await pool.query(
+      "SELECT f.id, f.numero, f.total, f.montant_paye, f.date_echeance, f.devise, COALESCE((SELECT SUM(a.montant) FROM pro_avoirs a WHERE a.user_id = f.user_id AND a.facture_id = f.id AND a.statut = 'valide'),0) AS montant_avoirs_valides FROM factures f WHERE f.user_id = ? AND f.client_id = ? AND f.type = 'facture' AND f.statut IN ('en_attente','en_retard') ORDER BY f.date_echeance ASC",
+      [uid, clientId]
+    );
+    const dues = rows.map(f => ({ ...f, ...computeInvoiceBalance({ total: f.total, montant_paye: f.montant_paye, montant_avoirs_valides: f.montant_avoirs_valides }) })).filter(f => f.balance_valid && f.solde_restant > 0);
     if (!dues.length) return res.status(400).json({ error: 'Aucune facture impayée pour ce client.' });
     const byCurrency = new Map();
     for (const facture of dues) {
       const devise = normalizeCurrency(facture.devise);
       const groupe = byCurrency.get(devise) || { lignes: [], solde: 0 };
-      const reste = Number(facture.total) - Number(facture.montant_paye);
+      const reste = facture.solde_restant;
       groupe.lignes.push(facture.numero + ' : ' + formatAmountWithCurrency(reste, devise));
       groupe.solde += reste;
       byCurrency.set(devise, groupe);
@@ -873,8 +953,13 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       const invoice = invoiceRows[0];
       const paidCents = invoice ? accountingAmountToCents(invoice.montant_paye) : null;
       const totalCents = invoice ? accountingAmountToCents(invoice.total) : null;
+      const validatedCredits = invoice
+        ? await getValidatedCreditNoteTotal(conn, owner(req), invoice.id)
+        : null;
+      const creditCents = invoice ? accountingAmountToCents(validatedCredits) : null;
       const refundCents = accountingAmountToCents(refund.montant);
-      if (!invoice || paidCents === null || totalCents === null || refundCents === null || refundCents <= 0n) {
+      if (!invoice || paidCents === null || totalCents === null || creditCents === null ||
+          creditCents > totalCents || refundCents === null || refundCents <= 0n) {
         await conn.rollback();
         return res.status(409).json({
           error: 'Les montants enregistrés sur ce remboursement ou cette facture sont invalides.',
@@ -903,11 +988,12 @@ router.put('/refunds/:id/status', async (req, res, next) => {
       // Enregistrer la sortie de trésorerie dans le même journal et le même compte
       // que l'encaissement initial, avant d'affirmer que le remboursement est effectué.
       await postRefundAccountingEntry(conn, owner(req), actor(req), payment, invoice, refund, today);
+      const netTotalCents = totalCents - creditCents;
       const newInvoiceStatus = invoice.statut === 'annulee'
         ? 'annulee'
-        : (remainingPaidCents >= totalCents
+        : (remainingPaidCents >= netTotalCents
           ? 'payee'
-          : (invoice.date_echeance && String(invoice.date_echeance) < today ? 'en_retard' : 'en_attente'));
+          : (invoice.date_echeance && String(invoice.date_echeance).slice(0, 10) < today ? 'en_retard' : 'en_attente'));
       await conn.query(
         'UPDATE factures SET montant_paye = ?, statut = ? WHERE id = ? AND user_id = ?',
         [remainingPaid, newInvoiceStatus, invoice.id, owner(req)]
@@ -992,15 +1078,18 @@ router.post('/payment-links', async (req, res, next) => {
     }
     const totalCents = accountingAmountToCents(invoice.total);
     const paidCents = accountingAmountToCents(invoice.montant_paye);
+    const creditsTotal = await getValidatedCreditNoteTotal(conn, uid, invoice.id);
+    const creditsCents = accountingAmountToCents(creditsTotal);
     const amountCents = accountingAmountToCents(amount);
-    if (totalCents === null || paidCents === null || amountCents === null) {
+    if (totalCents === null || paidCents === null || creditsCents === null || amountCents === null || creditsCents > totalCents) {
       await conn.rollback();
       return res.status(409).json({
         error: 'Les montants enregistrés sur cette facture sont invalides. Aucun lien de paiement n’a été créé.',
         code: 'MONTANTS_FACTURE_INVALIDES'
       });
     }
-    const remainingCents = totalCents > paidCents ? totalCents - paidCents : 0n;
+    const netTotalCents = totalCents - creditsCents;
+    const remainingCents = netTotalCents > paidCents ? netTotalCents - paidCents : 0n;
     if (remainingCents <= 0n || amountCents > remainingCents) {
       await conn.rollback();
       return res.status(400).json({ error: 'Le montant du lien dépasse le solde restant ou la facture est déjà réglée.' });

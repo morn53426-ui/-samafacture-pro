@@ -37,12 +37,12 @@ describe('Intégrité des règlements de facture', () => {
     await nettoyerUtilisateur(userId);
   });
 
-  async function createDocument(type = 'facture', amount = 1000) {
+  async function createDocument(type = 'facture', amount = 1000, targetClientId = clientId) {
     const response = await request(app)
       .post('/api/factures')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        client_id: clientId,
+        client_id: targetClientId,
         type,
         lignes: [{ designation: 'Prestation', quantite: 1, prix_unitaire: amount, tva: 0 }]
       });
@@ -158,6 +158,259 @@ describe('Intégrité des règlements de facture', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ statut: 'payee' });
     assert.equal(status.status, 200, status.text);
+  });
+
+  test('un avoir validé réduit le solde dû et le plafond de règlement sans devenir un encaissement', async () => {
+    const facture = await createDocument('facture', 1000);
+    const draft = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 300, motif: 'Réduction commerciale après facturation' });
+    assert.equal(draft.status, 201, draft.text);
+
+    const beforeValidation = await request(app)
+      .get(`/api/factures/${facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(beforeValidation.status, 200, beforeValidation.text);
+    assert.equal(Number(beforeValidation.body.facture.solde_restant), 1000,
+      'un avoir en brouillon ne doit pas réduire la créance');
+
+    const validated = await request(app)
+      .put(`/api/pro/credit-notes/${draft.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validated.status, 200, validated.text);
+    assert.equal(Number(validated.body.montant_avoirs_valides), 300);
+    assert.equal(Number(validated.body.total_net_ttc), 700);
+    assert.equal(Number(validated.body.solde_restant), 700);
+    assert.equal(Number(validated.body.solde_crediteur_client), 0);
+
+    const cancellation = await request(app)
+      .put(`/api/factures/${facture.id}/statut`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'annulee' });
+    assert.equal(cancellation.status, 409, cancellation.text);
+    assert.equal(cancellation.body.code, 'AVOIR_VALIDE_BLOQUE_ANNULATION');
+
+    const accountingSummary = await request(app)
+      .get('/api/rapports/comptabilite')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(accountingSummary.status, 200, accountingSummary.text);
+    assert.ok(Number(accountingSummary.body.factures_ttc_hors_annulees) >= 1000);
+    assert.equal(Number(accountingSummary.body.avoirs_valides_ttc), 300);
+    assert.equal(
+      Number(accountingSummary.body.ventes_nettes_ttc_apres_avoirs),
+      Number(accountingSummary.body.factures_ttc_hors_annulees) - 300
+    );
+    assert.equal(accountingSummary.body.ventilation_tva_avoirs_disponible, false);
+
+    const salesSummary = await request(app)
+      .get(`/api/pro/reports/custom?group_by=client&client_id=${clientId}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(salesSummary.status, 200, salesSummary.text);
+    assert.equal(salesSummary.body.rows.length, 1);
+    assert.equal(Number(salesSummary.body.rows[0].avoirs_valides_ttc), 300);
+    assert.equal(
+      Number(salesSummary.body.rows[0].ventes_nettes_ttc),
+      Number(salesSummary.body.rows[0].total_facture_ttc) - 300
+    );
+
+    const overpayment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 800, methode: 'Espèces' });
+    assert.equal(overpayment.status, 400, overpayment.text);
+
+    const payment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 700, methode: 'Espèces' });
+    assert.equal(payment.status, 201, payment.text);
+    assert.equal(Number(payment.body.facture.montant_paye), 700,
+      'montant_paye doit contenir uniquement le paiement effectivement reçu');
+    assert.equal(Number(payment.body.facture.montant_avoirs_valides), 300);
+    assert.equal(Number(payment.body.facture.solde_restant), 0);
+    assert.equal(payment.body.facture.etat_reglement, 'soldee');
+  });
+
+  test('un avoir intégral ne devient pas un paiement et ne permet pas le statut payée', async () => {
+    const facture = await createDocument('facture', 1000);
+    const draft = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 1000, motif: 'Annulation totale de la vente par réduction' });
+    assert.equal(draft.status, 201, draft.text);
+
+    const validated = await request(app)
+      .put(`/api/pro/credit-notes/${draft.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validated.status, 200, validated.text);
+    assert.equal(validated.body.etat_reglement, 'soldee_par_avoir');
+    assert.equal(Number(validated.body.solde_restant), 0);
+
+    const paidStatus = await request(app)
+      .put(`/api/factures/${facture.id}/statut`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'payee' });
+    assert.equal(paidStatus.status, 409, paidStatus.text);
+    assert.equal(paidStatus.body.code, 'FACTURE_SOLDEE_PAR_AVOIR');
+
+    const detail = await request(app)
+      .get(`/api/factures/${facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(detail.body.facture.etat_reglement, 'soldee_par_avoir');
+    assert.equal(Number(detail.body.facture.montant_paye), 0);
+    assert.equal(detail.body.facture.statut, 'en_attente');
+  });
+
+  test('un avoir validé après règlement fait apparaître un crédit client sans rembourser fictivement le paiement', async () => {
+    const facture = await createDocument('facture', 1000);
+    const payment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 1000, methode: 'Virement', reference: 'REGLEMENT-AVANT-AVOIR' });
+    assert.equal(payment.status, 201, payment.text);
+
+    const draft = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 250, motif: 'Réduction accordée après paiement' });
+    assert.equal(draft.status, 201, draft.text);
+
+    const validated = await request(app)
+      .put(`/api/pro/credit-notes/${draft.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validated.status, 200, validated.text);
+    assert.equal(Number(validated.body.solde_restant), 0);
+    assert.equal(Number(validated.body.solde_crediteur_client), 250);
+    assert.equal(validated.body.etat_reglement, 'credit_client');
+
+    const detail = await request(app)
+      .get(`/api/factures/${facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(Number(detail.body.facture.montant_paye), 1000,
+      'valider un avoir ne doit pas modifier le montant réellement encaissé');
+    assert.equal(Number(detail.body.facture.solde_crediteur_client), 250);
+
+    const [[cash]] = await pool.query(
+      'SELECT COUNT(*) AS total FROM pro_refund_requests r JOIN paiements p ON p.id = r.paiement_id WHERE p.user_id = ? AND p.facture_id = ?',
+      [userId, facture.id]
+    );
+    assert.equal(Number(cash.total), 0,
+      'un avoir ne doit pas créer une demande de remboursement automatique');
+  });
+
+  test('un avoir validé réduit le solde dû sans diminuer les encaissements', async () => {
+    const statementClient = await request(app)
+      .post('/api/clients')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ nom: 'Client relevé isolé avoir' });
+    assert.equal(statementClient.status, 201, statementClient.text);
+    const statementClientId = statementClient.body.client.id;
+    const facture = await createDocument('facture', 1000, statementClientId);
+    const paiement = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 400, methode: 'Virement', reference: 'TEST-ACOMPTE-AVOIR' });
+    assert.equal(paiement.status, 201, paiement.text);
+
+    const avoir = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 200, motif: 'Réduction commerciale validée après facturation' });
+    assert.equal(avoir.status, 201, avoir.text);
+
+    const beforeValidation = await request(app)
+      .get('/api/factures?type=facture')
+      .set('Authorization', `Bearer ${token}`);
+    const draftInvoice = beforeValidation.body.factures.find(row => Number(row.id) === Number(facture.id));
+    assert.equal(Number(draftInvoice.solde_restant), 600,
+      'un avoir en brouillon ne doit pas réduire la créance');
+
+    const validation = await request(app)
+      .put(`/api/pro/credit-notes/${avoir.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validation.status, 200, validation.text);
+    assert.equal(Number(validation.body.montant_avoirs_valides), 200);
+    assert.equal(Number(validation.body.total_net_ttc), 800);
+    assert.equal(Number(validation.body.solde_restant), 400);
+    assert.equal(Number(validation.body.solde_crediteur_client), 0);
+
+    const afterValidation = await request(app)
+      .get('/api/factures?type=facture')
+      .set('Authorization', `Bearer ${token}`);
+    const adjustedInvoice = afterValidation.body.factures.find(row => Number(row.id) === Number(facture.id));
+    assert.equal(Number(adjustedInvoice.total), 1000);
+    assert.equal(Number(adjustedInvoice.montant_paye), 400,
+      'un avoir ne doit jamais être comptabilisé comme un encaissement');
+    assert.equal(Number(adjustedInvoice.solde_restant), 400);
+    assert.equal(Number(adjustedInvoice.total_net_ttc), 800);
+
+    const excessivePayment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 401, methode: 'Virement' });
+    assert.equal(excessivePayment.status, 400, excessivePayment.text);
+
+    const finalPayment = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 400, methode: 'Virement' });
+    assert.equal(finalPayment.status, 201, finalPayment.text);
+    assert.equal(Number(finalPayment.body.facture.montant_paye), 800);
+    assert.equal(Number(finalPayment.body.facture.solde_restant), 0);
+    assert.equal(finalPayment.body.facture.statut, 'payee');
+
+    const statement = await request(app)
+      .get(`/api/pro/clients/${statementClientId}/statement`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(statement.status, 200, statement.text);
+    assert.equal(Number(statement.body.total_avoirs), 200);
+    assert.equal(Number(statement.body.solde), 0);
+    assert.equal(statement.body.avoirs.length, 1);
+  });
+
+  test('un avoir validé après encaissement intégral crée un crédit client et non un faux remboursement', async () => {
+    const facture = await createDocument('facture', 1000);
+    const paiement = await request(app)
+      .post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ montant: 1000, methode: 'Espèces', reference: 'TEST-CREDIT-CLIENT' });
+    assert.equal(paiement.status, 201, paiement.text);
+
+    const avoir = await request(app)
+      .post('/api/pro/credit-notes')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ facture_id: facture.id, montant: 250, motif: 'Réduction commerciale après règlement' });
+    assert.equal(avoir.status, 201, avoir.text);
+    const validation = await request(app)
+      .put(`/api/pro/credit-notes/${avoir.body.id}/status`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ statut: 'valide' });
+    assert.equal(validation.status, 200, validation.text);
+    assert.equal(Number(validation.body.solde_restant), 0);
+    assert.equal(Number(validation.body.solde_crediteur_client), 250);
+    assert.equal(validation.body.etat_reglement, 'credit_client');
+
+    const detail = await request(app)
+      .get(`/api/factures/${facture.id}`)
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(detail.status, 200, detail.text);
+    assert.equal(Number(detail.body.facture.montant_paye), 1000);
+    assert.equal(Number(detail.body.facture.total_net_ttc), 750);
+    assert.equal(Number(detail.body.facture.solde_crediteur_client), 250);
+
+    const [[payments]] = await pool.query(
+      'SELECT COUNT(*) AS n FROM paiements WHERE user_id = ? AND facture_id = ?',
+      [userId, facture.id]
+    );
+    assert.equal(Number(payments.n), 1,
+      'la validation de l’avoir ne doit pas créer ou simuler un remboursement en espèces');
   });
 
   test('un devis et une facture annulée ne peuvent pas recevoir de règlement', async () => {

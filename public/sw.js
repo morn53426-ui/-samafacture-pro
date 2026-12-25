@@ -1,8 +1,14 @@
-// v23 : polices Geist et Geist Mono auto-hébergées (fin de la dépendance Google Fonts,
+// v25 : polices Geist et barre latérale réunies avec les soldes, avoirs et instantanés de main.
+// (branche UI, v23) : polices Geist et Geist Mono auto-hébergées (fin de la dépendance Google Fonts,
 //   graisses normalisées 400/500/600/700 pour un rendu écran, PWA et PDF cohérent).
-// v22 : barre latérale épurée (icônes sans fond, boutons et libellés sans animation,
+// (branche UI, v22) : barre latérale épurée (icônes sans fond, boutons et libellés sans animation,
 //   thème sombre restauré par jetons --sf-sb-*).
-// v21 : barre latérale blanche professionnelle (thème clair, rail et tiroir mobile).
+// (branche UI, v21) : barre latérale blanche professionnelle (thème clair, rail et tiroir mobile).
+// v24 : fusion des soldes avec avoirs et des instantanés de factures.
+// v23 : résolveur d’URL API partagé pour le portail client et le retour de paiement.
+// v22 : correction des styles inline de la vérification publique et synthèse des avoirs. synthèse TTC des avoirs et du solde client ajoutée aux PDF et impressions.
+// v20 : statuts d'avoirs cohérents sur les PDF/factures, portail client, relevés et rapports.
+// v19 : soldes factures corrigés par les avoirs validés (créances, vérification publique et portail).
 // v20 : retrait des signes visuels de produit IA (libellés, icônes, avatars et styles).
 // v19 : résolveur d’URL API partagé pour les pages portail client et retour de paiement.
 // v18 : total hors ligne avec remise, devise par document dans les listes.
@@ -14,7 +20,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v23';
+const CACHE_NAME = 'sunupilot-shell-v25';
 const PAGES_CACHE = 'sunupilot-pages-v1';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';

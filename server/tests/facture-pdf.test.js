@@ -45,6 +45,9 @@ describe('Génération PDF de facture', () => {
       .set('Authorization', `Bearer ${tokenA}`)
       .send({ client_id: clientId, type: 'facture', lignes: [{ designation: 'Service', quantite: 1, prix_unitaire: 10000, tva: 18 }] });
     factureId = facture.body.facture.id;
+    // Les tests changent de modèle après l'émission : la facture partagée est donc
+    // traitée comme un document historique, sans instantané figé.
+    await pool.query('DELETE FROM facture_document_snapshots WHERE facture_id = ?', [factureId]);
   });
 
   after(async () => {
@@ -242,6 +245,8 @@ describe('Génération PDF de facture', () => {
       });
     assert.equal(devis.status, 201, devis.text);
 
+    // Même raison : le devis doit suivre le modèle courant à chaque tour.
+    await pool.query('DELETE FROM facture_document_snapshots WHERE facture_id = ?', [devis.body.facture.id]);
     for (const modele of TOUS_LES_MODELES_FACTURE) {
       await pool.query(
         'UPDATE users SET facture_template = ? WHERE id = ?',

@@ -2242,8 +2242,9 @@ async function verifyPage(page, baseUrl, pageDefinition, viewport, screenshots) 
     ], 'Le rapport doit distinguer les paiements, les dépenses, leur écart et la TVA inscrite sur facture.');
     const accountingNote = await page.$eval('.reports-accounting-note', element => element.textContent.trim());
     assert.match(accountingNote, /date d’émission des factures/);
-    assert.match(accountingNote, /y compris celles marquées annulées/);
-    assert.match(accountingNote, /remboursements ne sont pas déduits automatiquement/);
+    assert.match(accountingNote, /encaissements nets enregistrés/);
+    assert.match(accountingNote, /y compris celles annulées/);
+    assert.match(accountingNote, /leur effet fiscal n’est pas déduit/);
   }
   if (pageDefinition.name === 'dashboard') {
     await page.waitForFunction(() => {
@@ -6332,9 +6333,9 @@ async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots)
       return {
         stamp: card.querySelector('[role="status"] strong')?.textContent.trim() || '',
         heading: card.querySelector('h1')?.textContent.trim() || '',
-        total: lineValue('Montant total'),
-        paid: lineValue('Montant déjà payé'),
-        balance: lineValue('Solde restant'),
+        total: lineValue('TTC initial'),
+        paid: lineValue('Montant encaissé net'),
+        balance: lineValue('Solde dû'),
         partialPayment: card.innerText.includes('Paiement partiel'),
         verificationTimestamp: card.querySelector('time[datetime]')?.getAttribute('datetime') || '',
         downloadButtonVisible: Boolean(card.querySelector('button')),
@@ -6428,8 +6429,8 @@ async function verifyQrVerificationPage(browser, baseUrl, fixtures, screenshots)
       return {
         stamp: card.querySelector('[role="status"] strong')?.textContent.trim() || '',
         proposedAmountVisible: card.innerText.includes('Montant proposé'),
-        paidAmountVisible: card.innerText.includes('Montant déjà payé'),
-        balanceVisible: card.innerText.includes('Solde restant')
+        paidAmountVisible: card.innerText.includes('Montant encaissé net'),
+        balanceVisible: card.innerText.includes('Solde dû')
       };
     });
     assert.equal(publicQuote.stamp, 'DEVIS AUTHENTIQUE');
