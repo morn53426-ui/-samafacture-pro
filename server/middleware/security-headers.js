@@ -27,9 +27,10 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
     }
 
     // Content-Security-Policy — voir AUDIT_PRODUCTION.md §2.4 et SECURITY_REPORT.md pour le détail
-    // des choix ci-dessous. Autorise explicitement les 3 origines externes réellement chargées par
-    // le frontend (Google Identity, et les deux CDN de secours de public/js/chart-loader.js pour
-    // Chart.js) — tout le reste est bloqué par défaut (default-src 'self').
+    // des choix ci-dessous. Les polices Geist sont auto-hébergées et les seules origines
+    // externes restantes sont Google Identity et les deux CDN de secours de
+    // public/js/chart-loader.js pour Chart.js — tout le reste est bloqué par défaut
+    // (default-src 'self').
     //
     // 'unsafe-inline' reste nécessaire pour style-src tant que les générateurs JS
     // produisent des attributs style="...". Le budget explicite jsStyleAttrs
@@ -52,9 +53,9 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
         "default-src 'self'",
         "script-src 'self' https://accounts.google.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net",
         "script-src-attr 'none'",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: https:",
-        "font-src 'self' data: https://fonts.gstatic.com",
+        "font-src 'self' data:",
         // cdnjs.cloudflare.com est ajouté ici (en plus de script-src) car le navigateur récupère
         // le sourcemap (.js.map) de socket.io.min.js via une requête soumise à connect-src, pas
         // script-src — sans cette origine, DevTools loggue une erreur CSP bloquant ce fichier

@@ -8,7 +8,7 @@
     const label = isDevis ? 'DEVIS AUTHENTIQUE' : 'FACTURE AUTHENTIQUE';
     return `<div role="status" aria-live="polite" style="max-width:340px; margin:0 auto 20px; padding:16px 14px; border:3px double ${ok ? 'var(--emerald)' : 'var(--clay, #B45353)'}; border-radius:14px; color:${ok ? 'var(--emerald)' : 'var(--clay, #B45353)'}; background:${ok ? 'var(--emerald-light, rgba(15,169,128,.08))' : 'rgba(180,83,83,.06)'}; text-align:center; transform:rotate(-1deg);">
       <div style="font-size:1.55rem; line-height:1.3; margin-bottom:4px;">${ok ? Icon('check') : Icon('x')}</div>
-      <strong style="display:block; font-size:1.05rem; letter-spacing:.055em; font-weight:800;">${ok ? label : 'DOCUMENT NON VÉRIFIÉ'}</strong>
+      <strong style="display:block; font-size:1.05rem; letter-spacing:.055em; font-weight:700;">${ok ? label : 'DOCUMENT NON VÉRIFIÉ'}</strong>
       <span style="display:block; margin-top:4px; font-size:.75rem; font-weight:600;">${ok ? 'Vérifié dans le registre Sunupilot' : 'Authenticité non confirmée'}</span>
     </div>`;
   }

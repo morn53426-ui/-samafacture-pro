@@ -111,7 +111,7 @@ body.workspace-modal-open{overflow:hidden;max-width:100vw}
 
 .accounting-accounts-form{align-items:end;margin:0 0 16px}
 .accounting-account-check{display:flex;align-items:center;gap:10px;min-height:42px}
-.accounting-account-check span{font-weight:650}
+.accounting-account-check span{font-weight:600}
 .accounting-account-check input{width:18px;height:18px;flex:0 0 auto}
 .accounting-account-submit{display:flex;align-items:end}
 .accounting-account-submit .btn{min-height:42px}
@@ -322,7 +322,7 @@ body > .recurrent-invoice-modal {
 
 /* Cartes de navigation : chaque entrée ouvre une vue dédiée par URL. */
 .workspace-module-nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px;margin:0 0 20px;min-width:0}
-.workspace-module-link{display:flex;min-width:0;min-height:74px;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border:1px solid var(--line);border-radius:13px;background:var(--paper);color:var(--ink-soft);box-shadow:var(--shadow-xs);font-size:.76rem;font-weight:750;line-height:1.3;text-align:center;text-decoration:none;transition:background var(--dur-fast),color var(--dur-fast),border-color var(--dur-fast),transform 120ms ease}
+.workspace-module-link{display:flex;min-width:0;min-height:74px;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:10px 8px;border:1px solid var(--line);border-radius:13px;background:var(--paper);color:var(--ink-soft);box-shadow:var(--shadow-xs);font-size:.76rem;font-weight:700;line-height:1.3;text-align:center;text-decoration:none;transition:background var(--dur-fast),color var(--dur-fast),border-color var(--dur-fast),transform 120ms ease}
 .workspace-module-link .ic{display:inline-flex;align-items:center;justify-content:center;color:var(--ink-soft)}
 .workspace-module-link .ic svg{width:21px;height:21px}
 .workspace-module-link[aria-current="page"],.workspace-module-link.is-active{border-color:var(--emerald);background:var(--emerald-light);color:var(--ink)}
@@ -356,13 +356,13 @@ body > .recurrent-invoice-modal {
 
 
 /* Lancement rapide des modules historiques de l'espace professionnel. */
-.pro-module-launcher{margin:0 0 22px;min-width:0}
+.pro-module-launcher{margin:0 0 20px;min-width:0}
 .pro-module-launcher-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 12px}
 .pro-module-launcher-heading h2{margin:0 0 4px;font-size:1.02rem}
 .pro-module-launcher-heading p{margin:0;color:var(--ink-soft);font-size:.82rem}
-.pro-module-launcher-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.pro-module-launcher-grid>a{display:flex;min-width:0;min-height:76px;flex-direction:column;justify-content:center;gap:5px;padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:var(--shadow-xs);color:var(--ink);text-decoration:none;transition:border-color var(--dur-fast),background var(--dur-fast),transform 120ms ease}
-.pro-module-launcher-grid>a>span{font-size:.84rem;font-weight:750;line-height:1.35}
+.pro-module-launcher-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pro-module-launcher-grid>a{display:flex;min-width:0;min-height:76px;flex-direction:column;justify-content:center;gap:4px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--paper);box-shadow:var(--shadow-xs);color:var(--ink);text-decoration:none;transition:border-color var(--dur-fast),background var(--dur-fast)}
+.pro-module-launcher-grid>a>span{font-size:.84rem;font-weight:700;line-height:1.35}
 .pro-module-launcher-grid>a>small{color:var(--ink-soft);font-size:.74rem;line-height:1.4}
 .pro-module-launcher-grid>a:focus-visible{outline:2px solid var(--emerald);outline-offset:2px}
 .pro-module-launcher-grid>a[aria-current="page"]{border-color:var(--emerald);background:var(--emerald-light)}
@@ -379,7 +379,7 @@ body > .recurrent-invoice-modal {
 .accounting-evolution-title-wrap p{margin:0;color:var(--ink-soft);font-size:.8rem}
 .accounting-evolution-icon{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 auto;border-radius:12px;background:var(--emerald-light);color:var(--emerald)}
 .accounting-evolution-icon svg{width:22px;height:22px}
-.accounting-evolution-period{padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink-soft);font-size:.72rem;font-weight:750;white-space:nowrap}
+.accounting-evolution-period{padding:6px 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink-soft);font-size:.72rem;font-weight:700;white-space:nowrap}
 .accounting-evolution-chart{min-width:0}
 .accounting-chart-legend{display:flex;justify-content:flex-end;gap:18px;margin:0 8px 8px;color:var(--ink-soft);font-size:.76rem}
 .accounting-chart-legend span{display:flex;align-items:center;gap:7px}

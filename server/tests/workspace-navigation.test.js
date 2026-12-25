@@ -239,7 +239,7 @@ describe('Navigation et structure des pages métier', () => {
     const groups = [...navHtml.matchAll(/class="pro-workspace-guide-group"/g)];
     assert.equal(groups.length, 6, 'Les six espaces professionnels doivent être visibles.');
     const links = [...navHtml.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
-    assert.equal(links.length, 6, 'Les six accès professionnels doivent être présents.');
+    assert.equal(links.length, 16, 'Les 16 accès (6 domaines + 10 modules) doivent être présents.');
     for (const destination of [
       'parametres.html?view=company','parametres.html?view=parameters',
       'professionnel.html?view=users','professionnel.html?view=roles',
@@ -322,7 +322,7 @@ describe('Navigation et structure des pages métier', () => {
     const groups = [...navHtml.matchAll(/class="pro-workspace-guide-group"/g)];
     assert.equal(groups.length, 6, 'Les six espaces professionnels doivent être visibles.');
     const links = [...navHtml.matchAll(/href="([^"]+)"/g)].map(match => match[1]);
-    assert.equal(links.length, 6, 'Les six accès professionnels doivent être présents.');
+    assert.equal(links.length, 16, 'Les 16 accès (6 domaines + 10 modules) doivent être présents.');
     for (const destination of [
       'parametres.html?view=company','parametres.html?view=parameters',
       'professionnel.html?view=users','professionnel.html?view=roles',
