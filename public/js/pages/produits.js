@@ -40,7 +40,7 @@
         <td data-label="Prix d'achat" class="mono">—</td>
         <td data-label="TVA" class="mono">—</td>
         <td data-label="Stock" class="mono">—</td>
-        <td data-label="Actions" style="text-align:right;"><span class="badge badge-attente">À synchroniser</span></td>
+        <td data-label="Actions" class="billing-actions-cell"><span class="badge badge-attente">À synchroniser</span></td>
       </tr>
     ` : `
       <tr class="row-clickable" tabindex="0" role="button" aria-label="Modifier ${escapeHtml(p.nom)}"

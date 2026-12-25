@@ -24,7 +24,7 @@
         <td data-label="Contact">${escapeHtml(c.telephone || c.email) || '—'}</td>
         <td data-label="Montant dû" class="mono">—</td>
         <td data-label="Total facturé" class="mono">—</td>
-        <td data-label="Actions" style="text-align:right;"><span class="badge badge-attente">À synchroniser</span></td>
+        <td data-label="Actions" class="billing-actions-cell"><span class="badge badge-attente">À synchroniser</span></td>
       </tr>
     ` : `
       <tr class="row-clickable" tabindex="0" role="button" aria-label="Modifier ${escapeHtml(c.nom)}"
