@@ -166,6 +166,117 @@
           <div class="admin-panel-heading"><div><p class="admin-eyebrow">Offres</p><h3>Campagnes promotionnelles</h3></div></div>
           <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Campagne</th><th>Réduction</th><th>Codes</th><th>Utilisations</th><th>État</th><th>Actions</th></tr></thead><tbody id="management-promotions"><tr><td colspan="6" class="admin-empty-cell">Chargement…</td></tr></tbody></table></div>
         </article>
+
+      <section class="admin-ops-section" aria-labelledby="admin-ops-title">
+        <div class="admin-panel-heading">
+          <div>
+            <p class="admin-eyebrow">Phases 11–20 · Supervision</p>
+            <h2 id="admin-ops-title">Supervision de la plateforme</h2>
+            <p class="admin-muted">Contrôles en lecture seule : aucune sauvegarde, aucun email et aucun paiement n’est déclenché depuis ce tableau.</p>
+          </div>
+          <div class="admin-ops-actions">
+            <button class="admin-button admin-button-secondary" id="ops-refresh" type="button">Actualiser</button>
+            <button class="admin-button admin-button-secondary" id="ops-audit-verify" type="button">Vérifier l’intégrité</button>
+            <button class="admin-button admin-button-secondary" id="ops-audit-export" type="button">Exporter l’audit CSV</button>
+            <button class="admin-button admin-button-secondary" id="ops-promotions-export" type="button">Exporter les campagnes</button>
+          </div>
+        </div>
+        <p class="admin-footnote" id="ops-status" role="status" aria-live="polite">Chargement de la supervision…</p>
+        <div class="admin-management-kpis admin-ops-kpis">
+          <article><span>Alertes de sécurité actives</span><strong id="ops-security-active">—</strong><small id="ops-security-critical">— critiques · — élevées</small></article>
+          <article><span>Organisations concernées</span><strong id="ops-security-tenants">—</strong><small>Comptage agrégé, sans détail des entreprises</small></article>
+          <article><span>État du système</span><strong id="ops-system-status">—</strong><small id="ops-system-checked">Diagnostic horodaté</small></article>
+          <article><span>Dernière sauvegarde locale</span><strong id="ops-backup-count">—</strong><small id="ops-backup-latest">—</small></article>
+        </div>
+        <div class="admin-panel-grid admin-ops-grid">
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Disponibilité</p><h3>Composants techniques</h3></div></div>
+            <dl class="admin-ops-definitions">
+              <div><dt>Base de données</dt><dd id="ops-db-status">—</dd></div>
+              <div><dt>Redis</dt><dd id="ops-redis-status">—</dd></div>
+              <div><dt>Worker PDF</dt><dd id="ops-pdf-status">—</dd></div>
+              <div><dt>SMTP</dt><dd id="ops-email-status">—</dd></div>
+              <div><dt>Durée du processus</dt><dd id="ops-uptime">—</dd></div>
+              <div><dt>Mémoire utilisée</dt><dd id="ops-memory">—</dd></div>
+            </dl>
+            <p class="admin-caution">Un worker PDF non partagé avec le serveur sera indiqué « non vérifié », pas déclaré hors service.</p>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Résilience</p><h3>Sauvegardes</h3></div></div>
+            <dl class="admin-ops-definitions">
+              <div><dt>Archives locales</dt><dd id="ops-backup-local">—</dd></div>
+              <div><dt>Dernière archive</dt><dd id="ops-backup-time">—</dd></div>
+              <div><dt>Chiffrement local</dt><dd id="ops-backup-encrypted">—</dd></div>
+              <div><dt>Stockage hors site</dt><dd id="ops-backup-offsite">—</dd></div>
+              <div><dt>Vérification distante</dt><dd id="ops-backup-remote-check">—</dd></div>
+            </dl>
+            <p class="admin-caution">Ce panneau ne lance aucun transfert S3 et ne constitue pas une preuve de restauration.</p>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Abonnements</p><h3>Vue commerciale SaaS</h3></div></div>
+            <div class="admin-ops-inline-stats">
+              <div><span>Tarifs publiés</span><strong id="ops-active-prices">—</strong></div>
+              <div><span>Abonnements</span><strong id="ops-subscription-total">—</strong></div>
+              <div><span>Mandats</span><strong id="ops-mandate-total">—</strong></div>
+              <div><span>Tentatives</span><strong id="ops-attempt-total">—</strong></div>
+            </div>
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-ops-table">
+                <thead><tr><th>Formule</th><th>État</th><th>Comptes</th><th>Renouvellements 7 j</th></tr></thead>
+                <tbody id="ops-subscriptions-table"><tr><td colspan="4" class="admin-empty-cell">Chargement…</td></tr></tbody>
+              </table>
+            </div>
+            <p class="admin-caution">Aucune action de prélèvement, de mandat ou de changement de formule n’est disponible ici.</p>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Acquisition</p><h3>Inscriptions et essais · 30 jours</h3></div></div>
+            <div class="admin-ops-inline-stats">
+              <div><span>Inscriptions</span><strong id="ops-registration-total">—</strong></div>
+              <div><span>Débuts d’essai</span><strong id="ops-trial-start-total">—</strong></div>
+              <div><span>Essais actifs</span><strong id="ops-trials-active">—</strong></div>
+              <div><span>Essais terminés</span><strong id="ops-trials-expired">—</strong></div>
+            </div>
+            <div class="admin-table-wrap">
+              <table class="admin-table admin-ops-table">
+                <thead><tr><th>Date UTC</th><th>Inscriptions</th><th>Essais démarrés</th></tr></thead>
+                <tbody id="ops-analytics-table"><tr><td colspan="3" class="admin-empty-cell">Chargement…</td></tr></tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+        <article class="admin-panel">
+          <div class="admin-panel-heading">
+            <div><p class="admin-eyebrow">Traçabilité</p><h3>Journal HMAC de la plateforme</h3><p class="admin-muted">Événements de la portée plateforme uniquement. Les journaux détaillés des entreprises restent isolés dans leurs espaces.</p></div>
+            <div class="admin-ops-integrity"><span id="ops-audit-integrity" class="admin-status-pill is-muted">Non vérifié</span><small id="ops-audit-checked">—</small></div>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table admin-ops-table">
+              <thead><tr><th>Séquence</th><th>Date</th><th>Événement</th><th>Acteur</th><th>Gravité</th><th>Résultat</th></tr></thead>
+              <tbody id="ops-audit-events"><tr><td colspan="6" class="admin-empty-cell">Chargement…</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+        <div class="admin-panel-grid">
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Communication</p><h3>Annonce de plateforme</h3><p class="admin-muted">Affichée dans les espaces utilisateurs pendant sa période de validité.</p></div></div>
+            <form id="management-platform-notice-form" class="admin-form-grid">
+              <label class="admin-form-span">Titre<input id="notice-title" name="title" maxlength="120" required></label>
+              <label class="admin-form-span">Message<textarea id="notice-message" name="message" rows="3" maxlength="600" required></textarea></label>
+              <label>Type<select id="notice-severity" name="severity"><option value="info">Information</option><option value="warning">Avertissement</option><option value="maintenance">Maintenance</option></select></label>
+              <label class="admin-checkbox-label"><input id="notice-enabled" name="enabled" type="checkbox"> Publier l’annonce</label>
+              <label>Début (facultatif)<input id="notice-starts" name="starts_at" type="datetime-local"></label>
+              <label>Fin (facultatif)<input id="notice-ends" name="ends_at" type="datetime-local"></label>
+              <div class="admin-form-actions"><button type="submit" class="admin-button">Enregistrer l’annonce</button></div>
+            </form>
+            <p id="notice-message-status" class="admin-footnote" role="status" aria-live="polite"></p>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Contrôle</p><h3>Diagnostics en lecture seule</h3><p class="admin-muted">Vérifie les réponses des services sans envoyer d’email ni exécuter une sauvegarde.</p></div></div>
+            <div id="ops-diagnostics" class="admin-management-list"><p class="admin-empty-cell">Chargement…</p></div>
+            <p class="admin-caution">Le diagnostic SMTP confirme uniquement la présence de paramètres ; il ne garantit pas la délivrabilité.</p>
+          </article>
+        </div>
+      </section>
       </section>
       <p class="admin-data-note">Montants séparés par devise, sans conversion ni addition entre devises différentes.</p>
     </div>

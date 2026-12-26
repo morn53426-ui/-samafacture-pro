@@ -179,6 +179,207 @@ async function loadManagementUsers() {
  const data=await Api.get('/admin/management/users?'+params.toString());
  renderManagementUsers(data.items);
 }
+
+// Supervision plateforme, phases 11–20. Les lectures sont indépendantes : une panne
+// isolée n'empêche pas l'affichage des autres contrôles.
+const opsText=(id,value)=>{const el=byId(id);if(el)el.textContent=String(value==null?'—':value);};
+const opsDate=value=>{
+ if(!value)return'—';
+ const d=new Date(String(value).replace(' ','T')+(String(value).includes('Z')||/[+-]\d\d:\d\d$/.test(String(value))?'':'Z'));
+ return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short'}).format(d);
+};
+const opsState=value=>{
+ const map={up:'Opérationnel',down:'Indisponible',not_configured:'Non configuré',configured:'Configuré',
+  unknown:'Non vérifié',stale_or_unreachable:'Absent ou ancien',operational:'Opérationnel',degraded:'Dégradé',
+  true:'Oui',false:'Non'};
+ return Object.prototype.hasOwnProperty.call(map,String(value))?map[String(value)]:String(value==null?'—':value);
+};
+async function opsRead(path){
+ try{return {data:await Api.get(path),error:null};}
+ catch(error){return {data:null,error:error.message||'Lecture impossible.'};}
+}
+function opsError(target,error){
+ opsText(target,error||'Non disponible');
+}
+function opsSum(rows,key='total'){
+ return (rows||[]).reduce((total,row)=>total+safe(row&&row[key]),0);
+}
+function renderOpsAudit(items){
+ const target=byId('ops-audit-events');
+ if(!target)return;
+ target.innerHTML=(items||[]).map(item=>
+  '<tr><td class="admin-numeric">'+esc(item.chain_sequence)+'</td><td>'+esc(opsDate(item.created_at))+'</td>'+
+  '<td><strong>'+esc(item.event_type)+'</strong></td><td>'+esc(item.actor_kind)+(item.actor_user_id?' · #'+esc(item.actor_user_id):'')+'</td>'+
+  '<td>'+esc(item.severity)+'</td><td>'+esc(item.outcome)+'</td></tr>'
+ ).join('')||'<tr><td colspan="6" class="admin-empty-cell">Aucun événement de portée plateforme.</td></tr>';
+}
+function renderOpsSubscriptions(items){
+ const target=byId('ops-subscriptions-table');
+ if(!target)return;
+ target.innerHTML=(items||[]).map(item=>
+  '<tr><td>'+esc(item.plan)+'</td><td>'+esc(item.status)+'</td><td class="admin-numeric">'+fmtCount(item.total)+'</td>'+
+  '<td class="admin-numeric">'+fmtCount(item.renewals_next_7_days)+'</td></tr>'
+ ).join('')||'<tr><td colspan="4" class="admin-empty-cell">Aucun abonnement enregistré.</td></tr>';
+}
+function renderOpsAnalytics(registrations,trials){
+ const allDays=new Set([...(registrations||[]).map(row=>row.day),...(trials||[]).map(row=>row.day)]);
+ const target=byId('ops-analytics-table');
+ if(!target)return;
+ target.innerHTML=Array.from(allDays).sort().reverse().slice(0,14).map(day=>{
+  const a=(registrations||[]).find(row=>row.day===day);
+  const t=(trials||[]).find(row=>row.day===day);
+  return '<tr><td>'+esc(day)+'</td><td class="admin-numeric">'+fmtCount(a&&a.total)+'</td><td class="admin-numeric">'+fmtCount(t&&t.total)+'</td></tr>';
+ }).join('')||'<tr><td colspan="3" class="admin-empty-cell">Aucune activité sur les 30 derniers jours.</td></tr>';
+}
+function renderOpsDiagnostics(checks){
+ const target=byId('ops-diagnostics');
+ if(!target)return;
+ const labels={database:'Base de données',redis:'Redis',smtp:'SMTP',offsite_backup:'Sauvegarde hors site'};
+ target.innerHTML=(checks||[]).map(item=>
+  '<div class="admin-management-row"><strong>'+esc(labels[item.name]||item.name)+'</strong><span class="admin-status-pill '+(item.status==='up'||item.status==='configured'?'is-active':item.status==='down'||item.status==='configuration_error'?'is-blocked':'is-muted')+'">'+esc(opsState(item.status))+'</span></div>'
+ ).join('')||'<p class="admin-empty-cell">Aucun diagnostic disponible.</p>';
+}
+function fillPlatformNotice(notice){
+ const n=notice||{};
+ byId('notice-title').value=n.title||'';
+ byId('notice-message').value=n.message||'';
+ byId('notice-severity').value=['info','warning','maintenance'].includes(n.severity)?n.severity:'info';
+ byId('notice-enabled').checked=n.enabled===true;
+ const toLocal=value=>{
+  if(!value)return'';
+  const d=new Date(String(value).replace(' ','T')+(String(value).includes('Z')||/[+-]\d\d:\d\d$/.test(String(value))?'':'Z'));
+  if(Number.isNaN(d.getTime()))return'';
+  return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+ };
+ byId('notice-starts').value=toLocal(n.starts_at);
+ byId('notice-ends').value=toLocal(n.ends_at);
+}
+async function loadManagementOperations(){
+ opsText('ops-status','Actualisation de la supervision…');
+ const endpoints=[
+  ['security', '/admin/management/security-summary'],
+  ['health', '/admin/management/system-health'],
+  ['backup', '/admin/management/backup-status'],
+  ['email', '/admin/management/email-status'],
+  ['subscriptions', '/admin/management/subscription-overview'],
+  ['analytics', '/admin/management/analytics'],
+  ['audit', '/admin/management/audit-events?limit=10'],
+  ['notice', '/admin/management/platform-notice'],
+  ['diagnostics', '/admin/management/diagnostics']
+ ];
+ const values=await Promise.all(endpoints.map(async([key,path])=>[key,await opsRead(path)]));
+ const result=Object.fromEntries(values);
+ const security=result.security.data;
+ if(security){
+  opsText('ops-security-active',fmtCount(security.active));
+  opsText('ops-security-critical',fmtCount(security.critical)+' critiques · '+fmtCount(security.high)+' élevées');
+  opsText('ops-security-tenants',fmtCount(security.affected_tenants));
+ }else{
+  ['ops-security-active','ops-security-critical','ops-security-tenants'].forEach(id=>opsError(id,result.security.error));
+ }
+ const health=result.health.data;
+ if(health){
+  opsText('ops-system-status',opsState(health.status));
+  opsText('ops-system-checked','Contrôlé le '+opsDate(health.checked_at));
+  opsText('ops-db-status',opsState(health.database));
+  opsText('ops-redis-status',opsState(health.redis));
+  opsText('ops-pdf-status',opsState(health.pdf_worker));
+  opsText('ops-uptime',fmtCount(Math.floor(safe(health.uptime_seconds)/3600))+' h');
+  opsText('ops-memory',fmtCount(Math.round(safe(health.memory&&health.memory.rss_bytes)/1048576))+' Mio (RSS)');
+ }else{
+  ['ops-system-status','ops-system-checked','ops-db-status','ops-redis-status','ops-pdf-status','ops-uptime','ops-memory'].forEach(id=>opsError(id,result.health.error));
+ }
+ const backup=result.backup.data;
+ if(backup){
+  const local=backup.local||{},latest=local.latest||null,offsite=backup.offsite||{};
+  opsText('ops-backup-count',fmtCount(local.archive_count)+' archive(s)');
+  opsText('ops-backup-latest',latest?fmtCount(Math.round(safe(latest.age_hours)*10)/10)+' h':'Aucune archive locale détectée');
+  opsText('ops-backup-local',local.enabled?'Activées':'Désactivées');
+  opsText('ops-backup-time',latest?opsDate(latest.modified_at):'—');
+  opsText('ops-backup-encrypted',latest?(latest.encrypted?'Oui':'Non'):'—');
+  opsText('ops-backup-offsite',offsite.enabled?(offsite.configuration_valid?'Configuration présente':'Configuration invalide'):'Non configuré');
+  opsText('ops-backup-remote-check',offsite.verification==='not_checked'?'Non vérifiée':'Vérifiée');
+ }else{
+  ['ops-backup-count','ops-backup-latest','ops-backup-local','ops-backup-time','ops-backup-encrypted','ops-backup-offsite','ops-backup-remote-check'].forEach(id=>opsError(id,result.backup.error));
+ }
+ const email=result.email.data;
+ if(email)opsText('ops-email-status',email.configured?'SMTP configuré':'SMTP non configuré');
+ else opsError('ops-email-status',result.email.error);
+ const subscriptions=result.subscriptions.data;
+ if(subscriptions){
+  opsText('ops-active-prices',fmtCount(subscriptions.active_public_prices));
+  opsText('ops-subscription-total',fmtCount(opsSum(subscriptions.subscriptions)));
+  opsText('ops-mandate-total',fmtCount(opsSum(subscriptions.mandates)));
+  opsText('ops-attempt-total',fmtCount(opsSum(subscriptions.payment_attempts)));
+  renderOpsSubscriptions(subscriptions.subscriptions);
+ }else{
+  ['ops-active-prices','ops-subscription-total','ops-mandate-total','ops-attempt-total'].forEach(id=>opsError(id,result.subscriptions.error));
+  renderOpsSubscriptions([]);
+ }
+ const analytics=result.analytics.data;
+ if(analytics){
+  opsText('ops-registration-total',fmtCount(opsSum(analytics.registrations)));
+  opsText('ops-trial-start-total',fmtCount(opsSum(analytics.trial_starts)));
+  opsText('ops-trials-active',fmtCount(analytics.summary&&analytics.summary.active_trials));
+  opsText('ops-trials-expired',fmtCount(analytics.summary&&analytics.summary.expired_trials));
+  renderOpsAnalytics(analytics.registrations,analytics.trial_starts);
+ }else{
+  ['ops-registration-total','ops-trial-start-total','ops-trials-active','ops-trials-expired'].forEach(id=>opsError(id,result.analytics.error));
+  renderOpsAnalytics([],[]);
+ }
+ if(result.audit.data)renderOpsAudit(result.audit.data.items);
+ else renderOpsAudit([]);
+ if(result.notice.data)fillPlatformNotice(result.notice.data.notice);
+ else opsError('notice-message-status',result.notice.error);
+ if(result.diagnostics.data)renderOpsDiagnostics(result.diagnostics.data.checks);
+ else opsError('ops-diagnostics',result.diagnostics.error);
+ opsText('ops-status','Supervision actualisée. Les vérifications distantes de sauvegarde et les tests de livraison email restent non exécutés.');
+}
+async function verifyPlatformAudit(){
+ opsText('ops-audit-integrity','Vérification…');
+ try{
+  const result=await Api.get('/admin/management/audit-events/integrity');
+  const badge=byId('ops-audit-integrity');
+  badge.textContent=result.valid?'Intégrité valide':'Écart détecté';
+  badge.classList.toggle('is-active',result.valid===true);
+  badge.classList.toggle('is-blocked',result.valid!==true);
+  badge.classList.toggle('is-muted',false);
+  opsText('ops-audit-checked',fmtCount(result.checked)+' événement(s) vérifié(s) · '+(result.reason||'aucune anomalie'));
+ }catch(error){
+  const badge=byId('ops-audit-integrity');
+  badge.textContent='Non vérifiable';badge.classList.remove('is-active');badge.classList.add('is-blocked');
+  opsText('ops-audit-checked',error.message||'Vérification impossible');
+ }
+}
+byId('ops-refresh').addEventListener('click',()=>loadManagementOperations());
+byId('ops-audit-verify').addEventListener('click',()=>verifyPlatformAudit());
+byId('ops-audit-export').addEventListener('click',async()=>{
+ try{await Api.download('/admin/management/audit-events/export.csv',{filename:'sunupilot-audit-plateforme.csv',cache:'no-store'});opsText('ops-status','Export du journal plateforme généré.');}
+ catch(error){opsText('ops-status',error.message||'Export du journal impossible.');}
+});
+byId('ops-promotions-export').addEventListener('click',async()=>{
+ try{await Api.download('/admin/management/promotions/export.csv',{filename:'sunupilot-promotions.csv',cache:'no-store'});opsText('ops-status','Export des campagnes généré.');}
+ catch(error){opsText('ops-status',error.message||'Export des campagnes impossible.');}
+});
+byId('management-platform-notice-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const title=byId('notice-title').value.trim(),message=byId('notice-message').value.trim();
+ const dateToIso=value=>value?new Date(value).toISOString():null;
+ const status=byId('notice-message-status');
+ status.textContent='Enregistrement…';
+ try{
+  const result=await Api.put('/admin/management/platform-notice',{
+   title,message,severity:byId('notice-severity').value,
+   enabled:byId('notice-enabled').checked,
+   starts_at:dateToIso(byId('notice-starts').value),
+   ends_at:dateToIso(byId('notice-ends').value)
+  });
+  status.textContent=result.notice&&result.notice.enabled?'Annonce publiée ou programmée.':'Annonce enregistrée et désactivée.';
+  await loadManagementOperations();
+ }catch(error){status.textContent=error.message||'Enregistrement de l’annonce impossible.';}
+});
+
+
 async function loadManagement() {
  try {
   const [overview,payments,pages,promotions]=await Promise.all([
@@ -199,6 +400,7 @@ async function loadManagement() {
   renderManagementPages(pages.items);
   renderManagementPromotions(promotions.items);
   await loadManagementUsers();
+  await loadManagementOperations();
   setManagementStatus('Paramètres et campagnes chargés. Les opérations financières restent soumises aux contrôles de disponibilité.');
  } catch(error) { setManagementStatus(error.message||'Chargement de la gestion impossible.',true); }
 }

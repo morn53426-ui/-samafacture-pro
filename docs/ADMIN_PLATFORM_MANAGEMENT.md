@@ -25,3 +25,41 @@ Cette évolution ajoute un centre de gestion sous /api/admin/management. Toutes 
 
 ## Limites opérationnelles conservées
 La souscription SaaS récurrente demeure désactivée : aucun moyen de paiement réel n'est activé par ce module, aucun prélèvement n'est initié, et l'aperçu promo ne réserve ni ne consomme un code. La consommation atomique d'un code devra être intégrée au checkout après validation des mandats, des webhooks et des tarifs définitifs. Les paiements professionnels et la comptabilité existants ne sont pas modifiés.
+
+
+## Phases 11 à 20 — supervision et gouvernance de plateforme
+
+| Phase | Livrable |
+| --- | --- |
+| 11 | Liste paginée des événements d’audit de portée plateforme, vérification de chaîne HMAC et export CSV borné. |
+| 12 | Synthèse agrégée des alertes de sécurité : volumes, gravités et organisations concernées, sans lecture des dossiers d’autres entreprises. |
+| 13 | Santé DB/Redis, heartbeat du worker PDF quand le fichier partagé est explicitement configuré, durée du processus et mémoire. |
+| 14 | Inventaire des archives locales et état de configuration du stockage hors site ; la vérification distante reste marquée « non vérifiée ». |
+| 15 | Présence des paramètres SMTP et transport déclaré ; aucun email de test ou envoi forcé. |
+| 16 | Vue agrégée des abonnements, mandats, tentatives simulées et tarifs publiés ; aucun prélèvement ou changement d’abonnement. |
+| 17 | Export CSV borné des campagnes, volumes de codes, redemptions et remises ; les codes personnels ne sont pas exportés dans ce rapport. |
+| 18 | Inscriptions et débuts d’essai agrégés sur 30 jours UTC, sans affichage des emails ou identités des clients. |
+| 19 | Annonce plateforme avec titre, texte, gravité et fenêtre de publication ; rendu DOM par textContent, masquage par session. |
+| 20 | Diagnostics consolidés en lecture seule, tests de non-régression et documentation des limites opérationnelles. |
+
+### Routes ajoutées
+- GET /api/admin/management/audit-events
+- GET /api/admin/management/audit-events/integrity
+- GET /api/admin/management/audit-events/export.csv
+- GET /api/admin/management/security-summary
+- GET /api/admin/management/system-health
+- GET /api/admin/management/backup-status
+- GET /api/admin/management/email-status
+- GET /api/admin/management/subscription-overview
+- GET /api/admin/management/analytics
+- GET /api/admin/management/promotions/export.csv
+- GET/PUT /api/admin/management/platform-notice
+- GET /api/admin/management/diagnostics
+- GET /api/public/platform-notice
+
+### Limites de preuve et sécurité
+Le rapport de sauvegarde vérifie uniquement la présence locale d’archives et la configuration de stockage distant ; il ne télécharge pas de bucket S3, ne valide pas le dernier objet distant et ne démontre pas une restauration. La supervision SMTP ne fait qu’observer la configuration, sans envoi réel. L’état du worker PDF n’est considéré comme vérifié que si PDF_WORKER_HEARTBEAT_FILE pointe explicitement vers un fichier partagé entre conteneurs. Les alertes de sécurité sont agrégées à l’échelle plateforme ; aucun détail de tenant n’est rendu disponible aux administrateurs globaux par ce tableau.
+
+Les fichiers de journal exportés sont limités à 5 000 lignes ; les promotions à 1 000 lignes. Les exports CSV préfixent les cellules susceptibles d’être interprétées comme des formules. Les lectures privées d’administration ne sont ni persistées dans IndexedDB ni servies depuis un cache hors ligne.
+
+La prévisualisation d’un code promo et le tableau de supervision ne rendent pas les paiements récurrents opérationnels : aucun prélèvement, mandat ou email n’est lancé. La consommation atomique d’un code au checkout reste à terminer après validation fournisseur, consentements et webhooks.

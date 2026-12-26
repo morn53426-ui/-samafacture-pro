@@ -1,11 +1,17 @@
 const express = require('express');
+const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const { requireAuth } = require('../middleware/auth');
 const { pool } = require('../config/db');
+const { isSmtpConfigured } = require('../config/mailer');
+const { getOffsiteConfig } = require('../services/backup-offsite');
+const { BACKUP_DIR } = require('../config/backup');
+const { isHeartbeatFresh, resolveHeartbeatFile, resolveMaxAgeMs } = require('../pdf-worker-health');
+const { isRedisConfigured, isRedisReady } = require('../config/redis');
 const { readSessionToken } = require('../utils/session-cookie');
 const mfa = require('../utils/admin-mfa');
-const { appendAuditEvent } = require('../utils/audit-ledger');
+const { appendAuditEvent, verifyAuditChain } = require('../utils/audit-ledger');
 
 const router = express.Router();
 
@@ -663,6 +669,338 @@ router.patch('/management/codes/:id',async(req,res,next)=>{
       res.json({id,enabled:req.body.enabled});
     }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
   }catch(err){next(err);}
+});
+
+
+// Phases 11–20 : supervision, preuves, communication et rapports de plateforme.
+// Ces routes sont réservées à l'administrateur plateforme après MFA.
+
+function adminCsvCell(value) {
+  let text = String(value == null ? '' : value);
+  if (/^[\s]*[=+\-@]/.test(text)) text = "'" + text;
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+
+router.get('/management/audit-events', async (req, res, next) => {
+  const page = Number(req.query.page === undefined ? 1 : req.query.page);
+  const limit = Number(req.query.limit === undefined ? 25 : req.query.limit);
+  if (!Number.isSafeInteger(page) || page < 1 || page > 100000 ||
+      !Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    return res.status(400).json({ error: 'Pagination invalide.', code: 'INVALID_AUDIT_PAGINATION' });
+  }
+  const offset = (page - 1) * limit;
+  try {
+    const [[count]] = await pool.query('SELECT COUNT(*) AS total FROM pro_audit_events WHERE tenant_scope_id = 0');
+    const [rows] = await pool.query(
+      'SELECT id, actor_user_id, actor_kind, event_type, category, severity, entity_type, entity_id, outcome, chain_sequence, created_at ' +
+      'FROM pro_audit_events WHERE tenant_scope_id = 0 ORDER BY chain_sequence DESC LIMIT ? OFFSET ?',
+      [limit, offset]
+    );
+    res.json({
+      items: rows,
+      pagination: { page, limit, total: Number(count.total), total_pages: Math.ceil(Number(count.total) / limit) },
+      scope: 'platform_admin_only'
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/management/audit-events/integrity', async (req, res, next) => {
+  try {
+    const result = await verifyAuditChain(null);
+    auditAdmin('platform_audit_integrity_checked', req, {
+      valid: result.valid, checked: Number(result.checked || 0), reason: result.valid ? null : result.reason
+    });
+    res.json({
+      valid: result.valid,
+      checked: Number(result.checked || 0),
+      reason: result.valid ? null : result.reason,
+      failed_sequence: result.failedSequence || null
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/management/audit-events/export.csv', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, created_at, actor_user_id, actor_kind, event_type, category, severity, entity_type, entity_id, outcome, chain_sequence ' +
+      'FROM pro_audit_events WHERE tenant_scope_id = 0 ORDER BY chain_sequence DESC LIMIT 5000'
+    );
+    const headers = ['id','created_at_utc','actor_user_id','actor_kind','event_type','category','severity','entity_type','entity_id','outcome','chain_sequence'];
+    const csv = '\uFEFF' + [
+      headers.map(adminCsvCell).join(';'),
+      ...rows.map(row => headers.map(key => adminCsvCell(key === 'created_at_utc' ? row.created_at : row[key])).join(';'))
+    ].join('\r\n');
+    await appendAuditEvent({
+      tenantId: null, actorUserId: Number(req.user.id), actorKind: 'platform_admin',
+      eventType: 'admin.platform_audit.exported', category: 'administration', severity: 'medium',
+      entityType: 'audit_registry', entityId: 'platform', outcome: 'success',
+      ipAddress: req.ip || null, userAgent: req.get('user-agent') || null, requestId: req.requestId || null,
+      metadata: { format: 'csv', row_count: rows.length, truncated: rows.length === 5000 }
+    });
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="sunupilot-audit-plateforme.csv"');
+    res.set('X-Export-Row-Count', String(rows.length));
+    res.set('X-Export-Truncated', rows.length === 5000 ? 'true' : 'false');
+    res.send(csv);
+  } catch (err) { next(err); }
+});
+
+router.get('/management/security-summary', async (req, res, next) => {
+  try {
+    const [[summary]] = await pool.query(
+      'SELECT COUNT(*) AS total, ' +
+      "SUM(status IN ('open','acknowledged','investigating')) AS active, " +
+      "SUM(status IN ('open','acknowledged','investigating') AND severity = 'critical') AS critical, " +
+      "SUM(status IN ('open','acknowledged','investigating') AND severity = 'high') AS high, " +
+      "COUNT(DISTINCT CASE WHEN status IN ('open','acknowledged','investigating') THEN tenant_scope_id END) AS affected_tenants, " +
+      'SUM(last_seen_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 24 HOUR)) AS seen_last_24h ' +
+      'FROM pro_security_alerts'
+    );
+    const [byStatus] = await pool.query('SELECT status, COUNT(*) AS total FROM pro_security_alerts GROUP BY status');
+    const [bySeverity] = await pool.query(
+      "SELECT severity, COUNT(*) AS total FROM pro_security_alerts WHERE status IN ('open','acknowledged','investigating') GROUP BY severity"
+    );
+    res.json({
+      total: Number(summary.total || 0), active: Number(summary.active || 0),
+      critical: Number(summary.critical || 0), high: Number(summary.high || 0),
+      affected_tenants: Number(summary.affected_tenants || 0),
+      seen_last_24h: Number(summary.seen_last_24h || 0),
+      by_status: Object.fromEntries(byStatus.map(row => [row.status, Number(row.total)])),
+      active_by_severity: Object.fromEntries(bySeverity.map(row => [row.severity, Number(row.total)])),
+      detail_access: 'tenant_scoped_only'
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/management/system-health', async (req, res, next) => {
+  let timeoutHandle;
+  try {
+    let database = 'up';
+    try {
+      await Promise.race([
+        pool.query('SELECT 1'),
+        new Promise((_, reject) => { timeoutHandle = setTimeout(() => reject(new Error('health_timeout')), 2500); })
+      ]);
+    } catch (_) { database = 'down'; }
+    finally { if (timeoutHandle) clearTimeout(timeoutHandle); }
+    const redisConfigured = isRedisConfigured();
+    const redis = !redisConfigured ? 'not_configured' : (isRedisReady() ? 'up' : 'down');
+    let pdfWorker = 'unknown';
+    const pdfWorkerMaxAgeMs = resolveMaxAgeMs();
+    if (String(process.env.PDF_WORKER_HEARTBEAT_FILE || '').trim()) {
+      pdfWorker = await isHeartbeatFresh({ file: resolveHeartbeatFile(), maxAgeMs: pdfWorkerMaxAgeMs })
+        ? 'up' : 'stale_or_unreachable';
+    }
+    const memory = process.memoryUsage();
+    res.json({
+      status: database === 'up' && (redis === 'up' || redis === 'not_configured') ? 'operational' : 'degraded',
+      database, redis, pdf_worker: pdfWorker,
+      pdf_worker_heartbeat_max_age_ms: pdfWorkerMaxAgeMs,
+      uptime_seconds: Math.floor(process.uptime()),
+      memory: { rss_bytes: memory.rss, heap_used_bytes: memory.heapUsed, heap_total_bytes: memory.heapTotal },
+      checked_at: new Date().toISOString()
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/management/backup-status', async (req, res, next) => {
+  try {
+    const names = await fs.readdir(BACKUP_DIR).catch(() => []);
+    const archives = names.filter(name => /^samafacture-[A-Za-z0-9._-]+\.sql\.gz(?:\.enc)?$/.test(name));
+    const files = await Promise.all(archives.map(async name => {
+      const stat = await fs.stat(require('node:path').join(BACKUP_DIR, name)).catch(() => null);
+      return stat && stat.isFile() ? {
+        name, size_bytes: stat.size, modified_at: stat.mtime.toISOString(),
+        encrypted: name.endsWith('.sql.gz.enc'), modified_ms: stat.mtimeMs
+      } : null;
+    }));
+    const validFiles = files.filter(Boolean).sort((a, b) => b.modified_ms - a.modified_ms);
+    let offsite = { enabled: false, configuration_valid: true, verification: 'not_checked' };
+    try {
+      const config = getOffsiteConfig();
+      offsite = { enabled: config.enabled === true, configuration_valid: true, verification: 'not_checked' };
+    } catch (_) {
+      offsite = {
+        enabled: String(process.env.BACKUP_OFFSITE_ENABLED || '').toLowerCase() === 'true',
+        configuration_valid: false, verification: 'not_checked'
+      };
+    }
+    const latest = validFiles[0] || null;
+    res.json({
+      local: {
+        enabled: String(process.env.BACKUP_ENABLED || 'true').toLowerCase() !== 'false',
+        archive_count: validFiles.length,
+        total_size_bytes: validFiles.reduce((total, file) => total + file.size_bytes, 0),
+        latest: latest ? {
+          name: latest.name, size_bytes: latest.size_bytes, modified_at: latest.modified_at,
+          encrypted: latest.encrypted, age_hours: Math.max(0, (Date.now() - latest.modified_ms) / 3600000)
+        } : null
+      },
+      offsite,
+      note: offsite.enabled
+        ? 'Configuration détectée ; la fraîcheur et l’intégrité distantes ne sont pas vérifiées par cette vue.'
+        : 'Aucune preuve de réplication distante n’est disponible dans cette vue.'
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/management/email-status', (req, res) => {
+  const port = Number(process.env.SMTP_PORT) || 587;
+  res.json({
+    configured: isSmtpConfigured(), port, secure_transport: port === 465,
+    sender_configured: Boolean(String(process.env.SMTP_FROM || '').trim() || String(process.env.SMTP_USER || '').trim()),
+    delivery_test: 'not_run',
+    note: 'Aucun email de test n’est envoyé depuis le centre administrateur.'
+  });
+});
+
+router.get('/management/subscription-overview', async (req, res, next) => {
+  try {
+    const [subscriptions] = await pool.query(
+      'SELECT plan, statut, COUNT(*) AS total, SUM(auto_renew_enabled = 1) AS auto_renew_enabled, ' +
+      'SUM(next_renewal_at >= UTC_TIMESTAMP() AND next_renewal_at < DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY)) AS renewals_next_7_days ' +
+      'FROM saas_subscriptions GROUP BY plan, statut ORDER BY plan, statut'
+    );
+    const [mandates] = await pool.query(
+      'SELECT fournisseur, statut, COUNT(*) AS total FROM saas_subscription_mandates GROUP BY fournisseur, statut ORDER BY fournisseur, statut'
+    );
+    const [attempts] = await pool.query(
+      'SELECT fournisseur, statut, simulated, COUNT(*) AS total FROM saas_subscription_payment_attempts GROUP BY fournisseur, statut, simulated ORDER BY fournisseur, statut, simulated'
+    );
+    const [[prices]] = await pool.query(
+      "SELECT COUNT(*) AS total FROM saas_subscription_price_versions WHERE statut = 'active' " +
+      'AND (valid_from IS NULL OR valid_from <= UTC_TIMESTAMP()) AND (valid_until IS NULL OR valid_until > UTC_TIMESTAMP())'
+    );
+    res.json({
+      subscriptions: subscriptions.map(row => ({
+        plan: row.plan, status: row.statut, total: Number(row.total),
+        auto_renew_enabled: Number(row.auto_renew_enabled || 0),
+        renewals_next_7_days: Number(row.renewals_next_7_days || 0)
+      })),
+      mandates: mandates.map(row => ({ provider: row.fournisseur, status: row.statut, total: Number(row.total) })),
+      payment_attempts: attempts.map(row => ({
+        provider: row.fournisseur, status: row.statut, simulated: Number(row.simulated) === 1, total: Number(row.total)
+      })),
+      active_public_prices: Number(prices.total || 0), live_payment_action: 'disabled'
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/management/analytics', async (req, res, next) => {
+  try {
+    const [registrations] = await pool.query(
+      "SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day, COUNT(*) AS registrations " +
+      'FROM users WHERE created_at >= DATE_SUB(UTC_DATE(), INTERVAL 29 DAY) GROUP BY DATE(created_at) ORDER BY day'
+    );
+    const [trials] = await pool.query(
+      "SELECT DATE_FORMAT(trial_started_at, '%Y-%m-%d') AS day, COUNT(*) AS trial_starts " +
+      'FROM users WHERE trial_started_at IS NOT NULL AND trial_started_at >= DATE_SUB(UTC_DATE(), INTERVAL 29 DAY) ' +
+      'GROUP BY DATE(trial_started_at) ORDER BY day'
+    );
+    const [[summary]] = await pool.query(
+      "SELECT COUNT(*) AS total_users, SUM(trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()) AS active_trials, " +
+      "SUM(trial_status = 'expired') AS expired_trials FROM users"
+    );
+    res.json({
+      registrations: registrations.map(row => ({ day: row.day, total: Number(row.registrations) })),
+      trial_starts: trials.map(row => ({ day: row.day, total: Number(row.trial_starts) })),
+      summary: {
+        total_users: Number(summary.total_users || 0), active_trials: Number(summary.active_trials || 0),
+        expired_trials: Number(summary.expired_trials || 0)
+      },
+      period_days: 30, timezone: 'UTC'
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/management/promotions/export.csv', async (req, res, next) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT p.id, p.name, p.discount_type, p.discount_value, p.currency, p.status, p.starts_at, p.ends_at, p.created_at, ' +
+      '(SELECT COUNT(*) FROM sunupilot_promo_codes c WHERE c.promotion_id = p.id) AS codes, ' +
+      '(SELECT COUNT(*) FROM sunupilot_promo_redemptions r WHERE r.promotion_id = p.id) AS redemptions, ' +
+      "(SELECT COALESCE(SUM(r.discount_amount),0) FROM sunupilot_promo_redemptions r WHERE r.promotion_id = p.id AND r.status IN ('reserved','applied','refunded')) AS discount_total " +
+      'FROM sunupilot_promotions p ORDER BY p.created_at DESC LIMIT 1000'
+    );
+    const headers = ['id','name','discount_type','discount_value','currency','status','starts_at','ends_at','created_at_utc','codes','redemptions','discount_total'];
+    const csv = '\uFEFF' + [
+      headers.map(adminCsvCell).join(';'),
+      ...rows.map(row => headers.map(key => adminCsvCell(key === 'created_at_utc' ? row.created_at : row[key])).join(';'))
+    ].join('\r\n');
+    auditAdmin('promotion_report_exported', req, { rows: rows.length, format: 'csv' });
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="sunupilot-promotions.csv"');
+    res.set('X-Export-Row-Count', String(rows.length));
+    res.send(csv);
+  } catch (err) { next(err); }
+});
+
+function validatePlatformNotice(input) {
+  const title = String(input?.title || '').trim();
+  const message = String(input?.message || '').trim();
+  const severity = String(input?.severity || 'info');
+  if (!title || title.length > 120 || !message || message.length > 600) {
+    return { error: 'Le titre (120 caractères) et le message (600 caractères) sont obligatoires.' };
+  }
+  if (!['info','warning','maintenance'].includes(severity)) return { error: 'Le type d’annonce est invalide.' };
+  const startsAt = adminDate(input?.starts_at);
+  const endsAt = adminDate(input?.ends_at);
+  if (startsAt === undefined || endsAt === undefined ||
+      (startsAt && endsAt && startsAt >= endsAt) ||
+      (input?.enabled !== undefined && typeof input.enabled !== 'boolean')) {
+    return { error: 'La période ou l’état de l’annonce est invalide.' };
+  }
+  return {
+    value: {
+      id: crypto.randomUUID(), title, message, severity, enabled: input.enabled === true,
+      starts_at: startsAt || null, ends_at: endsAt || null, updated_at: new Date().toISOString()
+    }
+  };
+}
+
+router.get('/management/platform-notice', async (req, res, next) => {
+  try {
+    const setting = await readAdminSetting('platform:notice');
+    res.json({ notice: setting?.value || null });
+  } catch (err) { next(err); }
+});
+
+router.put('/management/platform-notice', async (req, res, next) => {
+  const checked = validatePlatformNotice(req.body || {});
+  if (checked.error) return res.status(400).json({ error: checked.error });
+  try {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await saveAdminSetting(conn, 'platform:notice', checked.value, req.user.id);
+      await auditAdminMutation(req, conn, 'admin.platform_notice.updated', 'platform_notice', checked.value.id, {
+        enabled: checked.value.enabled, severity: checked.value.severity
+      });
+      await conn.commit();
+      auditAdmin('platform_notice_updated', req, { enabled: checked.value.enabled, severity: checked.value.severity });
+      res.json({ notice: checked.value });
+    } catch (err) { await conn.rollback().catch(() => {}); throw err; }
+    finally { conn.release(); }
+  } catch (err) { next(err); }
+});
+
+router.get('/management/diagnostics', async (req, res, next) => {
+  try {
+    const checks = await Promise.all([
+      pool.query('SELECT 1').then(() => ({ name: 'database', status: 'up' })).catch(() => ({ name: 'database', status: 'down' })),
+      Promise.resolve().then(() => ({
+        name: 'redis',
+        status: !isRedisConfigured() ? 'not_configured' : (isRedisReady() ? 'up' : 'down')
+      })),
+      Promise.resolve().then(() => ({ name: 'smtp', status: isSmtpConfigured() ? 'configured' : 'not_configured' })),
+      Promise.resolve().then(() => ({ name: 'offsite_backup', status: getOffsiteConfig().enabled ? 'configured' : 'not_configured' }))
+        .catch(() => ({ name: 'offsite_backup', status: 'configuration_error' }))
+    ]);
+    res.json({
+      read_only: true, checks, checked_at: new Date().toISOString(),
+      note: 'Aucun email, paiement, dump ou appel de modification n’est lancé par ce diagnostic.'
+    });
+  } catch (err) { next(err); }
 });
 
 module.exports = router;
