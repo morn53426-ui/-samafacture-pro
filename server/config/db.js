@@ -236,7 +236,7 @@ async function runMigrations(conn) {
   `);
 
   // v38 : nouvelles tables commerciales et de configuration, sans toucher aux paiements historiques.
-  await conn.query(\`
+  await conn.query(`
     CREATE TABLE IF NOT EXISTS sunupilot_admin_settings (
       setting_key VARCHAR(120) NOT NULL PRIMARY KEY,
       setting_value JSON NOT NULL,
@@ -244,8 +244,8 @@ async function runMigrations(conn) {
       updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       CONSTRAINT fk_sunupilot_admin_settings_actor FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  \`);
-  await conn.query(\`
+  `);
+  await conn.query(`
     CREATE TABLE IF NOT EXISTS sunupilot_promotions (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
       name VARCHAR(120) NOT NULL,
@@ -271,8 +271,8 @@ async function runMigrations(conn) {
       CONSTRAINT fk_sunupilot_promotions_target_user FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE SET NULL,
       CONSTRAINT fk_sunupilot_promotions_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  \`);
-  await conn.query(\`
+  `);
+  await conn.query(`
     CREATE TABLE IF NOT EXISTS sunupilot_promo_codes (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
       promotion_id BIGINT UNSIGNED NOT NULL,
@@ -290,8 +290,8 @@ async function runMigrations(conn) {
       CONSTRAINT fk_sunupilot_promo_codes_reserved_user FOREIGN KEY (reserved_user_id) REFERENCES users(id) ON DELETE SET NULL,
       CONSTRAINT fk_sunupilot_promo_codes_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  \`);
-  await conn.query(\`
+  `);
+  await conn.query(`
     CREATE TABLE IF NOT EXISTS sunupilot_promo_redemptions (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
       promotion_id BIGINT UNSIGNED NOT NULL,
@@ -313,7 +313,7 @@ async function runMigrations(conn) {
       CONSTRAINT fk_sunupilot_promo_redemptions_code FOREIGN KEY (promo_code_id) REFERENCES sunupilot_promo_codes(id) ON DELETE RESTRICT,
       CONSTRAINT fk_sunupilot_promo_redemptions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-  \`);
+  `);
 
   const columnsToEnsure = [
     { table: 'users', column: 'photo', definition: 'MEDIUMTEXT' },
