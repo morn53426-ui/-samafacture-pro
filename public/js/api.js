@@ -2154,6 +2154,7 @@ const Api = {
     // Les réponses d'administration contiennent des informations privées : elles ne doivent
     // jamais être conservées dans le cache hors ligne partagé ni relues depuis une copie périmée.
     const adminPrivateRead = String(method).toUpperCase() === 'GET' && (path === '/admin' || String(path).startsWith('/admin/'));
+    const bypassReadCache = adminPrivateRead || path === '/public/platform-notice';
     const headers = Object.assign({ 'Content-Type': 'application/json' }, this.authHeaders());
     // Contrat de réponse d'authentification : le web ne reçoit jamais le JWT dans le corps
     // JSON (il reste dans le cookie HttpOnly) ; les clients natifs gardent le champ token.
@@ -2174,7 +2175,7 @@ const Api = {
 
     // Lecture : si le serveur ne répond pas, la dernière copie connue est servie.
     const serveFromCache = async () => {
-      if (adminPrivateRead) return null;
+      if (bypassReadCache) return null;
       const cached = await Offline.cacheRead(path);
       if (!cached) return null;
       Offline.noteStale(cached.savedAt);
@@ -2183,13 +2184,18 @@ const Api = {
 
     let res;
     try {
-      res = await Offline.fetchWithTimeout(API_BASE + path, {
+      const fetchOptions = {
         method,
         headers,
         credentials: bearer ? 'omit' : 'same-origin',
-        cache: adminPrivateRead ? 'no-store' : 'default',
         body: body ? JSON.stringify(body) : undefined
-      }, (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0);
+      };
+      if (bypassReadCache) fetchOptions.cache = 'no-store';
+      res = await Offline.fetchWithTimeout(
+        API_BASE + path,
+        fetchOptions,
+        (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0
+      );
     } catch (networkErr) {
       Offline.markReachable(false);
       if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey);
@@ -2259,7 +2265,7 @@ const Api = {
     if (!res.ok) {
       throw new Error(data.error || `Erreur ${res.status} : une erreur est survenue.`);
     }
-    if (method === 'GET' && !adminPrivateRead && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
+    if (method === 'GET' && !bypassReadCache && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
     return data;
   },
   get(path) { return this.request(path); },
