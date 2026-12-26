@@ -8133,11 +8133,11 @@ a.btn .icon {
     margin-top: 8px !important;
     gap: 8px !important;
   }
-  .invoice-doc .sf-platine-verification img[alt="QR code de vérification"] {
+  .invoice-doc.tpl-platine .sf-platine-verification img[alt="QR code de vérification"] {
     width: 52px !important;
     height: 52px !important;
   }
-  .invoice-doc .sf-platine-verification .stamp {
+  .invoice-doc.tpl-platine .sf-platine-verification .stamp {
     width: 56px !important;
     height: 56px !important;
     font-size: 0.56rem !important;
@@ -8231,7 +8231,7 @@ a.btn .icon {
   .invoice-doc .sf-tech-meta > div {
     padding: 8px 9px !important;
   }
-  .invoice-doc .sf-tech-client {
+  .invoice-doc .sf-tech-meta > .sf-tech-client {
     margin-bottom: 12px !important;
     padding: 9px 12px !important;
   }
@@ -9869,7 +9869,7 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
 .invoice-doc .m-name { font-family: var(--m-font); font-size: 20px; font-weight: 700; line-height: 1.2; }
 .invoice-doc .m-sub { font-size: 12px; opacity: .82; margin-top: 3px; }
 .invoice-doc .m-doc { flex: 0 0 auto; }
-.invoice-doc .m-title { font-family: var(--m-font); font-size: 26px; font-weight: 700; line-height: 1; }
+.invoice-doc .m-title { margin: 0; color: inherit; letter-spacing: normal; font-family: var(--m-font); font-size: 26px; font-weight: 700; line-height: 1; }
 .invoice-doc .m-ref { font-family: var(--font-mono); font-size: 13px; margin-top: 8px; }
 .invoice-doc .m-h-line { padding: 0 0 20px; border-bottom: 3px solid var(--m-accent); }
 .invoice-doc .m-h-bar { padding: 34px 40px; background: var(--m-band); }
@@ -9954,8 +9954,11 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
   .invoice-doc .m-dates, .invoice-doc .m-status { text-align: left; }
 }
 @media print {
-  .invoice-doc .m-head { break-inside: avoid; margin-bottom: 16px !important; }
+  .invoice-doc .m-head { break-inside: avoid; margin-bottom: 16px; }
   .invoice-doc .m-h-card { box-shadow: none; border-bottom: 6px solid var(--m-accent); }
   .invoice-doc .m-parties { margin-bottom: 12px; }
+  /* Les coordonnées client longues ne doivent pas étrangler la colonne étroite
+     du bandeau à trois colonnes sur A4 : donner la priorité au bloc client. */
+  .invoice-doc .m-p-strip { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) auto; }
   .invoice-doc .m-h-giant .m-title { font-size: 40px; }
 }

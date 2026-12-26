@@ -158,6 +158,7 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
       });
       assert.ok(html && html.length > 200, 'le HTML généré ne doit pas être vide');
       assert.match(html, /FA-2026-0042/, 'le numéro de facture doit apparaître');
+      assert.match(html, /<h1 class="m-title">FACTURE<\/h1>/, 'le titre principal doit rester un h1 visible');
       assert.match(html, /Client Test SARL/, 'le nom du client doit apparaître');
       assert.match(html, /Installation informatique/, 'l’objet du document doit apparaître');
       assert.match(html, /BC-2026-014/, 'la référence client doit apparaître');
@@ -186,6 +187,7 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
       });
       assert.ok(html && html.length > 200);
       assert.match(html, /DV-2026-0007/);
+      assert.match(html, /<h1 class="m-title">DEVIS<\/h1>/, 'le devis doit aussi exposer un h1 visible');
       assert.match(html, /Validité du devis/, 'la date de validité du devis doit apparaître');
       assert.match(html, /Bon pour accord/, 'le devis doit proposer une zone d’acceptation');
       assert.match(html, /Signature et cachet/, 'la zone d’acceptation doit prévoir une signature client');
@@ -605,6 +607,34 @@ describe('Impression et génération PDF', () => {
     assert.match(visualSource, /preferCSSPageSize:\s*true/);
     assert.match(rendererSource, /class="sf-doc-footer(?:\$\{extraClass \? ' ' \+ extraClass : ''\})?"/,
       'Le pied de facture doit conserver sa classe de base et rester groupé lors des sauts de page.');
+  });
+
+  test("les modèles historiques conservent leurs classes et règles d'impression A4 ciblées", () => {
+    const templates = createFactureTemplates(helpersDeTest());
+    const expectedClasses = {
+      consolide: ['sf-consolide-header', 'sf-consolide-footer'],
+      signature: ['sf-signature-header', 'sf-signature-footer'],
+      platine: ['sf-platine-header', 'sf-platine-verification', 'sf-platine-footer'],
+      luxe: ['sf-luxe-header', 'sf-luxe-client-grid'],
+      tech: ['sf-tech-header', 'sf-tech-client']
+    };
+    for (const [template, classes] of Object.entries(expectedClasses)) {
+      const html = templates.renderInvoiceHtml({
+        user: userDeTest(), facture: factureDeTest(), lignes: lignesDeTest,
+        isDevis: false, qrCode: 'data:image/png;base64,fake', template
+      });
+      for (const cls of classes) {
+        assert.match(html, new RegExp('class="[^"]*' + cls + '[^"]*"'),
+          `${template} : la classe d'impression ${cls} doit rester présente dans le HTML`);
+      }
+    }
+    assert.match(cssSource,
+      /\.invoice-doc\.tpl-platine \.sf-platine-verification img\[alt="QR code de vérification"\]\s*\{\s*width:\s*52px !important;/);
+    assert.match(cssSource,
+      /\.invoice-doc \.sf-tech-meta > \.sf-tech-client\s*\{\s*margin-bottom:\s*12px !important;\s*padding:\s*9px 12px !important;/);
+    assert.match(cssSource,
+      /@media print\s*\{[\s\S]*?\.invoice-doc \.m-p-strip\s*\{\s*grid-template-columns:\s*minmax\(0, 2\.4fr\) minmax\(0, 1fr\) auto;/,
+      'Le bandeau à trois colonnes doit préserver la lisibilité du bloc client sur A4.');
   });
 
   test('le téléchargement laisse au navigateur le temps de lire le fichier PDF', () => {

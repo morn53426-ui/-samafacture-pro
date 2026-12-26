@@ -267,7 +267,7 @@ function createFactureTemplates(helpers) {
     return `<span class="badge ${modifier}">${escapeHtml(label)}</span>`;
   }
 
-  function footerHtml(user, facture, isDevis, stampClass, qrCode, personnalisation, extraClass = '') {
+  function footerHtml(user, facture, isDevis, stampClass, qrCode, personnalisation, extraClass = '', verificationClass = '') {
     return `
       <div class="sf-doc-footer${extraClass ? ' ' + extraClass : ''}" style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:40px; gap:16px;">
         <div style="max-width:55%; color:var(--ink-soft); font-size:0.85rem;">
@@ -275,7 +275,7 @@ function createFactureTemplates(helpers) {
           ${facture.mode_paiement ? `<div style="margin-top:6px;">Mode de paiement : ${escapeHtml(facture.mode_paiement)}</div>` : ''}
           ${signatureHtml(user, 180)}
         </div>
-        <div style="display:flex; align-items:flex-end; gap:14px;">
+        <div class="sf-doc-footer-actions${verificationClass ? ' ' + verificationClass : ''}" style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 64)}
           <div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
             ${paymentStampLabel(facture, isDevis)}
@@ -336,24 +336,48 @@ function createFactureTemplates(helpers) {
     return logoHtml(user, taille, personnalisation);
   }
 
+  // Classes historiques conservées pour les règles d'impression A4 ciblées de style.css.
+  const CLASSES_IMPRESSION = {
+    consolide: {
+      head: 'sf-consolide-header', parties: 'sf-consolide-meta', client: 'sf-consolide-client',
+      totals: 'sf-consolide-totals', footer: 'sf-consolide-footer'
+    },
+    signature: {
+      head: 'sf-signature-header', parties: 'sf-signature-meta', client: 'sf-signature-references',
+      totals: 'sf-signature-totals', footer: 'sf-signature-footer'
+    },
+    platine: {
+      head: 'sf-platine-header', parties: 'sf-platine-meta',
+      totals: 'sf-platine-totals', footer: 'sf-platine-footer', verification: 'sf-platine-verification'
+    },
+    luxe: {
+      head: 'sf-luxe-header', parties: 'sf-luxe-client-grid', totals: 'sf-luxe-totals'
+    },
+    tech: {
+      head: 'sf-tech-header', parties: 'sf-tech-meta', client: 'sf-tech-client',
+      totals: 'sf-tech-totals'
+    }
+  };
+
   function composeModele(id) {
     const composition = COMPOSITIONS[id];
     const theme = 'm-t-' + id;
+    const legacy = CLASSES_IMPRESSION[id] || {};
     return function renderModele(user, facture, lignes, isDevis, qrCode, personnalisation) {
       const contact = [user.entreprise_telephone, user.entreprise_email].filter(Boolean).map(escapeHtml).join(' · ');
       const societe = `<div class="m-co">${logoModeleHtml(id, user, composition, personnalisation)}<div class="m-co-text">
           <div class="m-name">${escapeHtml(user.entreprise_nom || user.nom)}</div>
           <div class="m-sub">${escapeHtml(user.entreprise_adresse || '')}</div>
           <div class="m-sub">${contact}</div></div></div>`;
-      const titre = `<div class="m-doc" style="text-align:right;"><div class="m-title">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+      const titre = `<div class="m-doc" style="text-align:right;"><h1 class="m-title">${isDevis ? 'DEVIS' : 'FACTURE'}</h1>
           <div class="m-ref">${escapeHtml(facture.numero)}</div></div>`;
       const bord = ENTETES_PLEINE_LARGEUR.has(composition.head) ? ' style="margin:-40px -40px 26px;"' : '';
       const executive = id === 'executive' ? ' sf-executive-header' : '';
-      const entete = `<div class="m-head m-h-${composition.head}${composition.dark ? ' m-dark' : ''} ${theme}${executive}"${bord}>${societe}${titre}</div>`;
+      const entete = `<div class="m-head m-h-${composition.head}${composition.dark ? ' m-dark' : ''} ${theme}${executive}${legacy.head ? ' ' + legacy.head : ''}"${bord}>${societe}${titre}</div>`;
 
       const dates = `<span>Date d’émission :</span> ${formatDate(facture.date_emission)}<br/><span>${isDevis ? 'Validité du devis :' : 'Échéance de paiement :'}</span> ${formatDate(facture.date_echeance)}`;
-      const parties = `<div class="m-parties m-p-${composition.parties} ${theme}">
-          <div class="m-client"><div class="m-label">Facturé à</div>${clientBlockHtml(facture)}</div>
+      const parties = `<div class="m-parties m-p-${composition.parties} ${theme}${legacy.parties ? ' ' + legacy.parties : ''}">
+          <div class="m-client${legacy.client ? ' ' + legacy.client : ''}"><div class="m-label">Facturé à</div>${clientBlockHtml(facture)}</div>
           <div class="m-dates">${dates}</div>
           <div class="m-status">${financialStatusBadge(facture, isDevis)}</div>
         </div>`;
@@ -364,10 +388,10 @@ function createFactureTemplates(helpers) {
         </table>`;
 
       const accent = id === 'classique' ? 'var(--navy-950)' : 'var(--m-accent)';
-      const totaux = `<div class="m-total-wrap ${theme}"><div class="m-tot m-tot--${composition.total}">${totalsRowsHtml(facture, accent, personnalisation)}</div></div>`;
+      const totaux = `<div class="m-total-wrap ${theme}${legacy.totals ? ' ' + legacy.totals : ''}"><div class="m-tot m-tot--${composition.total}">${totalsRowsHtml(facture, accent, personnalisation)}</div></div>`;
 
       return entete + parties + tableau + totaux +
-        footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation);
+        footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation, legacy.footer || '', legacy.verification || '');
     };
   }
 
@@ -640,7 +664,7 @@ function createFactureTemplates(helpers) {
     // Le même tableau de lignes reçoit une classe stable pour la mise en page écran et A4.
     html = html.replace(/<table\b([^>]*)>/i, (match, attributes) => {
       const existingClass = attributes.match(/\bclass=["']([^"']*)["']/i);
-      const templateTableClass = template === 'platine' ? ' sf-platine-table' : (template === 'luxe' ? ' sf-luxe-table' : '');
+      const templateTableClass = template === 'platine' ? ' sf-platine-table' : (template === 'luxe' ? ' sf-luxe-table' : (template === 'tech' ? ' sf-tech-table' : ''));
       if (existingClass) {
         const nextClass = (existingClass[1] + ' sf-document-table' + templateTableClass).trim();
         return match.replace(existingClass[0], 'class="' + nextClass + '"').replace(/<table\b/i, '<table aria-label="Détail des lignes du document"');
