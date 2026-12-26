@@ -40,7 +40,7 @@ La souscription SaaS récurrente demeure désactivée : aucun moyen de paiement 
 | 17 | Export CSV borné des campagnes, volumes de codes, redemptions et remises ; les codes personnels ne sont pas exportés dans ce rapport. |
 | 18 | Inscriptions et débuts d’essai agrégés sur 30 jours UTC, sans affichage des emails ou identités des clients. |
 | 19 | Annonce plateforme avec titre, texte, gravité et fenêtre de publication ; rendu DOM par textContent, masquage par session. |
-| 20 | Diagnostics consolidés en lecture seule, tests de non-régression et documentation des limites opérationnelles. |
+| 20 | Diagnostics consolidés en lecture seule et rapport Go-Live Readiness : prérequis automatiques, blocages, avertissements et preuves manuelles. |
 
 ### Routes ajoutées
 - GET /api/admin/management/audit-events
@@ -55,6 +55,7 @@ La souscription SaaS récurrente demeure désactivée : aucun moyen de paiement 
 - GET /api/admin/management/promotions/export.csv
 - GET/PUT /api/admin/management/platform-notice
 - GET /api/admin/management/diagnostics
+- GET /api/admin/management/go-live-readiness
 - GET /api/public/platform-notice
 
 ### Limites de preuve et sécurité
@@ -69,9 +70,9 @@ La prévisualisation d’un code promo et le tableau de supervision ne rendent p
 
 La route GET /api/admin/management/go-live-readiness produit un rapport en lecture seule :
 - contrôle du schéma, de la base, de Redis, du worker PDF, SMTP et des secrets sans révéler leurs valeurs ;
-- vérification de l’URL HTTPS, des origines CORS, de la liste blanche admin et du TOTP de tous les administrateurs ;
+- vérification de l’URL HTTPS, de la présence explicite d’ALLOWED_ORIGINS (APP_URL doit figurer dans la liste, sans repli implicite), des origines Capacitor autorisées, de la liste blanche admin et du TOTP de tous les administrateurs ;
 - contrôle de la présence, du chiffrement et de l’âge de la dernière sauvegarde locale ;
 - distinction explicite entre blocage, avertissement et validation manuelle ;
 - absence volontaire de toute action de paiement, email de test, upload S3 ou restauration.
 
-Le rapport ne peut pas déclarer la production prête tant qu'une restauration réelle dans une base isolée n'a pas été attestée par l'exploitant. Le checkout SaaS récurrent reste désactivé tant que les mandats et webhooks ne sont pas validés. Une réponse verte sur les contrôles automatiques ne remplace ni les essais de staging ni les validations juridiques et opérationnelles.
+Le contrôle CORS ne considère pas APP_URL comme une allowlist : en production, ALLOWED_ORIGINS doit être renseigné explicitement et inclure exactement l’origine APP_URL utilisée par le service ; l’absence de cette variable reste un blocage en production. Le rapport ne peut pas déclarer la production prête tant qu'une restauration réelle dans une base isolée n'a pas été attestée par l'exploitant. Le checkout SaaS récurrent reste désactivé tant que les mandats et webhooks ne sont pas validés. Une réponse verte sur les contrôles automatiques ne remplace ni les essais de staging ni les validations juridiques et opérationnelles.
