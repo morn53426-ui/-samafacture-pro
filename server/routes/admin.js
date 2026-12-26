@@ -1036,30 +1036,45 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
     let publicHttps = false;
     try {
       const parsed = new URL(appUrl);
-      publicHttps = parsed.protocol === 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname);
+      const host = parsed.hostname.toLowerCase();
+      const localHost = host === 'localhost' || host.endsWith('.localhost') ||
+        host === '127.0.0.1' || host === '0.0.0.0' || host === '::1' || host === '[::1]';
+      publicHttps = parsed.protocol === 'https:' && !localHost;
     } catch (_) {}
     addCheck('public_url', 'URL publique HTTPS', publicHttps ? 'pass' : (production ? 'blocker' : 'warning'),
-      publicHttps ? 'APP_URL utilise un domaine public HTTPS.' : 'Configurer APP_URL avec le domaine public HTTPS avant la production.');
+      publicHttps ? 'APP_URL utilise un domaine HTTPS hors hôte local ; certificat et accès externe à vérifier séparément.' :
+        'Configurer APP_URL avec un domaine public HTTPS avant la production.');
 
-    const jwtReady = String(process.env.JWT_SECRET || '').length >= 32;
+    const jwtValue = String(process.env.JWT_SECRET || '');
+    const jwtPlaceholder = ['change_this_secret_in_production', 'changeme', 'change-me', 'replace-me']
+      .includes(jwtValue.trim().toLowerCase());
+    const jwtReady = Buffer.byteLength(jwtValue, 'utf8') >= 32 && !jwtPlaceholder;
     addCheck('jwt_secret', 'Secret JWT', jwtReady ? 'pass' : (production ? 'blocker' : 'warning'),
       jwtReady ? 'Présence et longueur minimale vérifiées ; la valeur du secret n’est jamais affichée.' : 'JWT_SECRET absent ou trop court.');
     const dataKeyReady = /^[a-fA-F0-9]{64}$/.test(String(process.env.DATA_ENCRYPTION_KEY || ''));
     addCheck('data_encryption', 'Clé de chiffrement des données', dataKeyReady ? 'pass' : (production ? 'blocker' : 'warning'),
       dataKeyReady ? 'Clé de 32 octets détectée ; aucune valeur de clé n’est exposée.' : 'DATA_ENCRYPTION_KEY doit contenir 64 caractères hexadécimaux.');
     let backupKeyReady = false;
-    try { getWriteEncryption(); backupKeyReady = true; } catch (_) {}
+    try { backupKeyReady = Boolean(getWriteEncryption()); } catch (_) {}
     addCheck('backup_encryption', 'Clé de chiffrement des sauvegardes', backupKeyReady ? 'pass' : (production ? 'blocker' : 'warning'),
       backupKeyReady ? 'Une clé d’écriture de sauvegarde est disponible ; aucune valeur de clé n’est exposée.' : 'Clé de sauvegarde absente ou invalide.');
 
-    const originList = String(process.env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+    const originList = String(process.env.ALLOWED_ORIGINS || appUrl).split(',').map(value => value.trim()).filter(Boolean);
     let originReady = false;
     try {
       const publicOrigin = new URL(appUrl).origin;
-      originReady = originList.includes(publicOrigin) && originList.every(origin => new URL(origin).protocol === 'https:');
+      const originIsAllowed = value => {
+        const parsed = new URL(value);
+        if (parsed.protocol === 'https:') return true;
+        if (parsed.protocol === 'capacitor:') return parsed.hostname.toLowerCase() === 'localhost';
+        return !production && parsed.protocol === 'http:' &&
+          ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
+      };
+      originReady = originList.includes(publicOrigin) && originList.every(originIsAllowed);
     } catch (_) {}
     addCheck('cors', 'Origines CORS', originReady ? 'pass' : (production ? 'blocker' : 'warning'),
-      originReady ? 'L’origine APP_URL est autorisée en HTTPS.' : 'ALLOWED_ORIGINS doit inclure exactement l’origine APP_URL et utiliser HTTPS.');
+      originReady ? 'L’origine APP_URL est autorisée ; HTTPS web et origine Capacitor locale sont acceptés.' :
+        'ALLOWED_ORIGINS doit inclure exactement APP_URL et ne contenir que HTTPS ou les origines natives Capacitor autorisées.');
 
     if (!uniqueAdminIds.length) {
       addCheck('admin_allowlist', 'Liste blanche des administrateurs', 'blocker',
@@ -1086,6 +1101,33 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
           mfaEnabled + ' sur ' + uniqueAdminIds.length + ' administrateur(s) avec TOTP activé.');
     }
 
+    let auditKeyMaterial = '';
+    const auditKeyVersion = Number(process.env.AUDIT_LOG_HMAC_KEY_VERSION || 1);
+    let auditKeyring = {};
+    let auditKeyringValid = true;
+    if (process.env.AUDIT_LOG_HMAC_KEYRING) {
+      try {
+        auditKeyring = JSON.parse(process.env.AUDIT_LOG_HMAC_KEYRING);
+        auditKeyringValid = Boolean(auditKeyring && typeof auditKeyring === 'object' && !Array.isArray(auditKeyring));
+      } catch (_) { auditKeyringValid = false; }
+    }
+    if (auditKeyringValid) auditKeyMaterial = auditKeyring[String(auditKeyVersion)];
+    if (!auditKeyMaterial && auditKeyVersion === Number(process.env.AUDIT_LOG_HMAC_KEY_VERSION || 1)) {
+      auditKeyMaterial = process.env.AUDIT_LOG_HMAC_KEY || process.env.DATA_ENCRYPTION_KEY || '';
+    }
+    if (!auditKeyMaterial && !production && auditKeyVersion === 1) auditKeyMaterial = process.env.JWT_SECRET || '';
+    const auditKeyConfigured = auditKeyringValid &&
+      Number.isInteger(auditKeyVersion) && auditKeyVersion >= 1 && auditKeyVersion <= 65535 &&
+      typeof auditKeyMaterial === 'string' && Buffer.byteLength(auditKeyMaterial, 'utf8') >= 32;
+    let auditIntegrity = null;
+    try { auditIntegrity = await verifyAuditChain(null); } catch (_) {}
+    const auditHmacReady = auditKeyConfigured && Boolean(auditIntegrity && auditIntegrity.valid === true);
+    addCheck('audit_hmac', 'Intégrité du journal HMAC',
+      auditHmacReady ? 'pass' : (production ? 'blocker' : 'warning'),
+      auditHmacReady
+        ? Number(auditIntegrity.checked || 0) + ' événement(s) vérifié(s), chaîne HMAC signée et intègre.'
+        : 'Clé HMAC absente ou invalide, ou chaîne non vérifiable ; vérifier les clés et le registre.');
+
     const redisConfigured = isRedisConfigured();
     const redisReady = redisConfigured && isRedisReady();
     addCheck('redis', 'Redis', redisReady ? 'pass' : (redisConfigured ? 'blocker' : 'warning'),
@@ -1106,9 +1148,9 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
 
     const backupNames = await fs.readdir(BACKUP_DIR).catch(() => []);
     const backupFiles = await Promise.all(backupNames
-      .filter(name => /^samafacture-[A-Za-z0-9._-]+\\.sql\\.gz(?:\\.enc)?$/.test(name))
+      .filter(name => /^samafacture-[A-Za-z0-9._-]+\.sql\.gz(?:\.enc)?$/.test(name))
       .map(async name => {
-        const stat = await fs.stat(require('node:path').join(BACKUP_DIR, name)).catch(() => null);
+        const stat = await fs.lstat(require('node:path').join(BACKUP_DIR, name)).catch(() => null);
         return stat && stat.isFile() ? { name, mtime: stat.mtimeMs, encrypted: name.endsWith('.sql.gz.enc') } : null;
       }));
     const archives = backupFiles.filter(Boolean).sort((a, b) => b.mtime - a.mtime);

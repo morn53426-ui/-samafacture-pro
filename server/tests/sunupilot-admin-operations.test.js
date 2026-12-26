@@ -156,4 +156,23 @@ describe('SUNUPILOT — phases 11 à 20 du centre de supervision', () => {
     assert.ok(serviceWorker.includes("const CACHE_NAME = 'sunupilot-shell-v27'"));
     assert.ok(serviceWorker.includes("'/css/abonnement-promo.css'"));
   });
+
+  test('le rapport de préparation au lancement applique les prérequis techniques et manuels', () => {
+    const start = admin.indexOf("router.get('/management/go-live-readiness'");
+    const end = admin.indexOf('module.exports = router;', start);
+    const block = admin.slice(start, end);
+    assert.ok(start >= 0 && end > start);
+    assert.ok(block.includes('schemaVersion >= 38'));
+    assert.ok(block.includes('jwtPlaceholder'));
+    assert.ok(block.includes('backupKeyReady = Boolean(getWriteEncryption())'));
+    assert.ok(block.includes("parsed.protocol === 'capacitor:'"));
+    assert.ok(block.includes('auditKeyConfigured && Boolean(auditIntegrity && auditIntegrity.valid === true)'));
+    assert.ok(block.includes('verifyAuditChain(null)'));
+    assert.ok(block.includes("addCheck('restore_drill'"));
+    assert.ok(block.includes("addCheck('saas_checkout'"));
+    assert.ok(block.includes("fs.lstat(require('node:path').join(BACKUP_DIR, name))"));
+    assert.ok(block.includes("overall = blockers ? 'blocked' : (warnings || manual ? 'needs_review' : 'ready')"));
+    assert.ok(block.includes("res.set('Cache-Control', 'no-store, max-age=0')"));
+  });
+
 });
