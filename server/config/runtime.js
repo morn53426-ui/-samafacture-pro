@@ -63,7 +63,14 @@ function validateProductionConfig() {
       }
       for (const origin of allowed) {
         try {
-          if (new URL(origin).protocol !== 'https:') errors.push(`ALLOWED_ORIGINS doit utiliser HTTPS : ${origin}`);
+          const parsed = new URL(origin);
+          const isHttpsOrigin = parsed.protocol === 'https:' && parsed.origin === origin;
+          // Capacitor utilise une origine webview stable, distincte de l'origine HTTPS du site.
+          // L'autoriser uniquement sous sa forme exacte : aucune autre origine non-HTTPS en prod.
+          const isCapacitorOrigin = origin === 'capacitor://localhost';
+          if (!isHttpsOrigin && !isCapacitorOrigin) {
+            errors.push(`ALLOWED_ORIGINS doit utiliser une origine HTTPS canonique ou exactement capacitor://localhost : ${origin}`);
+          }
         } catch {
           // L'erreur de format est déjà signalée dans la validation ci-dessus.
         }
