@@ -30,11 +30,6 @@ function createFactureTemplates(helpers) {
   // fixe (cercle, carré blanc...) sans `overflow:hidden` — un facteur trop grand le ferait déborder
   // visuellement de son cadre.
   const LOGO_ECHELLES = { petit: 0.85, moyen: 1, grand: 1.15 };
-  // Pastille des bandeaux sombres. Un blanc pur rend invisible un logo blanc livré sur fond
-  // transparent ; ce gris pierre garde un contraste suffisant avec un logo clair comme avec un
-  // logo foncé (≈ 3,4:1 et 4,3:1), sans dépendre de la couleur réelle de l'image (inconnue au
-  // moment du rendu). Le blanc reste utilisé sur les en-têtes clairs, où il se fond dans le papier.
-  const LOGO_PASTILLE_SOMBRE = '#948B7E';
 
   // Polices proposées : uniquement des piles "web-safe" (aucun fichier de police à charger côté
   // Puppeteer pour la génération PDF, donc rendu garanti identique à l'écran et sur le PDF).
@@ -704,51 +699,51 @@ function createFactureTemplates(helpers) {
   // client et conditions générales (réutilise facture.commentaires) ---
   function renderEpure(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="display:flex; justify-content:space-between; align-items:flex-end; padding-bottom:24px; margin-bottom:30px; border-bottom:3px solid #111;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; padding-bottom:24px; margin-bottom:30px; border-bottom:2px solid #111;">
         <div style="display:flex; align-items:center; gap:14px;">
           ${logoHtml(user, 46, personnalisation)}
           <div>
             <div style="font-weight:700; font-size:1rem;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="color:var(--ink-soft); font-size:0.8rem; margin-top:2px;">
+            <div style="color:#655E55; font-size:0.8rem; margin-top:2px;">
               ${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}
             </div>
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-family:var(--font-display); font-weight:700; font-size:2.1rem; letter-spacing:0.02em; line-height:1;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-          <div class="mono" style="color:var(--ink-soft); margin-top:4px;">${escapeHtml(facture.numero)}</div>
+          <div style="font-family:var(--font-display); font-weight:700; font-size:2.1rem; line-height:1;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+          <div class="mono" style="color:#655E55; margin-top:4px;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
       <div class="grid grid-2" style="margin-bottom:26px;">
         <div>
-          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--ink-soft); margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.72rem; color:#655E55; margin-bottom:6px;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div><span style="color:#655E55;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#655E55;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
       <table>
-        <thead><tr><th style="background:#fff; color:#111; border-bottom:2px solid #111;">Désignation</th><th style="background:#fff; color:#111; border-bottom:2px solid #111;">Qté</th><th style="background:#fff; color:#111; border-bottom:2px solid #111;">Prix U.</th><th style="background:#fff; color:#111; border-bottom:2px solid #111;">TVA</th><th style="background:#fff; color:#111; border-bottom:2px solid #111; text-align:right;">Total</th></tr></thead>
+        <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
       <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:280px;">${totalsRowsHtml(facture, '#111', personnalisation)}</div>
+        <div style="width:280px;">${totalsRowsHtml(facture, '#087A57', personnalisation)}</div>
       </div>
 
       ${facture.commentaires ? `
-      <div style="margin-top:30px; padding-top:14px; border-top:1px solid #ddd;">
-        <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--ink-soft); margin-bottom:6px;">Conditions générales</div>
-        <div style="color:var(--ink-soft); font-size:0.82rem;">${escapeHtml(facture.commentaires)}</div>
+      <div style="margin-top:30px; padding-top:14px; border-top:1px solid #E4E1D9;">
+        <div style="font-size:0.7rem; color:#655E55; margin-bottom:6px;">Conditions générales</div>
+        <div style="color:#655E55; font-size:0.82rem;">${escapeHtml(facture.commentaires)}</div>
       </div>` : ''}
 
       <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:36px; gap:20px;">
-        <div style="width:220px; border-top:1px solid #111; padding-top:6px; text-align:center; color:var(--ink-soft); font-size:0.76rem;">
+        <div style="width:220px; border-top:1px solid #111; padding-top:6px; text-align:center; color:#655E55; font-size:0.76rem;">
           Signature du client
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
@@ -764,49 +759,41 @@ function createFactureTemplates(helpers) {
   // --- Modèle Azur : formes géométriques bleues en en-tête, totaux mis en valeur ---
   function renderAzur(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="position:relative; overflow:hidden; margin:-40px -40px 30px; padding:30px 40px; background:var(--navy-900);">
-        <div style="position:absolute; top:-30px; right:-30px; width:160px; height:160px; background:var(--navy-700); border-radius:50%; opacity:0.5;"></div>
-        <div style="position:absolute; bottom:-50px; right:60px; width:110px; height:110px; background:var(--emerald); transform:rotate(20deg); opacity:0.3;"></div>
+      <div style="position:relative; overflow:hidden; margin:-40px -40px 30px; padding:30px 40px; background:#F7F4EE;">
         <div style="position:relative; display:flex; justify-content:space-between; align-items:center;">
           <div style="display:flex; align-items:center; gap:14px;">
-            ${logoFrameHtml(user, 44, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, radius: 10 })}
+            ${logoFrameHtml(user, 44, personnalisation, { padding: 6, background: '#fff', radius: 10 })}
             <div>
-              <div style="font-family:var(--font-display); font-weight:700; font-size:1.15rem; color:#fff;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-              <div style="font-size:0.8rem; color:rgba(255,255,255,0.75);">${escapeHtml(user.entreprise_adresse)}</div>
+              <div style="font-family:var(--font-display); font-weight:700; font-size:1.15rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+              <div style="font-size:0.8rem; color:#655E55;">${escapeHtml(user.entreprise_adresse)}</div>
             </div>
           </div>
           <div style="text-align:right;">
-            <div style="font-family:var(--font-display); font-weight:700; font-size:1.3rem; color:#fff; letter-spacing:0.05em;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-            <div class="mono" style="color:rgba(255,255,255,0.75);">${escapeHtml(facture.numero)}</div>
+            <div style="font-family:var(--font-display); font-weight:700; font-size:1.3rem; color:#18181B; ">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+            <div class="mono" style="color:#655E55;">${escapeHtml(facture.numero)}</div>
           </div>
         </div>
       </div>
 
       <div class="grid grid-2" style="margin-bottom:24px;">
         <div>
-          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--navy-700); font-weight:700; margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.72rem; color:#18181B; font-weight:700; margin-bottom:6px;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div><span style="color:#655E55;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#655E55;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
       <table>
-        <thead><tr><th style="background:var(--navy-900);">Désignation</th><th style="background:var(--navy-900);">Qté</th><th style="background:var(--navy-900);">Prix U.</th><th style="background:var(--navy-900);">TVA</th><th style="background:var(--navy-900); text-align:right;">Total</th></tr></thead>
+        <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
       <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:290px; background:var(--navy-950); color:#fff; border-radius:10px; padding:16px 20px;">
-          <div style="display:flex; justify-content:space-between; padding:5px 0; opacity:0.8;"><span>Sous-total HT</span><span class="mono">${formatMontant(facture.sous_total)}</span></div>
-          <div style="display:flex; justify-content:space-between; padding:5px 0; opacity:0.8;"><span>Frais de livraison</span><span class="mono">${formatMontant(facture.frais_livraison)}</span></div>
-          <div style="display:flex; justify-content:space-between; padding:5px 0; opacity:0.8;"><span>TVA</span><span class="mono">${formatMontant(facture.total_tva)}</span></div>
-          <div style="display:flex; justify-content:space-between; padding:5px 0; opacity:0.8;"><span>Remise</span><span class="mono">- ${formatMontant(facture.remise)}</span></div>
-          <div style="display:flex; justify-content:space-between; padding:10px 0; border-top:1px solid rgba(255,255,255,0.25); font-weight:700; font-size:1.15rem; color:var(--emerald);"><span>Total TTC</span><span class="mono">${formatMontant(facture.total)}</span></div>
-        </div>
+        <div style="width:290px; border-top:2px solid #087A57; padding-top:10px;">${totalsRowsHtml(facture, '#087A57', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
@@ -815,43 +802,42 @@ function createFactureTemplates(helpers) {
 
   // --- Modèle Circuit : vert dynamique, motif technologique — pensé pour les entreprises IT ---
   function renderCircuit(user, facture, lignes, isDevis, qrCode, personnalisation) {
-    const dotGrid = 'background-image: radial-gradient(circle, rgba(14,169,128,0.22) 1px, transparent 1px); background-size: 14px 14px;';
     return `
-      <div style="position:relative; margin:-40px -40px 30px; padding:30px 40px; background:#0B1F1A; ${dotGrid}">
+      <div style="position:relative; margin:-40px -40px 30px; padding:30px 40px; background:#F7F4EE;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <div style="display:flex; align-items:center; gap:14px;">
-            ${logoFrameHtml(user, 40, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, border: 1, borderColor: 'var(--emerald)', radius: 8 })}
+            ${logoFrameHtml(user, 40, personnalisation, { padding: 6, background: '#fff', border: 1, borderColor: '#E4E1D9', radius: 8 })}
             <div>
-              <div style="font-family:var(--font-display); font-weight:700; font-size:1.1rem; color:#fff;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-              <div style="font-size:0.78rem; color:var(--emerald);">${escapeHtml(user.entreprise_adresse)}</div>
+              <div style="font-family:var(--font-display); font-weight:700; font-size:1.1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+              <div style="font-size:0.78rem; color:#655E55;">${escapeHtml(user.entreprise_adresse)}</div>
             </div>
           </div>
           <div style="text-align:right;">
-            <div class="mono" style="font-weight:700; font-size:1.1rem; color:var(--emerald); letter-spacing:0.06em;">&lt;${isDevis ? 'DEVIS' : 'FACTURE'}/&gt;</div>
-            <div class="mono" style="color:rgba(255,255,255,0.6); font-size:0.78rem;">${escapeHtml(facture.numero)}</div>
+            <div class="mono" style="font-weight:700; font-size:1.1rem; color:#655E55; ">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+            <div class="mono" style="color:#655E55; font-size:0.78rem;">${escapeHtml(facture.numero)}</div>
           </div>
         </div>
       </div>
 
       <div class="grid grid-2" style="margin-bottom:24px;">
         <div>
-          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--emerald); font-weight:700; margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.72rem; color:#655E55; font-weight:700; margin-bottom:6px;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div><span style="color:#655E55;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#655E55;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
       <table>
-        <thead><tr><th style="background:#0B1F1A; color:var(--emerald);">Désignation</th><th style="background:#0B1F1A; color:var(--emerald);">Qté</th><th style="background:#0B1F1A; color:var(--emerald);">Prix U.</th><th style="background:#0B1F1A; color:var(--emerald);">TVA</th><th style="background:#0B1F1A; color:var(--emerald); text-align:right;">Total</th></tr></thead>
+        <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
       <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:280px;">${totalsRowsHtml(facture, 'var(--emerald)', personnalisation)}</div>
+        <div style="width:280px;">${totalsRowsHtml(facture, '#087A57', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
@@ -862,25 +848,25 @@ function createFactureTemplates(helpers) {
   // évidence — modèle "exclusif" réservé au plan Entreprise (voir plans.js ENTERPRISE_TEMPLATES) ---
   function renderPlatine(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div class="sf-platine-header" style="text-align:center; padding-bottom:24px; margin-bottom:28px; border-bottom:1px solid #C7CBD6;">
+      <div class="sf-platine-header" style="text-align:center; padding-bottom:24px; margin-bottom:28px; border-bottom:1px solid #E4E1D9;">
         ${user.entreprise_logo ? `<div style="margin-bottom:12px;">${logoHtml(user, 72, personnalisation)}</div>` : ''}
-        <div style="font-family:var(--font-display); font-weight:700; font-size:1.3rem; letter-spacing:0.03em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-        <div style="color:var(--ink-soft); font-size:0.8rem; margin-top:4px;">
+        <div style="font-family:var(--font-display); font-weight:700; font-size:1.3rem; ">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+        <div style="color:#655E55; font-size:0.8rem; margin-top:4px;">
           ${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}
         </div>
-        <div style="margin-top:16px; display:inline-block; padding:8px 26px; background:var(--navy-950); border-radius:999px;">
-          <span style="font-family:var(--font-display); letter-spacing:0.18em; font-size:0.82rem; color:#fff;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</span>
+        <div style="margin-top:16px; display:inline-block; padding:8px 26px; background:#F7F4EE; border-radius:6px;">
+          <span style="font-family:var(--font-display); font-size:0.82rem; color:#18181B;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</span>
         </div>
       </div>
 
       <div class="grid grid-2 sf-platine-meta" style="margin-bottom:24px;">
         <div>
-          <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; color:var(--ink-soft); margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.7rem; color:#655E55; margin-bottom:6px;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance</span> ${formatDate(facture.date_echeance)}</div>
+          <div><span style="color:#655E55;">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#655E55;">Échéance</span> ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
@@ -891,14 +877,14 @@ function createFactureTemplates(helpers) {
       </table>
 
       <div class="sf-platine-totals" style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:290px; border:1px solid var(--navy-950); border-radius:10px; padding:14px 18px;">${totalsRowsHtml(facture, 'var(--navy-950)', personnalisation)}</div>
+        <div style="width:290px; border:1px solid #087A57; border-radius:10px; padding:14px 18px;">${totalsRowsHtml(facture, '#087A57', personnalisation)}</div>
       </div>
 
       <div class="sf-platine-footer" style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:40px; gap:16px;">
-        <div style="max-width:50%; color:var(--ink-soft); font-size:0.85rem;">
+        <div style="max-width:50%; color:#655E55; font-size:0.85rem;">
           ${facture.commentaires ? `<div>${escapeHtml(facture.commentaires)}</div>` : ''}
           ${facture.mode_paiement ? `<div style="margin-top:6px;">Mode de paiement : ${escapeHtml(facture.mode_paiement)}</div>` : ''}
-          ${user.signature_default ? `<div style="margin-top:10px;"><div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--ink-soft);">Signature numérique</div>${signatureHtml(user, 180)}</div>` : ''}
+          ${user.signature_default ? `<div style="margin-top:10px;"><div style="font-size:0.68rem; color:#655E55;">Signature numérique</div>${signatureHtml(user, 180)}</div>` : ''}
         </div>
         <div class="sf-platine-verification" style="display:flex; flex-direction:column; align-items:center; gap:6px;">
           ${qrCodeHtml(qrCode, 78)}
@@ -913,15 +899,15 @@ function createFactureTemplates(helpers) {
   // --- Modèle Atelier : tons terre/orange robustes — pensé pour artisans et BTP ---
   function renderAtelier(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:26px; padding-bottom:20px; border-bottom:4px solid #C1622B;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:26px; padding-bottom:20px; border-bottom:2px solid #087A57;">
         <div style="display:flex; align-items:center; gap:14px;">
-          ${logoFrameHtml(user, 46, personnalisation, { padding: 4, background: '#fff', border: 2, borderColor: '#C1622B', radius: 8 })}
+          ${logoFrameHtml(user, 46, personnalisation, { padding: 4, background: '#fff', border: 2, borderColor: '#E4E1D9', radius: 8 })}
           <div>
-            <div style="font-family:var(--font-display); font-weight:700; font-size:1.15rem; color:#8A3F16;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="color:var(--ink-soft); font-size:0.82rem;">${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}</div>
+            <div style="font-family:var(--font-display); font-weight:700; font-size:1.15rem; color:#655E55;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+            <div style="color:#655E55; font-size:0.82rem;">${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}</div>
           </div>
         </div>
-        <div style="background:#C1622B; color:#fff; padding:10px 20px; border-radius:8px; text-align:center;">
+        <div style="background:#F7F4EE; color:#18181B; padding:10px 20px; border-radius:8px; text-align:center;">
           <div style="font-family:var(--font-display); font-weight:700; font-size:0.95rem;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
           <div class="mono" style="font-size:0.78rem; opacity:0.9;">${escapeHtml(facture.numero)}</div>
         </div>
@@ -929,23 +915,23 @@ function createFactureTemplates(helpers) {
 
       <div class="grid grid-2" style="margin-bottom:22px;">
         <div>
-          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.05em; color:#8A3F16; font-weight:700; margin-bottom:6px;">Chantier / Client</div>
+          <div style="font-size:0.72rem; color:#655E55; font-weight:700; margin-bottom:6px;">Chantier / Client</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div><span style="color:#655E55;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#655E55;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
       <table>
-        <thead><tr><th style="background:#8A3F16;">Désignation</th><th style="background:#8A3F16;">Qté</th><th style="background:#8A3F16;">Prix U.</th><th style="background:#8A3F16;">TVA</th><th style="background:#8A3F16; text-align:right;">Total</th></tr></thead>
+        <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
       <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:280px; border:2px solid #C1622B; border-radius:8px; padding:14px 18px;">${totalsRowsHtml(facture, '#8A3F16', personnalisation)}</div>
+        <div style="width:280px; border:2px solid #087A57; border-radius:8px; padding:14px 18px;">${totalsRowsHtml(facture, '#087A57', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
@@ -955,16 +941,16 @@ function createFactureTemplates(helpers) {
   // --- Modèle Saveurs : chaleureux, présentation façon ticket — pensé pour restaurants et commerces ---
   function renderSaveurs(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="text-align:center; margin-bottom:24px; padding-bottom:18px; border-bottom:2px dashed var(--clay);">
+      <div style="text-align:center; margin-bottom:24px; padding-bottom:18px; border-bottom:2px dashed #087A57;">
         ${logoHtml(user, 48, personnalisation)}
-        <div style="font-family:var(--font-display); font-weight:700; font-size:1.2rem; margin-top:8px; color:var(--clay);">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-        <div style="color:var(--ink-soft); font-size:0.8rem; margin-top:2px;">${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}</div>
-        <div style="margin-top:10px; font-family:var(--font-display); letter-spacing:0.08em; font-size:0.85rem;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</div>
+        <div style="font-family:var(--font-display); font-weight:700; font-size:1.2rem; margin-top:8px; color:#655E55;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+        <div style="color:#655E55; font-size:0.8rem; margin-top:2px;">${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}</div>
+        <div style="margin-top:10px; font-family:var(--font-display); font-size:0.85rem;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</div>
       </div>
 
       <div class="grid grid-2" style="margin-bottom:20px;">
         <div>
-          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--clay); font-weight:700; margin-bottom:6px;">Client</div>
+          <div style="font-size:0.72rem; color:#655E55; font-weight:700; margin-bottom:6px;">Client</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
@@ -974,12 +960,12 @@ function createFactureTemplates(helpers) {
       </div>
 
       <table style="font-size:0.88rem;">
-        <thead><tr><th style="background:var(--clay-light); color:var(--ink);">Désignation</th><th style="background:var(--clay-light); color:var(--ink);">Qté</th><th style="background:var(--clay-light); color:var(--ink);">Prix U.</th><th style="background:var(--clay-light); color:var(--ink);">TVA</th><th style="background:var(--clay-light); color:var(--ink); text-align:right;">Total</th></tr></thead>
+        <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
       <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:270px; border-top:2px dashed var(--clay); padding-top:10px;">${totalsRowsHtml(facture, 'var(--clay)', personnalisation)}</div>
+        <div style="width:270px; border-top:2px dashed #087A57; padding-top:10px;">${totalsRowsHtml(facture, '#087A57', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
@@ -1142,109 +1128,109 @@ function createFactureTemplates(helpers) {
 
   function renderExecutive(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div class="sf-executive-header" style="margin:-40px -40px 28px; padding:28px 40px 25px; background:#172840; border-bottom:4px solid #C8A96B; color:#fff; display:flex; justify-content:space-between; align-items:center; gap:18px;">
+      <div class="sf-executive-header" style="margin:-40px -40px 28px; padding:28px 40px 25px; background:#F7F4EE; border-bottom:2px solid #087A57; color:#18181B; display:flex; justify-content:space-between; align-items:center; gap:18px;">
         <div style="display:flex; align-items:center; gap:15px; min-width:0;">
-          ${logoFrameHtml(user, 48, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })}
+          ${logoFrameHtml(user, 48, personnalisation, { padding: 5, background: '#fff', radius: 8 })}
           <div><div style="font-family:var(--font-display);font-size:1.14rem;font-weight:700;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="margin-top:5px;color:#C8D2DF;font-size:.76rem;">${escapeHtml(user.entreprise_adresse || '')}</div>
-            <div style="color:#C8D2DF;font-size:.72rem;">${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
+            <div style="margin-top:5px;color:#655E55;font-size:.76rem;">${escapeHtml(user.entreprise_adresse || '')}</div>
+            <div style="color:#655E55;font-size:.72rem;">${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
         </div>
-        <div style="text-align:right;flex:0 0 auto;"><div style="color:#D9BF8A;font-size:.65rem;font-weight:700;letter-spacing:.2em;">SÉRIE EXÉCUTIVE</div>
-          <div style="margin-top:7px;font-family:var(--font-display);font-size:1.42rem;font-weight:700;letter-spacing:.08em;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-          <div style="margin-top:3px;color:#DCE4EF;font-size:.78rem;">N° ${escapeHtml(facture.numero)}</div></div>
+        <div style="text-align:right;flex:0 0 auto;">
+          <div style="margin-top:7px;font-family:var(--font-display);font-size:1.42rem;font-weight:700;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+          <div style="margin-top:3px;color:#655E55;font-size:.78rem;">N° ${escapeHtml(facture.numero)}</div></div>
       </div>
       <div class="sf-executive-meta" style="display:grid;grid-template-columns:1.15fr .85fr;gap:18px;margin-bottom:25px;">
-        <div class="sf-executive-recipient" style="padding:15px 17px;border-left:3px solid #C8A96B;background:#F6F7F9;">
-          <div style="color:#7A8492;font-size:.66rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;margin-bottom:8px;">Destinataire</div>${clientBlockHtml(facture)}
+        <div class="sf-executive-recipient" style="padding:15px 17px;border-left:2px solid #087A57;background:#F7F4EE;">
+          <div style="color:#655E55;font-size:.66rem;font-weight:700;margin-bottom:8px;">Destinataire</div>${clientBlockHtml(facture)}
         </div>
-        <div class="sf-executive-references" style="padding:14px 16px;border:1px solid #E1E5EA;border-radius:8px;">
-          <div style="color:#7A8492;font-size:.66rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;margin-bottom:8px;">Références du document</div>
-          <div style="font-size:.8rem;line-height:1.9;"><span style="color:#7A8492;">Date d’émission</span> ${formatDate(facture.date_emission)}</div>
-          <div style="font-size:.8rem;line-height:1.9;"><span style="color:#7A8492;">${isDevis ? 'Validité du devis' : 'Échéance de paiement'}</span> ${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</div>
+        <div class="sf-executive-references" style="padding:14px 16px;border:1px solid #E4E1D9;border-radius:8px;">
+          <div style="color:#655E55;font-size:.66rem;font-weight:700;margin-bottom:8px;">Références du document</div>
+          <div style="font-size:.8rem;line-height:1.9;"><span style="color:#655E55;">Date d’émission</span> ${formatDate(facture.date_emission)}</div>
+          <div style="font-size:.8rem;line-height:1.9;"><span style="color:#655E55;">${isDevis ? 'Validité du devis' : 'Échéance de paiement'}</span> ${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</div>
           <div style="margin-top:7px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
-      <table><thead><tr><th style="background:#172840;color:#fff;">Désignation</th><th style="background:#172840;color:#fff;">Qté</th><th style="background:#172840;color:#fff;">Prix U.</th><th style="background:#172840;color:#fff;">TVA</th><th style="background:#172840;color:#fff;text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
-      <div class="sf-executive-totals" style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:300px;padding:15px 18px;border-top:3px solid #C8A96B;background:#F5F6F8;">${totalsRowsHtml(facture,'#172840',personnalisation)}</div></div>
+      <table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
+      <div class="sf-executive-totals" style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:300px;padding:15px 18px;border-top:2px solid #087A57;background:#F7F4EE;">${totalsRowsHtml(facture,'#087A57',personnalisation)}</div></div>
       ${footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation)}
     `;
   }
 
   function renderInstitution(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="padding-bottom:20px;margin-bottom:24px;border-top:5px solid #315A78;border-bottom:1px solid #C9D4DE;">
+      <div style="padding-bottom:20px;margin-bottom:24px;border-top:2px solid #087A57;border-bottom:1px solid #E4E1D9;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;padding:19px 0 16px;">
-          <div style="display:flex;align-items:center;gap:13px;min-width:0;">${logoFrameHtml(user, 46, personnalisation, { padding: 4, background: '#fff', border: 1, borderColor: '#DCE3E9', radius: 8 })}
-            <div><div style="font-family:var(--font-display);font-size:1.04rem;font-weight:700;color:#24465F;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-              <div style="margin-top:4px;color:#66798A;font-size:.76rem;">${escapeHtml(user.entreprise_adresse || '')}</div>
-              <div style="color:#66798A;font-size:.72rem;">${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
+          <div style="display:flex;align-items:center;gap:13px;min-width:0;">${logoFrameHtml(user, 46, personnalisation, { padding: 4, background: '#fff', border: 1, borderColor: '#E4E1D9', radius: 8 })}
+            <div><div style="font-family:var(--font-display);font-size:1.04rem;font-weight:700;color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+              <div style="margin-top:4px;color:#655E55;font-size:.76rem;">${escapeHtml(user.entreprise_adresse || '')}</div>
+              <div style="color:#655E55;font-size:.72rem;">${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
           </div>
-          <div style="min-width:145px;text-align:right;"><div style="color:#315A78;font-size:.64rem;font-weight:700;letter-spacing:.16em;">DOCUMENT COMMERCIAL</div>
-            <div style="margin-top:7px;color:#203C54;font-family:var(--font-display);font-size:1.28rem;font-weight:700;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-            <div style="font-size:.76rem;color:#66798A;">${escapeHtml(facture.numero)}</div></div>
+          <div style="min-width:145px;text-align:right;">
+            <div style="margin-top:7px;color:#18181B;font-family:var(--font-display);font-size:1.28rem;font-weight:700;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+            <div style="font-size:.76rem;color:#655E55;">${escapeHtml(facture.numero)}</div></div>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #DCE3E9;">
-          <div style="padding:10px 12px;border-right:1px solid #DCE3E9;"><div style="color:#718293;font-size:.62rem;text-transform:uppercase;">Date d’émission</div><strong style="display:block;margin-top:3px;color:#263F55;font-size:.78rem;">${formatDate(facture.date_emission)}</strong></div>
-          <div style="padding:10px 12px;border-right:1px solid #DCE3E9;"><div style="color:#718293;font-size:.62rem;text-transform:uppercase;">${isDevis ? 'Validité' : 'Échéance'}</div><strong style="display:block;margin-top:3px;color:#263F55;font-size:.78rem;">${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</strong></div>
-          <div style="padding:10px 12px;"><div style="color:#718293;font-size:.62rem;text-transform:uppercase;">Statut</div><div style="margin-top:3px;">${financialStatusBadge(facture, isDevis)}</div></div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #E4E1D9;">
+          <div style="padding:10px 12px;border-right:1px solid #E4E1D9;"><div style="color:#655E55;font-size:.62rem;">Date d’émission</div><strong style="display:block;margin-top:3px;color:#18181B;font-size:.78rem;">${formatDate(facture.date_emission)}</strong></div>
+          <div style="padding:10px 12px;border-right:1px solid #E4E1D9;"><div style="color:#655E55;font-size:.62rem;">${isDevis ? 'Validité' : 'Échéance'}</div><strong style="display:block;margin-top:3px;color:#18181B;font-size:.78rem;">${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</strong></div>
+          <div style="padding:10px 12px;"><div style="color:#655E55;font-size:.62rem;">Statut</div><div style="margin-top:3px;">${financialStatusBadge(facture, isDevis)}</div></div>
         </div>
       </div>
-      <div style="margin-bottom:23px;padding:14px 17px;border:1px solid #DCE3E9;border-radius:4px;"><div style="color:#315A78;font-size:.66rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;margin-bottom:7px;">À l’attention de</div>${clientBlockHtml(facture)}</div>
-      <table><thead><tr><th style="background:#315A78;color:#fff;">Désignation</th><th style="background:#315A78;color:#fff;">Qté</th><th style="background:#315A78;color:#fff;">Prix U.</th><th style="background:#315A78;color:#fff;">TVA</th><th style="background:#315A78;color:#fff;text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
-      <div style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:285px;padding:14px 16px;border:1px solid #CAD5DF;border-top:3px solid #315A78;background:#F7F9FB;">${totalsRowsHtml(facture,'#315A78',personnalisation)}</div></div>
+      <div style="margin-bottom:23px;padding:14px 17px;border:1px solid #E4E1D9;border-radius:4px;"><div style="color:#655E55;font-size:.66rem;font-weight:700;margin-bottom:7px;">À l’attention de</div>${clientBlockHtml(facture)}</div>
+      <table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
+      <div style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:285px;padding:14px 16px;border:1px solid #E4E1D9;border-top:2px solid #087A57;background:#F7F4EE;">${totalsRowsHtml(facture,'#087A57',personnalisation)}</div></div>
       ${footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation)}
     `;
   }
 
   function renderSignature(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div class="sf-signature-header" style="margin:-40px -40px 28px;padding:27px 40px 24px;border-top:7px solid #174D46;background:#F4F6F1;">
+      <div class="sf-signature-header" style="margin:-40px -40px 28px;padding:27px 40px 24px;border-top:2px solid #087A57;background:#F7F4EE;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;">
-          <div style="max-width:65%;"><div style="color:#9A7B4F;font-size:.64rem;font-weight:700;letter-spacing:.2em;">SÉLECTION SIGNATURE</div>
-            <div style="margin-top:8px;color:#173D38;font-family:var(--font-display);font-size:1.48rem;font-weight:700;letter-spacing:-.035em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="margin-top:5px;color:#64756F;font-size:.76rem;line-height:1.55;">${escapeHtml(user.entreprise_adresse || '')}<br/>${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
-          ${logoFrameHtml(user, 52, personnalisation, { padding: 7, background: '#fff', border: 1, borderColor: '#C7B18A', radius: 12 })}
+          <div style="max-width:65%;">
+            <div style="margin-top:8px;color:#18181B;font-family:var(--font-display);font-size:1.48rem;font-weight:700;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+            <div style="margin-top:5px;color:#655E55;font-size:.76rem;line-height:1.55;">${escapeHtml(user.entreprise_adresse || '')}<br/>${escapeHtml(user.entreprise_telephone || '')} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}</div></div>
+          ${logoFrameHtml(user, 52, personnalisation, { padding: 7, background: '#fff', border: 1, borderColor: '#E4E1D9', radius: 12 })}
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:15px;margin-top:21px;padding-top:14px;border-top:1px solid #D8DED6;">
-          <div style="color:#174D46;font-family:var(--font-display);font-size:1.15rem;font-weight:700;letter-spacing:.12em;">${isDevis ? 'PROPOSITION' : 'FACTURE'}</div>
-          <div style="color:#9A7B4F;font-size:.75rem;font-weight:700;letter-spacing:.1em;">N° ${escapeHtml(facture.numero)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:15px;margin-top:21px;padding-top:14px;border-top:1px solid #E4E1D9;">
+          <div style="color:#18181B;font-family:var(--font-display);font-size:1.15rem;font-weight:700;">${isDevis ? 'PROPOSITION' : 'FACTURE'}</div>
+          <div style="color:#655E55;font-size:.75rem;font-weight:700;">N° ${escapeHtml(facture.numero)}</div>
         </div>
       </div>
       <div class="sf-signature-meta" style="display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-bottom:25px;">
-        <div class="sf-signature-recipient"><div style="color:#9A7B4F;font-size:.64rem;font-weight:700;letter-spacing:.15em;text-transform:uppercase;margin-bottom:8px;">Destinataire</div>${clientBlockHtml(facture)}</div>
-        <div class="sf-signature-references" style="padding:12px 15px;border-left:2px solid #C7B18A;background:#F8F8F5;font-size:.8rem;line-height:1.9;">
-          <div><span style="color:#718078;">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:#718078;">${isDevis ? 'Validité du devis :' : 'Échéance de paiement :'}</span> ${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</div>
+        <div class="sf-signature-recipient"><div style="color:#655E55;font-size:.64rem;font-weight:700;margin-bottom:8px;">Destinataire</div>${clientBlockHtml(facture)}</div>
+        <div class="sf-signature-references" style="padding:12px 15px;border-left:2px solid #087A57;background:#F7F4EE;font-size:.8rem;line-height:1.9;">
+          <div><span style="color:#655E55;">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#655E55;">${isDevis ? 'Validité du devis :' : 'Échéance de paiement :'}</span> ${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</div>
           <div style="margin-top:5px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
-      <table><thead><tr><th style="background:#174D46;color:#fff;">Désignation</th><th style="background:#174D46;color:#fff;">Qté</th><th style="background:#174D46;color:#fff;">Prix U.</th><th style="background:#174D46;color:#fff;">TVA</th><th style="background:#174D46;color:#fff;text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
-      <div class="sf-signature-totals" style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:295px;padding:14px 17px;border-top:2px solid #C7B18A;background:#F5F6F1;">${totalsRowsHtml(facture,'#174D46',personnalisation)}</div></div>
+      <table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
+      <div class="sf-signature-totals" style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:295px;padding:14px 17px;border-top:2px solid #087A57;background:#F7F4EE;">${totalsRowsHtml(facture,'#087A57',personnalisation)}</div></div>
       ${footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation,'sf-signature-footer')}
     `;
   }
 
   function renderConsolide(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div class="sf-consolide-header" style="margin:-40px -40px 27px;padding:25px 40px 23px;background:#202E43;color:#fff;">
+      <div class="sf-consolide-header" style="margin:-40px -40px 27px;padding:25px 40px 23px;background:#F7F4EE;color:#18181B;">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;">
-          <div><div style="color:#A9B8CA;font-size:.62rem;font-weight:700;letter-spacing:.2em;">ESPACE FINANCE & GESTION</div>
+          <div>
             <div style="margin-top:7px;font-family:var(--font-display);font-size:1.22rem;font-weight:700;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="margin-top:4px;color:#C6D0DD;font-size:.74rem;">${escapeHtml(user.entreprise_adresse || '')}</div></div>
-          <div style="text-align:right;">${logoFrameHtml(user, 38, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })}
-            <div style="color:#D8BF8D;font-size:.65rem;font-weight:700;letter-spacing:.16em;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+            <div style="margin-top:4px;color:#655E55;font-size:.74rem;">${escapeHtml(user.entreprise_adresse || '')}</div></div>
+          <div style="text-align:right;">${logoFrameHtml(user, 38, personnalisation, { padding: 5, background: '#fff', radius: 8 })}
+            <div style="color:#655E55;font-size:.65rem;font-weight:700;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
             <div style="margin-top:4px;font-size:.86rem;font-weight:700;">${escapeHtml(facture.numero)}</div></div>
         </div>
       </div>
       <div class="sf-consolide-meta" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:23px;">
-        <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:700;letter-spacing:.08em;">ÉMISSION</div><strong style="display:block;margin-top:5px;color:#24364D;font-size:.72rem;">${formatDate(facture.date_emission)}</strong></div>
-        <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:700;letter-spacing:.08em;">${isDevis ? 'VALIDITÉ' : 'ÉCHÉANCE'}</div><strong style="display:block;margin-top:5px;color:#24364D;font-size:.72rem;">${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</strong></div>
-        <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:700;letter-spacing:.08em;">CLIENT</div><strong style="display:block;margin-top:5px;color:#24364D;font-size:.72rem;">${escapeHtml(facture.client_nom)}</strong></div>
-        <div style="padding:10px;border:1px solid #DCE2E9;background:#F7F8FA;"><div style="color:#7A8797;font-size:.59rem;font-weight:700;letter-spacing:.08em;">STATUT</div><div style="margin-top:4px;">${financialStatusBadge(facture, isDevis)}</div></div>
+        <div style="padding:10px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.59rem;font-weight:700;">ÉMISSION</div><strong style="display:block;margin-top:5px;color:#18181B;font-size:.72rem;">${formatDate(facture.date_emission)}</strong></div>
+        <div style="padding:10px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.59rem;font-weight:700;">${isDevis ? 'VALIDITÉ' : 'ÉCHÉANCE'}</div><strong style="display:block;margin-top:5px;color:#18181B;font-size:.72rem;">${formatDate(isDevis ? facture.date_validite : facture.date_echeance)}</strong></div>
+        <div style="padding:10px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.59rem;font-weight:700;">CLIENT</div><strong style="display:block;margin-top:5px;color:#18181B;font-size:.72rem;">${escapeHtml(facture.client_nom)}</strong></div>
+        <div style="padding:10px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.59rem;font-weight:700;">STATUT</div><div style="margin-top:4px;">${financialStatusBadge(facture, isDevis)}</div></div>
       </div>
-      <div class="sf-consolide-client" style="margin-bottom:22px;padding:13px 16px;border-left:3px solid #5C789A;background:#F4F6F8;"><div style="color:#6C7D91;font-size:.64rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px;">Coordonnées du client</div>${clientBlockHtml(facture)}</div>
-      <table><thead><tr><th style="background:#202E43;color:#fff;">Désignation</th><th style="background:#202E43;color:#fff;">Qté</th><th style="background:#202E43;color:#fff;">Prix U.</th><th style="background:#202E43;color:#fff;">TVA</th><th style="background:#202E43;color:#fff;text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
-      <div class="sf-consolide-totals" style="display:flex;justify-content:flex-end;margin-top:19px;"><div style="width:300px;padding:14px 17px;border:1px solid #C9D2DE;border-radius:7px;background:#F7F8FA;">${totalsRowsHtml(facture,'#202E43',personnalisation)}</div></div>
+      <div class="sf-consolide-client" style="margin-bottom:22px;padding:13px 16px;border-left:2px solid #087A57;background:#F7F4EE;"><div style="color:#655E55;font-size:.64rem;font-weight:700;margin-bottom:6px;">Coordonnées du client</div>${clientBlockHtml(facture)}</div>
+      <table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>${lignesRowsHtml(lignes)}</tbody></table>
+      <div class="sf-consolide-totals" style="display:flex;justify-content:flex-end;margin-top:19px;"><div style="width:300px;padding:14px 17px;border:1px solid #E4E1D9;border-radius:7px;background:#F7F4EE;">${totalsRowsHtml(facture,'#087A57',personnalisation)}</div></div>
       ${footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation,'sf-consolide-footer')}
     `;
   }
@@ -1253,122 +1239,117 @@ function createFactureTemplates(helpers) {
 
   function renderNova(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return [
-      '<div style="margin:-40px -40px 25px;padding:27px 40px 24px;background:#142B3B;color:#fff;border-bottom:5px solid #20B89A;">',
+      '<div style="margin:-40px -40px 25px;padding:27px 40px 24px;background:#F7F4EE;color:#18181B;border-bottom:2px solid #087A57;">',
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:18px;">',
-          '<div style="display:flex;align-items:center;gap:14px;min-width:0;">' + logoFrameHtml(user, 50, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, radius: 8 }) +
-            '<div><div style="font-size:1.2rem;font-weight:700;letter-spacing:-.02em;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
-            '<div style="margin-top:5px;color:#C6D8DF;font-size:.76rem;line-height:1.6;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
+          '<div style="display:flex;align-items:center;gap:14px;min-width:0;">' + logoFrameHtml(user, 50, personnalisation, { padding: 6, background: '#fff', radius: 8 }) +
+            '<div><div style="font-size:1.2rem;font-weight:700;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
+            '<div style="margin-top:5px;color:#655E55;font-size:.76rem;line-height:1.6;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
           '</div>',
-          '<div style="text-align:right;flex-shrink:0;"><div style="color:#70E0C7;font-size:.62rem;font-weight:700;letter-spacing:.2em;">NOVA / DOCUMENT</div>' +
-            '<div style="margin-top:5px;font-size:1.35rem;font-weight:700;letter-spacing:.04em;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
-            '<div style="margin-top:4px;color:#C6D8DF;font-size:.78rem;">' + escapeHtml(facture.numero) + '</div></div>',
+          '<div style="text-align:right;flex-shrink:0;"><div style="margin-top:5px;font-size:1.35rem;font-weight:700;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
+            '<div style="margin-top:4px;color:#655E55;font-size:.78rem;">' + escapeHtml(facture.numero) + '</div></div>',
         '</div>',
       '</div>',
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:23px;">',
-        '<div style="padding:14px 16px;border:1px solid #D8E6E6;border-left:4px solid #20B89A;border-radius:7px;background:#F5FBF9;"><div style="color:#16866E;font-size:.65rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-bottom:7px;">Facturé à</div>' + clientBlockHtml(facture) + '</div>',
-        '<div style="padding:14px 16px;border:1px solid #DCE5EA;border-radius:7px;background:#F7F9FA;font-size:.78rem;line-height:1.9;">' +
-          '<div><span style="color:#718391;">Date d’émission :</span> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><span style="color:#718391;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
+        '<div style="padding:14px 16px;border:1px solid #E4E1D9;border-left:2px solid #087A57;border-radius:7px;background:#F7F4EE;"><div style="color:#655E55;font-size:.65rem;font-weight:700;margin-bottom:7px;">Facturé à</div>' + clientBlockHtml(facture) + '</div>',
+        '<div style="padding:14px 16px;border:1px solid #E4E1D9;border-radius:7px;background:#F7F4EE;font-size:.78rem;line-height:1.9;">' +
+          '<div><span style="color:#655E55;">Date d’émission :</span> ' + formatDate(facture.date_emission) + '</div>' +
+          '<div><span style="color:#655E55;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
-      '<table><thead><tr><th style="background:#142B3B;color:#fff;">Désignation</th><th style="background:#142B3B;color:#fff;">Qté</th><th style="background:#142B3B;color:#fff;">Prix U.</th><th style="background:#142B3B;color:#fff;">TVA</th><th style="background:#142B3B;color:#fff;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
-      '<div style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:300px;padding:15px 17px;border:1px solid #B9DED4;border-left:4px solid #20B89A;border-radius:7px;background:#F5FBF9;">' + totalsRowsHtml(facture,'#142B3B',personnalisation) + '</div></div>',
+      '<table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
+      '<div style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:300px;padding:15px 17px;border:1px solid #E4E1D9;border-left:2px solid #087A57;border-radius:7px;background:#F7F4EE;">' + totalsRowsHtml(facture,'#087A57',personnalisation) + '</div></div>',
       footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation)
     ].join('');
   }
 
   function renderNordique(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return [
-      '<div style="margin-bottom:26px;padding:0 0 20px;border-top:4px solid #71816C;border-bottom:1px solid #DCE2D8;">',
+      '<div style="margin-bottom:26px;padding:0 0 20px;border-top:2px solid #087A57;border-bottom:1px solid #E4E1D9;">',
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px;padding-top:21px;">',
           '<div style="max-width:65%;">' + logoHtml(user,54,personnalisation) +
-            '<div style="margin-top:12px;color:#25362B;font-size:1.35rem;font-weight:700;letter-spacing:-.035em;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
-            '<div style="margin-top:5px;color:#718071;font-size:.76rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
-          '<div style="min-width:145px;text-align:right;"><div style="color:#7B8B75;font-size:.63rem;font-weight:700;letter-spacing:.22em;">DOCUMENT</div>' +
-            '<div style="margin-top:8px;color:#25362B;font-family:Georgia,serif;font-size:1.55rem;font-weight:700;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
-            '<div style="margin-top:5px;color:#7B8B75;font-size:.78rem;">' + escapeHtml(facture.numero) + '</div></div>',
+            '<div style="margin-top:12px;color:#18181B;font-size:1.35rem;font-weight:700;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
+            '<div style="margin-top:5px;color:#655E55;font-size:.76rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
+          '<div style="min-width:145px;text-align:right;"><div style="margin-top:8px;color:#18181B;font-size:1.55rem;font-weight:700;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
+            '<div style="margin-top:5px;color:#655E55;font-size:.78rem;">' + escapeHtml(facture.numero) + '</div></div>',
         '</div>',
       '</div>',
       '<div style="display:grid;grid-template-columns:1.15fr .85fr;gap:22px;margin-bottom:26px;">',
-        '<div><div style="margin-bottom:7px;color:#71816C;font-size:.65rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;">Votre client</div>' + clientBlockHtml(facture) + '</div>',
-        '<div style="padding:12px 15px;border-left:2px solid #A7B49F;background:#F6F8F4;color:#526151;font-size:.78rem;line-height:2;">' +
-          '<div><strong style="color:#344537;">Date d’émission :</strong> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><strong style="color:#344537;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
+        '<div><div style="margin-bottom:7px;color:#655E55;font-size:.65rem;font-weight:700;">Votre client</div>' + clientBlockHtml(facture) + '</div>',
+        '<div style="padding:12px 15px;border-left:2px solid #087A57;background:#F7F4EE;color:#655E55;font-size:.78rem;line-height:2;">' +
+          '<div><strong style="color:#18181B;">Date d’émission :</strong> ' + formatDate(facture.date_emission) + '</div>' +
+          '<div><strong style="color:#18181B;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
-      '<table><thead><tr><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">Désignation</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">Qté</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">Prix U.</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;">TVA</th><th style="background:#E8EEE5;color:#354638;border-bottom:2px solid #A7B49F;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
-      '<div style="display:flex;justify-content:flex-end;margin-top:22px;"><div style="width:285px;padding:13px 16px;border-top:2px solid #71816C;background:#F6F8F4;">' + totalsRowsHtml(facture,'#354638',personnalisation) + '</div></div>',
+      '<table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
+      '<div style="display:flex;justify-content:flex-end;margin-top:22px;"><div style="width:285px;padding:13px 16px;border-top:2px solid #087A57;background:#F7F4EE;">' + totalsRowsHtml(facture,'#087A57',personnalisation) + '</div></div>',
       footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation)
     ].join('');
   }
 
   function renderLuxe(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return [
-      '<div class="sf-luxe-header" style="margin:-40px -40px 26px;padding:28px 40px 25px;background:#252321;color:#F9F5ED;border-bottom:3px solid #B99A62;">',
+      '<div class="sf-luxe-header" style="margin:-40px -40px 26px;padding:28px 40px 25px;background:#F7F4EE;color:#655E55;border-bottom:2px solid #087A57;">',
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:18px;">',
-          '<div><div style="color:#C9AE7B;font-size:.62rem;font-weight:700;letter-spacing:.24em;">COLLECTION LUXE</div>' +
-            '<div style="margin-top:9px;font-family:Georgia,serif;font-size:1.42rem;font-weight:700;letter-spacing:.01em;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
-            '<div style="margin-top:5px;color:#D3CBBE;font-size:.74rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
-          logoFrameHtml(user, 58, personnalisation, { padding: 7, background: LOGO_PASTILLE_SOMBRE, border: 1, borderColor: '#B99A62', radius: 12 }),
+          '<div><div style="margin-top:9px;font-size:1.42rem;font-weight:700;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
+            '<div style="margin-top:5px;color:#655E55;font-size:.74rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
+          logoFrameHtml(user, 58, personnalisation, { padding: 7, background: '#fff', border: 1, borderColor: '#E4E1D9', radius: 12 }),
         '</div>',
-        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-top:23px;padding-top:13px;border-top:1px solid rgba(201,174,123,.4);">' +
-          '<div style="color:#D8BF8A;font-family:Georgia,serif;font-size:1.18rem;letter-spacing:.12em;">' + (isDevis ? 'PROPOSITION' : 'FACTURE') + '</div>' +
-          '<div style="color:#F9F5ED;font-size:.78rem;font-weight:700;">N° ' + escapeHtml(facture.numero) + '</div></div>',
+        '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-top:23px;padding-top:13px;border-top:1px solid #E4E1D9;">' +
+          '<div style="color:#655E55;font-size:1.18rem;">' + (isDevis ? 'PROPOSITION' : 'FACTURE') + '</div>' +
+          '<div style="color:#655E55;font-size:.78rem;font-weight:700;">N° ' + escapeHtml(facture.numero) + '</div></div>',
       '</div>',
       '<div class="sf-luxe-client-grid" style="display:grid;grid-template-columns:1.15fr .85fr;gap:20px;margin-bottom:25px;">',
-        '<div style="padding:14px 16px;border:1px solid #E6DDCC;background:#FCFAF6;"><div style="color:#A18453;font-size:.63rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;margin-bottom:8px;">Client</div>' + clientBlockHtml(facture) + '</div>',
-        '<div style="padding:13px 15px;background:#F5F1E9;color:#5E5649;font-size:.78rem;line-height:1.95;">' +
-          '<div><span style="color:#96815F;">Date d’émission :</span> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><span style="color:#96815F;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
+        '<div style="padding:14px 16px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.63rem;font-weight:700;margin-bottom:8px;">Client</div>' + clientBlockHtml(facture) + '</div>',
+        '<div style="padding:13px 15px;background:#F7F4EE;color:#655E55;font-size:.78rem;line-height:1.95;">' +
+          '<div><span style="color:#655E55;">Date d’émission :</span> ' + formatDate(facture.date_emission) + '</div>' +
+          '<div><span style="color:#655E55;">Échéance :</span> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
-      '<table><thead><tr><th style="background:#3B3934;color:#F9F5ED;">Désignation</th><th style="background:#3B3934;color:#F9F5ED;">Qté</th><th style="background:#3B3934;color:#F9F5ED;">Prix U.</th><th style="background:#3B3934;color:#F9F5ED;">TVA</th><th style="background:#3B3934;color:#F9F5ED;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
-      '<div class="sf-luxe-totals" style="display:flex;justify-content:flex-end;margin-top:22px;"><div style="width:300px;padding:15px 18px;border:1px solid #D8C59F;border-top:3px solid #B99A62;background:#FCFAF6;">' + totalsRowsHtml(facture,'#3B3934',personnalisation) + '</div></div>',
+      '<table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
+      '<div class="sf-luxe-totals" style="display:flex;justify-content:flex-end;margin-top:22px;"><div style="width:300px;padding:15px 18px;border:1px solid #E4E1D9;border-top:2px solid #087A57;background:#F7F4EE;">' + totalsRowsHtml(facture,'#087A57',personnalisation) + '</div></div>',
       footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation)
     ].join('');
   }
 
   function renderTech(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return [
-      '<div class="sf-tech-header" style="margin:-40px -40px 25px;padding:24px 40px 23px;background:#10253F;color:#fff;border-left:8px solid #31B8D4;">',
+      '<div class="sf-tech-header" style="margin:-40px -40px 25px;padding:24px 40px 23px;background:#F7F4EE;color:#18181B;border-left:2px solid #087A57;">',
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;">',
-          '<div><div style="color:#74D8E8;font-size:.62rem;font-weight:700;letter-spacing:.2em;">TECH / BUSINESS</div>' +
-            '<div style="margin-top:8px;font-size:1.23rem;font-weight:700;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
-            '<div style="margin-top:5px;color:#BCD0E1;font-size:.73rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
-          '<div style="min-width:145px;text-align:right;">' + logoFrameHtml(user, 46, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 }) +
-            '<div style="margin-top:10px;color:#74D8E8;font-size:.62rem;font-weight:700;letter-spacing:.15em;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
+          '<div><div style="margin-top:8px;font-size:1.23rem;font-weight:700;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
+            '<div style="margin-top:5px;color:#655E55;font-size:.73rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
+          '<div style="min-width:145px;text-align:right;">' + logoFrameHtml(user, 46, personnalisation, { padding: 5, background: '#fff', radius: 8 }) +
+            '<div style="margin-top:10px;color:#655E55;font-size:.62rem;font-weight:700;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
             '<div style="margin-top:4px;font-family:monospace;font-size:.82rem;">' + escapeHtml(facture.numero) + '</div></div>',
         '</div>',
       '</div>',
       '<div class="sf-tech-meta" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:22px;">',
-        '<div style="padding:11px 12px;border:1px solid #D7E4EE;background:#F4F8FB;"><div style="color:#648099;font-size:.59rem;font-weight:700;letter-spacing:.1em;">ÉMISSION</div><strong style="display:block;margin-top:5px;color:#183A57;font-size:.78rem;">' + formatDate(facture.date_emission) + '</strong></div>',
-        '<div style="padding:11px 12px;border:1px solid #D7E4EE;background:#F4F8FB;"><div style="color:#648099;font-size:.59rem;font-weight:700;letter-spacing:.1em;">' + (isDevis ? 'VALIDITÉ' : 'ÉCHÉANCE') + '</div><strong style="display:block;margin-top:5px;color:#183A57;font-size:.78rem;">' + formatDate(facture.date_echeance) + '</strong></div>',
-        '<div style="padding:11px 12px;border:1px solid #D7E4EE;background:#F4F8FB;"><div style="color:#648099;font-size:.59rem;font-weight:700;letter-spacing:.1em;">STATUT</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
+        '<div style="padding:11px 12px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.59rem;font-weight:700;">ÉMISSION</div><strong style="display:block;margin-top:5px;color:#18181B;font-size:.78rem;">' + formatDate(facture.date_emission) + '</strong></div>',
+        '<div style="padding:11px 12px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.59rem;font-weight:700;">' + (isDevis ? 'VALIDITÉ' : 'ÉCHÉANCE') + '</div><strong style="display:block;margin-top:5px;color:#18181B;font-size:.78rem;">' + formatDate(facture.date_echeance) + '</strong></div>',
+        '<div style="padding:11px 12px;border:1px solid #E4E1D9;background:#F7F4EE;"><div style="color:#655E55;font-size:.59rem;font-weight:700;">STATUT</div><div style="margin-top:4px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
-      '<div class="sf-tech-client" style="margin-bottom:22px;padding:13px 16px;border:1px solid #D7E4EE;border-left:4px solid #31B8D4;border-radius:6px;"><div style="color:#3289A4;font-size:.63rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:7px;">Destinataire</div>' + clientBlockHtml(facture) + '</div>',
-      '<table class="sf-tech-table"><thead><tr><th style="background:#183A57;color:#fff;">Désignation</th><th style="background:#183A57;color:#fff;">Qté</th><th style="background:#183A57;color:#fff;">Prix U.</th><th style="background:#183A57;color:#fff;">TVA</th><th style="background:#183A57;color:#fff;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
-      '<div class="sf-tech-totals" style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:300px;padding:14px 17px;border:1px solid #C6DDE8;border-radius:6px;background:#F4F8FB;">' + totalsRowsHtml(facture,'#183A57',personnalisation) + '</div></div>',
+      '<div class="sf-tech-client" style="margin-bottom:22px;padding:13px 16px;border:1px solid #E4E1D9;border-left:2px solid #087A57;border-radius:6px;"><div style="color:#655E55;font-size:.63rem;font-weight:700;margin-bottom:7px;">Destinataire</div>' + clientBlockHtml(facture) + '</div>',
+      '<table class="sf-tech-table"><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
+      '<div class="sf-tech-totals" style="display:flex;justify-content:flex-end;margin-top:20px;"><div style="width:300px;padding:14px 17px;border:1px solid #E4E1D9;border-radius:6px;background:#F7F4EE;">' + totalsRowsHtml(facture,'#087A57',personnalisation) + '</div></div>',
       footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation)
     ].join('');
   }
 
   function renderHorizon(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return [
-      '<div style="margin:-40px -40px 26px;padding:25px 40px 24px;background:#EAF2F8;border-top:6px solid #2C6592;">',
+      '<div style="margin:-40px -40px 26px;padding:25px 40px 24px;background:#F7F4EE;border-top:2px solid #087A57;">',
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:18px;">',
-          '<div><div style="color:#2C6592;font-size:.62rem;font-weight:700;letter-spacing:.2em;">HORIZON / GESTION</div>' +
-            '<div style="margin-top:8px;color:#173B59;font-size:1.34rem;font-weight:700;letter-spacing:-.03em;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
-            '<div style="margin-top:5px;color:#61778A;font-size:.76rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
+          '<div><div style="margin-top:8px;color:#18181B;font-size:1.34rem;font-weight:700;">' + escapeHtml(user.entreprise_nom || user.nom) + '</div>' +
+            '<div style="margin-top:5px;color:#655E55;font-size:.76rem;line-height:1.65;">' + escapeHtml(user.entreprise_adresse || '') + '<br/>' + escapeHtml(user.entreprise_telephone || '') + (user.entreprise_email ? ' · ' + escapeHtml(user.entreprise_email) : '') + '</div></div>',
           '<div style="text-align:right;">' + logoHtml(user,58,personnalisation) +
-            '<div style="margin-top:11px;color:#2C6592;font-size:1.1rem;font-weight:700;letter-spacing:.08em;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
-            '<div style="margin-top:4px;color:#496982;font-size:.78rem;">' + escapeHtml(facture.numero) + '</div></div>',
+            '<div style="margin-top:11px;color:#655E55;font-size:1.1rem;font-weight:700;">' + (isDevis ? 'DEVIS' : 'FACTURE') + '</div>' +
+            '<div style="margin-top:4px;color:#655E55;font-size:.78rem;">' + escapeHtml(facture.numero) + '</div></div>',
         '</div>',
       '</div>',
       '<div style="display:grid;grid-template-columns:1.1fr .9fr;gap:18px;margin-bottom:24px;">',
-        '<div><div style="color:#2C6592;font-size:.64rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;margin-bottom:8px;">Pour</div>' + clientBlockHtml(facture) + '</div>',
-        '<div style="padding:14px 16px;border-radius:8px;background:#F4F7FA;color:#455F73;font-size:.78rem;line-height:1.95;">' +
-          '<div><strong style="color:#173B59;">Date d’émission :</strong> ' + formatDate(facture.date_emission) + '</div>' +
-          '<div><strong style="color:#173B59;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
+        '<div><div style="color:#655E55;font-size:.64rem;font-weight:700;margin-bottom:8px;">Pour</div>' + clientBlockHtml(facture) + '</div>',
+        '<div style="padding:14px 16px;border-radius:8px;background:#F7F4EE;color:#655E55;font-size:.78rem;line-height:1.95;">' +
+          '<div><strong style="color:#18181B;">Date d’émission :</strong> ' + formatDate(facture.date_emission) + '</div>' +
+          '<div><strong style="color:#18181B;">Échéance :</strong> ' + formatDate(facture.date_echeance) + '</div><div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div>',
       '</div>',
-      '<table><thead><tr><th style="background:#2C6592;color:#fff;">Désignation</th><th style="background:#2C6592;color:#fff;">Qté</th><th style="background:#2C6592;color:#fff;">Prix U.</th><th style="background:#2C6592;color:#fff;">TVA</th><th style="background:#2C6592;color:#fff;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
-      '<div style="display:flex;justify-content:flex-end;margin-top:21px;"><div style="width:290px;padding:14px 17px;border-radius:8px;border-top:3px solid #2C6592;background:#F4F7FA;">' + totalsRowsHtml(facture,'#173B59',personnalisation) + '</div></div>',
+      '<table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>',
+      '<div style="display:flex;justify-content:flex-end;margin-top:21px;"><div style="width:290px;padding:14px 17px;border-radius:8px;border-top:2px solid #087A57;background:#F7F4EE;">' + totalsRowsHtml(facture,'#087A57',personnalisation) + '</div></div>',
       footerHtml(user,facture,isDevis,paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay',qrCode,personnalisation)
     ].join('');
   }
@@ -1388,7 +1369,7 @@ function createFactureTemplates(helpers) {
       // opaque évite qu'un logo foncé disparaisse dans le bandeau. Les autres compositions
       // restent sur fond clair et conservent le logo sans cadre.
       const logo = (config.layout === 'bar' || config.layout === 'frame')
-        ? logoFrameHtml(user, config.logoSize || 58, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })
+        ? logoFrameHtml(user, config.logoSize || 58, personnalisation, { padding: 5, background: '#fff', radius: 8 })
         : logoHtml(user, config.logoSize || 58, personnalisation);
       const documentName = isDevis ? 'DEVIS' : 'FACTURE';
       const documentRef = escapeHtml(facture.numero || '');
@@ -1397,13 +1378,13 @@ function createFactureTemplates(helpers) {
         ';font-weight:700;letter-spacing:' + (config.letterSpacing || '-.02em') + ';">' + companyName +
         '</div><div style="margin-top:5px;font-size:.74rem;line-height:1.65;opacity:.82;">' +
         companyAddress + (companyContact ? '<br/>' + companyContact : '') + '</div></div></div>';
-      const documentLabel = '<div style="text-align:right;min-width:118px;"><div style="font-size:.62rem;font-weight:700;letter-spacing:.18em;">' +
+      const documentLabel = '<div style="text-align:right;min-width:118px;"><div style="font-size:.62rem;font-weight:700;">' +
         documentName + '</div><div style="margin-top:7px;font-size:' + (config.referenceSize || '.95rem') +
-        ';font-weight:700;letter-spacing:.02em;">' + documentRef + '</div></div>';
+        ';font-weight:700;">' + documentRef + '</div></div>';
       let header = '';
       if (config.layout === 'bar') {
-        header = '<div style="margin:-40px -40px 25px;padding:25px 40px 24px;background:' + config.primary +
-          ';color:#fff;border-bottom:5px solid ' + config.accent +
+        header = '<div style="margin:-40px -40px 25px;padding:25px 40px 24px;background:' + config.pale +
+          ';color:' + config.primary + ';border-bottom:2px solid ' + config.accent +
           ';display:flex;justify-content:space-between;align-items:center;gap:18px;">' + identity + documentLabel + '</div>';
       } else if (config.layout === 'split') {
         header = '<div style="margin:-40px -40px 25px;padding:23px 40px 22px;border-top:5px solid ' + config.accent +
@@ -1412,33 +1393,33 @@ function createFactureTemplates(helpers) {
           '</div><div style="padding:13px 16px;background:' + config.pale + ';border-left:3px solid ' + config.accent +
           ';color:' + config.primary + ';">' + documentLabel + '</div></div>';
       } else if (config.layout === 'rail') {
-        header = '<div style="margin:-40px -40px 25px;padding:24px 40px 23px;border-left:9px solid ' + config.accent +
+        header = '<div style="margin:-40px -40px 25px;padding:24px 40px 23px;border-left:2px solid ' + config.accent +
           ';background:' + config.pale + ';display:flex;justify-content:space-between;align-items:center;gap:18px;"><div style="color:' +
           config.primary + ';">' + identity + '</div><div style="color:' + config.primary + ';">' + documentLabel + '</div></div>';
       } else if (config.layout === 'frame') {
-        header = '<div style="margin:-40px -40px 25px;padding:21px 40px 22px;background:' + config.primary +
-          ';color:#fff;border:1px solid ' + config.accent + ';outline:1px solid ' + config.accent +
+        header = '<div style="margin:-40px -40px 25px;padding:21px 40px 22px;background:' + config.pale +
+          ';color:' + config.primary + ';border:1px solid ' + config.accent + ';outline:1px solid ' + config.accent +
           ';outline-offset:-7px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:18px;">' +
           identity + documentLabel + '</div></div>';
       } else if (config.layout === 'tiles') {
         header = '<div style="margin:-40px -40px 25px;padding:22px 40px 21px;background:' + config.pale +
-          ';border-top:7px solid ' + config.primary +
+          ';border-top:2px solid ' + config.accent +
           ';display:flex;justify-content:space-between;align-items:center;gap:18px;"><div style="color:' +
-          config.primary + ';">' + identity + '</div><div style="padding:14px 17px;background:' + config.primary +
-          ';color:#fff;border-radius:4px;">' + documentLabel + '</div></div>';
+          config.primary + ';">' + identity + '</div><div style="padding:14px 17px;background:#F7F4EE;color:' + config.primary +
+          ';border:1px solid ' + config.line + ';border-radius:4px;">' + documentLabel + '</div></div>';
       } else if (config.layout === 'grid') {
         header = '<div style="margin:-40px -40px 25px;padding:22px 40px 22px;background:' + config.pale +
           ';border:1px solid ' + config.line +
-          ';display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center;"><div style="padding-left:13px;border-left:4px solid ' +
+          ';display:grid;grid-template-columns:1fr auto;gap:18px;align-items:center;"><div style="padding-left:13px;border-left:2px solid ' +
           config.accent + ';color:' + config.primary + ';">' + identity + '</div><div style="padding:16px 19px;background:' +
-          config.primary + ';color:#fff;min-width:150px;">' + documentLabel + '</div></div>';
+          '#FFFEFC;color:' + config.primary + ';min-width:150px;">' + documentLabel + '</div></div>';
       } else {
         header = '<div style="margin:-40px -40px 25px;padding:23px 40px 22px;text-align:center;border-top:3px double ' +
           config.accent + ';border-bottom:3px double ' + config.accent + ';color:' + config.primary +
           ';"><div style="display:flex;justify-content:center;margin-bottom:9px;">' + logo +
-          '</div><div style="font-size:1.12rem;font-weight:700;letter-spacing:.08em;">' + companyName +
+          '</div><div style="font-size:1.12rem;font-weight:700;">' + companyName +
           '</div><div style="margin-top:5px;font-size:.73rem;line-height:1.6;">' + companyAddress +
-          (companyContact ? ' · ' + companyContact : '') + '</div><div style="margin-top:13px;font-size:.65rem;font-weight:700;letter-spacing:.22em;">' +
+          (companyContact ? ' · ' + companyContact : '') + '</div><div style="margin-top:13px;font-size:.65rem;font-weight:700;">' +
           documentName + ' · ' + documentRef + '</div></div>';
       }
       // Les libellés de métadonnées et de client utilisent l'encre principale, jamais la couleur
@@ -1446,29 +1427,25 @@ function createFactureTemplates(helpers) {
       // l'accent tombe sous 3:1. Les filets et bordures conservent l'accent décoratif.
       const metaCards = '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 21px;">' +
         '<div style="padding:11px 12px;background:' + config.pale + ';border:1px solid ' + config.line +
-        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:700;letter-spacing:.1em;">DATE D’ÉMISSION</div>' +
+        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:700;">DATE D’ÉMISSION</div>' +
         '<strong style="display:block;margin-top:6px;color:' + config.primary + ';font-size:.78rem;">' +
         formatDate(facture.date_emission) + '</strong></div>' +
         '<div style="padding:11px 12px;background:' + config.pale + ';border:1px solid ' + config.line +
-        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:700;letter-spacing:.1em;">' +
+        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:700;">' +
         (isDevis ? 'VALIDITÉ DU DEVIS' : 'ÉCHÉANCE') + '</div><strong style="display:block;margin-top:6px;color:' +
         config.primary + ';font-size:.78rem;">' + formatDate(facture.date_echeance) + '</strong></div>' +
         '<div style="padding:11px 12px;background:' + config.pale + ';border:1px solid ' + config.line +
-        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:700;letter-spacing:.1em;">STATUT</div>' +
+        ';"><div style="color:' + config.primary + ';font-size:.58rem;font-weight:700;">STATUT</div>' +
         '<div style="margin-top:5px;">' + financialStatusBadge(facture, isDevis) + '</div></div></div>';
       const client = '<div style="margin-bottom:21px;padding:14px 16px;background:' +
-        (config.clientBackground || config.pale) + ';border:1px solid ' + config.line + ';border-left:4px solid ' +
+        (config.clientBackground || config.pale) + ';border:1px solid ' + config.line + ';border-left:2px solid ' +
         config.accent + ';"><div style="margin-bottom:7px;color:' + config.primary +
-        ';font-size:.62rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;">' +
+        ';font-size:.62rem;font-weight:700;">' +
         (config.clientLabel || 'FACTURÉ À') + '</div>' + clientBlockHtml(facture) + '</div>';
-      const table = '<table><thead><tr><th style="background:' + config.primary +
-        ';color:#fff;">Désignation</th><th style="background:' + config.primary +
-        ';color:#fff;">Qté</th><th style="background:' + config.primary +
-        ';color:#fff;">Prix U.</th><th style="background:' + config.primary +
-        ';color:#fff;">TVA</th><th style="background:' + config.primary +
-        ';color:#fff;text-align:right;">Total</th></tr></thead><tbody>' + lignesRowsHtml(lignes) + '</tbody></table>';
+      const table = '<table><thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead><tbody>' +
+        lignesRowsHtml(lignes) + '</tbody></table>';
       const totals = '<div style="display:flex;justify-content:flex-end;margin-top:19px;"><div style="width:300px;padding:15px 17px;background:' +
-        config.pale + ';border:1px solid ' + config.line + ';border-top:4px solid ' +
+        config.pale + ';border:1px solid ' + config.line + ';border-top:2px solid ' +
         config.accent + ';">' + totalsRowsHtml(facture, config.accent, personnalisation) + '</div></div>';
       return header + metaCards + client + table + totals +
         footerHtml(user, facture, isDevis, paymentStampLabel(facture,isDevis)==='Payée'?'':'stamp-clay', qrCode, personnalisation);
@@ -1477,33 +1454,33 @@ function createFactureTemplates(helpers) {
 
   // Trois créations Pro supplémentaires : sobres, modernes et immédiatement lisibles.
   const renderEclipse = makePremiumRenderer({
-    layout:'rail', primary:'#173B32', accent:'#2E8066', pale:'#EEF6F2', line:'#D5E7DE',
+    layout:'rail', primary:'#18181B', accent:'#087A57', pale:'#F7F4EE', line:'#E4E1D9',
     companySize:'1.16rem', logoSize:62, referenceSize:'1rem', clientLabel:'CLIENT'
   });
   const renderSaphir = makePremiumRenderer({
-    layout:'bar', primary:'#173A70', accent:'#4A86D8', pale:'#EEF4FC', line:'#D7E4F4',
+    layout:'bar', primary:'#18181B', accent:'#087A57', pale:'#F7F4EE', line:'#E4E1D9',
     companySize:'1.12rem', logoSize:58, referenceSize:'1rem', clientLabel:'INFORMATIONS CLIENT'
   });
   const renderConseil = makePremiumRenderer({
-    layout:'split', primary:'#344255', accent:'#A27B4E', pale:'#F5F3EE', line:'#E4DED2',
+    layout:'split', primary:'#18181B', accent:'#087A57', pale:'#F7F4EE', line:'#E4E1D9',
     companySize:'1.02rem', logoSize:54, referenceSize:'.9rem', clientLabel:'DESTINATAIRE'
   });
 
   // Quatre créations exclusives Entreprise, pensées pour les dossiers B2B et les organisations.
   const renderImperial = makePremiumRenderer({
-    layout:'frame', primary:'#25242A', accent:'#C4A46A', pale:'#F7F4ED', line:'#E7DDC8',
+    layout:'frame', primary:'#18181B', accent:'#087A57', pale:'#F7F4EE', line:'#E4E1D9',
     companySize:'1.14rem', logoSize:60, referenceSize:'1rem', clientLabel:'COMPTE CLIENT'
   });
   const renderPanorama = makePremiumRenderer({
-    layout:'tiles', primary:'#145B62', accent:'#35A6A0', pale:'#EAF5F4', line:'#D1E8E6',
+    layout:'tiles', primary:'#18181B', accent:'#087A57', pale:'#F7F4EE', line:'#E4E1D9',
     companySize:'1.12rem', logoSize:60, referenceSize:'1rem', clientLabel:'FACTURÉ À'
   });
   const renderGroupe = makePremiumRenderer({
-    layout:'grid', primary:'#24364B', accent:'#7894AC', pale:'#F0F3F6', line:'#DCE3EA',
+    layout:'grid', primary:'#18181B', accent:'#087A57', pale:'#F7F4EE', line:'#E4E1D9',
     companySize:'1.08rem', logoSize:58, referenceSize:'.95rem', clientLabel:'ENTITÉ / CLIENT'
   });
   const renderMajeste = makePremiumRenderer({
-    layout:'center', primary:'#633F43', accent:'#B58B67', pale:'#F8F2EE', line:'#E9DCD5',
+    layout:'center', primary:'#18181B', accent:'#087A57', pale:'#F7F4EE', line:'#E4E1D9',
     companySize:'1.08rem', logoSize:62, referenceSize:'.95rem', clientLabel:'CLIENT'
   });
 

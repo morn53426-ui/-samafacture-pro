@@ -8187,10 +8187,10 @@ a.btn .icon {
     padding-top: 20px !important;
     padding-bottom: 18px !important;
   }
-  .invoice-doc .sf-luxe-header > div:first-child > div:first-child > div:nth-child(2) {
+  .invoice-doc .sf-luxe-header > div:first-child > div:first-child > div:nth-child(1) {
     margin-top: 6px !important;
   }
-  .invoice-doc .sf-luxe-header > div:first-child > div:first-child > div:nth-child(3) {
+  .invoice-doc .sf-luxe-header > div:first-child > div:first-child > div:nth-child(2) {
     line-height: 1.4 !important;
   }
   .invoice-doc .sf-luxe-header > div:nth-child(2) {
