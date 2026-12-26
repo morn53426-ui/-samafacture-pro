@@ -1067,9 +1067,12 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
       const publicOrigin = new URL(appUrl).origin;
       const originIsAllowed = value => {
         const parsed = new URL(value);
-        if (parsed.protocol === 'https:') return true;
-        if (parsed.protocol === 'capacitor:') return parsed.hostname.toLowerCase() === 'localhost';
+        // CORS compare la valeur brute de l'en-tête Origin : seuls des origins
+        // canoniques sans chemin, query, fragment ou identifiants peuvent passer.
+        if (parsed.protocol === 'https:') return parsed.origin === value;
+        if (parsed.protocol === 'capacitor:') return value === 'capacitor://localhost';
         return !production && parsed.protocol === 'http:' &&
+          parsed.origin === value &&
           ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
       };
       originReady = originList.length > 0 &&
