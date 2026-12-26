@@ -9839,3 +9839,16 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
     }
   }
 }
+
+
+/* Avis de service public Sunupilot — texte rendu par le DOM, jamais par HTML distant. */
+.platform-notice-banner{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-muted);color:var(--ink)}
+.platform-notice-banner.is-warning{border-inline-start:4px solid var(--gold);background:var(--cream)}
+.platform-notice-banner.is-maintenance{border-inline-start:4px solid var(--clay);background:var(--clay-light)}
+.platform-notice-content{display:grid;gap:4px;min-width:0}
+.platform-notice-title{font-size:.88rem;font-weight:600}
+.platform-notice-message{margin:0;color:var(--ink-soft);font-size:.82rem;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.platform-notice-dismiss{flex:0 0 auto;border:1px solid var(--line);border-radius:var(--radius-sm);padding:6px 9px;background:var(--paper);color:var(--ink-soft);font:inherit;font-size:.74rem;cursor:pointer}
+.platform-notice-dismiss:hover{background:var(--surface-muted);color:var(--ink)}
+.platform-notice-dismiss:active{transform:scale(.98)}
+@media(max-width:520px){.platform-notice-banner{gap:8px;padding:10px}.platform-notice-dismiss{padding:6px}}

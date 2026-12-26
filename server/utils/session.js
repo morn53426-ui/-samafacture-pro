@@ -21,7 +21,9 @@ async function getSessionContext(payload) {
   if (!Number.isSafeInteger(id) || id <= 0) return null;
 
   const [rows] = await pool.query(
-    `SELECT token_version, closed_at, plan, trial_plan, trial_status, trial_started_at, trial_ends_at,
+    `SELECT token_version, closed_at, platform_blocked_at, platform_blocked_until, platform_block_reason,
+            CASE WHEN platform_blocked_at IS NOT NULL AND (platform_blocked_until IS NULL OR platform_blocked_until > UTC_TIMESTAMP()) THEN 1 ELSE 0 END AS platform_blocked,
+            plan, trial_plan, trial_status, trial_started_at, trial_ends_at,
             email_verification_required_at, email_verified_at,
             CASE
               WHEN trial_status = 'trialing'

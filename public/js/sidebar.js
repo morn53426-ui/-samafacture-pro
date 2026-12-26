@@ -207,11 +207,76 @@ function renderSidebar(activePage) {
       button.closest('.nav-group')?.classList.toggle('is-open', !expanded);
     });
   });
+  applyHiddenPageNavigation();
   ensureWorkspaceTopbar();
+  loadPlatformNoticeBanner();
   initRealtime();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     document.body.classList.remove('sidebar-initializing');
   }));
+}
+
+async function applyHiddenPageNavigation() {
+  try {
+    const data=await Api.get('/public/page-visibility');
+    const hidden=new Set(Array.isArray(data.hidden_pages)?data.hidden_pages:[]);
+    if(!hidden.size)return;
+    document.querySelectorAll('#app-sidebar a[href]').forEach(anchor=>{
+      let page='';
+      try{page=new URL(anchor.getAttribute('href'),location.href).pathname.split('/').pop();}catch(_){return;}
+      if(hidden.has(page))anchor.hidden=true;
+    });
+  }catch(error){
+    console.warn('Impossible de synchroniser la visibilité des pages :',error.message);
+  }
+}
+
+
+async function loadPlatformNoticeBanner() {
+  try {
+    const result = await Api.get('/public/platform-notice');
+    const notice = result && result.notice;
+    if (!notice || !notice.id || !notice.title || !notice.message) return;
+    const dismissalKey = 'sf-platform-notice-dismissed:' + String(notice.id);
+    try {
+      if (window.sessionStorage && window.sessionStorage.getItem(dismissalKey) === '1') return;
+    } catch (_) { /* stockage de session facultatif */ }
+
+    const severity = ['info', 'warning', 'maintenance'].includes(notice.severity)
+      ? notice.severity : 'info';
+    const banner = document.createElement('aside');
+    banner.className = 'platform-notice-banner is-' + severity;
+    banner.setAttribute('role', severity === 'warning' || severity === 'maintenance' ? 'alert' : 'status');
+    banner.setAttribute('aria-live', severity === 'warning' ? 'assertive' : 'polite');
+
+    const content = document.createElement('div');
+    content.className = 'platform-notice-content';
+    const heading = document.createElement('strong');
+    heading.className = 'platform-notice-title';
+    heading.textContent = String(notice.title);
+    const message = document.createElement('p');
+    message.className = 'platform-notice-message';
+    message.textContent = String(notice.message);
+    content.append(heading, message);
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'platform-notice-dismiss';
+    close.textContent = 'Masquer';
+    close.setAttribute('aria-label', 'Masquer cette annonce jusqu’à la prochaine session');
+    close.addEventListener('click', () => {
+      try { window.sessionStorage?.setItem(dismissalKey, '1'); } catch (_) { /* stockage facultatif */ }
+      banner.remove();
+    });
+    banner.append(content, close);
+
+    const topbar = document.querySelector('.workspace-topbar');
+    const main = document.querySelector('.main-content');
+    if (topbar && topbar.parentNode) topbar.insertAdjacentElement('afterend', banner);
+    else if (main) main.prepend(banner);
+  } catch (error) {
+    console.warn('Impossible de charger l’annonce de la plateforme :', error.message);
+  }
 }
 
 function toggleSidebar() {

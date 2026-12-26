@@ -282,4 +282,62 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
    } catch (err) { next(err); }
  });
 
+router.get('/page-visibility',async(req,res,next)=>{
+  try{
+    const [rows]=await pool.query("SELECT setting_key,setting_value FROM sunupilot_admin_settings WHERE setting_key LIKE 'page:%'");
+    const hidden_pages=rows.filter(row=>{
+      let value=row.setting_value;
+      if(typeof value==='string'){try{value=JSON.parse(value);}catch(_){value=null;}}
+      return value&&value.visible===false;
+    }).map(row=>row.setting_key.slice(5));
+    res.set('Cache-Control','no-store');
+    res.json({hidden_pages});
+  }catch(err){next(err);}
+});
+
+
+router.get('/platform-notice', async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const [rows] = await pool.query(
+      "SELECT setting_value FROM sunupilot_admin_settings WHERE setting_key = 'platform:notice' LIMIT 1"
+    );
+    let value = rows[0]?.setting_value || null;
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value); } catch (_) { value = null; }
+    }
+    if (!value || typeof value !== 'object' || value.enabled !== true ||
+        !['info', 'warning', 'maintenance'].includes(value.severity)) {
+      return res.json({ notice: null });
+    }
+    const parseUtc = date => {
+      if (!date) return null;
+      const raw = String(date).trim();
+      const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(raw)
+        ? raw.replace(' ', 'T') + 'Z'
+        : raw;
+      const parsed = Date.parse(normalized);
+      return Number.isFinite(parsed) ? parsed : NaN;
+    };
+    const starts = parseUtc(value.starts_at);
+    const ends = parseUtc(value.ends_at);
+    const now = Date.now();
+    if (starts === null || Number.isFinite(starts)) {
+      if (starts !== null && starts > now) return res.json({ notice: null });
+    } else return res.json({ notice: null });
+    if (ends === null || Number.isFinite(ends)) {
+      if (ends !== null && ends <= now) return res.json({ notice: null });
+    } else return res.json({ notice: null });
+    res.json({
+      notice: {
+        id: String(value.id || ''),
+        title: String(value.title || '').slice(0, 120),
+        message: String(value.message || '').slice(0, 600),
+        severity: value.severity
+      }
+    });
+  } catch (err) { next(err); }
+});
+
+
 module.exports = router;

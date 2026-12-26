@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 37;
+const CURRENT_SCHEMA_VERSION = 38;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -208,6 +208,7 @@ async function runMigrations(conn) {
   // v36 : empreinte SHA-256 du corps des créations API publiques pour refuser
   // une Idempotency-Key réutilisée avec un contenu différent.
   // v37 : instantanés documentaires immuables stockés dans une table dédiée.
+  // v38 : paramètres administrables, gestion des blocages et registre des promotions/codes promo.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -234,6 +235,86 @@ async function runMigrations(conn) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
   `);
 
+  // v38 : nouvelles tables commerciales et de configuration, sans toucher aux paiements historiques.
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS sunupilot_admin_settings (
+      setting_key VARCHAR(120) NOT NULL PRIMARY KEY,
+      setting_value JSON NOT NULL,
+      updated_by_user_id INT UNSIGNED NULL,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      CONSTRAINT fk_sunupilot_admin_settings_actor FOREIGN KEY (updated_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS sunupilot_promotions (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(120) NOT NULL,
+      description VARCHAR(500) NULL,
+      discount_type VARCHAR(12) NOT NULL,
+      discount_value DECIMAL(14,2) NOT NULL,
+      currency CHAR(3) NOT NULL DEFAULT 'XOF',
+      minimum_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
+      maximum_discount DECIMAL(14,2) NULL,
+      max_uses INT UNSIGNED NULL,
+      per_user_limit INT UNSIGNED NOT NULL DEFAULT 1,
+      target_plan VARCHAR(20) NULL,
+      target_user_id INT UNSIGNED NULL,
+      new_users_only TINYINT(1) NOT NULL DEFAULT 0,
+      starts_at DATETIME NULL,
+      ends_at DATETIME NULL,
+      status VARCHAR(16) NOT NULL DEFAULT 'draft',
+      created_by_user_id INT UNSIGNED NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      KEY idx_sunupilot_promotions_status_dates (status,starts_at,ends_at),
+      KEY idx_sunupilot_promotions_target_user (target_user_id),
+      CONSTRAINT fk_sunupilot_promotions_target_user FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE SET NULL,
+      CONSTRAINT fk_sunupilot_promotions_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS sunupilot_promo_codes (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      promotion_id BIGINT UNSIGNED NOT NULL,
+      code VARCHAR(40) NOT NULL,
+      status VARCHAR(12) NOT NULL DEFAULT 'active',
+      max_uses INT UNSIGNED NULL,
+      per_user_limit INT UNSIGNED NULL,
+      reserved_user_id INT UNSIGNED NULL,
+      created_by_user_id INT UNSIGNED NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_sunupilot_promo_code (code),
+      KEY idx_sunupilot_promo_codes_promotion (promotion_id,status,id),
+      KEY idx_sunupilot_promo_codes_reserved_user (reserved_user_id),
+      CONSTRAINT fk_sunupilot_promo_codes_promotion FOREIGN KEY (promotion_id) REFERENCES sunupilot_promotions(id) ON DELETE RESTRICT,
+      CONSTRAINT fk_sunupilot_promo_codes_reserved_user FOREIGN KEY (reserved_user_id) REFERENCES users(id) ON DELETE SET NULL,
+      CONSTRAINT fk_sunupilot_promo_codes_creator FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS sunupilot_promo_redemptions (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      promotion_id BIGINT UNSIGNED NOT NULL,
+      promo_code_id BIGINT UNSIGNED NOT NULL,
+      user_id INT UNSIGNED NOT NULL,
+      checkout_key CHAR(64) NOT NULL,
+      amount_before DECIMAL(14,2) NOT NULL,
+      discount_amount DECIMAL(14,2) NOT NULL,
+      amount_after DECIMAL(14,2) NOT NULL,
+      currency CHAR(3) NOT NULL DEFAULT 'XOF',
+      status VARCHAR(12) NOT NULL DEFAULT 'reserved',
+      provider_reference VARCHAR(190) NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_sunupilot_promo_redemption_checkout (checkout_key),
+      KEY idx_sunupilot_promo_redemption_code (promo_code_id,status,user_id),
+      KEY idx_sunupilot_promo_redemption_user (user_id,created_at),
+      CONSTRAINT fk_sunupilot_promo_redemptions_promotion FOREIGN KEY (promotion_id) REFERENCES sunupilot_promotions(id) ON DELETE RESTRICT,
+      CONSTRAINT fk_sunupilot_promo_redemptions_code FOREIGN KEY (promo_code_id) REFERENCES sunupilot_promo_codes(id) ON DELETE RESTRICT,
+      CONSTRAINT fk_sunupilot_promo_redemptions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `);
+
   const columnsToEnsure = [
     { table: 'users', column: 'photo', definition: 'MEDIUMTEXT' },
     { table: 'users', column: 'facture_template', definition: "VARCHAR(20) NOT NULL DEFAULT 'classique'" },
@@ -253,6 +334,9 @@ async function runMigrations(conn) {
     { table: 'users', column: 'admin_totp_secret_enc', definition: 'VARCHAR(255) NULL' },
     { table: 'users', column: 'admin_totp_enabled_at', definition: 'DATETIME NULL' },
     { table: 'users', column: 'admin_totp_last_step', definition: 'BIGINT NULL' },
+    { table: 'users', column: 'platform_blocked_at', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'platform_blocked_until', definition: 'DATETIME NULL' },
+    { table: 'users', column: 'platform_block_reason', definition: 'VARCHAR(500) NULL' },
     { table: 'users', column: 'email_verify_token_hash', definition: 'CHAR(64) NULL' },
     { table: 'users', column: 'email_verify_expires', definition: 'DATETIME NULL' },
     { table: 'users', column: 'email_verification_required_at', definition: 'DATETIME NULL' },
@@ -300,6 +384,13 @@ async function runMigrations(conn) {
     if (rows[0].n === 0) {
       await conn.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
     }
+  }
+
+  const [platformBlockedIndex] = await conn.query(
+    "SELECT COUNT(*) AS n FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND INDEX_NAME='idx_users_platform_blocked'"
+  );
+  if (Number(platformBlockedIndex[0].n) === 0) {
+    await conn.query('CREATE INDEX idx_users_platform_blocked ON users (platform_blocked_at,platform_blocked_until)');
   }
 
   // v33 : élargit le code de vérification QR existant pour les nouveaux jetons de 32 octets.

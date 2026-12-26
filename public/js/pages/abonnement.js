@@ -326,4 +326,25 @@
     }
   }
 
+
+  const promoForm=document.getElementById('subscription-promo-form');
+  if(promoForm){
+    promoForm.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const button=document.getElementById('subscription-promo-submit');
+      const result=document.getElementById('subscription-promo-result');
+      const restore=setButtonLoading(button,'Vérification…');
+      try{
+        const plan=document.getElementById('subscription-promo-plan').value;
+        const code=document.getElementById('subscription-promo-code').value.trim().toUpperCase();
+        const preview=await Api.post('/abonnement/code-promo/preview',{plan,code});
+        const formatXof=value=>new Intl.NumberFormat('fr-SN',{maximumFractionDigits:0}).format(Number(value))+' '+preview.currency;
+        result.textContent='Code valide : '+preview.code+' · Prix initial : '+formatXof(preview.amount_before)+
+          ' · Réduction : '+formatXof(preview.discount_amount)+' · Total estimé : '+formatXof(preview.amount_after)+
+          '. Aucun paiement n’a été lancé.';
+      }catch(error){result.textContent=error.message||'Impossible de vérifier ce code promo.';}
+      finally{restore();}
+    });
+  }
+
   loadPlans();

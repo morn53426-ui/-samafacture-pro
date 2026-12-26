@@ -20,7 +20,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v26';
+const CACHE_NAME = 'sunupilot-shell-v27';
 
 // Versionné séparément du shell : tout changement du HTML préchargé (PAGES_TO_WARM) ou de la
 // stratégie de navigation doit incrémenter cette version pour purger l'ancien cache à l'activation.
@@ -36,6 +36,7 @@ const NAVIGATION_TIMEOUT_MS = 6000;
 // Les données API ne sont jamais mises en cache ici : elles sont gérées par js/api.js.
 const SHELL_FILES = [
   '/css/style.css',
+  '/css/abonnement-promo.css',
   '/fonts/geist/geist-latin.woff2',
   '/fonts/geist/geist-latin-ext.woff2',
   '/fonts/geist/geist-mono-latin.woff2',

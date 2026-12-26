@@ -46,7 +46,11 @@ const TABLES_EXCLUES = [
   'facture_public_tokens', // empreintes de liens publics d'accès : jamais exportées
   'pro_audit_chain_heads',
   'pro_company_group_invitation_verifications', // jetons uniquement
-  'pro_team_invitation_verifications' // jetons uniquement
+  'pro_team_invitation_verifications', // jetons uniquement
+  'sunupilot_admin_settings', // configuration plateforme, pas une donnée exportable d'un compte
+  'sunupilot_promotions', // campagnes globales de la plateforme
+  'sunupilot_promo_codes', // codes globaux ou réservés à d'autres comptes
+  'sunupilot_promo_redemptions' // registre de consommation global des promotions
 ];
 
 // Aucun secret, empreinte de jeton ou lien d'accès ne doit sortir du serveur.
