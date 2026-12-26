@@ -519,6 +519,53 @@ document.addEventListener('click',async event=>{
  }
 });
 
+// Navigation par onglets (sections principales et sous-sections). Chaque onglet
+// pilote le panneau désigné par son attribut aria-controls, sans changer les IDs
+// ni les gestionnaires métier attachés aux boutons et formulaires.
+function resizeVisibleCharts(){
+ charts.forEach(chart=>{
+  try{
+   if(!chart||typeof chart.resize!=='function')return;
+   const canvas=chart.canvas||(chart.ctx&&chart.ctx.canvas);
+   if(canvas&&canvas.offsetParent!==null)chart.resize();
+  }catch(_){/* le redimensionnement ne doit jamais bloquer la navigation */}
+ });
+}
+function activateAdminTab(tab,focus){
+ const list=tab.closest('[data-admin-tabs]');
+ if(!list)return;
+ const tabs=Array.from(list.querySelectorAll('[role="tab"][data-admin-tab]'));
+ tabs.forEach(item=>{
+  const selected=item===tab;
+  item.setAttribute('aria-selected',selected?'true':'false');
+  item.tabIndex=selected?0:-1;
+  const panel=byId(item.getAttribute('aria-controls'));
+  if(panel)panel.hidden=!selected;
+ });
+ if(focus)tab.focus();
+ resizeVisibleCharts();
+}
+document.querySelectorAll('[data-admin-tabs]').forEach(list=>{
+ const tabs=Array.from(list.querySelectorAll('[role="tab"][data-admin-tab]'));
+ list.addEventListener('click',event=>{
+  const tab=event.target.closest('[role="tab"][data-admin-tab]');
+  if(tab&&list.contains(tab))activateAdminTab(tab,false);
+ });
+ list.addEventListener('keydown',event=>{
+  const tab=event.target.closest('[role="tab"][data-admin-tab]');
+  if(!tab||!list.contains(tab))return;
+  const index=tabs.indexOf(tab);
+  let next=null;
+  if(event.key==='ArrowRight'||event.key==='ArrowDown')next=tabs[(index+1)%tabs.length];
+  else if(event.key==='ArrowLeft'||event.key==='ArrowUp')next=tabs[(index-1+tabs.length)%tabs.length];
+  else if(event.key==='Home')next=tabs[0];
+  else if(event.key==='End')next=tabs[tabs.length-1];
+  else return;
+  event.preventDefault();
+  if(next)activateAdminTab(next,true);
+ });
+});
+
 requireAuthPage();
 if(!Api.utiliseBearer() || Api.token()){initializeDates();load();}
 })();
