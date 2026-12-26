@@ -149,6 +149,7 @@
               <label class="admin-form-span">Promotion<select id="management-code-promotion" name="promotion_id" required><option value="">Sélectionner une campagne</option></select></label>
               <label>Préfixe<input name="prefix" maxlength="12" pattern="[A-Za-z0-9]*" placeholder="SUNU"></label>
               <label>Nombre de codes<input name="count" type="number" min="1" max="100" value="1" required></label>
+              <label>Utilisations max. par code<input name="max_uses" type="number" min="1" step="1" value="1" required></label>
               <label class="admin-form-span">Code personnalisé (facultatif)<input name="code" maxlength="40" placeholder="BIENVENUE20"></label>
               <label class="admin-form-span">ID utilisateur bénéficiaire (facultatif)<input name="reserved_user_id" type="number" min="1" step="1" placeholder="Laisser vide pour un code public"></label>
               <div class="admin-form-actions"><button class="admin-button" type="submit">Générer les codes</button></div>

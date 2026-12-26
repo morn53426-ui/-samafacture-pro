@@ -609,9 +609,11 @@ router.post('/management/promotions/:id/codes',async(req,res,next)=>{
   const prefix=String(req.body?.prefix||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
   const manual=req.body?.code==null?null:String(req.body.code).trim().toUpperCase();
   const reserved=req.body?.reserved_user_id==null||req.body.reserved_user_id===''?null:Number(req.body.reserved_user_id);
+  const requestedMaxUses=req.body?.max_uses===undefined?1:(req.body.max_uses===''?null:Number(req.body.max_uses));
   if(!Number.isSafeInteger(promotionId)||promotionId<=0||!Number.isInteger(count)||count<1||count>100||
     (manual&&(!/^[A-Z0-9_-]{4,40}$/.test(manual)||count!==1))||
-    (reserved!==null&&(!Number.isSafeInteger(reserved)||reserved<=0)))return res.status(400).json({error:'Paramètres de génération de codes invalides.'});
+    (reserved!==null&&(!Number.isSafeInteger(reserved)||reserved<=0))||
+    (requestedMaxUses!==null&&(!Number.isInteger(requestedMaxUses)||requestedMaxUses<1||requestedMaxUses>10000000)))return res.status(400).json({error:'Paramètres de génération de codes invalides.'});
   try{
     const conn=await pool.getConnection();
     try{
@@ -625,7 +627,7 @@ router.post('/management/promotions/:id/codes',async(req,res,next)=>{
         for(let attempt=0;attempt<5&&!inserted;attempt++){
           try{
             await conn.query("INSERT INTO sunupilot_promo_codes (promotion_id,code,status,max_uses,per_user_limit,reserved_user_id,created_by_user_id) VALUES (?,?,'active',?,?,?,?)",
-              [promotionId,code,promos[0].max_uses,promos[0].per_user_limit,reserved,req.user.id]);
+              [promotionId,code,requestedMaxUses===null?promos[0].max_uses:requestedMaxUses,promos[0].per_user_limit,reserved,req.user.id]);
             inserted=true;
           }catch(err){if(err.code!=='ER_DUP_ENTRY'||manual)throw err;code=generatePromoCode(prefix);}
         }

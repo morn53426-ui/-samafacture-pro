@@ -235,7 +235,7 @@ byId('management-code-form').addEventListener('submit',async event=>{
  event.preventDefault();
  const values=new FormData(event.currentTarget);
  const promotionId=values.get('promotion_id');
- const body={count:Number(values.get('count')),prefix:values.get('prefix')||'',code:values.get('code')||null,reserved_user_id:values.get('reserved_user_id')||null};
+ const body={count:Number(values.get('count')),max_uses:Number(values.get('max_uses')||1),prefix:values.get('prefix')||'',code:values.get('code')||null,reserved_user_id:values.get('reserved_user_id')||null};
  const msg=byId('management-code-message');
  try {
   const result=await Api.post('/admin/management/promotions/'+encodeURIComponent(promotionId)+'/codes',body);

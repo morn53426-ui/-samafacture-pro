@@ -84,6 +84,8 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
  assert.equal(created.status,201,created.text);promotionId=created.body.id;
  const generated=await request(app).post('/api/admin/management/promotions/'+promotionId+'/codes').set(admin.auth).send({count:2,prefix:'TEST'});
  assert.equal(generated.status,201,generated.text);assert.equal(generated.body.codes.length,2);assert.notEqual(generated.body.codes[0],generated.body.codes[1]);
+ const [oneTimeRows]=await pool.query('SELECT max_uses FROM sunupilot_promo_codes WHERE promotion_id=?',[promotionId]);
+ assert.ok(oneTimeRows.every(row=>Number(row.max_uses)===1),'un code généré est limité à une utilisation par défaut');
  const codes=await request(app).get('/api/admin/management/promotions/'+promotionId+'/codes').set(admin.auth);
  assert.equal(codes.status,200,codes.text);assert.equal(codes.body.items.length,2);
  const campaigns=await request(app).get('/api/admin/management/promotions').set(admin.auth);
