@@ -287,272 +287,268 @@ function createFactureTemplates(helpers) {
     `;
   }
 
-  // --- Modèle Classique : sobre, en-tête neutre, identique à la présentation d'origine ---
+  // --- Modèle Classique : sobre, en-tête neutre, présentation sur fond papier ---
   function renderClassique(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div class="head">
+      <div class="head" style="background:#F7F4EE; border-bottom:1px solid #E4E1D9; padding:12px 16px;">
         <div style="display:flex; align-items:center; gap:14px;">
           ${logoHtml(user, 56, personnalisation)}
           <div>
-            <h2 style="margin-bottom:2px;">${escapeHtml(user.entreprise_nom || user.nom)}</h2>
-            <div style="color:var(--ink-soft); font-size:0.85rem;">
+            <h2 style="margin-bottom:2px; font-size:1rem;">${escapeHtml(user.entreprise_nom || user.nom)}</h2>
+            <div style="color:#6B7280; font-size:0.85rem;">
               ${escapeHtml(user.entreprise_adresse)}<br/>
               ${escapeHtml(user.entreprise_telephone)} ${user.entreprise_email ? '· ' + escapeHtml(user.entreprise_email) : ''}
             </div>
           </div>
         </div>
         <div style="text-align:right;">
-          <h1 style="margin-bottom:2px;">${isDevis ? 'DEVIS' : 'FACTURE'}</h1>
-          <div class="mono" style="color:var(--ink-soft);">${escapeHtml(facture.numero)}</div>
+          <h1 style="margin-bottom:2px; font-size:1.1rem;">${isDevis ? 'DEVIS' : 'FACTURE'}</h1>
+          <div class="mono" style="color:#6B7280;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
-      <div class="grid grid-2" style="margin-bottom:24px;">
+      <div class="grid grid-2" style="margin-bottom:24px; gap:12px;">
         <div>
-          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-soft); margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.78rem; color:#6B7280;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div><span style="color:#6B7280;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#6B7280;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
-      <table>
+      <table style="font-size:0.88rem;">
         <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:280px;">${totalsRowsHtml(facture, 'var(--navy-950)', personnalisation)}</div>
+      <div style="display:flex; justify-content:flex-end; margin-top:14px;">
+        <div style="width:280px;">${totalsRowsHtml(facture, '#6B7280', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
-  // --- Modèle Moderne : bandeau de couleur, logo mis en avant ---
+  // --- Modèle Moderne : bandeau sobre, émeraude seule comme petite touche ---
   function renderModerne(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="margin:-40px -40px 28px; padding:32px 40px; background:linear-gradient(135deg, var(--navy-950), var(--emerald)); color:#fff; display:flex; justify-content:space-between; align-items:center;">
-        <div style="display:flex; align-items:center; gap:16px;">
-          ${logoFrameHtml(user, 52, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, radius: 12 })}
+      <div style="margin:-20px -20px 20px; padding:24px 32px; background:#F7F4EE; color:#18181B; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #E4E1D9;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          ${logoFrameHtml(user, 52, personnalisation, { padding: 6, background: '#E4E1D9', radius: 8 })}
           <div>
-            <div style="font-family:var(--font-display); font-weight:700; font-size:1.3rem;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="font-size:0.82rem; opacity:0.85;">
+            <div style="font-size:1.1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+            <div style="font-size:0.8rem; color:#6B7280;">
               ${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}
             </div>
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-family:var(--font-display); font-weight:700; font-size:1.5rem; letter-spacing:0.04em;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-          <div class="mono" style="opacity:0.85;">${escapeHtml(facture.numero)}</div>
+          <div style="font-size:1.2rem; color:#18181B;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+          <div class="mono" style="color:#6B7280;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
-      <div class="grid grid-2" style="margin-bottom:24px;">
+      <div class="grid grid-2" style="margin-bottom:24px; gap:12px;">
         <div>
-          <div style="font-size:0.72rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--emerald); font-weight:700; margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.78rem; color:#6B7280;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div><span style="color:#6B7280;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#6B7280;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
           <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
-      <table style="border-radius:10px; overflow:hidden;">
+      <table style="font-size:0.88rem; border-collapse:separate; border-spacing:0;">
         <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:290px; background:var(--emerald-light); border-radius:10px; padding:14px 18px;">${totalsRowsHtml(facture, 'var(--emerald)', personnalisation)}</div>
+      <div style="display:flex; justify-content:flex-end; margin-top:14px;">
+        <div style="width:290px; background:#FFFEFC; padding:14px 18px; border:1px solid #E4E1D9;">
+          ${totalsRowsHtml(facture, '#087A57', personnalisation)}
+        </div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
-  // --- Modèle Minimaliste : noir et blanc, épuré, sans couleurs ---
+  // --- Modèle Minimaliste : noir et blanc sur fond papier, lecture épurée ---
   function renderMinimaliste(user, facture, lignes, isDevis, qrCode, personnalisation) {
     const statutLabel = isDevis ? ({ payee: 'Payée', en_attente: 'En attente', en_retard: 'En retard', annulee: 'Annulée' }[facture.statut] || facture.statut) : paymentStampLabel(facture, false);
     return `
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #111; padding-bottom:18px; margin-bottom:26px;">
-        <div style="display:flex; align-items:center; gap:12px;">
-          ${logoHtml(user, 40, personnalisation)}
-          <div>
-            <div style="font-family:var(--font-display); font-weight:700; font-size:1rem;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="color:#555; font-size:0.78rem;">${escapeHtml(user.entreprise_adresse)}</div>
+      <div style="background:#F7F4EE; border-bottom:1px solid #E4E1D9; padding:12px 16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; align-items-center; gap:12px;">
+            ${logoHtml(user, 40, personnalisation)}
+            <div>
+              <div style="font-size:1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+              <div style="font-size:0.78rem; color:#6B7280;">${escapeHtml(user.entreprise_adresse)}</div>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:1.1rem; color:#18181B;">${isDevis ? 'DEVIS' : 'FACTURE'} · ${escapeHtml(facture.numero)}</div>
           </div>
         </div>
-        <div style="text-align:right;">
-          <div style="font-family:var(--font-display); font-weight:700; letter-spacing:0.1em; font-size:0.95rem;">${isDevis ? 'DEVIS' : 'FACTURE'} · ${escapeHtml(facture.numero)}</div>
-          <div style="color:#555; font-size:0.78rem; margin-top:2px;">Date d’émission : ${formatDate(facture.date_emission)} — ${statutLabel}</div>
-        </div>
       </div>
 
-      <div style="margin-bottom:22px;">
-        <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.08em; color:#777; margin-bottom:4px;">Facturé à</div>
-        <div style="font-weight:600;">${escapeHtml(facture.client_nom)}</div>
-        <div style="color:#555; font-size:0.82rem;">${escapeHtml(facture.client_adresse)}</div>
+      <div style="margin-bottom:18px; color:#18181B;">
+        <div style="font-size:0.78rem;">Facturé à</div>
+        ${clientBlockHtml(facture)}
       </div>
 
-      <table style="font-size:0.88rem;">
-        <thead><tr style="border-bottom:1px solid #111;"><th style="background:none; color:#111;">Désignation</th><th style="background:none; color:#111;">Qté</th><th style="background:none; color:#111;">Prix U.</th><th style="background:none; color:#111;">TVA</th><th style="background:none; color:#111; text-align:right;">Total</th></tr></thead>
+      <table style="font-size:0.88rem; width:100%; border-collapse:separate; border-spacing:0;">
+        <thead><tr><th style="background:none; color:#18181B;">Désignation</th><th style="background:none; color:#18181B;">Qté</th><th style="background:none; color:#18181B;">Prix U.</th><th style="background:none; color:#18181B;">TVA</th><th style="background:none; color:#18181B; text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:260px;">${totalsRowsHtml(facture, '#111', personnalisation)}</div>
-      </div>
-
-      <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:40px; padding-top:14px; border-top:1px solid #ccc; gap:16px;">
-        <div style="color:#555; font-size:0.8rem;">
-          ${facture.commentaires ? `<div>${escapeHtml(facture.commentaires)}</div>` : ''}
-          ${facture.mode_paiement ? `<div style="margin-top:4px;">Mode de paiement : ${escapeHtml(facture.mode_paiement)}</div>` : ''}
-          ${signatureHtml(user, 150)}
-        </div>
-        ${qrCodeHtml(qrCode, 56)}
-      </div>
-    `;
-  }
-
-  // --- Modèle Élégant : centré, filets dorés, typographie soignée façon maison de luxe ---
-  function renderElegant(user, facture, lignes, isDevis, qrCode, personnalisation) {
-    return `
-      <div style="text-align:center; padding-bottom:22px; margin-bottom:26px; border-bottom: 1px solid var(--gold);">
-        ${user.entreprise_logo ? `<div style="margin-bottom:10px;">${logoHtml(user, 50, personnalisation)}</div>` : ''}
-        <div style="font-family:var(--font-display); font-weight:700; font-size:1.25rem; letter-spacing:0.04em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-        <div style="color:var(--ink-soft); font-size:0.8rem; margin-top:4px;">
-          ${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}
-        </div>
-        <div style="margin-top:14px; display:inline-block; padding:6px 22px; border-top:1px solid var(--gold); border-bottom:1px solid var(--gold);">
-          <span style="font-family:var(--font-display); letter-spacing:0.15em; font-size:0.85rem; color:#8a5a10;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</span>
-        </div>
-      </div>
-
-      <div class="grid grid-2" style="margin-bottom:24px;">
-        <div style="text-align:left;">
-          <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; color:#8a5a10; margin-bottom:6px;">Facturé à</div>
-          ${clientBlockHtml(facture)}
-        </div>
-        <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
-        </div>
-      </div>
-
-      <table>
-        <thead><tr><th style="background:var(--gold); color:var(--navy-950);">Désignation</th><th style="background:var(--gold); color:var(--navy-950);">Qté</th><th style="background:var(--gold); color:var(--navy-950);">Prix U.</th><th style="background:var(--gold); color:var(--navy-950);">TVA</th><th style="background:var(--gold); color:var(--navy-950); text-align:right;">Total</th></tr></thead>
-        <tbody>${lignesRowsHtml(lignes)}</tbody>
-      </table>
-
-      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:280px;">${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}</div>
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+        <div style="width:260px;">${totalsRowsHtml(facture, '#6B7280', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
-  // --- Modèle Corporate : mise en page structurée en blocs, très "entreprise" ---
-  function renderCorporate(user, facture, lignes, isDevis, qrCode, personnalisation) {
+  // --- Modèle Élégant : sobre, seulement un trait fin en émeraude ---
+  function renderElegant(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="display:flex; gap:0; margin:-40px -40px 26px;">
-        <div style="background:var(--navy-950); color:#fff; padding:26px 32px; flex:1; display:flex; align-items:center; gap:14px;">
-          ${logoFrameHtml(user, 42, personnalisation, { padding: 5, background: LOGO_PASTILLE_SOMBRE, radius: 8 })}
-          <div>
-            <div style="font-family:var(--font-display); font-weight:700; font-size:1.1rem;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="font-size:0.78rem; opacity:0.8;">${escapeHtml(user.entreprise_adresse)}</div>
-          </div>
+      <div style="text-align:center; padding-bottom:14px; margin-bottom:20px; border-bottom:1px solid #E4E1D9;">
+        ${user.entreprise_logo ? `<div style="margin-bottom:8px;">${logoHtml(user, 50, personnalisation)}</div>` : ''}
+        <div style="font-size:1.1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+        <div style="font-size:0.78rem; color:#6B7280;">
+          ${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}
         </div>
-        <div style="background:var(--navy-800); color:#fff; padding:26px 32px; text-align:right; min-width:220px;">
-          <div style="font-family:var(--font-display); font-weight:700; font-size:1.15rem;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-          <div class="mono" style="font-size:0.82rem; opacity:0.85;">${escapeHtml(facture.numero)}</div>
+        <div style="margin-top:8px; display:inline-block; padding:4px 16px; border-top:1px solid #087A57; border-bottom:1px solid #087A57;">
+          <span style="font-size:0.8rem; color:#18181B;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</span>
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:0; border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:24px;">
-        <div style="padding:14px 16px; border-right:1px solid var(--line);">
-          <div style="font-size:0.68rem; text-transform:uppercase; color:var(--ink-soft); margin-bottom:4px;">Client</div>
-          <div style="font-weight:700; font-size:0.9rem;">${escapeHtml(facture.client_nom)}</div>
+      <div class="grid grid-2" style="margin-bottom:20px; gap:10px;">
+        <div style="text-align:left;">
+          <div style="font-size:0.7rem; color:#6B7280;">Facturé à</div>
+          ${clientBlockHtml(facture)}
         </div>
-        <div style="padding:14px 16px; border-right:1px solid var(--line);">
-          <div style="font-size:0.68rem; text-transform:uppercase; color:var(--ink-soft); margin-bottom:4px;">Émission / Échéance</div>
+        <div style="text-align:right;">
+          <div><span style="color:#6B7280;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#6B7280;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div style="margin-top:4px;">${financialStatusBadge(facture, isDevis)}</div>
+        </div>
+      </div>
+
+      <table style="font-size:0.88rem; width:100%; border-collapse:separate; border-spacing:0;">
+        <thead><tr><th style="background:none; color:#18181B;">Désignation</th><th style="background:none; color:#18181B;">Qté</th><th style="background:none; color:#18181B;">Prix U.</th><th style="background:none; color:#18181B;">TVA</th><th style="background:none; color:#18181B; text-align:right;">Total</th></tr></thead>
+        <tbody>${lignesRowsHtml(lignes)}</tbody>
+      </table>
+
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+        <div style="width:280px;">${totalsRowsHtml(facture, '#087A57', personnalisation)}</div>
+      </div>
+
+      ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
+    `;
+  }
+
+  // --- Modèle Corporate : structure claire en gris papier, émeraude seule comme accent ---
+  function renderCorporate(user, facture, lignes, isDevis, qrCode, personnalisation) {
+    return `
+      <div style="display:flex; gap:0; margin:-20px -20px 18px;">
+        <div style="background:#F7F4EE; color:#18181B; padding:20px 24px; flex:1; display:flex; align-items:center; gap:12px;">
+          ${logoFrameHtml(user, 42, personnalisation, { padding: 5, background: '#E4E1D9', radius: 8 })}
+          <div>
+            <div style="font-size:1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+            <div style="font-size:0.78rem; color:#6B7280;">${escapeHtml(user.entreprise_adresse)}</div>
+          </div>
+        </div>
+        <div style="background:#FFFEFC; padding:20px 24px; text-align:right; min-width:200px;">
+          <div style="font-size:1.1rem; color:#18181B;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+          <div class="mono" style="color:#6B7280;">${escapeHtml(facture.numero)}</div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:6px; margin-bottom:18px; color:#18181B;">
+        <div style="padding:10px 14px;">
+          <div style="font-size:0.7rem;">Client</div>
+          <div style="font-weight:600; font-size:0.85rem;">${escapeHtml(facture.client_nom)}</div>
+        </div>
+        <div style="padding:10px 14px;">
+          <div style="font-size:0.7rem;">Émission / Échéance</div>
           <div style="font-size:0.85rem;">${formatDate(facture.date_emission)} → ${formatDate(facture.date_echeance)}</div>
         </div>
-        <div style="padding:14px 16px;">
-          <div style="font-size:0.68rem; text-transform:uppercase; color:var(--ink-soft); margin-bottom:4px;">Statut</div>
+        <div style="padding:10px 14px;">
+          <div style="font-size:0.7rem;">Statut</div>
           ${financialStatusBadge(facture, isDevis)}
         </div>
       </div>
 
-      <table>
-        <thead><tr><th>Désignation</th><th>Qté</th><th>Prix U.</th><th>TVA</th><th style="text-align:right;">Total</th></tr></thead>
+      <table style="width:100%; font-size:0.88rem; border-collapse:separate; border-spacing:0;">
+        <thead><tr><th style="background:none; color:#18181B;">Désignation</th><th style="background:none; color:#18181B;">Qté</th><th style="background:none; color:#18181B;">Prix U.</th><th style="background:none; color:#18181B;">TVA</th><th style="background:none; color:#18181B; text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:space-between; margin-top:18px; gap:20px;">
-        <div style="flex:1; color:var(--ink-soft); font-size:0.85rem;">
-          ${facture.commentaires ? `<div><strong style="color:var(--navy-900);">Notes :</strong> ${escapeHtml(facture.commentaires)}</div>` : ''}
-          ${facture.mode_paiement ? `<div style="margin-top:6px;"><strong style="color:var(--navy-900);">Paiement :</strong> ${escapeHtml(facture.mode_paiement)}</div>` : ''}
+      <div style="display:flex; justify-content:space-between; margin-top:12px; gap:16px;">
+        <div style="flex:1; color:#6B7280; font-size:0.8rem;">
+          ${facture.commentaires ? `<div>Notes : ${escapeHtml(facture.commentaires)}</div>` : ''}
+          ${facture.mode_paiement ? `<div>Mode de paiement : ${escapeHtml(facture.mode_paiement)}</div>` : ''}
           ${signatureHtml(user, 180)}
         </div>
-        <div style="width:280px; border:1px solid var(--line); border-radius:10px; padding:14px 18px;">${totalsRowsHtml(facture, 'var(--navy-950)', personnalisation)}</div>
+        <div style="width:280px;">${totalsRowsHtml(facture, '#6B7280', personnalisation)}</div>
       </div>
     `;
   }
 
-  // --- Modèle Créatif : coloré, formes arrondies, adapté artisans/créateurs ---
+  // --- Modèle Créatif : sobre, formes arrondies douces, pas d'icônes décoratives ---
   function renderCreatif(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:26px;">
-        <div style="display:flex; align-items:center; gap:14px;">
-          ${logoFrameHtml(user, 50, personnalisation, { padding: 5, background: '#fff', border: 2, borderColor: 'var(--gold)', radius: 12 })}
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          ${logoFrameHtml(user, 50, personnalisation, { padding: 5, background: '#fff', border: 1, borderColor: '#6B7280', radius: 6 })}
           <div>
-            <div style="font-family:var(--font-display); font-weight:700; font-size:1.2rem; color:var(--emerald);">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="color:var(--ink-soft); font-size:0.82rem;">${escapeHtml(user.entreprise_adresse)}</div>
+            <div style="font-size:1.1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+            <div style="font-size:0.8rem; color:#6B7280;">${escapeHtml(user.entreprise_adresse)}</div>
           </div>
         </div>
-        <div style="background:var(--gold); color:var(--navy-950); padding:10px 20px; border-radius:999px; text-align:center; font-family:var(--font-display); font-weight:700; font-size:0.95rem;">
-          <div><i class="ic" data-icon="receipt"></i> <span>${isDevis ? 'DEVIS' : 'FACTURE'}</span></div>
-          <div class="mono" style="font-size:0.76rem;">${escapeHtml(facture.numero)}</div>
+        <div style="background:#F7F4EE; color:#18181B; padding:8px 16px; border-radius:6px; text-align:center; font-size:0.85rem;">
+          <span>${isDevis ? 'DEVIS' : 'FACTURE'}</span>
+          <div class="mono" style="font-size:0.72rem;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
-      <div class="grid grid-2" style="margin-bottom:22px;">
-        <div style="background:var(--emerald-light); border-radius:14px; padding:14px 18px;">
-          <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--emerald); font-weight:700; margin-bottom:6px;"><i class="ic" data-icon="users"></i> Facturé à</div>
+      <div class="grid grid-2" style="margin-bottom:18px; gap:8px;">
+        <div style="background:#FFFEFC; padding:12px 14px; border-radius:6px;">
+          <div style="font-size:0.7rem; color:#6B7280;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
-        <div style="background:var(--gold-light); border-radius:14px; padding:14px 18px; text-align:right;">
-          <div data-sf-dates>${formatDate(facture.date_emission)} → ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
+        <div style="background:#F7F4EE; padding:12px 14px; border-radius:6px; text-align:right;">
+          <div><span style="color:#6B7280;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#6B7280;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div style="margin-top:4px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
-      <table style="border-radius:14px; overflow:hidden;">
-        <thead><tr><th style="background:var(--emerald);">Désignation</th><th style="background:var(--emerald);">Qté</th><th style="background:var(--emerald);">Prix U.</th><th style="background:var(--emerald);">TVA</th><th style="background:var(--emerald); text-align:right;">Total</th></tr></thead>
+      <table style="width:100%; border-collapse:separate; border-spacing:0;">
+        <thead><tr><th style="background:none; color:#18181B;">Désignation</th><th style="background:none; color:#18181B;">Qté</th><th style="background:none; color:#18181B;">Prix U.</th><th style="background:none; color:#18181B;">TVA</th><th style="background:none; color:#18181B; text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div class="sf-total-panel-dark" style="width:290px; background:var(--navy-950); color:#fff; border-radius:14px; padding:14px 18px;">
-          ${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}
+      <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+        <div style="width:260px; background:#18181B; color:#fff; padding:12px 14px; border-radius:6px;">
+          ${totalsRowsHtml(facture, '#fff', personnalisation)}
         </div>
       </div>
 
-      <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:36px;">
-        <div style="max-width:60%; color:var(--ink-soft); font-size:0.85rem;">
-          ${facture.commentaires ? `<span><i class="ic" data-icon="mail"></i> ${escapeHtml(facture.commentaires)}</span>` : ''}
-          ${facture.mode_paiement ? `<span><i class="ic" data-icon="credit-card"></i> ${escapeHtml(facture.mode_paiement)}</span>` : ''}
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:28px; gap:12px;">
+        <div style="max-width:60%; color:#6B7280; font-size:0.8rem;">
+          ${facture.commentaires ? `<div>${escapeHtml(facture.commentaires)}</div>` : ''}
+          ${facture.mode_paiement ? `<div>Mode de paiement : ${escapeHtml(facture.mode_paiement)}</div>` : ''}
           ${signatureHtml(user, 180)}
         </div>
-        <div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
+        <div style="color:#087A57; font-size:0.85rem;">
           ${paymentStampLabel(facture, isDevis)}
         </div>
       </div>
@@ -567,47 +563,45 @@ function createFactureTemplates(helpers) {
   // cohérents avec eux et bénéficier des mêmes futures évolutions (QR code, signature...).
   // =========================================================================
 
-  // --- Modèle Prestige : bandeau noir/or plein cadre, typographie large, total encadré or ---
+  // --- Modèle Prestige : sobre, fond papier, seul un trait émeraude ---
   function renderPrestige(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="margin:-40px -40px 30px; padding:36px 40px; background:var(--navy-950); border-bottom:3px solid var(--gold); display:flex; justify-content:space-between; align-items:center;">
-        <div style="display:flex; align-items:center; gap:16px;">
+      <div style="margin:-20px -20px 18px; padding:28px 32px; background:#F7F4EE; border-bottom:1px solid #E4E1D9; display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; align-items:center; gap:12px;">
           ${user.entreprise_logo
-            ? logoFrameHtml(user, 44, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, border: 1, borderColor: 'var(--gold)', radius: 6 })
-            : `<div style="width:58px; height:58px; border:1px solid var(--gold); border-radius:6px; display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:700; font-size:1.3rem; color:var(--gold); flex-shrink:0;">${escapeHtml((user.entreprise_nom || user.nom || '?').charAt(0).toUpperCase())}</div>`}
+            ? logoFrameHtml(user, 44, personnalisation, { padding: 6, background: '#E4E1D9', border: 1, borderColor: '#6B7280', radius: 6 })
+            : `<div style="width:52px; height:52px; border:1px solid #6B7280; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:1.1rem; color:#6B7280; flex-shrink:0;">${escapeHtml((user.entreprise_nom || user.nom || '?').charAt(0).toUpperCase())}</div>`}
           <div>
-            <div style="font-family:var(--font-display); font-weight:700; font-size:1.2rem; color:#fff; letter-spacing:0.02em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="font-size:0.78rem; color:var(--gold); letter-spacing:0.03em; margin-top:2px;">
-              ${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}
-            </div>
+            <div style="font-size:1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+            <div style="font-size:0.78rem; color:#6B7280;">${escapeHtml(user.entreprise_adresse)}</div>
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-family:var(--font-display); font-weight:700; font-size:1.1rem; letter-spacing:0.18em; color:var(--gold);">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-          <div class="mono" style="color:#fff; opacity:0.75; font-size:0.8rem; margin-top:3px;">${escapeHtml(facture.numero)}</div>
+          <div style="font-size:0.95rem; color:#18181B;">${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+          <div class="mono" style="color:#6B7280;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
-      <div class="grid grid-2" style="margin-bottom:24px;">
+      <div class="grid grid-2" style="margin-bottom:18px; gap:8px; color:#18181B;">
         <div>
-          <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; color:#8a5a10; font-weight:700; margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.7rem;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
+          <div><span style="color:#6B7280;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#6B7280;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div style="margin-top:4px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
-      <table>
-        <thead><tr><th style="background:var(--navy-950); color:var(--gold);">Désignation</th><th style="background:var(--navy-950); color:var(--gold);">Qté</th><th style="background:var(--navy-950); color:var(--gold);">Prix U.</th><th style="background:var(--navy-950); color:var(--gold);">TVA</th><th style="background:var(--navy-950); color:var(--gold); text-align:right;">Total</th></tr></thead>
+      <table style="width:100%; font-size:0.88rem; border-collapse:separate; border-spacing:0;">
+        <thead><tr><th style="background:none; color:#18181B;">Désignation</th><th style="background:none; color:#18181B;">Qté</th><th style="background:none; color:#18181B;">Prix U.</th><th style="background:none; color:#18181B;">TVA</th><th style="background:none; color:#18181B; text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div class="sf-total-panel-dark" style="width:290px; background:var(--navy-950); border:1px solid var(--gold); border-radius:8px; padding:14px 18px; color:#fff;">
-          ${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}
+      <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <div style="width:260px; background:#FFFEFC; border:1px solid #E4E1D9; padding:12px 14px;">
+          ${totalsRowsHtml(facture, '#087A57', personnalisation)}
         </div>
       </div>
 
@@ -615,83 +609,83 @@ function createFactureTemplates(helpers) {
     `;
   }
 
-  // --- Modèle Héritage : cadre à double filet or, présentation centrée façon papier à en-tête ---
+  // --- Modèle Héritage : papier à en-tête sobre, seul un trait émeraude ---
   function renderHeritage(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="margin:-8px -8px 26px; padding:8px; border:1px solid var(--gold);">
-        <div style="border:1px solid var(--gold); padding:26px 30px; text-align:center;">
+      <div style="margin:-4px -4px 20px; padding:4px; border:1px solid #E4E1D9; background:#F7F4EE;">
+        <div style="border:1px solid #E4E1D9; padding:20px 26px; text-align:center;">
           ${user.entreprise_logo
-            ? `<div style="margin-bottom:10px;">${logoHtml(user, 48, personnalisation)}</div>`
-            : `<div style="width:54px; height:54px; margin:0 auto 10px; border-radius:50%; border:1px solid var(--gold); display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:700; font-size:1.15rem; color:var(--gold);">${escapeHtml((user.entreprise_nom || user.nom || '?').charAt(0).toUpperCase())}</div>`}
-          <div style="font-family:var(--font-display); font-weight:700; font-size:1.15rem; letter-spacing:0.05em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-          <div style="color:var(--ink-soft); font-size:0.78rem; margin-top:4px;">
+            ? `<div style="margin-bottom:8px;">${logoHtml(user, 48, personnalisation)}</div>`
+            : `<div style="width:50px; height:50px; margin:0 auto 8px; border-radius:50%; border:1px solid #6B7280; display:flex; align-items:center; justify-content:center; font-size:1rem; color:#6B7280;">${escapeHtml((user.entreprise_nom || user.nom || '?').charAt(0).toUpperCase())}</div>`}
+          <div style="font-size:1.1rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+          <div style="font-size:0.78rem; color:#6B7280;">
             ${escapeHtml(user.entreprise_adresse)} ${user.entreprise_telephone ? '· ' + escapeHtml(user.entreprise_telephone) : ''}
           </div>
-          <div style="margin-top:14px; font-family:var(--font-display); letter-spacing:0.2em; font-size:0.78rem; color:#8a5a10;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</div>
+          <div style="margin-top:8px;">${isDevis ? 'DEVIS' : 'FACTURE'} N° ${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
-      <div class="grid grid-2" style="margin-bottom:24px;">
+      <div class="grid grid-2" style="margin-bottom:18px; gap:8px; color:#18181B;">
         <div>
-          <div style="font-size:0.7rem; text-transform:uppercase; letter-spacing:0.1em; color:#8a5a10; margin-bottom:6px;">Facturé à</div>
+          <div style="font-size:0.7rem;">Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d’émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
+          <div><span style="color:#6B7280;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#6B7280;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div style="margin-top:4px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
-      <table>
-        <thead><tr><th style="background:#fff; color:var(--navy-950); border-bottom:2px solid var(--gold);">Désignation</th><th style="background:#fff; color:var(--navy-950); border-bottom:2px solid var(--gold);">Qté</th><th style="background:#fff; color:var(--navy-950); border-bottom:2px solid var(--gold);">Prix U.</th><th style="background:#fff; color:var(--navy-950); border-bottom:2px solid var(--gold);">TVA</th><th style="background:#fff; color:var(--navy-950); border-bottom:2px solid var(--gold); text-align:right;">Total</th></tr></thead>
+      <table style="width:100%; font-size:0.88rem; border-collapse:separate; border-spacing:0;">
+        <thead><tr><th style="background:none; color:#18181B;">Désignation</th><th style="background:none; color:#18181B;">Qté</th><th style="background:none; color:#18181B;">Prix U.</th><th style="background:none; color:#18181B;">TVA</th><th style="background:none; color:#18181B; text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
-        <div style="width:280px;">${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}</div>
+      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+        <div style="width:260px;">${totalsRowsHtml(facture, '#6B7280', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
     `;
   }
 
-  // --- Modèle Diamant : ultra-épuré, filets or fins, aucun aplat de couleur ---
+  // --- Modèle Diamant : ultra-épuré sur fond papier, seul un trait très fin ---
   function renderDiamant(user, facture, lignes, isDevis, qrCode, personnalisation) {
     return `
-      <div style="display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:20px; margin-bottom:28px; border-bottom:1px solid var(--gold);">
-        <div style="display:flex; align-items:center; gap:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; padding-bottom:14px; margin-bottom:20px; border-bottom:1px solid #E4E1D9; background:#F7F4EE;">
+        <div style="display:flex; align-items:center; gap:10px;">
           ${logoHtml(user, 44, personnalisation)}
           <div>
-            <div style="font-family:var(--font-display); font-weight:600; font-size:1.05rem; letter-spacing:0.02em;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
-            <div style="color:var(--ink-soft); font-size:0.78rem; margin-top:2px;">${escapeHtml(user.entreprise_adresse)}</div>
+            <div style="font-size:0.95rem; color:#18181B;">${escapeHtml(user.entreprise_nom || user.nom)}</div>
+            <div style="font-size:0.75rem; color:#6B7280;">${escapeHtml(user.entreprise_adresse)}</div>
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-family:var(--font-display); font-weight:600; letter-spacing:0.2em; font-size:0.85rem; color:#8a5a10;">◆ ${isDevis ? 'DEVIS' : 'FACTURE'}</div>
-          <div class="mono" style="color:var(--ink-soft); font-size:0.78rem; margin-top:2px;">${escapeHtml(facture.numero)}</div>
+          <div style="font-size:0.8rem; color:#18181B;">◆ ${isDevis ? 'DEVIS' : 'FACTURE'}</div>
+          <div class="mono" style="color:#6B7280;">${escapeHtml(facture.numero)}</div>
         </div>
       </div>
 
-      <div class="grid grid-2" style="margin-bottom:26px;">
+      <div class="grid grid-2" style="margin-bottom:20px; gap:6px; color:#18181B;">
         <div>
-          <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.12em; color:#8a5a10; margin-bottom:6px;">◆ Facturé à</div>
+          <div style="font-size:0.65rem;">◆ Facturé à</div>
           ${clientBlockHtml(facture)}
         </div>
         <div style="text-align:right;">
-          <div><span style="color:var(--ink-soft);">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
-          <div><span style="color:var(--ink-soft);">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
-          <div style="margin-top:6px;">${financialStatusBadge(facture, isDevis)}</div>
+          <div><span style="color:#6B7280;">Date d'émission :</span> ${formatDate(facture.date_emission)}</div>
+          <div><span style="color:#6B7280;">Échéance :</span> ${formatDate(facture.date_echeance)}</div>
+          <div style="margin-top:2px;">${financialStatusBadge(facture, isDevis)}</div>
         </div>
       </div>
 
-      <table>
-        <thead><tr><th style="background:#fff; color:var(--navy-950); border-bottom:1px solid var(--gold); font-weight:600;">Désignation</th><th style="background:#fff; color:var(--navy-950); border-bottom:1px solid var(--gold); font-weight:600;">Qté</th><th style="background:#fff; color:var(--navy-950); border-bottom:1px solid var(--gold); font-weight:600;">Prix U.</th><th style="background:#fff; color:var(--navy-950); border-bottom:1px solid var(--gold); font-weight:600;">TVA</th><th style="background:#fff; color:var(--navy-950); border-bottom:1px solid var(--gold); font-weight:600; text-align:right;">Total</th></tr></thead>
+      <table style="width:100%; font-size:0.88rem; border-collapse:separate; border-spacing:0;">
+        <thead><tr><th style="background:none; color:#18181B;">Désignation</th><th style="background:none; color:#18181B;">Qté</th><th style="background:none; color:#18181B;">Prix U.</th><th style="background:none; color:#18181B;">TVA</th><th style="background:none; color:#18181B; text-align:right;">Total</th></tr></thead>
         <tbody>${lignesRowsHtml(lignes)}</tbody>
       </table>
 
-      <div style="display:flex; justify-content:flex-end; margin-top:20px;">
-        <div style="width:270px;">${totalsRowsHtml(facture, 'var(--gold)', personnalisation)}</div>
+      <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+        <div style="width:250px;">${totalsRowsHtml(facture, '#6B7280', personnalisation)}</div>
       </div>
 
       ${footerHtml(user, facture, isDevis, paymentStampClass(facture, isDevis), qrCode, personnalisation)}
