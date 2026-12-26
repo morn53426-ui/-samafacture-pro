@@ -890,12 +890,12 @@ router.get('/management/analytics', async (req, res, next) => {
   try {
     const [registrations] = await pool.query(
       "SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day, COUNT(*) AS registrations " +
-      'FROM users WHERE created_at >= DATE_SUB(UTC_DATE(), INTERVAL 29 DAY) GROUP BY DATE(created_at) ORDER BY day'
+      "FROM users WHERE created_at >= DATE_SUB(UTC_DATE(), INTERVAL 29 DAY) GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d') ORDER BY day"
     );
     const [trials] = await pool.query(
       "SELECT DATE_FORMAT(trial_started_at, '%Y-%m-%d') AS day, COUNT(*) AS trial_starts " +
       'FROM users WHERE trial_started_at IS NOT NULL AND trial_started_at >= DATE_SUB(UTC_DATE(), INTERVAL 29 DAY) ' +
-      'GROUP BY DATE(trial_started_at) ORDER BY day'
+      "GROUP BY DATE_FORMAT(trial_started_at, '%Y-%m-%d') ORDER BY day"
     );
     const [[summary]] = await pool.query(
       "SELECT COUNT(*) AS total_users, SUM(trial_status = 'trialing' AND trial_ends_at > UTC_TIMESTAMP()) AS active_trials, " +

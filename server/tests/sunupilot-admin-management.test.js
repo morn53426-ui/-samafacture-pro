@@ -195,6 +195,7 @@ test('les annonces de plateforme sont validées, programmables et publiées sans
 
   const publicNotice = await request(app).get('/api/public/platform-notice');
   assert.equal(publicNotice.status, 200, publicNotice.text);
+  assert.match(publicNotice.headers['cache-control'] || '', /no-store/i);
   assert.equal(publicNotice.body.notice.title, 'Maintenance SUNUPILOT');
   assert.equal(publicNotice.body.notice.message, message);
   assert.equal(publicNotice.body.notice.severity, 'maintenance');

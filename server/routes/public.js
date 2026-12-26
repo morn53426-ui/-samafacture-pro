@@ -297,6 +297,7 @@ router.get('/page-visibility',async(req,res,next)=>{
 
 
 router.get('/platform-notice', async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
   try {
     const [rows] = await pool.query(
       "SELECT setting_value FROM sunupilot_admin_settings WHERE setting_key = 'platform:notice' LIMIT 1"
