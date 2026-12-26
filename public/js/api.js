@@ -565,8 +565,15 @@ const Offline = (() => {
   // pas encore été envoyées au serveur.
   function clearReadCache() {
     cancelPrefetch();
-    readIndex = new Map();
-    return tx('reads', 'readwrite', (store) => store.clear());
+    // La purge passe après les écritures déjà engagées, sinon l'une d'elles pourrait laisser
+    // des données sur l'appareil après la déconnexion.
+    const clear = () => {
+      readIndex = new Map();
+      return tx('reads', 'readwrite', (store) => store.clear());
+    };
+    const result = readWriteQueue.then(clear, clear);
+    readWriteQueue = result.catch(() => {});
+    return result;
   }
 
   // Purge ciblée d'un utilisateur (diagnostic, sociétés retirées) : ne touche ni les lectures
@@ -763,6 +770,7 @@ const Offline = (() => {
   ];
 
   let activePrefetch = null;
+  let activePrefetchUserId = '';
   let activePrefetchController = null;
   let prefetchGeneration = 0;
   let prefetchScheduled = false;
@@ -992,7 +1000,8 @@ const Offline = (() => {
               outcome = result.canceled ? 'canceled' : 'failed';
               break;
             }
-            if (step.docType) {
+            // Seule la première page désigne les documents récents à détailler.
+            if (step.docType && page === 1) {
               companyProgress.ids[step.docType] = prefetchDocumentIds(result.data, step.collection);
             }
             if (page === 1) {
@@ -1150,10 +1159,29 @@ const Offline = (() => {
     }
   }
 
+  function clearScheduledPrefetch() {
+    prefetchScheduled = false;
+    if (prefetchIdleHandle !== null && prefetchIdleHandle !== undefined) {
+      const cancelIdle = cancelIdleCallbackFn();
+      if (cancelIdle) {
+        try { cancelIdle(prefetchIdleHandle); } catch (_) { /* ignore */ }
+      }
+      prefetchIdleHandle = null;
+    }
+    if (prefetchTimerHandle !== null && prefetchTimerHandle !== undefined) {
+      clearTimeout(prefetchTimerHandle);
+      prefetchTimerHandle = null;
+    }
+  }
+
   function prefetchNow() {
     const blocked = prefetchBlockedReason();
     if (blocked) return Promise.resolve({ skipped: blocked });
+    if (activePrefetch && activePrefetchUserId !== userId()) cancelPrefetch();
     if (activePrefetch) return activePrefetch;
+    // Le lancement immédiat remplace le lancement différé.
+    clearScheduledPrefetch();
+    activePrefetchUserId = userId();
     const run = runPrefetchCycle();
     activePrefetch = run;
     const clear = () => { if (activePrefetch === run) activePrefetch = null; };
@@ -1167,12 +1195,14 @@ const Offline = (() => {
     if (activePrefetch || prefetchScheduled) return false;
     prefetchScheduled = true;
     const generation = prefetchGeneration;
+    const scheduledUserId = userId();
     const trigger = () => {
+      // Un déclenchement périmé ne doit pas toucher à la planification qui l'a remplacé.
+      if (generation !== prefetchGeneration || !prefetchScheduled) return;
       prefetchScheduled = false;
       prefetchIdleHandle = null;
       prefetchTimerHandle = null;
-      if (generation !== prefetchGeneration) return;
-      if (prefetchBlockedReason()) return;
+      if (userId() !== scheduledUserId || prefetchBlockedReason()) return;
       prefetchNow().catch(() => {});
     };
     const ric = requestIdleCallbackFn();
@@ -1188,18 +1218,9 @@ const Offline = (() => {
   // déclenchement différé. La génération empêche une réponse tardive d'écrire quoi que ce soit.
   function cancelPrefetch() {
     prefetchGeneration += 1;
-    prefetchScheduled = false;
-    if (prefetchIdleHandle !== null && prefetchIdleHandle !== undefined) {
-      const cancelIdle = cancelIdleCallbackFn();
-      if (cancelIdle) {
-        try { cancelIdle(prefetchIdleHandle); } catch (_) { /* ignore */ }
-      }
-      prefetchIdleHandle = null;
-    }
-    if (prefetchTimerHandle !== null && prefetchTimerHandle !== undefined) {
-      clearTimeout(prefetchTimerHandle);
-      prefetchTimerHandle = null;
-    }
+    clearScheduledPrefetch();
+    // Un cycle annulé ne doit pas être rendu au prochain appelant.
+    activePrefetch = null;
     if (activePrefetchController) {
       try { activePrefetchController.abort(); } catch (_) { /* ignore */ }
     }
@@ -1900,6 +1921,7 @@ const Offline = (() => {
         // Lance une sonde / revalidation unique en arrière-plan
         await probeAndResume();
       }
+      schedulePrefetch();
     });
 
     // --- Détection hors ligne (SC-RES-01) ---
@@ -1932,6 +1954,8 @@ const Offline = (() => {
     if (navigator.onLine !== false && state.pending > 0) {
       await probeAndResume();
     }
+    // Un seul cycle, différé au repos ; sans effet hors ligne, sans session ou pendant un envoi.
+    schedulePrefetch();
   }
   // --- Sonde unique en arrière-plan (SC-RES-05) ---
   // Vérifie la joignabilité via GET /auth/me avec les en-têtes du client courant,
