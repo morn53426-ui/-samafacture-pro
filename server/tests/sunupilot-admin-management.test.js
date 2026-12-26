@@ -3,7 +3,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const { app, pool, setupTestDatabase, emailDeTest, confirmerEmailCompteTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
-let admin=null,user=null,promotionId=null;
+let admin=null,user=null,promotionId=null,priceVersionId=null;
 const originalEnv={admins:process.env.SUNUPILOT_ADMIN_USER_IDS,mfa:process.env.SUNUPILOT_ADMIN_MFA};
 async function creerCompte(prefix){
  const email=emailDeTest(prefix);
@@ -25,9 +25,11 @@ before(async()=>{
 after(async()=>{
  try{
   if(promotionId){
+   await pool.query('DELETE FROM sunupilot_promo_redemptions WHERE promotion_id=?',[promotionId]);
    await pool.query('DELETE FROM sunupilot_promo_codes WHERE promotion_id=?',[promotionId]);
    await pool.query('DELETE FROM sunupilot_promotions WHERE id=?',[promotionId]);
   }
+  if(priceVersionId)await pool.query('DELETE FROM saas_subscription_price_versions WHERE id=?',[priceVersionId]);
   await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','platform:notice')");
   if(user)await nettoyerUtilisateur(user.id);
   if(admin)await nettoyerUtilisateur(admin.id);
@@ -94,6 +96,32 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
  assert.ok(oneTimeRows.every(row=>Number(row.max_uses)===1),'un code généré est limité à une utilisation par défaut');
  const codes=await request(app).get('/api/admin/management/promotions/'+promotionId+'/codes').set(admin.auth);
  assert.equal(codes.status,200,codes.text);assert.equal(codes.body.items.length,2);
+
+ // Le prix est ajouté uniquement dans la base de test : l'aperçu doit calculer côté serveur
+ // et ne doit ni réserver le code, ni créer une ligne de consommation.
+ const [[version]] = await pool.query(
+  "SELECT COALESCE(MAX(version),0)+1 AS next_version FROM saas_subscription_price_versions WHERE plan='pro'"
+ );
+ const [price]=await pool.query(
+  "INSERT INTO saas_subscription_price_versions (plan,version,interval_months,amount,currency,tax_included,statut,valid_from,valid_until) VALUES ('pro',?,1,15000,'XOF',0,'active',NULL,NULL)",
+  [version.next_version]
+ );
+ priceVersionId=price.insertId;
+ const preview=await request(app).post('/api/abonnement/code-promo/preview').set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
+ assert.equal(preview.status,200,preview.text);
+ assert.equal(preview.body.amount_before,15000);
+ assert.equal(preview.body.discount_amount,3000);
+ assert.equal(preview.body.amount_after,12000);
+ assert.equal(preview.body.checkout_available,false);
+ const [[redemptions]]=await pool.query(
+  'SELECT COUNT(*) AS total FROM sunupilot_promo_redemptions WHERE promotion_id=?',[promotionId]
+ );
+ assert.equal(Number(redemptions.total),0,'un aperçu ne doit jamais consommer ou réserver le code');
+ const [[codeStatus]]=await pool.query(
+  'SELECT status FROM sunupilot_promo_codes WHERE code=?',[generated.body.codes[0]]
+ );
+ assert.equal(codeStatus.status,'active');
+
  const campaigns=await request(app).get('/api/admin/management/promotions').set(admin.auth);
  const campaign=campaigns.body.items.find(item=>Number(item.id)===Number(promotionId));
  assert.ok(campaign);assert.equal(Number(campaign.code_count),2);
