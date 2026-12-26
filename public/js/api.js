@@ -74,10 +74,29 @@ function estEnLocal() {
 // Sans IndexedDB (navigation privée de certains navigateurs), le comportement antérieur est conservé.
 const Offline = (() => {
   const DB_NAME = 'sunupilot-offline';
-  const DB_VERSION = 1;
+  // v2 : ajout additif du store `meta` (métadonnées par utilisateur) et des champs de portée
+  // des copies de lecture. Les stores `reads`, `queue` et `idmap` existants sont conservés.
+  const DB_VERSION = 2;
   const QUEUE_LIMIT = 200;
+  const READ_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  const READ_CACHE_BUDGET_BYTES = 50 * 1024 * 1024;
+  const MAX_READ_ENTRY_BYTES = 5 * 1024 * 1024;
   const REQUEST_TIMEOUT_MS = 15000;
   const RETRY_INTERVAL_MS = 30000;
+  // --- Délais et backoff résilience (SC-RES-01 à RES-07) ---
+  const ONLINE_READ_TIMEOUT_MS = 5000;
+  const DEGRADED_READ_TIMEOUT_MS = 2500;
+  const UNREACHABLE_BACKOFF_INITIAL_MS = 10000;
+  const UNREACHABLE_BACKOFF_MAX_MS = 60000;
+  // Préchargement multi-société : plan borné, concurrence réseau 2, ordonnancement au repos.
+  const PREFETCH_CONCURRENCY = 2;
+  const PREFETCH_IDLE_FALLBACK_MS = 1200;
+  const PREFETCH_MAX_CLIENTS_PAGES = 5;
+  const PREFETCH_MAX_PRODUITS_PAGES = 5;
+  const PREFETCH_MAX_FACTURES_PAGES = 3;
+  const PREFETCH_MAX_DEVIS_PAGES = 3;
+  const PREFETCH_MAX_DETAILS = 10;
+  const PREFETCH_DETAILS_PER_TYPE = 5;
   const WRITE_TARGETS = {
     '/clients': { key: 'client', label: 'Client' },
     '/produits': { key: 'produit', label: 'Produit' },
@@ -117,6 +136,8 @@ const Offline = (() => {
             queue.createIndex('userId', 'userId');
           }
           if (!db.objectStoreNames.contains('idmap')) db.createObjectStore('idmap', { keyPath: 'key' });
+          if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+          migrateLegacyReads(req);
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => resolve(null);
@@ -134,7 +155,10 @@ const Offline = (() => {
       try {
         const transaction = db.transaction(store, mode);
         const request = work(transaction.objectStore(store));
-        if (request) request.onsuccess = () => { result = request.result; };
+        if (request) {
+          request.onsuccess = () => { result = request.result; };
+          request.onerror = () => resolve(undefined);
+        }
         transaction.oncomplete = () => resolve(result);
         transaction.onerror = () => resolve(undefined);
         transaction.onabort = () => resolve(undefined);
@@ -146,7 +170,6 @@ const Offline = (() => {
   function userId() { const user = Api.currentUser(); return user && user.id != null ? String(user.id) : ''; }
   function companyOwner() { return localStorage.getItem('sf_company_owner') || ''; }
   function scopeFor(ownerUserId, ownerCompany) { return String(ownerUserId || '') + ':' + String(ownerCompany || ''); }
-  function scope() { return scopeFor(userId(), companyOwner()); }
   function pathOnly(path) { return String(path).split('?')[0]; }
 
   function newKey() {
@@ -156,28 +179,1106 @@ const Offline = (() => {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
+  // ----- Portées et sérialisation des copies de lecture -----
+  // Clé historique conservée : "<userId>:<companyOwner>|<path>" (société vide = espace personnel).
+  function readKey(ownerUserId, ownerCompany, path) {
+    return scopeFor(ownerUserId, ownerCompany) + '|' + path;
+  }
+
+  function parseReadKey(key) {
+    const text = String(key || '');
+    const separator = text.indexOf('|');
+    if (separator < 0) return null;
+    const scopePart = text.slice(0, separator);
+    const path = text.slice(separator + 1);
+    const colon = scopePart.indexOf(':');
+    if (colon < 0 || !path) return null;
+    return {
+      userId: scopePart.slice(0, colon),
+      companyOwner: scopePart.slice(colon + 1),
+      path
+    };
+  }
+
+  function byteLength(text) {
+    const value = String(text);
+    let bytes = 0;
+    for (let i = 0; i < value.length; i++) {
+      const code = value.charCodeAt(i);
+      if (code < 0x80) bytes += 1;
+      else if (code < 0x800) bytes += 2;
+      else if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+        const next = value.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) { bytes += 4; i++; }
+        else bytes += 3;
+      } else bytes += 3;
+    }
+    return bytes;
+  }
+
+  function serializedSize(data) {
+    try {
+      const text = JSON.stringify(data);
+      return text == null ? 0 : byteLength(text);
+    } catch (_) { return 0; }
+  }
+
+  // Propriétaire et taille d'une copie, y compris pour une ligne v1 sans champs dédiés.
+  function rowOwnerId(row) {
+    if (!row) return '';
+    if (row.userId != null && String(row.userId) !== '') return String(row.userId);
+    const parsed = parseReadKey(row.key);
+    return parsed ? parsed.userId : '';
+  }
+
+  function rowSize(row) {
+    const stored = Number(row && row.size);
+    return Number.isFinite(stored) && stored > 0 ? stored : serializedSize(row && row.data);
+  }
+
+  function expiresAtFor(row, savedAt) {
+    const hasStored = row && row.expiresAt !== null && row.expiresAt !== undefined && row.expiresAt !== '';
+    const stored = Number(row && row.expiresAt);
+    if (hasStored && Number.isFinite(stored)) return stored;
+    return savedAt + READ_TTL_MS;
+  }
+
+  function rowExpiresAt(row) {
+    const savedAt = Number(row && row.savedAt);
+    return expiresAtFor(row, Number.isFinite(savedAt) && savedAt > 0 ? savedAt : Date.now());
+  }
+
+  function isExpiredRow(row, now = Date.now()) {
+    return rowExpiresAt(row) <= now;
+  }
+
+  // Une entrée v1 (key, savedAt, data) est relue avec sa portée dérivée de la clé et ses champs
+  // de cycle de vie. Une entrée dont la clé est illisible n'est jamais servie sous une autre portée.
+  function normalizeReadRow(row, fallbackSavedAt) {
+    if (!row || !row.key) return null;
+    const parsed = parseReadKey(row.key);
+    if (!parsed) return null;
+    const savedAt = Number(row.savedAt) || Number(fallbackSavedAt) || Date.now();
+    return {
+      key: String(row.key),
+      userId: parsed.userId,
+      companyOwner: parsed.companyOwner,
+      path: parsed.path,
+      savedAt,
+      expiresAt: expiresAtFor(row, savedAt),
+      size: rowSize(row),
+      data: row.data
+    };
+  }
+
+  // Index mémoire des métadonnées de lecture (sans les corps `data`), chargé à l'init et tenu
+  // à jour après chaque écriture/purge : il permet de calculer le budget, de purger les copies
+  // expirées et d'évincer les plus anciennes sans transaction de lecture avant chaque écriture.
+  let readIndex = null;
+  let readWriteQueue = Promise.resolve();
+
+  function indexEntryFor(row) {
+    const normalized = normalizeReadRow(row);
+    if (!normalized) return null;
+    return {
+      key: normalized.key,
+      userId: normalized.userId,
+      savedAt: normalized.savedAt,
+      expiresAt: normalized.expiresAt,
+      size: normalized.size
+    };
+  }
+
+  async function loadReadIndex(force = false) {
+    if (readIndex && !force) return readIndex;
+    const rows = await tx('reads', 'readonly', (store) => store.getAll());
+    if (rows === undefined) return null;
+    const index = new Map();
+    (rows || []).forEach((row) => {
+      const entry = indexEntryFor(row);
+      if (entry) index.set(entry.key, entry);
+    });
+    readIndex = index;
+    return readIndex;
+  }
+
+  // Écritures groupées dans une seule transaction `reads` : suppressions d'expirées/évictions
+  // puis `put` de la nouvelle copie. Résout `true` si toutes les opérations réussissent ; un
+  // quota dépassé ou une transaction avortée reste silencieux (false).
+  async function applyReadWrites(deleteKeys, row) {
+    const db = await openDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+      try {
+        const transaction = db.transaction('reads', 'readwrite');
+        const store = transaction.objectStore('reads');
+        transaction.onerror = () => finish(false);
+        transaction.onabort = () => finish(false);
+        const keys = deleteKeys || [];
+        let remaining = keys.length + 1;
+        const done = () => { remaining -= 1; if (remaining === 0) finish(true); };
+        keys.forEach((key) => {
+          const request = store.delete(key);
+          if (request) {
+            request.onsuccess = done;
+            request.onerror = () => finish(false);
+          } else done();
+        });
+        const putRequest = store.put(row);
+        if (putRequest) {
+          putRequest.onsuccess = done;
+          putRequest.onerror = () => finish(false);
+        } else finish(false);
+      } catch (_) { finish(false); }
+    });
+  }
+
+  async function deleteReadKeys(keys) {
+    if (!keys || keys.length === 0) return true;
+    const db = await openDb();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok) => { if (!settled) { settled = true; resolve(ok); } };
+      try {
+        const transaction = db.transaction('reads', 'readwrite');
+        const store = transaction.objectStore('reads');
+        transaction.onerror = () => finish(false);
+        transaction.onabort = () => finish(false);
+        let remaining = keys.length;
+        const done = () => { remaining -= 1; if (remaining === 0) finish(true); };
+        keys.forEach((key) => {
+          const request = store.delete(key);
+          if (request) {
+            request.onsuccess = done;
+            request.onerror = () => finish(false);
+          } else done();
+        });
+      } catch (_) { finish(false); }
+    });
+  }
+
+  // Les copies de lecture expirent au bout de READ_TTL_MS ; la file et les correspondances
+  // d'identifiants ne passent jamais par cette purge.
+  async function purgeExpiredReads() {
+    const rows = await tx('reads', 'readonly', (store) => store.getAll());
+    if (rows === undefined) return 0;
+    const now = Date.now();
+    const expired = [];
+    const index = new Map();
+    (rows || []).forEach((row) => {
+      const entry = indexEntryFor(row);
+      if (!entry) return;
+      if (entry.expiresAt <= now) expired.push(entry.key);
+      else index.set(entry.key, entry);
+    });
+    if (expired.length) await deleteReadKeys(expired);
+    readIndex = index;
+    return expired.length;
+  }
+
+  // Migration opportuniste des copies v1 pendant la transaction de mise à niveau : aucune
+  // donnée n'est supprimée, et un échec ici ne bloque jamais l'ouverture de la base.
+  function migrateLegacyReads(request) {
+    try {
+      const upgradeTx = request && request.transaction;
+      if (!upgradeTx || typeof upgradeTx.objectStore !== 'function') return;
+      const store = upgradeTx.objectStore('reads');
+      if (!store || typeof store.getAll !== 'function') return;
+      const all = store.getAll();
+      if (!all) return;
+      all.onsuccess = () => {
+        try {
+          (all.result || []).forEach((row) => {
+            const normalized = normalizeReadRow(row);
+            if (normalized) store.put(normalized);
+          });
+        } catch (_) { /* migration non bloquante */ }
+      };
+    } catch (_) { /* IndexedDB indisponible ou transaction fermée */ }
+  }
+
   // ----- Cache de lecture -----
   function isCacheable(path) {
     const p = pathOnly(path);
     return !NEVER_CACHE.some((pattern) => pattern.test(p));
   }
 
+  // Budget de lecture par utilisateur : 50 Mio, réduit au quart du quota réel si le navigateur
+  // annonce un quota plus petit (petits appareils).
+  async function readBudgetBytes() {
+    let budget = READ_CACHE_BUDGET_BYTES;
+    try {
+      const storage = typeof navigator !== 'undefined' ? navigator.storage : null;
+      if (!storage || typeof storage.estimate !== 'function') return budget;
+      const estimate = await storage.estimate();
+      const rawQuota = estimate && estimate.quota;
+      const quota = Number(rawQuota);
+      if (rawQuota !== null && rawQuota !== undefined && Number.isFinite(quota)) {
+        budget = Math.min(budget, Math.floor(quota * 0.25));
+      }
+    } catch (_) { /* estimation indisponible : plafond par défaut */ }
+    return Math.max(0, budget);
+  }
+
+  // Écriture à portée explicite (utilisée aussi par le préchargement) : la société cible ne
+  // dépend jamais de localStorage et aucune entrée d'une autre portée n'est touchée.
+  // 1) ignorée au-delà de MAX_READ_ENTRY_BYTES ou du budget ; 2) purge des expirées ; 3) éviction
+  // des lectures les plus anciennes du même utilisateur uniquement, jamais queue ni idmap.
+  async function writeReadInScopeNow(ownerUserId, ownerCompany, path, data) {
+    const uid = String(ownerUserId || '');
+    if (!uid || !isCacheable(path)) return false;
+    const company = String(ownerCompany || '');
+    const size = serializedSize(data);
+    if (size > MAX_READ_ENTRY_BYTES) return false;
+    const budget = await readBudgetBytes();
+    if (size > budget) return false;
+    const index = await loadReadIndex();
+    if (!index) return false;
+    const now = Date.now();
+    const key = readKey(uid, company, path);
+    const deleteKeys = [];
+    const mine = [];
+    let used = 0;
+    index.forEach((entry) => {
+      if (entry.expiresAt <= now) { deleteKeys.push(entry.key); return; }
+      if (entry.key === key) return;
+      if (entry.userId !== uid) return;
+      used += entry.size;
+      mine.push(entry);
+    });
+    if (used + size > budget) {
+      mine.sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
+      for (const candidate of mine) {
+        if (used + size <= budget) break;
+        deleteKeys.push(candidate.key);
+        used -= candidate.size;
+      }
+    }
+    if (used + size > budget) return false;
+    const savedAt = now;
+    const row = {
+      key,
+      userId: uid,
+      companyOwner: company,
+      path: String(path),
+      savedAt,
+      expiresAt: savedAt + READ_TTL_MS,
+      size,
+      data
+    };
+    const stored = await applyReadWrites(deleteKeys, row);
+    if (!stored) return false;
+    deleteKeys.forEach((deletedKey) => index.delete(deletedKey));
+    index.set(key, { key, userId: uid, savedAt, expiresAt: row.expiresAt, size });
+    return true;
+  }
+
+  // Sérialise les écritures d'un même document pour que le budget et l'index mémoire restent
+  // cohérents lorsque le préchargement ou plusieurs requêtes écrivent en parallèle.
+  function writeReadInScope(ownerUserId, ownerCompany, path, data) {
+    const run = () => writeReadInScopeNow(ownerUserId, ownerCompany, path, data);
+    const result = readWriteQueue.then(run, run);
+    readWriteQueue = result.catch(() => {});
+    return result;
+  }
+
   function cacheWrite(path, data) {
-    if (!userId() || !isCacheable(path)) return;
-    tx('reads', 'readwrite', (store) => store.put({ key: scope() + '|' + path, savedAt: Date.now(), data }));
+    const uid = userId();
+    if (!uid) return Promise.resolve(false);
+    return writeReadInScope(uid, companyOwner(), path, data);
   }
 
   async function cacheRead(path) {
     if (!userId() || !isCacheable(path)) return null;
-    const row = await tx('reads', 'readonly', (store) => store.get(scope() + '|' + path));
-    return row || null;
+    const key = readKey(userId(), companyOwner(), path);
+    const row = await tx('reads', 'readonly', (store) => store.get(key));
+    if (!row) return null;
+    const normalized = normalizeReadRow(row);
+    if (!normalized) return null;
+    if (normalized.expiresAt <= Date.now()) {
+      if (readIndex) readIndex.delete(key);
+      await deleteReadKeys([key]);
+      return null;
+    }
+    if (readIndex) {
+      readIndex.set(key, {
+        key,
+        userId: normalized.userId,
+        savedAt: normalized.savedAt,
+        expiresAt: normalized.expiresAt,
+        size: normalized.size
+      });
+    }
+    return normalized;
+  }
+
+  // Helpers de portée explicite (préchargement, reprise) : la société cible est toujours
+  // fournie par l'appelant ; `sf_company_owner`, l'état actif du bandeau et les événements de
+  // changement de société ne sont jamais lus, écrits ni émis ici.
+  function normalizePrefetchScope(scope) {
+    if (!scope || typeof scope !== 'object') return null;
+    const uid = scope.userId === undefined || scope.userId === null ? '' : String(scope.userId);
+    if (!uid) return null;
+    const company = scope.companyOwner === undefined || scope.companyOwner === null
+      ? ''
+      : String(scope.companyOwner);
+    return { userId: uid, companyOwner: company };
+  }
+
+  function cacheWriteInScope(scope, path, data) {
+    const normalized = normalizePrefetchScope(scope);
+    if (!normalized || !isCacheable(path)) return Promise.resolve(false);
+    return writeReadInScope(normalized.userId, normalized.companyOwner, path, data);
+  }
+
+  async function cacheReadInScope(scope, path) {
+    const normalized = normalizePrefetchScope(scope);
+    if (!normalized || !isCacheable(path)) return null;
+    const key = readKey(normalized.userId, normalized.companyOwner, path);
+    const row = await tx('reads', 'readonly', (store) => store.get(key));
+    if (!row) return null;
+    const copy = normalizeReadRow(row);
+    if (!copy || copy.userId !== normalized.userId
+      || copy.companyOwner !== normalized.companyOwner || copy.path !== String(path)) return null;
+    if (copy.expiresAt <= Date.now()) {
+      if (readIndex) readIndex.delete(key);
+      await deleteReadKeys([key]);
+      return null;
+    }
+    if (readIndex) {
+      readIndex.set(key, {
+        key,
+        userId: copy.userId,
+        savedAt: copy.savedAt,
+        expiresAt: copy.expiresAt,
+        size: copy.size
+      });
+    }
+    return copy;
   }
 
   // Appelé à la déconnexion : les copies de lecture (données de l'entreprise) ne restent pas sur
   // l'appareil. La file d'attente n'est PAS purgée : ce sont les saisies de l'utilisateur qui n'ont
   // pas encore été envoyées au serveur.
   function clearReadCache() {
-    tx('reads', 'readwrite', (store) => store.clear());
+    cancelPrefetch();
+    // La purge passe après les écritures déjà engagées, sinon l'une d'elles pourrait laisser
+    // des données sur l'appareil après la déconnexion.
+    const clear = () => {
+      readIndex = new Map();
+      return tx('reads', 'readwrite', (store) => store.clear());
+    };
+    const result = readWriteQueue.then(clear, clear);
+    readWriteQueue = result.catch(() => {});
+    return result;
+  }
+
+  // Purge ciblée d'un utilisateur (diagnostic, sociétés retirées) : ne touche ni les lectures
+  // des autres comptes, ni la file, ni les correspondances d'identifiants.
+  async function clearReadCacheFor(ownerUserId) {
+    const uid = ownerUserId === undefined || ownerUserId === null ? userId() : String(ownerUserId);
+    if (!uid) return 0;
+    const index = await loadReadIndex();
+    if (!index) return 0;
+    const keys = [];
+    index.forEach((entry) => { if (entry.userId === uid) keys.push(entry.key); });
+    if (!keys.length) return 0;
+    const deleted = await deleteReadKeys(keys);
+    if (!deleted) return 0;
+    keys.forEach((key) => index.delete(key));
+    return keys.length;
+  }
+
+  // ----- Métadonnées par utilisateur (store `meta`, v2) -----
+  // Uniquement des informations de pilotage (sociétés connues, état de préchargement). Les
+  // jetons, mots de passe, clés d'API et permissions sont retirés avant toute écriture ; la clé
+  // est toujours préfixée par l'utilisateur courant pour empêcher toute lecture croisée.
+  const META_SENSITIVE_KEY = /(token|secret|password|passwd|authorization|cookie|api[_-]?key|permission)/i;
+
+  function sanitizeMetaValue(value, depth) {
+    if (value === null || value === undefined) return value;
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+    if (depth > 6) return undefined;
+    if (Array.isArray(value)) {
+      return value.map((entry) => sanitizeMetaValue(entry, depth + 1))
+        .filter((entry) => entry !== undefined);
+    }
+    if (typeof value === 'object') {
+      const clean = {};
+      Object.keys(value).forEach((key) => {
+        if (META_SENSITIVE_KEY.test(key)) return;
+        const entry = sanitizeMetaValue(value[key], depth + 1);
+        if (entry !== undefined) clean[key] = entry;
+      });
+      return clean;
+    }
+    return undefined;
+  }
+
+  function metaKey(ownerUserId, name) { return String(ownerUserId || '') + ':' + String(name || ''); }
+
+  async function metaReadFor(ownerUserId, name) {
+    const uid = String(ownerUserId || '');
+    const safeName = String(name || '').trim();
+    if (!uid || !safeName) return null;
+    const row = await tx('meta', 'readonly', (store) => store.get(metaKey(uid, safeName)));
+    return row ? row.value : null;
+  }
+
+  async function metaWriteFor(ownerUserId, name, value) {
+    const uid = String(ownerUserId || '');
+    const safeName = String(name || '').trim();
+    if (!uid || !safeName) return false;
+    const row = {
+      key: metaKey(uid, safeName),
+      userId: uid,
+      name: safeName,
+      value: sanitizeMetaValue(value, 0),
+      updatedAt: Date.now()
+    };
+    const stored = await tx('meta', 'readwrite', (store) => store.put(row));
+    return stored !== undefined;
+  }
+
+  function metaRead(name) { return metaReadFor(userId(), name); }
+  function metaWrite(name, value) { return metaWriteFor(userId(), name, value); }
+
+  // ----- Cibles et métadonnées de préchargement -----
+  // La réponse `/pro/team/companies` n'est conservée que sous forme de cinq champs par cible :
+  // identifiant, nom d'entreprise, rôle, source et indicateur principal. Les contacts, jetons,
+  // permissions, dates de rattachement ou identifiants d'autres portées sont ignorés.
+  function targetText(value, fallback) {
+    if (value === null || value === undefined) return fallback;
+    const text = String(value).trim();
+    return text || fallback;
+  }
+
+  function parsePrefetchTargets(payload) {
+    if (!payload || typeof payload !== 'object' || !Array.isArray(payload.entreprises)) return null;
+    const targets = [{
+      id: '',
+      nom: 'Mon espace personnel',
+      role: 'personnel',
+      source: 'personnel',
+      principal: false
+    }];
+    const seen = new Set(['']);
+    payload.entreprises.forEach((entry) => {
+      if (!entry || typeof entry !== 'object') return;
+      if (entry.id === null || entry.id === undefined) return;
+      const id = String(entry.id).trim();
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      targets.push({
+        id,
+        nom: targetText(entry.entreprise_nom, 'Entreprise ' + id),
+        role: targetText(entry.role, 'membre'),
+        source: targetText(entry.source, 'equipe'),
+        principal: entry.is_primary === true || entry.is_primary === 1 || entry.is_primary === '1'
+      });
+    });
+    return targets;
+  }
+
+  function samePrefetchTargets(left, right) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      const a = left[i];
+      const b = right[i];
+      if (!a || !b) return false;
+      if (String(a.id) !== b.id || String(a.nom) !== b.nom || String(a.role) !== b.role
+        || String(a.source) !== b.source || Boolean(a.principal) !== b.principal) return false;
+    }
+    return true;
+  }
+
+  function pendingPrefetchCompanies(targets) {
+    const companies = {};
+    targets.forEach((target) => {
+      companies[target.id] = { status: 'pending', fetched: 0, failed: 0, lastAt: null };
+    });
+    return companies;
+  }
+
+  // Persistance par utilisateur : une liste inchangée conserve la progression (statut global,
+  // dates, compteurs par société) ; une liste modifiée repart d'un état propre et ne ressuscite
+  // jamais l'ancienne progression si la liste revient ensuite à sa valeur précédente.
+  async function savePrefetchTargetsFor(ownerUserId, payload) {
+    const uid = String(ownerUserId || '');
+    if (!uid) return null;
+    const targets = parsePrefetchTargets(payload);
+    if (!targets) return null;
+    const existing = await metaReadFor(uid, 'prefetch');
+    const unchanged = Boolean(existing) && typeof existing === 'object'
+      && samePrefetchTargets(existing.targets, targets);
+    const now = Date.now();
+    const value = unchanged
+      ? Object.assign({}, existing, {
+        status: existing.status || 'idle',
+        startedAt: existing.startedAt === undefined ? null : existing.startedAt,
+        completedAt: existing.completedAt === undefined ? null : existing.completedAt,
+        updatedAt: now,
+        targets,
+        companies: existing.companies && typeof existing.companies === 'object'
+          ? existing.companies
+          : pendingPrefetchCompanies(targets)
+      })
+      : {
+        status: 'idle',
+        startedAt: null,
+        completedAt: null,
+        updatedAt: now,
+        targets,
+        companies: pendingPrefetchCompanies(targets)
+      };
+    const stored = await metaWriteFor(uid, 'prefetch', value);
+    if (!stored) return null;
+    // Une liste de sociétés modifiée repart d'une progression vierge : les pages déjà
+    // complètes de l'ancienne liste ne sont pas considérées comme acquises pour la nouvelle.
+    if (!unchanged) await metaWriteFor(uid, 'prefetch-progress', { companies: {} });
+    return sanitizeMetaValue(value, 0);
+  }
+
+  function savePrefetchTargets(payload) { return savePrefetchTargetsFor(userId(), payload); }
+
+  async function getPrefetchStateFor(ownerUserId) {
+    const uid = String(ownerUserId || '');
+    if (!uid) return null;
+    return (await metaReadFor(uid, 'prefetch')) || null;
+  }
+
+  function getPrefetchState() { return getPrefetchStateFor(userId()); }
+
+  // ----- Préchargement multi-société : plan borné, reprise et annulation -----
+  // Chaque réponse est écrite uniquement dans la portée explicite { userId, companyOwner } de la
+  // cible. `sf_company_owner`, l'état actif du bandeau et les événements de changement de société
+  // ne sont jamais lus, écrits ni émis ici ; seul `authNeeded` reflète un 401 du cycle.
+  const PREFETCH_IDLE_TIMEOUT_MS = 800;
+  const PREFETCH_PLAN = [
+    { kind: 'path', path: '/dashboard' },
+    { kind: 'path', path: '/pro/company-context', trim: 'context' },
+    { kind: 'path', path: '/pro/warehouses' },
+    { kind: 'list', name: 'clients', base: '/clients?page=', maxPages: PREFETCH_MAX_CLIENTS_PAGES, collection: 'clients' },
+    { kind: 'list', name: 'produits', base: '/produits?page=', maxPages: PREFETCH_MAX_PRODUITS_PAGES, collection: 'produits' },
+    { kind: 'path', path: '/depenses?limite=200' },
+    { kind: 'list', name: 'facture', base: '/factures?type=facture&page=', maxPages: PREFETCH_MAX_FACTURES_PAGES, collection: 'factures', docType: 'facture' },
+    { kind: 'list', name: 'devis', base: '/factures?type=devis&page=', maxPages: PREFETCH_MAX_DEVIS_PAGES, collection: 'factures', docType: 'devis' },
+    { kind: 'details' }
+  ];
+
+  let activePrefetch = null;
+  let activePrefetchUserId = '';
+  let activePrefetchController = null;
+  let prefetchGeneration = 0;
+  let prefetchScheduled = false;
+  let prefetchIdleHandle = null;
+  let prefetchTimerHandle = null;
+
+  function indexedDbSupport() {
+    return typeof window !== 'undefined' && 'indexedDB' in window;
+  }
+
+  function prefetchBlockedReason() {
+    if (navigator.onLine === false) return 'offline';
+    if (document.hidden) return 'hidden';
+    if (!userId()) return 'no-session';
+    if (state.syncing) return 'syncing';
+    return '';
+  }
+
+  function requestIdleCallbackFn() {
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      return window.requestIdleCallback.bind(window);
+    }
+    if (typeof requestIdleCallback === 'function') return requestIdleCallback;
+    return null;
+  }
+
+  function cancelIdleCallbackFn() {
+    if (typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function') {
+      return window.cancelIdleCallback.bind(window);
+    }
+    if (typeof cancelIdleCallback === 'function') return cancelIdleCallback;
+    return null;
+  }
+
+  function readPrefetchProgressFor(ownerUserId) {
+    return metaReadFor(ownerUserId, 'prefetch-progress').then((value) => {
+      if (value && typeof value === 'object' && value.companies && typeof value.companies === 'object') {
+        return value;
+      }
+      return { companies: {} };
+    });
+  }
+
+  function progressForCompany(progress, companyId) {
+    if (!progress.companies || typeof progress.companies !== 'object') progress.companies = {};
+    let entry = progress.companies[companyId];
+    if (!entry || typeof entry !== 'object') entry = {};
+    if (!entry.done || typeof entry.done !== 'object') entry.done = {};
+    if (!entry.limits || typeof entry.limits !== 'object') entry.limits = {};
+    if (!entry.ids || typeof entry.ids !== 'object') entry.ids = {};
+    progress.companies[companyId] = entry;
+    return entry;
+  }
+
+  function persistPrefetchProgressFor(run, progress) {
+    if (isPrefetchCanceled(run)) return Promise.resolve(false);
+    return metaWriteFor(run.userId, 'prefetch-progress', progress);
+  }
+
+  function isPrefetchCanceled(run) {
+    return run.canceled === true
+      || run.generation !== prefetchGeneration
+      || userId() !== run.userId;
+  }
+
+  function isCachedInScope(uid, companyOwner, path, index) {
+    if (!index || typeof index.get !== 'function') return false;
+    const entry = index.get(readKey(uid, companyOwner, path));
+    return Boolean(entry) && Number(entry.expiresAt) > Date.now();
+  }
+
+  function pickPrefetchData(path, data) {
+    if (path === '/pro/company-context') {
+      const clean = {};
+      if (data && typeof data === 'object') {
+        if (data.devise !== undefined) clean.devise = data.devise;
+        if (data.fuseau_horaire !== undefined) clean.fuseau_horaire = data.fuseau_horaire;
+      }
+      return clean;
+    }
+    return data;
+  }
+
+  function prefetchTotalPages(data) {
+    const pagination = data && typeof data === 'object' ? data.pagination : null;
+    const raw = pagination && pagination.total_pages;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value < 1) return 1;
+    return Math.floor(value);
+  }
+
+  function prefetchDocumentIds(data, collection) {
+    if (!data || typeof data !== 'object' || !Array.isArray(data[collection])) return [];
+    const ids = [];
+    const seen = new Set();
+    data[collection].forEach((entry) => {
+      if (!entry || typeof entry !== 'object' || entry.id === null || entry.id === undefined) return;
+      const id = String(entry.id);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      if (ids.length < PREFETCH_DETAILS_PER_TYPE) ids.push(id);
+    });
+    return ids;
+  }
+
+  async function requestPrefetchPath(run, path, companyOwner) {
+    const bearer = clientUtiliseBearer();
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-SF-Client': bearer ? 'native' : 'web'
+    };
+    if (companyOwner) headers['X-SF-Company-Owner'] = companyOwner;
+    if (bearer) {
+      const token = Api.token();
+      if (token) headers.Authorization = 'Bearer ' + token;
+    }
+    const options = {
+      method: 'GET',
+      headers,
+      credentials: bearer ? 'omit' : 'same-origin'
+    };
+    if (run.controller) options.signal = run.controller.signal;
+    const res = await fetch(API_BASE + path, options);
+    const contentType = (res.headers && typeof res.headers.get === 'function'
+      && res.headers.get('content-type')) || '';
+    const isJson = String(contentType).toLowerCase().includes('application/json');
+    let data = null;
+    if (isJson) {
+      try { data = await res.json(); } catch (_) { data = null; }
+    }
+    return { status: res.status, ok: Boolean(res.ok), data, isJson };
+  }
+
+  async function processPrefetchCompany(run, target, progress, summary, readIndex) {
+    const companyProgress = progressForCompany(progress, target.id);
+    // Une copie disparue (déconnexion, éviction, expiration) n'est plus considérée acquise.
+    Object.keys(companyProgress.done).forEach((path) => {
+      if (!isCachedInScope(run.userId, target.id, path, readIndex)) delete companyProgress.done[path];
+    });
+    let madeRequest = false;
+    let failed = 0;
+    let outcome = 'complete';
+
+    const fail = (status) => {
+      failed += 1;
+      summary.failed = failed;
+      summary.status = status === 'ignored' ? 'ignored' : 'partial';
+    };
+
+    const fetchStep = async (path, trim) => {
+      if (isPrefetchCanceled(run)) { outcome = 'canceled'; return { ok: false, canceled: true }; }
+      madeRequest = true;
+      let res;
+      try {
+        res = await requestPrefetchPath(run, path, target.id);
+      } catch (_) {
+        if (isPrefetchCanceled(run)) { outcome = 'canceled'; return { ok: false, canceled: true }; }
+        run.stop = true;
+        fail('partial');
+        return { ok: false, network: true };
+      }
+      if (isPrefetchCanceled(run)) { outcome = 'canceled'; return { ok: false, canceled: true }; }
+      if (res.status === 401) {
+        state.authNeeded = true;
+        run.authNeeded = true;
+        run.stop = true;
+        fail('partial');
+        return { ok: false, auth: true };
+      }
+      if (res.status === 403 || res.status === 404) {
+        fail('ignored');
+        return { ok: false, ignored: true };
+      }
+      if (!res.ok || (!res.isJson && res.data === null && res.status !== 204)) {
+        fail('partial');
+        return { ok: false, serverError: true };
+      }
+      const payload = trim ? pickPrefetchData(path, res.data) : (res.data === null ? {} : res.data);
+      const stored = await cacheWriteInScope(
+        { userId: run.userId, companyOwner: target.id },
+        path,
+        payload
+      );
+      if (isPrefetchCanceled(run)) { outcome = 'canceled'; return { ok: false, canceled: true }; }
+      if (!stored) {
+        run.storageFull = true;
+        run.stop = true;
+        fail('partial');
+        return { ok: false, storageFull: true };
+      }
+      companyProgress.done[path] = 1;
+      const savedProgress = await persistPrefetchProgressFor(run, progress);
+      if (isPrefetchCanceled(run)) { outcome = 'canceled'; return { ok: false, canceled: true }; }
+      if (!savedProgress) {
+        run.storageFull = true;
+        run.stop = true;
+        fail('partial');
+        return { ok: false, storageFull: true };
+      }
+      return { ok: true, data: payload };
+    };
+
+    for (const step of PREFETCH_PLAN) {
+      if (isPrefetchCanceled(run)) { outcome = 'canceled'; break; }
+      if (run.stop) { if (outcome === 'complete') outcome = 'interrupted'; break; }
+      if (step.kind === 'path') {
+        if (companyProgress.done[step.path]) continue;
+        const result = await fetchStep(step.path, step.trim);
+        if (!result.ok) {
+          outcome = result.canceled ? 'canceled' : 'failed';
+          break;
+        }
+        continue;
+      }
+      if (step.kind === 'list') {
+        let lastPage = null;
+        const storedLimit = Number(companyProgress.limits[step.name]);
+        if (Number.isFinite(storedLimit) && storedLimit > 0) lastPage = Math.floor(storedLimit);
+        let page = 1;
+        while (page <= step.maxPages && (lastPage === null ? page === 1 : page <= lastPage)) {
+          if (isPrefetchCanceled(run)) { outcome = 'canceled'; break; }
+          if (run.stop) { if (outcome === 'complete') outcome = 'interrupted'; break; }
+          const path = step.base + page;
+          if (!companyProgress.done[path]) {
+            const result = await fetchStep(path, null);
+            if (!result.ok) {
+              outcome = result.canceled ? 'canceled' : 'failed';
+              break;
+            }
+            // Seule la première page désigne les documents récents à détailler.
+            if (step.docType && page === 1) {
+              companyProgress.ids[step.docType] = prefetchDocumentIds(result.data, step.collection);
+            }
+            if (page === 1) {
+              lastPage = prefetchTotalPages(result.data);
+              companyProgress.limits[step.name] = lastPage;
+              const savedLimit = await persistPrefetchProgressFor(run, progress);
+              if (isPrefetchCanceled(run)) { outcome = 'canceled'; break; }
+              if (!savedLimit) {
+                run.storageFull = true;
+                run.stop = true;
+                fail('partial');
+                outcome = 'failed';
+                break;
+              }
+            }
+          }
+          if (lastPage === null) break;
+          page += 1;
+        }
+        if (outcome !== 'complete') break;
+        continue;
+      }
+      if (step.kind === 'details') {
+        const ids = [];
+        ['facture', 'devis'].forEach((type) => {
+          const list = Array.isArray(companyProgress.ids[type]) ? companyProgress.ids[type] : [];
+          list.slice(0, PREFETCH_DETAILS_PER_TYPE).forEach((rawId) => {
+            const id = String(rawId);
+            if (!ids.includes(id) && ids.length < PREFETCH_MAX_DETAILS) ids.push(id);
+          });
+        });
+        for (const id of ids) {
+          if (isPrefetchCanceled(run)) { outcome = 'canceled'; break; }
+          if (run.stop) { if (outcome === 'complete') outcome = 'interrupted'; break; }
+          const path = '/factures/' + encodeURIComponent(id);
+          if (companyProgress.done[path]) continue;
+          const result = await fetchStep(path, null);
+          if (!result.ok) {
+            outcome = result.canceled ? 'canceled' : 'failed';
+            break;
+          }
+        }
+        if (outcome !== 'complete') break;
+      }
+    }
+
+    if (outcome === 'canceled' || isPrefetchCanceled(run)) return { canceled: true };
+    if (outcome === 'complete') {
+      summary.status = 'complete';
+      summary.failed = 0;
+    } else if (summary.status !== 'ignored') {
+      summary.status = 'partial';
+    }
+    summary.fetched = Object.keys(companyProgress.done).length;
+    if (madeRequest || summary.lastAt === null || summary.lastAt === undefined) {
+      summary.lastAt = Date.now();
+    }
+    return { canceled: false };
+  }
+
+  async function runPrefetchCycle() {
+    const generation = prefetchGeneration;
+    const cycleUserId = userId();
+    if (!cycleUserId) return { skipped: 'no-session' };
+    const db = await openDb();
+    if (generation !== prefetchGeneration || userId() !== cycleUserId) return { status: 'canceled' };
+    if (!db) return { skipped: 'no-indexeddb' };
+
+    const run = {
+      userId: cycleUserId,
+      generation,
+      controller: typeof AbortController !== 'undefined' ? new AbortController() : null,
+      stop: false,
+      storageFull: false,
+      authNeeded: false,
+      canceled: false
+    };
+    activePrefetchController = run.controller;
+
+    try {
+      let enumRes;
+      try {
+        enumRes = await requestPrefetchPath(run, '/pro/team/companies', '');
+      } catch (_) {
+        if (isPrefetchCanceled(run)) return { status: 'canceled' };
+        return { status: 'partial' };
+      }
+      if (isPrefetchCanceled(run)) return { status: 'canceled' };
+      if (enumRes.status === 401) {
+        state.authNeeded = true;
+        return { status: 'partial' };
+      }
+      if (!enumRes.ok || !enumRes.isJson || !enumRes.data) return { status: 'partial' };
+
+      const saved = await savePrefetchTargetsFor(cycleUserId, enumRes.data);
+      if (isPrefetchCanceled(run)) return { status: 'canceled' };
+      if (!saved) return { status: 'partial' };
+
+      const index = (await loadReadIndex()) || new Map();
+      if (isPrefetchCanceled(run)) return { status: 'canceled' };
+      const progress = await readPrefetchProgressFor(cycleUserId);
+      if (isPrefetchCanceled(run)) return { status: 'canceled' };
+
+      const targets = Array.isArray(saved.targets) ? saved.targets : [];
+      const previousCompanies = saved.companies && typeof saved.companies === 'object' ? saved.companies : {};
+      const summaries = {};
+      targets.forEach((target) => {
+        const previous = previousCompanies[target.id];
+        summaries[target.id] = {
+          status: previous && typeof previous.status === 'string' ? previous.status : 'pending',
+          fetched: Number(previous && previous.fetched) || 0,
+          failed: Number(previous && previous.failed) || 0,
+          lastAt: previous && previous.lastAt !== undefined ? previous.lastAt : null
+        };
+      });
+      const startedAt = Number(saved.startedAt) > 0 ? Number(saved.startedAt) : Date.now();
+
+      const queue = targets.slice();
+      const worker = async () => {
+        while (queue.length > 0) {
+          if (isPrefetchCanceled(run) || run.stop) return;
+          const target = queue.shift();
+          const summary = summaries[target.id];
+          summary.failed = 0;
+          const result = await processPrefetchCompany(run, target, progress, summary, index);
+          if (result && result.canceled) { run.canceled = true; return; }
+        }
+      };
+      const workers = [];
+      const workerCount = Math.min(PREFETCH_CONCURRENCY, queue.length);
+      for (let i = 0; i < workerCount; i++) workers.push(worker());
+      await Promise.all(workers);
+      if (isPrefetchCanceled(run) || run.canceled) return { status: 'canceled' };
+
+      let allComplete = targets.length > 0;
+      targets.forEach((target) => {
+        if (!summaries[target.id] || summaries[target.id].status !== 'complete') allComplete = false;
+      });
+      const now = Date.now();
+      const status = allComplete ? 'complete' : (run.storageFull ? 'storage-full' : 'partial');
+      const value = {
+        status,
+        startedAt,
+        completedAt: status === 'complete' ? now : null,
+        updatedAt: now,
+        targets,
+        companies: summaries
+      };
+      const persisted = await metaWriteFor(cycleUserId, 'prefetch', value);
+      if (isPrefetchCanceled(run)) return { status: 'canceled' };
+      if (!persisted) return { status: run.storageFull ? 'storage-full' : 'partial' };
+      return { status };
+    } finally {
+      if (activePrefetchController === run.controller) activePrefetchController = null;
+    }
+  }
+
+  function clearScheduledPrefetch() {
+    prefetchScheduled = false;
+    if (prefetchIdleHandle !== null && prefetchIdleHandle !== undefined) {
+      const cancelIdle = cancelIdleCallbackFn();
+      if (cancelIdle) {
+        try { cancelIdle(prefetchIdleHandle); } catch (_) { /* ignore */ }
+      }
+      prefetchIdleHandle = null;
+    }
+    if (prefetchTimerHandle !== null && prefetchTimerHandle !== undefined) {
+      clearTimeout(prefetchTimerHandle);
+      prefetchTimerHandle = null;
+    }
+  }
+
+  function prefetchNow() {
+    const blocked = prefetchBlockedReason();
+    if (blocked) return Promise.resolve({ skipped: blocked });
+    if (activePrefetch && activePrefetchUserId !== userId()) cancelPrefetch();
+    if (activePrefetch) return activePrefetch;
+    // Le lancement immédiat remplace le lancement différé.
+    clearScheduledPrefetch();
+    activePrefetchUserId = userId();
+    const run = runPrefetchCycle();
+    activePrefetch = run;
+    const clear = () => { if (activePrefetch === run) activePrefetch = null; };
+    run.then(clear, clear);
+    return run;
+  }
+
+  function schedulePrefetch() {
+    if (prefetchBlockedReason()) return false;
+    if (!indexedDbSupport()) return false;
+    if (activePrefetch || prefetchScheduled) return false;
+    prefetchScheduled = true;
+    const generation = prefetchGeneration;
+    const scheduledUserId = userId();
+    const trigger = () => {
+      // Un déclenchement périmé ne doit pas toucher à la planification qui l'a remplacé.
+      if (generation !== prefetchGeneration || !prefetchScheduled) return;
+      prefetchScheduled = false;
+      prefetchIdleHandle = null;
+      prefetchTimerHandle = null;
+      if (userId() !== scheduledUserId || prefetchBlockedReason()) return;
+      prefetchNow().catch(() => {});
+    };
+    const ric = requestIdleCallbackFn();
+    if (ric) {
+      prefetchIdleHandle = ric(trigger, { timeout: PREFETCH_IDLE_TIMEOUT_MS });
+    } else {
+      prefetchTimerHandle = setTimeout(trigger, PREFETCH_IDLE_FALLBACK_MS);
+    }
+    return true;
+  }
+
+  // Déconnexion / changement de compte / onglet caché : annule le cycle en cours et tout
+  // déclenchement différé. La génération empêche une réponse tardive d'écrire quoi que ce soit.
+  function cancelPrefetch() {
+    prefetchGeneration += 1;
+    clearScheduledPrefetch();
+    // Un cycle annulé ne doit pas être rendu au prochain appelant.
+    activePrefetch = null;
+    if (activePrefetchController) {
+      try { activePrefetchController.abort(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  // ----- Diagnostic du stockage local -----
+  async function storageEstimate() {
+    try {
+      const storage = typeof navigator !== 'undefined' ? navigator.storage : null;
+      if (!storage || typeof storage.estimate !== 'function') return null;
+      const estimate = await storage.estimate();
+      if (!estimate) return null;
+      const rawUsage = estimate.usage;
+      const rawQuota = estimate.quota;
+      const usage = rawUsage === null || rawUsage === undefined || !Number.isFinite(Number(rawUsage)) ? null : Number(rawUsage);
+      const quota = rawQuota === null || rawQuota === undefined || !Number.isFinite(Number(rawQuota)) ? null : Number(rawQuota);
+      if (usage === null && quota === null) return null;
+      return { usage, quota };
+    } catch (_) { return null; }
+  }
+
+  async function getStorageStats() {
+    const db = await openDb();
+    const uid = userId();
+    if (!db) {
+      return {
+        available: false, usage: 0, quota: null,
+        readCount: 0, readBytes: 0, queuePending: 0, queueFailed: 0, lastPrefetchAt: null
+      };
+    }
+    await purgeExpiredReads();
+    const mineReads = [];
+    if (uid && readIndex) readIndex.forEach((entry) => { if (entry.userId === uid) mineReads.push(entry); });
+    const readBytes = mineReads.reduce((sum, entry) => sum + entry.size, 0);
+    const queueRows = uid
+      ? ((await tx('queue', 'readonly', (store) => store.getAll())) || []).filter((item) => item && item.userId === uid)
+      : [];
+    const queuePending = queueRows.filter((item) => item.status === 'pending').length;
+    const queueFailed = queueRows.filter((item) => item.status === 'failed').length;
+    let lastPrefetchAt = null;
+    if (uid) {
+      const prefetch = await metaReadFor(uid, 'prefetch');
+      if (prefetch) {
+        const stamp = Number(prefetch.completedAt || prefetch.startedAt || prefetch.lastPrefetchAt || 0);
+        if (Number.isFinite(stamp) && stamp > 0) lastPrefetchAt = stamp;
+      }
+    }
+    const estimate = await storageEstimate();
+    return {
+      available: true,
+      usage: estimate && estimate.usage !== null ? estimate.usage : readBytes,
+      quota: estimate ? estimate.quota : null,
+      readCount: mineReads.length,
+      readBytes,
+      queuePending,
+      queueFailed,
+      lastPrefetchAt
+    };
   }
 
   // ----- File d'attente -----
@@ -256,6 +1357,9 @@ const Offline = (() => {
       body: body || {},
       idempotencyKey,
       createdAt: Date.now(),
+      attemptedAt: null,
+      attemptCount: 0,
+      updatedAt: Date.now(),
       status: 'pending',
       error: null,
       kind: info.key,
@@ -287,6 +1391,50 @@ const Offline = (() => {
       (a.createdAt - b.createdAt) ||
       ((syncPriority[a.kind] ?? 99) - (syncPriority[b.kind] ?? 99))
     );
+  }
+
+  async function isQueuedEditable(id) {
+    const item = (await queueItems()).find((item) => item.id === id);
+    if (!item || item.status !== 'pending') return false;
+    if (item.attemptedAt !== null) return false;
+    if (Number(item.attemptCount || 0) !== 0) return false;
+    const activeCompany = companyOwner();
+    if (((item.companyOwner || '') !== activeCompany) && (activeCompany !== '' || (item.companyOwner || '') !== '')) return false;
+    return true;
+  }
+
+  async function editQueued(id, body) {
+    if (!(await isQueuedEditable(id))) throw new Error('Saisie non modifiable : déjà envoyée, en cours de synchronisation, ou société différente.');
+    const item = (await queueItems()).find((item) => item.id === id);
+    if (!item) throw new Error('Saisie introuvable');
+    const updated = {
+      ...item,
+      body: body || {},
+      updatedAt: Date.now(),
+      summary: summarize(item.kind, body || {})
+    };
+    const stored = await tx('queue', 'readwrite', (store) => store.put(updated));
+    if (!stored) throw new Error(MSG_STORAGE_FAILED);
+    await refresh();
+    return updated;
+  }
+
+  async function deleteQueued(id) {
+    const item = (await queueItems()).find((item) => item.id === id);
+    if (!item) throw new Error('Saisie introuvable');
+    // Un client ou un produit saisi hors ligne ne peut pas être retiré tant qu'une facture en
+    // attente l'utilise : elle ne pourrait plus jamais être synchronisée.
+    if (item.kind === 'client' || item.kind === 'produit') {
+      const used = (await queueItems()).some((other) => other.kind === 'facture' && other.body && (
+        other.body.client_id === item.id
+        || (Array.isArray(other.body.lignes) && other.body.lignes.some((line) => line && line.produit_id === item.id))
+      ));
+      if (used) throw new Error('Impossible de supprimer : une facture en attente utilise cette saisie. Supprimez d’abord la facture.');
+    }
+    const deleted = await tx('queue', 'readwrite', (store) => store.delete(item.id));
+    if (deleted === undefined && (await queueItems()).some((other) => other.id === id)) throw new Error(MSG_STORAGE_FAILED);
+    await refresh();
+    return { deleted: true };
   }
 
   async function refresh() {
@@ -429,6 +1577,11 @@ const Offline = (() => {
         'X-SF-Client': bearer ? 'native' : 'web'
       }, Api.authHeaders());
       if (item.companyOwner) headers['X-SF-Company-Owner'] = item.companyOwner;
+      // Noté avant l'envoi : même si la réponse se perd, la saisie a pu atteindre le serveur et
+      // ne doit plus être modifiée.
+      item.attemptedAt = Date.now();
+      item.attemptCount = Number(item.attemptCount || 0) + 1;
+      await tx('queue', 'readwrite', (store) => store.put(item));
       let res;
       try {
         res = await fetchWithTimeout(API_BASE + item.path, {
@@ -507,8 +1660,7 @@ const Offline = (() => {
   }
 
   async function discard(id) {
-    await tx('queue', 'readwrite', (store) => store.delete(id));
-    await refresh();
+    try { await deleteQueued(id); } catch (err) { toast(err.message, 'error'); }
   }
   async function retry(id) {
     const row = await tx('queue', 'readonly', (store) => store.get(id));
@@ -518,6 +1670,18 @@ const Offline = (() => {
   }
 
   // ----- Réseau -----
+  function _resilienceState() {
+    if (!state._resilienceInit) {
+      state.failureCount = 0;
+      state.backoffMs = 0;
+      state.unreachableUntil = 0;
+      state.lastReachableAt = 0;
+      state.lastSyncAt = 0;
+      state._resilienceInit = true;
+    }
+    return { failureCount: state.failureCount, backoffMs: state.backoffMs, unreachableUntil: state.unreachableUntil, lastReachableAt: state.lastReachableAt, lastSyncAt: state.lastSyncAt };
+  }
+
   async function fetchWithTimeout(url, options, ms) {
     if (!ms || typeof AbortController === 'undefined') return fetch(url, options);
     const controller = new AbortController();
@@ -531,15 +1695,58 @@ const Offline = (() => {
   }
 
   function markReachable(ok) {
-    if (state.reachable !== ok || (ok && state.staleSince)) {
-      state.reachable = ok;
-      if (ok) state.staleSince = null;
+    const now = Date.now();
+    if (ok) {
+      // Serveur joignable : réinitialiser tout backoff
+      state.reachable = true;
+      state.staleSince = null;
+      state.failureCount = 0;
+      state.backoffMs = 0;
+      state.unreachableUntil = 0;
+      state.lastReachableAt = now;
+      if (!state.syncing) render();
+    } else {
+      // Serveur inaccessible : démarrer/augmenter le backoff
+      state.reachable = false;
+      state.lastReachableAt = now;
+      if (state.failureCount === 0) {
+        // Première échec : backoff initial
+        state.failureCount = 1;
+        state.backoffMs = UNREACHABLE_BACKOFF_INITIAL_MS;
+      } else {
+        // Succès précédent, nouvel échec : multiplier
+        state.failureCount += 1;
+        state.backoffMs = Math.min(UNREACHABLE_BACKOFF_INITIAL_MS * Math.pow(2, state.failureCount - 1), UNREACHABLE_BACKOFF_MAX_MS);
+      }
+      state.unreachableUntil = now + state.backoffMs;
       render();
     }
   }
+  // --- Résilience lecture pendant cooldown (SC-RES-04) ---
+  // Retourne true si on peut servir le cache immédiatement pendant qu'on attend le backoff.
+  // Si oui, appelle noteStale et planifie au plus une revalidation en arrière-plan si l'onglet
+  // est visible et le réseau déclaré disponible.
+  function tryReadFromCacheDuringCooldown(path) {
+    const now = Date.now();
+    if (state.unreachableUntil > now && state.staleSince !== null) {
+      // Il y a une copie valide en cache : la servir immédiatement
+      noteStale(state.staleSince);
+      // Planifier au plus une revalidation en arrière-plan si l'onglet est visible et en ligne
+      if (!document.hidden && navigator.onLine !== false && !state.syncing) {
+        // Une seule revalidation : si une sonde est déjà en cours, on n'en lance pas une nouvelle.
+        if (!state.syncing) sync(); // sync simple sans paramètres complexes pour l'instant
+      }
+      return true;
+    }
+    return false;
+  }
+
   function noteStale(savedAt) {
-    state.reachable = false;
     state.staleSince = savedAt;
+    // En cas de panne, marquer comme non joignable si on n'a pas déjà de backoff en cours
+    if (state.reachable) {
+      markReachable(false);
+    }
     render();
   }
 
@@ -552,26 +1759,49 @@ const Offline = (() => {
     bar = document.createElement('div');
     bar.className = 'offline-bar';
     bar.hidden = true;
+    // ARIA et rôles
+    bar.setAttribute('role', 'status');
+    bar.setAttribute('aria-live', 'polite');
+    // Focus management : le barre reçoit le focus au premier affichage
+    bar.tabIndex = 0;
     bar.innerHTML =
       '<div class="offline-bar-main" role="status" aria-live="polite">' +
-        '<span class="offline-bar-text"></span>' +
-        '<span class="offline-bar-actions">' +
-          '<button type="button" class="offline-bar-btn" data-action="sync">Synchroniser</button>' +
-          '<button type="button" class="offline-bar-btn" data-action="details" aria-expanded="false">Détail</button>' +
+        '<span class="offline-bar-text" aria-label="état hors ligne"></span>' +
+        '<span class="offline-bar-actions" role="region" aria-label="actions du bandeau">' +
+          '<button type="button" class="offline-bar-btn" data-action="sync" aria-label="synchroniser">' +
+            'Synchroniser' +
+          '</button>' +
+          '<button type="button" class="offline-bar-btn" data-action="details" aria-label="voir les détails" aria-expanded="false">' +
+            'Détail' +
+          '</button>' +
         '</span>' +
       '</div>' +
-      '<ul class="offline-bar-list" hidden></ul>';
+      '<ul class="offline-bar-list" hidden aria-label="liste des éléments en attente"></ul>';
+    // Gestion du focus : au premier affichage, on place le focus sur la barre
+    if (!document.body.contains(bar) || bar.getAttribute('data-first-render') === 'true') {
+      bar.setAttribute('data-first-render', 'true');
+      // On stocke le focus précédent pour le restituer si on ferme le bandeau
+      bar._previousFocus = document.activeElement;
+    }
     bar.addEventListener('click', (event) => {
       const button = event.target.closest('button[data-action]');
       if (!button) return;
       const action = button.dataset.action;
+      // Déplacer le focus sur le bouton actionné pour l'accessibilité
+      button.focus();
       if (action === 'sync') sync();
       if (action === 'details') {
         const list = bar.querySelector('.offline-bar-list');
         list.hidden = !list.hidden;
         button.setAttribute('aria-expanded', String(!list.hidden));
       }
-      if (action === 'discard' && window.confirm('Supprimer définitivement cet élément de l’appareil ? Il ne sera pas envoyé au serveur.')) discard(button.dataset.id);
+      if (action === 'discard') {
+        const item = state.items.find((entry) => entry.id === button.dataset.id);
+        const warning = item && item.status === 'pending' && item.attemptedAt
+          ? ' Un envoi a déjà été tenté : vérifiez qu’il n’est pas déjà enregistré sur le serveur.'
+          : ' Il ne sera pas envoyé au serveur.';
+        if (window.confirm('Supprimer définitivement cet élément de l’appareil ?' + warning)) discard(button.dataset.id);
+      }
       if (action === 'retry') retry(button.dataset.id);
     });
     document.body.appendChild(bar);
@@ -586,65 +1816,220 @@ const Offline = (() => {
     bar.hidden = nothing;
     if (nothing) return;
 
+    // Réspecter prefers-reduced-motion : si activé, masquer les animations/transitions
+    const prefersReducedMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    bar.style.transition = prefersReducedMotion ? 'none' : '';
+
     const parts = [];
-    if (!state.reachable) parts.push(navigator.onLine === false ? 'Hors ligne' : 'Serveur injoignable');
-    if (state.staleSince) parts.push('données du ' + new Date(state.staleSince).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }));
-    if (state.syncing) parts.push('synchronisation en cours…');
-    else if (state.authNeeded) parts.push('reconnectez-vous pour synchroniser');
-    if (state.pending > 0 && !state.syncing) parts.push(state.pending + ' en attente');
-    if (state.failed > 0) parts.push(state.failed + ' à vérifier');
+    if (!state.reachable) {
+      parts.push(navigator.onLine === false ? 'Hors ligne' : 'Serveur injoignable');
+    }
+    if (state.staleSince) {
+      const dateFrancais = new Date(state.staleSince).toLocaleString('fr-FR', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+      });
+      parts.push('données du ' + dateFrancais);
+    }
+    if (state.syncing) {
+      parts.push('synchronisation en cours…');
+    } else if (state.authNeeded) {
+      parts.push('reconnectez-vous pour synchroniser');
+    }
+    if (state.pending > 0 && !state.syncing) {
+      parts.push(state.pending + ' en attente');
+    }
+    if (state.failed > 0) {
+      parts.push(state.failed + ' à vérifier');
+    }
+
+    // Label ARIA complet pour les lecteurs d'écran
+    const ariaLabel = [
+      state.reachable ? '' : (navigator.onLine === false ? 'Hors ligne' : 'Serveur injoignable'),
+      state.staleSince ? 'données du ' + new Date(state.staleSince).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '',
+      state.syncing ? 'synchronisation en cours' : '',
+      state.authNeeded ? 'reconnectez-vous pour synchroniser' : '',
+      state.pending > 0 && !state.syncing ? state.pending + ' élément(s) en attente' : '',
+      state.failed > 0 ? state.failed + ' élément(s) à vérifier' : ''
+    ].filter(l => l).join(' ; ');
+    bar.setAttribute('aria-label', ariaLabel);
+
     bar.querySelector('.offline-bar-text').textContent = parts.join(' · ');
 
-    bar.querySelector('[data-action="sync"]').hidden = state.pending === 0 || state.syncing;
-    bar.querySelector('[data-action="details"]').hidden = state.items.length === 0;
+    // Boutons : visibles selon l'état
+    const syncBtn = bar.querySelector('[data-action="sync"]');
+    const detailsBtn = bar.querySelector('[data-action="details"]');
+    
+    // Synchroniser : visible s'il y a des éléments en attente et pas de synchronisation en cours
+    syncBtn.hidden = state.pending === 0 || state.syncing;
+    // Détails : visible s'il y a des éléments
+    detailsBtn.hidden = state.items.length === 0;
 
+    // Le bouton Réessayer/Supprimer apparaîtra dans la liste des items (voir ci-dessous)
+    // On s'assure qu'ils ne sont pas dupliqués en haut du bandeau
+    // (Les boutons d'action par item sont créés dans la boucle foreach ci-dessous)
+
+    // Liste des éléments en attente
     const list = bar.querySelector('.offline-bar-list');
     list.textContent = '';
+    list.style.maxHeight = '200px'; // hauteur limitée pour le mobile
+    list.style.overflowY = 'auto';
+    
     state.items.forEach((item) => {
       const row = document.createElement('li');
+      row.className = 'offline-bar-item';
+      // Respecter prefers-reduced-motion pour la transition
+      if (!prefersReducedMotion) {
+        row.style.transition = 'background-color 0.2s ease, color 0.2s ease';
+      }
       const title = document.createElement('span');
       title.className = 'offline-bar-item';
       const totalText = item.summary && item.summary.total != null ? ' — ' + formatMoney(item.summary.total) : '';
       title.textContent = item.label + (item.provisionalNumber ? ' ' + item.provisionalNumber : '') + (item.summary && item.summary.objet ? ' · ' + item.summary.objet : '') + totalText;
       row.appendChild(title);
-      if (item.status === 'failed') {
-        const reason = document.createElement('span');
-        reason.className = 'offline-bar-error';
-        reason.textContent = item.error || 'Refusé par le serveur';
-        row.appendChild(reason);
-        [['retry', 'Réessayer'], ['discard', 'Supprimer']].forEach(([action, label]) => {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'offline-bar-btn';
-          button.dataset.action = action;
-          button.dataset.id = item.id;
-          button.textContent = label;
-          row.appendChild(button);
-        });
-      } else {
-        const wait = document.createElement('span');
-        wait.className = 'offline-bar-wait';
-        wait.textContent = 'en attente';
-        row.appendChild(wait);
-      }
+      const failed = item.status === 'failed';
+      const info = document.createElement('span');
+      info.className = failed ? 'offline-bar-error' : 'offline-bar-wait';
+      info.textContent = failed ? (item.error || 'Refusé par le serveur') : 'en attente';
+      row.appendChild(info);
+      const actions = failed ? [['retry', 'Réessayer'], ['discard', 'Supprimer']]
+        : (state.syncing ? [] : [['discard', 'Supprimer']]);
+      actions.forEach(([action, label]) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'offline-bar-btn';
+        button.dataset.action = action;
+        button.dataset.id = item.id;
+        button.textContent = label;
+        button.setAttribute('aria-label', label + ' : ' + title.textContent);
+        row.appendChild(button);
+      });
       list.appendChild(row);
     });
   }
 
   async function init() {
-    window.addEventListener('online', () => { markReachable(true); sync(); });
-    window.addEventListener('offline', () => { state.reachable = false; render(); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && state.pending > 0 && navigator.onLine !== false) sync(); });
+    // --- Détection en ligne (SC-RES-05, RES-06) ---
+    window.addEventListener('online', async () => {
+      // 1) Réinitialiser le disque d'échec
+      state.unreachableUntil = 0;
+      state.backoffMs = 0;
+      state.failureCount = 0;
+      // 2) Marquer comme joignable (sans encore prouver)
+      markReachable(true);
+      // 3) Planifier une sonde unique / synchronisation si des éléments en attente
+      if (state.pending > 0) {
+        // Lance une sonde / revalidation unique en arrière-plan
+        await probeAndResume();
+      }
+      schedulePrefetch();
+    });
+
+    // --- Détection hors ligne (SC-RES-01) ---
+    window.addEventListener('offline', () => {
+      state.reachable = false;
+      render();
+    });
+
+    // --- Changement de visibilité (SC-RES-06) ---
+    document.addEventListener('visibilitychange', () => {
+      // Si l'onglet redevient visible, qu'on a des éléments en attente,
+      // et qu'on est en ligne : tenter la reprise (sans lancer de requête si hidden/offline)
+      if (!document.hidden && navigator.onLine !== false && state.pending > 0 && !state.syncing) {
+        // Vérifier d'abord si le cache pendant cooldown peut servir
+        // Sinon lancer la reprise normale
+        probeAndResume();
+      }
+      // Si l'onglet devient caché : ne rien lancer si on est hors ligne ou en backoff
+      if (document.hidden && navigator.onLine === false) {
+        // Arrêter tout timer de retry pendant cachée
+        if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
+      }
+    });
+
+    // Au démarrage : état initial
     if (navigator.onLine === false) state.reachable = false;
-    await refresh();
+    await Promise.all([refresh(), loadReadIndex()]);
     scheduleRetry();
-    if (state.pending > 0 && navigator.onLine !== false) sync();
+    // Au démarrage en ligne, tenter la reprise si des éléments en attente
+    if (navigator.onLine !== false && state.pending > 0) {
+      await probeAndResume();
+    }
+    // Un seul cycle, différé au repos ; sans effet hors ligne, sans session ou pendant un envoi.
+    schedulePrefetch();
   }
+  // --- Sonde unique en arrière-plan (SC-RES-05) ---
+  // Vérifie la joignabilité via GET /auth/me avec les en-têtes du client courant,
+  // sans en-tête de société d'un autre compte, sans écrire de données métier.
+  // En cas de succès : reachable=true, staleSince=null, backoff réinitialisé,
+  // événement sf:offline-state émis, si des éléments en attente et onglet visible,
+  // une synchronisation unique est planifiée.
+  // En cas d'échec : le backoff augmente jusqu'à 60 s ; la sonde n'est pas relancée
+  // avant unreachableUntil.
+  let probeInFlight = false;
+  async function probeAndResume() {
+    if (probeInFlight) return;
+    if (!userId()) return;
+    probeInFlight = true;
+    try {
+      const bearer = clientUtiliseBearer();
+      const headers = Object.assign({
+        'Content-Type': 'application/json',
+        'X-SF-Client': bearer ? 'native' : 'web'
+      }, Api.authHeaders({ companyOwner: false, csrf: false }));
+      // Route sans effet de bord : /auth/me, pas d'en-tête X-SF-Company-Owner
+      const res = await fetchWithTimeout(API_BASE + '/auth/me', {
+        method: 'GET',
+        headers,
+        credentials: bearer ? 'omit' : 'same-origin'
+      });
+      const ok = res.ok || (res.status >= 200 && res.status < 300);
+      if (ok) {
+        // Serveur joignable : réinitialiser backoff et état
+        markReachable(true);
+        state.staleSince = null;
+        state.lastSyncAt = Date.now();
+        // Événement d'état observable (sans données sensibles)
+        if (typeof showToast === 'function') showToast('Serveur joignable', 'success');
+        // Si des éléments en attente et onglet visible, planifier synchronisation unique
+        if (state.pending > 0 && !document.hidden && navigator.onLine !== false && !state.syncing) {
+          scheduleSyncIfPending();
+        }
+      } else {
+        // Serveur inaccessible : augmenter backoff
+        markReachable(false);
+        // La sonde n'est pas relancée avant unreachableUntil
+        if (state.unreachableUntil > Date.now() && !state.syncing) {
+          // Rien de plus à faire : le backoff gérerera le réessai
+        }
+      }
+    } catch (_) {
+      // Erreur réseau : traiter comme serveur inaccessible
+      markReachable(false);
+    } finally {
+      probeInFlight = false;
+    }
+  }
+
+  // Planifier synchronisation en attente (un seul timer 30 s, remplacé non empilé)
+  function scheduleSyncIfPending() {
+    // Arrêter tout timer existant
+    if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
+    // Démarrer un timer 30 s qui réessaiera tant qu'il y a des éléments en attente
+    if (state.pending > 0) {
+      clearInterval(retryTimer);
+      retryTimer = setInterval(() => {
+        if (state.pending > 0 && navigator.onLine !== false && !document.hidden && !state.syncing) {
+          sync();
+        }
+      }, 30000);
+    }
+  }
+
   // `Api` est déclaré plus bas dans ce fichier : l'initialisation attend la fin de son évaluation.
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else Promise.resolve().then(init);
 
-  return { MSG_OFFLINE_GENERIC, MSG_ACTION_ONLINE, canQueue, queueWrite, newKey, cacheWrite, cacheRead, clearReadCache, overlayPending, fetchWithTimeout, markReachable, noteStale, sync, state, REQUEST_TIMEOUT_MS };
+  return { MSG_OFFLINE_GENERIC, MSG_ACTION_ONLINE, READ_TTL_MS, READ_CACHE_BUDGET_BYTES, MAX_READ_ENTRY_BYTES, canQueue, queueWrite, newKey, cacheWrite, cacheRead, cacheWriteInScope, cacheReadInScope, clearReadCache, clearReadCacheFor, metaRead, metaWrite, parsePrefetchTargets, savePrefetchTargets, getPrefetchState, schedulePrefetch, prefetchNow, cancelPrefetch, getStorageStats, overlayPending, isQueuedEditable, editQueued, deleteQueued, fetchWithTimeout, markReachable, noteStale, sync, state, REQUEST_TIMEOUT_MS };
 })();
 
 const Api = {
@@ -869,7 +2254,7 @@ const Api = {
     if (!res.ok) {
       throw new Error(data.error || `Erreur ${res.status} : une erreur est survenue.`);
     }
-    if (method === 'GET' && contentType.includes('application/json')) Offline.cacheWrite(path, data);
+    if (method === 'GET' && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
     return data;
   },
   get(path) { return this.request(path); },

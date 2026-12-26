@@ -18,7 +18,15 @@
   }
 
   function renderTable() {
-    document.getElementById('clients-body').innerHTML = clients.length ? clients.map(c => `
+    document.getElementById('clients-body').innerHTML = clients.length ? clients.map(c => c.offline_pending ? `
+      <tr>
+        <td data-label="Client"><div class="client-name">${escapeHtml(c.nom)}</div></td>
+        <td data-label="Contact">${escapeHtml(c.telephone || c.email) || '—'}</td>
+        <td data-label="Montant dû" class="mono">—</td>
+        <td data-label="Total facturé" class="mono">—</td>
+        <td data-label="Actions" class="billing-actions-cell"><span class="badge badge-attente">À synchroniser</span></td>
+      </tr>
+    ` : `
       <tr class="row-clickable" tabindex="0" role="button" aria-label="Modifier ${escapeHtml(c.nom)}"
           ${sfClick('editClient', c.id)}${sfKeydown('editClient', c.id)}>
         <td data-label="Client">

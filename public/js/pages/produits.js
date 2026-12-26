@@ -31,7 +31,18 @@
     await syncCompanyCurrency();
     const { produits: rows, pagination } = await Api.get(`/produits?page=${currentPage}`);
     produits = rows;
-    document.getElementById('produits-body').innerHTML = produits.length ? produits.map(p => `
+    document.getElementById('produits-body').innerHTML = produits.length ? produits.map(p => p.offline_pending ? `
+      <tr>
+        <td data-label="Nom" class="product-name">${escapeHtml(p.nom)}</td>
+        <td data-label="Type">${p.type_catalogue === 'produit' ? 'Produit' : p.type_catalogue === 'service' ? 'Service' : 'Non classé'}</td>
+        <td data-label="Référence" class="mono">${escapeHtml(p.reference) || '—'}</td>
+        <td data-label="Prix HT" class="mono">${formatMontant(p.prix_ht, companyCurrency)}</td>
+        <td data-label="Prix d'achat" class="mono">—</td>
+        <td data-label="TVA" class="mono">—</td>
+        <td data-label="Stock" class="mono">—</td>
+        <td data-label="Actions" class="billing-actions-cell"><span class="badge badge-attente">À synchroniser</span></td>
+      </tr>
+    ` : `
       <tr class="row-clickable" tabindex="0" role="button" aria-label="Modifier ${escapeHtml(p.nom)}"
           ${sfClick('editProduit', p.id)}${sfKeydown('editProduit', p.id)}>
         <td data-label="Nom" class="product-name">${escapeHtml(p.nom)}</td>

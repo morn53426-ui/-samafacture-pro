@@ -66,6 +66,7 @@ function loadServiceWorker({
   cacheNames = ['old-cache', 'sunupilot-shell-v9'],
   onAddAll = async () => {},
   onDelete = async () => true,
+  onPut = async () => {},
   onSkipWaiting = async () => {},
   onClaim = async () => {},
   fetchImpl = async () => ({ status: 200, clone() { return this; } }),
@@ -89,7 +90,10 @@ function loadServiceWorker({
   const makeCache = (name) => ({
     addAll(files) { events.push('cache.addAll'); return onAddAll(files); },
     match: async (request, options) => lookup(request, options),
-    put: async (request, response) => { puts.push({ cache: name, request: typeof request === 'string' ? request : request.url, response }); }
+    put: async (request, response) => {
+      puts.push({ cache: name, request: typeof request === 'string' ? request : request.url, response });
+      return onPut(request, response, name);
+    }
   });
 
   const context = {
@@ -261,7 +265,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     const response = await sw.dispatchFetch('/factures.html?page=2', navigationOptions);
     assert.equal(response, fresh);
     await new Promise(resolve => setTimeout(resolve, 5));
-    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [['sunupilot-pages-v1', '/factures.html?page=2']]);
+    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [[PAGES_CACHE, '/factures.html?page=2']]);
   });
 
   test('réseau coupé : la dernière copie de la page est servie', async () => {
@@ -317,9 +321,58 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     assert.equal(sw.puts.length, 0);
   });
 
+  test('les pages métier préchargées incluent les paramètres et le cache de pages est versionné', () => {
+    const match = serviceWorker.match(/const PAGES_TO_WARM = \[([\s\S]*?)\];/);
+    assert.ok(match, 'Le service worker doit déclarer PAGES_TO_WARM.');
+    const warmed = Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g), (item) => item[1]);
+    for (const page of [
+      '/dashboard.html',
+      '/factures.html',
+      '/nouvelle-facture.html',
+      '/devis.html',
+      '/clients.html',
+      '/produits.html',
+      '/depenses.html',
+      '/facture-detail.html',
+      '/parametres.html'
+    ]) {
+      assert.ok(warmed.includes(page), 'Page métier absente du préchauffage : ' + page);
+      publicFile(page.slice(1));
+    }
+    assert.match(serviceWorker, /const PAGES_CACHE = ['"]sunupilot-pages-v\d+['"]/);
+    const version = Number((PAGES_CACHE.match(/-v(\d+)$/) || [])[1]);
+    assert.ok(version >= 2, 'PAGES_CACHE doit être incrémenté quand le HTML préchargé change.');
+  });
+
+  test('les réponses non cacheables ne sont jamais enregistrées, y compris pour les statiques', async () => {
+    const redirected = { status: 200, type: 'basic', redirected: true, clone() { return this; } };
+    const stat = loadServiceWorker({ fetchImpl: async () => redirected });
+    assert.equal(await stat.dispatchFetch('/js/theme.js'), redirected);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(stat.puts.length, 0, 'une statique redirigée ne doit pas être mise en cache');
+
+    const notFound = { status: 404, type: 'basic', redirected: false, clone() { return this; } };
+    const missing = loadServiceWorker({ fetchImpl: async () => notFound });
+    assert.equal(await missing.dispatchFetch('/js/theme.js'), notFound);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(missing.puts.length, 0, 'une statique non 200 ne doit pas être mise en cache');
+
+    const jsonError = {
+      status: 200,
+      type: 'basic',
+      redirected: false,
+      headers: { get: (name) => (name.toLowerCase() === 'content-type' ? 'application/json; charset=utf-8' : null) },
+      clone() { return this; }
+    };
+    const json = loadServiceWorker({ fetchImpl: async () => jsonError });
+    assert.equal(await json.dispatchFetch('/dashboard.html', navigationOptions), jsonError);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(json.puts.length, 0, 'une réponse JSON ne doit pas être mise en cache comme page');
+  });
+
   test('ressource statique : réponse immédiate depuis le cache, rafraîchie en arrière-plan', async () => {
-    const cachedScript = { status: 200, label: 'ancien', clone() { return this; } };
-    const freshScript = { status: 200, label: 'nouveau', clone() { return this; } };
+    const cachedScript = { status: 200, type: 'basic', label: 'ancien', clone() { return this; } };
+    const freshScript = { status: 200, type: 'basic', label: 'nouveau', clone() { return this; } };
     const sw = loadServiceWorker({ stored: { '/js/theme.js': cachedScript }, fetchImpl: async () => freshScript });
     assert.equal(await sw.dispatchFetch('/js/theme.js'), cachedScript);
     await new Promise(resolve => setTimeout(resolve, 5));
@@ -374,6 +427,40 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     harness.handlers.get('install')({ waitUntil(promise) { installPromise = promise; } });
     await installPromise;
     assert.ok(harness.events.includes('skipWaiting'));
+  });
+
+  test('un échec d’écriture d’une page préchargée n’empêche pas l’installation ni les autres pages', async () => {
+    const harness = loadServiceWorker({
+      fetchImpl: async (url) => basicOk(String(url)),
+      onPut: async (request) => {
+        if (request === '/dashboard.html') throw new Error('quota');
+      }
+    });
+    let installPromise;
+    harness.handlers.get('install')({ waitUntil(promise) { installPromise = promise; } });
+    await installPromise;
+    assert.ok(harness.events.includes('skipWaiting'));
+    const warmed = harness.puts.map((entry) => entry.request);
+    assert.ok(warmed.includes('/parametres.html'));
+    assert.ok(warmed.includes('/factures.html'));
+  });
+
+  test('un échec de cache.put en navigation ou en statique ne bloque pas la réponse réseau', async () => {
+    const freshPage = basicOk('fraîche');
+    const nav = loadServiceWorker({
+      fetchImpl: async () => freshPage,
+      onPut: async () => { throw new Error('QuotaExceededError'); }
+    });
+    assert.equal(await nav.dispatchFetch('/factures.html', navigationOptions), freshPage);
+    await new Promise(resolve => setTimeout(resolve, 5));
+
+    const freshScript = basicOk('script');
+    const stat = loadServiceWorker({
+      fetchImpl: async () => freshScript,
+      onPut: async () => { throw new Error('QuotaExceededError'); }
+    });
+    assert.equal(await stat.dispatchFetch('/js/theme.js'), freshScript);
+    await new Promise(resolve => setTimeout(resolve, 5));
   });
 
   test('l’activation purge les anciens caches, garde le shell et les pages courants, puis prend le contrôle', async () => {

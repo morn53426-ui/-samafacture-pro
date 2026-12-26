@@ -20,8 +20,11 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v25';
-const PAGES_CACHE = 'sunupilot-pages-v1';
+const CACHE_NAME = 'sunupilot-shell-v26';
+
+// Versionné séparément du shell : tout changement du HTML préchargé (PAGES_TO_WARM) ou de la
+// stratégie de navigation doit incrémenter cette version pour purger l'ancien cache à l'activation.
+const PAGES_CACHE = 'sunupilot-pages-v2';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
 
@@ -128,7 +131,8 @@ const PAGES_TO_WARM = [
   '/clients.html',
   '/produits.html',
   '/depenses.html',
-  '/facture-detail.html'
+  '/facture-detail.html',
+  '/parametres.html'
 ];
 
 const STATIC_PREFIXES = ['/css/', '/js/', '/images/'];
@@ -148,7 +152,7 @@ function warmPages() {
   return caches.open(PAGES_CACHE).then((cache) =>
     Promise.all(PAGES_TO_WARM.map((page) =>
       fetch(page, { credentials: 'same-origin', cache: 'no-cache' })
-        .then((response) => (isCacheableDocument(response) ? cache.put(page, response) : undefined))
+        .then((response) => (isCacheableDocument(response) ? safeCachePut(cache, page, response) : undefined))
         .catch(() => {})
     ))
   );
@@ -167,9 +171,26 @@ self.addEventListener('activate', (event) => {
 });
 
 // Une page n'est conservée que si le serveur l'a réellement servie (pas de redirection vers la
-// connexion, pas d'erreur 4xx/5xx de proxy).
+// connexion, pas d'erreur 4xx/5xx de proxy ni de réponse JSON d'erreur).
 function isCacheableDocument(response) {
-  return Boolean(response) && response.status === 200 && !response.redirected && response.type === 'basic';
+  if (!response || response.status !== 200 || response.redirected || response.type !== 'basic') {
+    return false;
+  }
+  const headers = response.headers;
+  const contentType = headers && typeof headers.get === 'function'
+    ? String(headers.get('content-type') || '').toLowerCase()
+    : '';
+  return !contentType.includes('application/json');
+}
+
+// Écriture de cache « au mieux » : un quota dépassé ou une erreur de Cache Storage ne doit
+// jamais empêcher l'installation, la navigation ou le service d'une ressource.
+function safeCachePut(cache, request, response) {
+  try {
+    return Promise.resolve(cache.put(request, response)).catch(() => {});
+  } catch (_) {
+    return Promise.resolve();
+  }
 }
 
 function withTimeout(promise, ms) {
@@ -196,7 +217,8 @@ async function handleNavigation(request) {
 
   const network = fetch(request).then((response) => {
     if (isCacheableDocument(response)) {
-      cache.put(new URL(request.url).pathname + new URL(request.url).search, response.clone());
+      const url = new URL(request.url);
+      safeCachePut(cache, url.pathname + url.search, response.clone());
     }
     return response;
   });
@@ -221,7 +243,7 @@ async function handleStatic(request) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(request);
   const network = fetch(request).then((response) => {
-    if (response && response.status === 200) cache.put(request, response.clone());
+    if (isCacheableDocument(response)) safeCachePut(cache, request, response.clone());
     return response;
   });
   if (cached) {
