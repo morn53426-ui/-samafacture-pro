@@ -752,7 +752,7 @@ router.get('/management/security-summary', async (req, res, next) => {
       "SUM(status IN ('open','acknowledged','investigating')) AS active, " +
       "SUM(status IN ('open','acknowledged','investigating') AND severity = 'critical') AS critical, " +
       "SUM(status IN ('open','acknowledged','investigating') AND severity = 'high') AS high, " +
-      "COUNT(DISTINCT CASE WHEN status IN ('open','acknowledged','investigating') THEN tenant_scope_id END) AS affected_tenants, " +
+      "COUNT(DISTINCT CASE WHEN status IN ('open','acknowledged','investigating') AND tenant_scope_id > 0 THEN tenant_scope_id END) AS affected_tenants, " +
       'SUM(last_seen_at >= DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 24 HOUR)) AS seen_last_24h ' +
       'FROM pro_security_alerts'
     );
@@ -793,7 +793,7 @@ router.get('/management/system-health', async (req, res, next) => {
     }
     const memory = process.memoryUsage();
     res.json({
-      status: database === 'up' && (redis === 'up' || redis === 'not_configured') ? 'operational' : 'degraded',
+      status: database === 'up' && (redis === 'up' || redis === 'not_configured') && pdfWorker !== 'stale_or_unreachable' ? 'operational' : 'degraded',
       database, redis, pdf_worker: pdfWorker,
       pdf_worker_heartbeat_max_age_ms: pdfWorkerMaxAgeMs,
       uptime_seconds: Math.floor(process.uptime()),
@@ -808,7 +808,7 @@ router.get('/management/backup-status', async (req, res, next) => {
     const names = await fs.readdir(BACKUP_DIR).catch(() => []);
     const archives = names.filter(name => /^samafacture-[A-Za-z0-9._-]+\.sql\.gz(?:\.enc)?$/.test(name));
     const files = await Promise.all(archives.map(async name => {
-      const stat = await fs.stat(require('node:path').join(BACKUP_DIR, name)).catch(() => null);
+      const stat = await fs.lstat(require('node:path').join(BACKUP_DIR, name)).catch(() => null);
       return stat && stat.isFile() ? {
         name, size_bytes: stat.size, modified_at: stat.mtime.toISOString(),
         encrypted: name.endsWith('.sql.gz.enc'), modified_ms: stat.mtimeMs

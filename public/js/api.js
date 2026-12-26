@@ -878,10 +878,6 @@ const Offline = (() => {
 
   async function requestPrefetchPath(run, path, companyOwner) {
     const bearer = clientUtiliseBearer();
-    // Les réponses d'administration contiennent des informations privées : ne jamais les
-    // mettre dans le cache hors ligne partagé, ni les restituer à partir d'une ancienne copie.
-    const adminPrivateRead = method === 'GET' && /^\/admin(?:\/|$)/.test(path);
-    const bypassReadCache = adminPrivateRead || path === '/public/platform-notice';
     const headers = {
       'Content-Type': 'application/json',
       'X-SF-Client': bearer ? 'native' : 'web'
@@ -2155,6 +2151,9 @@ const Api = {
   },
   async request(path, { method = 'GET', body } = {}) {
     const bearer = clientUtiliseBearer();
+    // Les lectures du centre plateforme ne sont jamais persistées hors ligne.
+    const adminPrivateRead = method === 'GET' && /^\/admin(?:\/|$)/.test(path);
+    const bypassReadCache = adminPrivateRead || path === '/public/platform-notice';
     const headers = Object.assign({ 'Content-Type': 'application/json' }, this.authHeaders());
     // Contrat de réponse d'authentification : le web ne reçoit jamais le JWT dans le corps
     // JSON (il reste dans le cookie HttpOnly) ; les clients natifs gardent le champ token.
@@ -2184,13 +2183,18 @@ const Api = {
 
     let res;
     try {
-      res = await Offline.fetchWithTimeout(API_BASE + path, {
+      const fetchOptions = {
         method,
         headers,
         credentials: bearer ? 'omit' : 'same-origin',
-        cache: adminPrivateRead ? 'no-store' : 'default',
         body: body ? JSON.stringify(body) : undefined
-      }, (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0);
+      };
+      if (bypassReadCache) fetchOptions.cache = 'no-store';
+      res = await Offline.fetchWithTimeout(
+        API_BASE + path,
+        fetchOptions,
+        (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0
+      );
     } catch (networkErr) {
       Offline.markReachable(false);
       if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey);
