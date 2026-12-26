@@ -124,7 +124,6 @@ byId('reconciliation-more').addEventListener('click',()=>loadReconciliation(fals
 const adminPatch = (path, body) => Api.request(path, { method: 'PATCH', body });
 const managementLabels = {
   wave: 'Wave', paydunya: 'PayDunya',
-  'abonnement.html': 'Abonnements',
   'assistant-ia.html': 'Assistant IA',
   'automatisations.html': 'Automatisations',
   'crm.html': 'CRM',

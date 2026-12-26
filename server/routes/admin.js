@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const { requireAuth } = require('../middleware/auth');
 const { pool } = require('../config/db');
+const { deconnecterUtilisateur } = require('../realtime');
 const { isSmtpConfigured } = require('../config/mailer');
 const { getOffsiteConfig } = require('../services/backup-offsite');
 const { BACKUP_DIR } = require('../config/backup');
@@ -381,7 +382,7 @@ router.get('/overview', async (req, res, next) => {
 // Centre de gestion Sunupilot : tous ces endpoints sont déjà protégés par
 // requireAuth, requirePlatformAdmin, noStore, rate limit et requireAdminMfa.
 const ADMIN_PAGES = [
-  'abonnement.html','assistant-ia.html','automatisations.html','crm.html','rapports.html',
+  'assistant-ia.html','automatisations.html','crm.html','rapports.html',
   'produits.html','achats.html','factures-recurrentes.html','paiements-professionnels.html',
   'internationalisation.html','support.html','aide.html','groupe-entreprise.html'
 ];
@@ -530,6 +531,7 @@ router.patch('/management/users/:id/block',async(req,res,next)=>{
       await auditAdminMutation(req,conn,blocked?'admin.user.blocked':'admin.user.unblocked','user',targetId,{blocked,reason:blocked?reason:null,blocked_until:blocked?until:null});
       await conn.commit();
       auditAdmin(blocked?'user_blocked':'user_unblocked',req,{target_user_id:targetId});
+      if(blocked)deconnecterUtilisateur(targetId);
       res.json({user_id:targetId,blocked,blocked_until:blocked?until:null});
     }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
   }catch(err){next(err);}

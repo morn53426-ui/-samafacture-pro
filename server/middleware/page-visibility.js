@@ -3,13 +3,12 @@ const path = require('node:path');
 const { pool } = require('../config/db');
 const { requireAuth } = require('./auth');
 const PAGES = new Set([
-  'abonnement.html','assistant-ia.html','automatisations.html','crm.html','rapports.html',
+  'assistant-ia.html','automatisations.html','crm.html','rapports.html',
   'produits.html','achats.html','factures-recurrentes.html','paiements-professionnels.html',
   'internationalisation.html','support.html','aide.html','groupe-entreprise.html'
 ]);
 const API_PAGES = [
   ['/api/assistant','assistant-ia.html'],
-  ['/api/abonnement','abonnement.html'],
   ['/api/rapports','rapports.html']
 ];
 function decodeSetting(value) {
@@ -21,7 +20,6 @@ function pageForRequest(req) {
   // Express ignore la casse des routes : le filtre doit faire de même.
   const requestPath = String(req.path || '').toLowerCase();
   if (requestPath.startsWith('/api/')) {
-    if (requestPath === '/api/abonnement/webhook' || requestPath.startsWith('/api/abonnement/webhook/')) return null;
     const match = API_PAGES.find(([prefix]) => requestPath === prefix || requestPath.startsWith(prefix + '/'));
     return match ? match[1] : null;
   }

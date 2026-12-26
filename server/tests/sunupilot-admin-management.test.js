@@ -231,3 +231,7 @@ test('le masquage d’une API ne se contourne pas en changeant la casse de l’U
   await request(app).patch('/api/admin/management/pages/assistant-ia.html').set(admin.auth).send({visible:true});
  }
 });
+test('la page abonnement ne peut pas etre masquee',async()=>{
+ const response=await request(app).patch('/api/admin/management/pages/abonnement.html').set(admin.auth).send({visible:false});
+ assert.equal(response.status,404,response.text);
+});
