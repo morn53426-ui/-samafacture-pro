@@ -7,6 +7,7 @@ const { pool } = require('../config/db');
 const { isSmtpConfigured } = require('../config/mailer');
 const { getOffsiteConfig } = require('../services/backup-offsite');
 const { BACKUP_DIR } = require('../config/backup');
+const { getWriteEncryption } = require('../config/backup-keys');
 const { isHeartbeatFresh, resolveHeartbeatFile, resolveMaxAgeMs } = require('../pdf-worker-health');
 const { isRedisConfigured, isRedisReady } = require('../config/redis');
 const { readSessionToken } = require('../utils/session-cookie');
@@ -999,6 +1000,168 @@ router.get('/management/diagnostics', async (req, res, next) => {
     res.json({
       read_only: true, checks, checked_at: new Date().toISOString(),
       note: 'Aucun email, paiement, dump ou appel de modification n’est lancé par ce diagnostic.'
+    });
+  } catch (err) { next(err); }
+});
+
+
+
+// Phase 20 — bilan de préparation à la mise en ligne.
+// Contrôles strictement en lecture seule : ne démarre aucun paiement, email, dump ou restauration.
+router.get('/management/go-live-readiness', async (req, res, next) => {
+  const production = process.env.NODE_ENV === 'production';
+  const checks = [];
+  const addCheck = (id, label, status, detail, action = null) => {
+    checks.push({ id, label, status, detail, action });
+  };
+  try {
+    const adminIds = String(process.env.SUNUPILOT_ADMIN_USER_IDS || '')
+      .split(',').map(value => value.trim()).filter(value => /^\d+$/.test(value));
+    const uniqueAdminIds = [...new Set(adminIds)];
+    const [[database]] = await pool.query('SELECT 1 AS ok');
+    addCheck('database', 'Connexion à la base de données', Number(database.ok) === 1 ? 'pass' : 'blocker',
+      'La base répond à une requête de contrôle sans modification.');
+
+    let schemaVersion = 0;
+    try {
+      const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
+      schemaVersion = Number(meta?.version || 0);
+      addCheck('schema', 'Version du schéma', schemaVersion >= 38 ? 'pass' : 'blocker',
+        schemaVersion >= 38 ? 'Schéma ' + schemaVersion + ' détecté.' : 'Schéma ' + schemaVersion + ' ; migration 38 ou supérieure requise.');
+    } catch (_) {
+      addCheck('schema', 'Version du schéma', 'blocker', 'La table de version du schéma est absente ou illisible.');
+    }
+
+    const appUrl = String(process.env.APP_URL || '').trim();
+    let publicHttps = false;
+    try {
+      const parsed = new URL(appUrl);
+      publicHttps = parsed.protocol === 'https:' && !['localhost', '127.0.0.1'].includes(parsed.hostname);
+    } catch (_) {}
+    addCheck('public_url', 'URL publique HTTPS', publicHttps ? 'pass' : (production ? 'blocker' : 'warning'),
+      publicHttps ? 'APP_URL utilise un domaine public HTTPS.' : 'Configurer APP_URL avec le domaine public HTTPS avant la production.');
+
+    const jwtReady = String(process.env.JWT_SECRET || '').length >= 32;
+    addCheck('jwt_secret', 'Secret JWT', jwtReady ? 'pass' : (production ? 'blocker' : 'warning'),
+      jwtReady ? 'Présence et longueur minimale vérifiées ; la valeur du secret n’est jamais affichée.' : 'JWT_SECRET absent ou trop court.');
+    const dataKeyReady = /^[a-fA-F0-9]{64}$/.test(String(process.env.DATA_ENCRYPTION_KEY || ''));
+    addCheck('data_encryption', 'Clé de chiffrement des données', dataKeyReady ? 'pass' : (production ? 'blocker' : 'warning'),
+      dataKeyReady ? 'Clé de 32 octets détectée ; aucune valeur de clé n’est exposée.' : 'DATA_ENCRYPTION_KEY doit contenir 64 caractères hexadécimaux.');
+    let backupKeyReady = false;
+    try { getWriteEncryption(); backupKeyReady = true; } catch (_) {}
+    addCheck('backup_encryption', 'Clé de chiffrement des sauvegardes', backupKeyReady ? 'pass' : (production ? 'blocker' : 'warning'),
+      backupKeyReady ? 'Une clé d’écriture de sauvegarde est disponible ; aucune valeur de clé n’est exposée.' : 'Clé de sauvegarde absente ou invalide.');
+
+    const originList = String(process.env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+    let originReady = false;
+    try {
+      const publicOrigin = new URL(appUrl).origin;
+      originReady = originList.includes(publicOrigin) && originList.every(origin => new URL(origin).protocol === 'https:');
+    } catch (_) {}
+    addCheck('cors', 'Origines CORS', originReady ? 'pass' : (production ? 'blocker' : 'warning'),
+      originReady ? 'L’origine APP_URL est autorisée en HTTPS.' : 'ALLOWED_ORIGINS doit inclure exactement l’origine APP_URL et utiliser HTTPS.');
+
+    if (!uniqueAdminIds.length) {
+      addCheck('admin_allowlist', 'Liste blanche des administrateurs', 'blocker',
+        'SUNUPILOT_ADMIN_USER_IDS est vide ou invalide.');
+      addCheck('admin_mfa', 'Double authentification administrateur', 'blocker',
+        'Impossible de vérifier le TOTP sans administrateur configuré.');
+    } else {
+      const placeholders = uniqueAdminIds.map(() => '?').join(',');
+      const [admins] = await pool.query(
+        'SELECT id, admin_totp_enabled_at FROM users WHERE id IN (' + placeholders + ')',
+        uniqueAdminIds
+      );
+      const configuredIds = new Set(admins.map(row => String(row.id)));
+      const missingIds = uniqueAdminIds.filter(id => !configuredIds.has(id));
+      addCheck('admin_allowlist', 'Liste blanche des administrateurs',
+        missingIds.length === 0 ? 'pass' : 'blocker',
+        missingIds.length === 0 ? uniqueAdminIds.length + ' compte(s) administrateur(s) configuré(s).' :
+          'Au moins un identifiant de la liste blanche ne correspond pas à un compte existant.');
+      const mfaEnabled = admins.filter(row => row.admin_totp_enabled_at).length;
+      const mfaComplete = admins.length === uniqueAdminIds.length && mfaEnabled === uniqueAdminIds.length;
+      addCheck('admin_mfa', 'Double authentification administrateur',
+        mfaComplete ? 'pass' : (production ? 'blocker' : 'warning'),
+        mfaComplete ? 'TOTP activé pour tous les administrateurs de la liste blanche.' :
+          mfaEnabled + ' sur ' + uniqueAdminIds.length + ' administrateur(s) avec TOTP activé.');
+    }
+
+    const redisConfigured = isRedisConfigured();
+    const redisReady = redisConfigured && isRedisReady();
+    addCheck('redis', 'Redis', redisReady ? 'pass' : (redisConfigured ? 'blocker' : 'warning'),
+      redisReady ? 'Redis configuré et connecté.' : (redisConfigured ? 'Redis configuré mais non joignable.' : 'Redis non configuré ; vérifier les fonctionnalités qui en dépendent.'));
+
+    let pdfWorkerStatus = 'unknown';
+    if (String(process.env.PDF_WORKER_HEARTBEAT_FILE || '').trim()) {
+      pdfWorkerStatus = await isHeartbeatFresh({ file: resolveHeartbeatFile(), maxAgeMs: resolveMaxAgeMs() }) ? 'up' : 'stale';
+    }
+    addCheck('pdf_worker', 'Worker PDF', pdfWorkerStatus === 'up' ? 'pass' : (pdfWorkerStatus === 'stale' ? 'blocker' : 'warning'),
+      pdfWorkerStatus === 'up' ? 'Battement de cœur récent.' :
+        (pdfWorkerStatus === 'stale' ? 'Le battement de cœur du worker PDF est absent ou trop ancien.' :
+          'Chemin de heartbeat non configuré ; état du worker non vérifié depuis ce processus.'));
+
+    const smtpReady = isSmtpConfigured();
+    addCheck('smtp', 'Configuration SMTP', smtpReady ? 'pass' : 'warning',
+      smtpReady ? 'Paramètres SMTP présents ; aucun email de test n’a été envoyé.' : 'SMTP non configuré ; les emails transactionnels ne sont pas garantis.');
+
+    const backupNames = await fs.readdir(BACKUP_DIR).catch(() => []);
+    const backupFiles = await Promise.all(backupNames
+      .filter(name => /^samafacture-[A-Za-z0-9._-]+\\.sql\\.gz(?:\\.enc)?$/.test(name))
+      .map(async name => {
+        const stat = await fs.stat(require('node:path').join(BACKUP_DIR, name)).catch(() => null);
+        return stat && stat.isFile() ? { name, mtime: stat.mtimeMs, encrypted: name.endsWith('.sql.gz.enc') } : null;
+      }));
+    const archives = backupFiles.filter(Boolean).sort((a, b) => b.mtime - a.mtime);
+    const latestBackup = archives[0] || null;
+    const backupFresh = latestBackup && (Date.now() - latestBackup.mtime) <= 24 * 60 * 60 * 1000;
+    const backupOk = Boolean(latestBackup && latestBackup.encrypted && backupFresh);
+    addCheck('local_backup', 'Sauvegarde locale récente et chiffrée',
+      backupOk ? 'pass' : (production ? 'blocker' : 'warning'),
+      !latestBackup ? 'Aucune archive locale détectée.' :
+        (!latestBackup.encrypted ? 'La dernière archive n’est pas chiffrée.' :
+          (!backupFresh ? 'La dernière archive date de plus de 24 heures.' :
+            'Dernière archive chiffrée créée il y a moins de 24 heures.')));
+
+    let offsiteEnabled = false;
+    let offsiteConfigured = false;
+    try {
+      const offsite = getOffsiteConfig();
+      offsiteEnabled = offsite.enabled === true;
+      offsiteConfigured = true;
+    } catch (_) {}
+    addCheck('offsite_backup', 'Réplication hors site',
+      offsiteEnabled && offsiteConfigured ? 'manual' : (production ? 'blocker' : 'warning'),
+      offsiteEnabled && offsiteConfigured
+        ? 'Configuration détectée. La fraîcheur distante et la restauration doivent être vérifiées depuis un hôte indépendant.'
+        : 'Stockage hors site non configuré ou configuration invalide.',
+      'Configurer un bucket indépendant, vérifier l’archive distante et exécuter une restauration dans une base isolée.');
+
+    addCheck('restore_drill', 'Test réel de restauration',
+      'manual',
+      'Ce tableau ne restaure aucune sauvegarde. Aucune preuve de restauration réelle n’est déduite des tests simulés.',
+      'Restaurer une sauvegarde récente dans une base temporaire séparée et consigner RPO/RTO.');
+
+    addCheck('saas_checkout', 'Encaissement des abonnements SaaS',
+      'warning',
+      'Le checkout récurrent reste désactivé par sécurité ; aucun paiement réel ne peut être déclenché depuis le centre admin.',
+      'Valider les mandats, webhooks signés, règles de renouvellement et tests fournisseur avant d’activer les encaissements.');
+
+    const blockers = checks.filter(check => check.status === 'blocker').length;
+    const warnings = checks.filter(check => check.status === 'warning').length;
+    const manual = checks.filter(check => check.status === 'manual').length;
+    const overall = blockers ? 'blocked' : (warnings || manual ? 'needs_review' : 'ready');
+    auditAdmin('platform_go_live_readiness_checked', req, {
+      overall, blockers, warnings, manual, schema_version: schemaVersion
+    });
+    res.set('Cache-Control', 'no-store, max-age=0');
+    res.json({
+      read_only: true,
+      environment: production ? 'production' : (process.env.NODE_ENV || 'development'),
+      overall,
+      blockers, warnings, manual,
+      checks,
+      checked_at: new Date().toISOString(),
+      note: 'Rapport indicatif. Les validations manuelles restent obligatoires ; aucune action financière, sauvegarde ou restauration n’est lancée.'
     });
   } catch (err) { next(err); }
 });

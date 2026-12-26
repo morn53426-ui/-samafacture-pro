@@ -270,6 +270,20 @@
             </form>
             <p id="notice-message-status" class="admin-footnote" role="status" aria-live="polite"></p>
           </article>
+          <article class="admin-panel admin-readiness-panel" aria-labelledby="ops-go-live-heading">
+            <div class="admin-panel-heading">
+              <div><p class="admin-eyebrow">Phase 20 · Décision de lancement</p><h3 id="ops-go-live-heading">Préparation à la mise en ligne</h3>
+                <p class="admin-muted">Synthèse automatique des prérequis techniques, financiers et des validations humaines.</p></div>
+              <span id="ops-go-live-status" class="admin-status-pill is-muted">Non vérifié</span>
+            </div>
+            <div class="admin-readiness-summary">
+              <div><span>Blocages</span><strong id="ops-go-live-blockers">—</strong></div>
+              <div><span>À vérifier</span><strong id="ops-go-live-warnings">—</strong></div>
+              <div><span>Validations manuelles</span><strong id="ops-go-live-manual">—</strong></div>
+            </div>
+            <div id="ops-go-live-checks" class="admin-readiness-checks"><p class="admin-empty-cell">Chargement du bilan…</p></div>
+            <p id="ops-go-live-note" class="admin-caution">Aucune opération financière, sauvegarde ou restauration n’est exécutée par ce rapport.</p>
+          </article>
           <article class="admin-panel">
             <div class="admin-panel-heading"><div><p class="admin-eyebrow">Contrôle</p><h3>Diagnostics en lecture seule</h3><p class="admin-muted">Vérifie les réponses des services sans envoyer d’email ni exécuter une sauvegarde.</p></div></div>
             <div id="ops-diagnostics" class="admin-management-list"><p class="admin-empty-cell">Chargement…</p></div>

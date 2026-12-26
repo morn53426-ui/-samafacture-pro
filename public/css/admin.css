@@ -151,3 +151,20 @@
 
 
 .admin-form-grid textarea{width:100%;min-height:90px;box-sizing:border-box;border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 11px;background:var(--paper);color:var(--ink);font:inherit}
+
+
+/* Phase 20 — bilan de pré-lancement */
+.admin-readiness-panel{grid-column:1/-1}
+.admin-readiness-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.admin-readiness-summary>div{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface-muted)}
+.admin-readiness-summary span{font-size:.73rem;color:var(--ink-soft)}
+.admin-readiness-summary strong{font-size:1.2rem;font-variant-numeric:tabular-nums}
+.admin-readiness-checks{display:grid;gap:0}
+.admin-readiness-row{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.admin-readiness-row>div{display:grid;gap:4px;min-width:0}
+.admin-readiness-row strong{font-size:.84rem}
+.admin-readiness-row small{font-size:.74rem;color:var(--ink-soft);overflow-wrap:anywhere}
+.admin-readiness-row .admin-readiness-action{color:var(--ink)}
+.admin-status-pill.is-warning{background:#FFF1CF;color:#805500}
+:root[data-theme="dark"] .admin-status-pill.is-warning{background:#4B3A16;color:#FFE3A0}
+@media(max-width:520px){.admin-readiness-summary{grid-template-columns:1fr 1fr}.admin-readiness-row{display:grid}.admin-readiness-row .admin-status-pill{justify-self:start}}

@@ -28,7 +28,7 @@ after(async()=>{
    await pool.query('DELETE FROM sunupilot_promo_codes WHERE promotion_id=?',[promotionId]);
    await pool.query('DELETE FROM sunupilot_promotions WHERE id=?',[promotionId]);
   }
-  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html')");
+  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','platform:notice')");
   if(user)await nettoyerUtilisateur(user.id);
   if(admin)await nettoyerUtilisateur(admin.id);
  }finally{
@@ -99,6 +99,60 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
  assert.equal(disabled.status,200,disabled.text);assert.equal(disabled.body.enabled,false);
  const campaignDisabled=await request(app).patch('/api/admin/management/promotions/'+promotionId).set(admin.auth).send({status:'disabled'});
  assert.equal(campaignDisabled.status,200,campaignDisabled.text);assert.equal(campaignDisabled.body.status,'disabled');
+});
+test('les phases de supervision exposent des indicateurs en lecture seule',async()=>{
+ const paths=[
+  '/api/admin/management/security-summary',
+  '/api/admin/management/system-health',
+  '/api/admin/management/backup-status',
+  '/api/admin/management/email-status',
+  '/api/admin/management/subscription-overview',
+  '/api/admin/management/analytics',
+  '/api/admin/management/audit-events?limit=5',
+  '/api/admin/management/audit-events/integrity',
+  '/api/admin/management/diagnostics'
+ ];
+ const responses=await Promise.all(paths.map(path=>request(app).get(path).set(admin.auth)));
+ for(let i=0;i<responses.length;i++){
+  assert.equal(responses[i].status,200,paths[i]+' '+responses[i].text);
+  assert.match(responses[i].headers['cache-control']||'','no-store');
+ }
+ assert.equal(responses[4].body.live_payment_action,'disabled');
+ assert.equal(responses[5].body.period_days,30);
+ assert.equal(responses[8].body.read_only,true);
+});
+test('une annonce plateforme peut être publiée puis désactivée',async()=>{
+ const updated=await request(app).put('/api/admin/management/platform-notice').set(admin.auth).send({
+  title:'Maintenance planifiée',message:'Une courte maintenance est prévue.',severity:'maintenance',
+  enabled:true,starts_at:null,ends_at:null
+ });
+ assert.equal(updated.status,200,updated.text);
+ assert.equal(updated.body.notice.enabled,true);
+ const publicNotice=await request(app).get('/api/public/platform-notice');
+ assert.equal(publicNotice.status,200,publicNotice.text);
+ assert.equal(publicNotice.body.notice.title,'Maintenance planifiée');
+ assert.equal(publicNotice.body.notice.severity,'maintenance');
+ const disabled=await request(app).put('/api/admin/management/platform-notice').set(admin.auth).send({
+  title:'Maintenance planifiée',message:'Une courte maintenance est prévue.',severity:'maintenance',
+  enabled:false,starts_at:null,ends_at:null
+ });
+ assert.equal(disabled.status,200,disabled.text);
+ const hidden=await request(app).get('/api/public/platform-notice');
+ assert.equal(hidden.status,200);
+ assert.equal(hidden.body.notice,null);
+});
+test('le rapport de préparation au lancement est protégé et distingue les contrôles manuels',async()=>{
+ const denied=await request(app).get('/api/admin/management/go-live-readiness').set(user.auth);
+ assert.equal(denied.status,403);
+ const response=await request(app).get('/api/admin/management/go-live-readiness').set(admin.auth);
+ assert.equal(response.status,200,response.text);
+ assert.equal(response.body.read_only,true);
+ assert.ok(['blocked','needs_review','ready'].includes(response.body.overall));
+ assert.ok(Array.isArray(response.body.checks));
+ assert.ok(response.body.checks.some(check=>check.id==='restore_drill'&&check.status==='manual'));
+ assert.ok(response.body.checks.some(check=>check.id==='saas_checkout'&&check.status==='warning'));
+ assert.equal(JSON.stringify(response.body).includes(process.env.JWT_SECRET||'__never_match__'),false);
+ assert.match(response.headers['cache-control']||'','no-store');
 });
 test('les moyens de paiement et réductions non valides sont rejetés côté serveur',async()=>{
  const provider=await request(app).patch('/api/admin/management/payment-methods/invented').set(admin.auth).send({enabled:true});

@@ -63,3 +63,15 @@ Le rapport de sauvegarde vérifie uniquement la présence locale d’archives et
 Les fichiers de journal exportés sont limités à 5 000 lignes ; les promotions à 1 000 lignes. Les exports CSV préfixent les cellules susceptibles d’être interprétées comme des formules. Les lectures privées d’administration ne sont ni persistées dans IndexedDB ni servies depuis un cache hors ligne.
 
 La prévisualisation d’un code promo et le tableau de supervision ne rendent pas les paiements récurrents opérationnels : aucun prélèvement, mandat ou email n’est lancé. La consommation atomique d’un code au checkout reste à terminer après validation fournisseur, consentements et webhooks.
+
+
+## Phase 20 — bilan de préparation à la mise en ligne
+
+La route GET /api/admin/management/go-live-readiness produit un rapport en lecture seule :
+- contrôle du schéma, de la base, de Redis, du worker PDF, SMTP et des secrets sans révéler leurs valeurs ;
+- vérification de l’URL HTTPS, des origines CORS, de la liste blanche admin et du TOTP de tous les administrateurs ;
+- contrôle de la présence, du chiffrement et de l’âge de la dernière sauvegarde locale ;
+- distinction explicite entre blocage, avertissement et validation manuelle ;
+- absence volontaire de toute action de paiement, email de test, upload S3 ou restauration.
+
+Le rapport ne peut pas déclarer la production prête tant qu'une restauration réelle dans une base isolée n'a pas été attestée par l'exploitant. Le checkout SaaS récurrent reste désactivé tant que les mandats et webhooks ne sont pas validés. Une réponse verte sur les contrôles automatiques ne remplace ni les essais de staging ni les validations juridiques et opérationnelles.

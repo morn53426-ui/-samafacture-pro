@@ -254,6 +254,27 @@ function fillPlatformNotice(notice){
  byId('notice-starts').value=toLocal(n.starts_at);
  byId('notice-ends').value=toLocal(n.ends_at);
 }
+
+function renderOpsGoLive(data){
+ const labels={ready:'Prêt sous réserve des validations externes',needs_review:'Revue nécessaire',blocked:'Lancement bloqué'};
+ const badge=byId('ops-go-live-status');
+ badge.textContent=labels[data.overall]||'État non déterminé';
+ badge.classList.toggle('is-active',data.overall==='ready');
+ badge.classList.toggle('is-blocked',data.overall==='blocked');
+ badge.classList.toggle('is-warning',data.overall==='needs_review');
+ badge.classList.toggle('is-muted',!['ready','blocked','needs_review'].includes(data.overall));
+ opsText('ops-go-live-blockers',fmtCount(data.blockers));
+ opsText('ops-go-live-warnings',fmtCount(data.warnings));
+ opsText('ops-go-live-manual',fmtCount(data.manual));
+ const statusLabels={pass:'Conforme',warning:'À vérifier',blocker:'Bloquant',manual:'Validation manuelle'};
+ const classNames={pass:'is-active',warning:'is-warning',blocker:'is-blocked',manual:'is-muted'};
+ const checks=Array.isArray(data.checks)?data.checks:[];
+ byId('ops-go-live-checks').innerHTML=checks.map(check=>
+  '<div class="admin-readiness-row"><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail||'')+'</small>'+(check.action?'<small class="admin-readiness-action">'+esc(check.action)+'</small>':'')+'</div><span class="admin-status-pill '+(classNames[check.status]||'is-muted')+'">'+(statusLabels[check.status]||'Inconnu')+'</span></div>'
+ ).join('')||'<p class="admin-empty-cell">Aucun contrôle disponible.</p>';
+ opsText('ops-go-live-note',(data.note||'')+' Contrôle effectué le '+opsDate(data.checked_at)+'.');
+}
+
 async function loadManagementOperations(){
  opsText('ops-status','Actualisation de la supervision…');
  const endpoints=[
@@ -265,7 +286,8 @@ async function loadManagementOperations(){
   ['analytics', '/admin/management/analytics'],
   ['audit', '/admin/management/audit-events?limit=10'],
   ['notice', '/admin/management/platform-notice'],
-  ['diagnostics', '/admin/management/diagnostics']
+  ['diagnostics', '/admin/management/diagnostics'],
+  ['goLive', '/admin/management/go-live-readiness']
  ];
  const values=await Promise.all(endpoints.map(async([key,path])=>[key,await opsRead(path)]));
  const result=Object.fromEntries(values);
@@ -333,6 +355,8 @@ async function loadManagementOperations(){
  else opsError('notice-message-status',result.notice.error);
  if(result.diagnostics.data)renderOpsDiagnostics(result.diagnostics.data.checks);
  else opsError('ops-diagnostics',result.diagnostics.error);
+ if(result.goLive.data)renderOpsGoLive(result.goLive.data);
+ else opsError('ops-go-live-checks',result.goLive.error);
  opsText('ops-status','Supervision actualisée. Les vérifications distantes de sauvegarde et les tests de livraison email restent non exécutés.');
 }
 async function verifyPlatformAudit(){
