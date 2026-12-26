@@ -221,3 +221,13 @@ test('les moyens de paiement et réductions non valides sont rejetés côté ser
  const invalid=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({name:'Trop',discount_type:'percent',discount_value:150,status:'active'});
  assert.equal(invalid.status,400);
 });
+test('le masquage d’une API ne se contourne pas en changeant la casse de l’URL',async()=>{
+ const hidden=await request(app).patch('/api/admin/management/pages/assistant-ia.html').set(admin.auth).send({visible:false});
+ assert.equal(hidden.status,200,hidden.text);
+ try{
+  const response=await request(app).get('/API/Assistant').set(user.auth);
+  assert.equal(response.status,404,response.text);assert.equal(response.body.code,'PAGE_HIDDEN');
+ }finally{
+  await request(app).patch('/api/admin/management/pages/assistant-ia.html').set(admin.auth).send({visible:true});
+ }
+});

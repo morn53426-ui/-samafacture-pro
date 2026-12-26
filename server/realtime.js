@@ -145,6 +145,7 @@ async function initSocket(httpServer) {
       const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
       const account = await require('./utils/session').getSessionContext(payload);
       if (!account) throw new Error('révoqué');
+      if (Number(account.platform_blocked) === 1) throw new Error('compte bloqué');
       if (account.email_verification_required_at && !account.email_verified_at) {
         throw new Error('email non confirmé');
       }

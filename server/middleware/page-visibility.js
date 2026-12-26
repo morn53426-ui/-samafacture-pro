@@ -18,7 +18,8 @@ function decodeSetting(value) {
   try { return JSON.parse(value); } catch (_) { return null; }
 }
 function pageForRequest(req) {
-  const requestPath = String(req.path || '');
+  // Express ignore la casse des routes : le filtre doit faire de même.
+  const requestPath = String(req.path || '').toLowerCase();
   if (requestPath.startsWith('/api/')) {
     if (requestPath === '/api/abonnement/webhook' || requestPath.startsWith('/api/abonnement/webhook/')) return null;
     const match = API_PAGES.find(([prefix]) => requestPath === prefix || requestPath.startsWith(prefix + '/'));
