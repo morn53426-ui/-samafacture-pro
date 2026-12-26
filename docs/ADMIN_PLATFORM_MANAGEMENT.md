@@ -70,7 +70,7 @@ La prévisualisation d’un code promo et le tableau de supervision ne rendent p
 
 La route GET /api/admin/management/go-live-readiness produit un rapport en lecture seule :
 - contrôle du schéma, de la base, de Redis, du worker PDF, SMTP et des secrets sans révéler leurs valeurs ;
-- vérification de l’URL HTTPS, de la présence explicite d’ALLOWED_ORIGINS (APP_URL doit figurer dans la liste, sans repli implicite), des origines Capacitor autorisées, de la liste blanche admin et du TOTP de tous les administrateurs ;
+- vérification de l’URL HTTPS, de la présence explicite d’ALLOWED_ORIGINS (APP_URL doit figurer dans la liste, sans repli implicite), des origins HTTPS canoniques et de l’unique origine native autorisée `capacitor://localhost`, de la liste blanche admin et du TOTP de tous les administrateurs ;
 - contrôle de la présence, du chiffrement et de l’âge de la dernière sauvegarde locale ;
 - distinction explicite entre blocage, avertissement et validation manuelle ;
 - absence volontaire de toute action de paiement, email de test, upload S3 ou restauration.
