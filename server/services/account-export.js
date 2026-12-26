@@ -24,10 +24,8 @@ const TABLES_EXPORTEES = [
     'pro_refund_requests', 'pro_stocks_entrepots', 'pro_team_invitations', 'pro_team_roles',
     'pro_webhook_deliveries', 'pro_webhooks', 'saas_subscriptions',
     'facture_document_snapshots',
-    'saas_subscription_audit_events', 'saas_subscription_consents', 'saas_subscription_mandates',
-    'sunupilot_promo_redemptions'
+    'saas_subscription_audit_events', 'saas_subscription_consents', 'saas_subscription_mandates'
   ].map((table) => parUtilisateur(table)),
-  { table: 'sunupilot_promo_codes', sql: 'SELECT * FROM sunupilot_promo_codes WHERE reserved_user_id = ?' },
   parUtilisateur('pro_audit_events', 'tenant_id'),
   parUtilisateur('pro_company_groups', 'owner_user_id'),
   parUtilisateur('pro_company_group_companies', 'company_owner_id'),
@@ -49,8 +47,10 @@ const TABLES_EXCLUES = [
   'pro_audit_chain_heads',
   'pro_company_group_invitation_verifications', // jetons uniquement
   'pro_team_invitation_verifications', // jetons uniquement
-  'sunupilot_admin_settings', // configuration globale de la plateforme
-  'sunupilot_promotions' // campagnes globales, gérées par l'administrateur plateforme
+  'sunupilot_admin_settings', // configuration plateforme, pas une donnée exportable d'un compte
+  'sunupilot_promotions', // campagnes globales de la plateforme
+  'sunupilot_promo_codes', // codes globaux ou réservés à d'autres comptes
+  'sunupilot_promo_redemptions' // registre de consommation global des promotions
 ];
 
 // Aucun secret, empreinte de jeton ou lien d'accès ne doit sortir du serveur.

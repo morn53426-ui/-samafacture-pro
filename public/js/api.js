@@ -2151,9 +2151,9 @@ const Api = {
   },
   async request(path, { method = 'GET', body } = {}) {
     const bearer = clientUtiliseBearer();
-    // Les lectures du centre plateforme ne sont jamais persistées hors ligne.
-    const adminPrivateRead = method === 'GET' && /^\/admin(?:\/|$)/.test(path);
-    const bypassReadCache = adminPrivateRead || path === '/public/platform-notice';
+    // Les réponses d'administration contiennent des informations privées : elles ne doivent
+    // jamais être conservées dans le cache hors ligne partagé ni relues depuis une copie périmée.
+    const adminPrivateRead = String(method).toUpperCase() === 'GET' && /^\\/admin(?:\\/|$)/.test(path);
     const headers = Object.assign({ 'Content-Type': 'application/json' }, this.authHeaders());
     // Contrat de réponse d'authentification : le web ne reçoit jamais le JWT dans le corps
     // JSON (il reste dans le cookie HttpOnly) ; les clients natifs gardent le champ token.
@@ -2174,7 +2174,7 @@ const Api = {
 
     // Lecture : si le serveur ne répond pas, la dernière copie connue est servie.
     const serveFromCache = async () => {
-      if (bypassReadCache) return null;
+      if (adminPrivateRead) return null;
       const cached = await Offline.cacheRead(path);
       if (!cached) return null;
       Offline.noteStale(cached.savedAt);
@@ -2183,18 +2183,13 @@ const Api = {
 
     let res;
     try {
-      const fetchOptions = {
+      res = await Offline.fetchWithTimeout(API_BASE + path, {
         method,
         headers,
         credentials: bearer ? 'omit' : 'same-origin',
+        cache: adminPrivateRead ? 'no-store' : 'default',
         body: body ? JSON.stringify(body) : undefined
-      };
-      if (bypassReadCache) fetchOptions.cache = 'no-store';
-      res = await Offline.fetchWithTimeout(
-        API_BASE + path,
-        fetchOptions,
-        (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0
-      );
+      }, (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0);
     } catch (networkErr) {
       Offline.markReachable(false);
       if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey);
@@ -2264,7 +2259,7 @@ const Api = {
     if (!res.ok) {
       throw new Error(data.error || `Erreur ${res.status} : une erreur est survenue.`);
     }
-    if (method === 'GET' && !bypassReadCache && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
+    if (method === 'GET' && !adminPrivateRead && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
     return data;
   },
   get(path) { return this.request(path); },

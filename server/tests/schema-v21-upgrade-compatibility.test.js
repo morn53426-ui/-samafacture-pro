@@ -108,7 +108,7 @@ test('une base v19 conservant un essai actif migre vers v28 sans perdre ses date
 
   const migration = runMigrationInNewProcess();
   assert.equal(migration.error, undefined, migration.error?.message);
-  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v38 a échoué.');
+  assert.equal(migration.status, 0, migration.stderr || migration.stdout || 'La migration v19 → v36 a échoué.');
 
   const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
   assert.equal(Number(meta.version), 38);
@@ -131,7 +131,7 @@ test('une base v19 conservant un essai actif migre vers v28 sans perdre ses date
       trial_status: account.trial_status
     },
     trialBefore,
-    'La migration v19 → v38 ne doit ni redémarrer ni raccourcir l’essai actif.'
+    'La migration v19 → v36 ne doit ni redémarrer ni raccourcir l’essai actif.'
   );
 
   const [[expense]] = await pool.query(
@@ -151,7 +151,7 @@ test('une base v19 conservant un essai actif migre vers v28 sans perdre ses date
   await removeTestUser(userId);
 });
 
-test('une base v20 conserve les règlements bancaires et reçoit un essai neutre en v28', async () => {
+test('une base v20 conserve les règlements bancaires et reçoit un essai neutre en v38', async () => {
   const userId = await addUser('from-v20', false);
   const date = new Date().toISOString().slice(0, 10);
   await pool.query(
@@ -222,7 +222,7 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
   const repeatedMigration = runMigrationInNewProcess();
   assert.equal(repeatedMigration.error, undefined, repeatedMigration.error?.message);
   assert.equal(repeatedMigration.status, 0,
-    repeatedMigration.stderr || repeatedMigration.stdout || 'La migration répétée v20 → v38 a échoué.');
+    repeatedMigration.stderr || repeatedMigration.stdout || 'La migration répétée v20 → v36 a échoué.');
   const [[repeatedMeta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
   assert.equal(Number(repeatedMeta.version), 38);
   const [[repeatedExpense]] = await pool.query(
@@ -241,7 +241,7 @@ test('une base v20 conserve les règlements bancaires et reçoit un essai neutre
   await removeTestUser(userId);
 });
 
-test('une base v21 protège les événements comptables contre la suppression en cascade et atteint le schéma v28', async () => {
+test('une base v21 protège les événements comptables contre la suppression en cascade et atteint le schéma v38', async () => {
   const userId = await addUser('from-v21', false);
   let clientId = null;
   let invoiceId = null;
@@ -358,7 +358,7 @@ test('une base v21 protège les événements comptables contre la suppression en
 });
 
 
-test('une base v26 conserve ses paiements legacy lors de la migration v28, y compris au rejeu', async () => {
+test('une base v26 conserve ses paiements legacy lors de la migration v38, y compris au rejeu', async () => {
   const userId = await addUser('from-v26-payments', false);
   const reference = 'legacy-v26-' + crypto.randomUUID();
   const internalReference = 'legacy-ref-' + crypto.randomUUID().slice(0, 12);

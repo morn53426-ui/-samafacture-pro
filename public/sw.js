@@ -36,6 +36,7 @@ const NAVIGATION_TIMEOUT_MS = 6000;
 // Les données API ne sont jamais mises en cache ici : elles sont gérées par js/api.js.
 const SHELL_FILES = [
   '/css/style.css',
+  '/css/abonnement-promo.css',
   '/fonts/geist/geist-latin.woff2',
   '/fonts/geist/geist-latin-ext.woff2',
   '/fonts/geist/geist-mono-latin.woff2',
@@ -52,7 +53,6 @@ const SHELL_FILES = [
   '/css/invitation.css',
   '/css/offline.css',
   '/css/paiement.css',
-  '/css/abonnement-promo.css',
   '/css/parametres.css',
   '/css/portail-client.css',
   '/css/verifier.css',
