@@ -2153,7 +2153,7 @@ const Api = {
     const bearer = clientUtiliseBearer();
     // Les réponses d'administration contiennent des informations privées : elles ne doivent
     // jamais être conservées dans le cache hors ligne partagé ni relues depuis une copie périmée.
-    const adminPrivateRead = String(method).toUpperCase() === 'GET' && /^\\/admin(?:\\/|$)/.test(path);
+    const adminPrivateRead = String(method).toUpperCase() === 'GET' && (path === '/admin' || String(path).startsWith('/admin/'));
     const headers = Object.assign({ 'Content-Type': 'application/json' }, this.authHeaders());
     // Contrat de réponse d'authentification : le web ne reçoit jamais le JWT dans le corps
     // JSON (il reste dans le cookie HttpOnly) ; les clients natifs gardent le champ token.
