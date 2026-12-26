@@ -155,6 +155,30 @@ test('le rapport de préparation au lancement est protégé et distingue les con
  assert.ok(response.body.checks.some(check=>check.id==='saas_checkout'&&check.status==='warning'));
  assert.equal(JSON.stringify(response.body).includes(process.env.JWT_SECRET||'__never_match__'),false);
  assert.match(response.headers['cache-control']||'',/no-store/);
+
+ // APP_URL ne doit jamais remplacer ALLOWED_ORIGINS : le middleware CORS de production
+ // n'autorise pas les origines cross-origin si la liste explicite est absente.
+ const originalAppUrl=process.env.APP_URL;
+ const originalAllowedOrigins=process.env.ALLOWED_ORIGINS;
+ try{
+  process.env.APP_URL='https://sunupilot.example/';
+  delete process.env.ALLOWED_ORIGINS;
+  const withoutAllowlist=await request(app).get('/api/admin/management/go-live-readiness').set(admin.auth);
+  assert.equal(withoutAllowlist.status,200,withoutAllowlist.text);
+  const missingCors=withoutAllowlist.body.checks.find(check=>check.id==='cors');
+  assert.equal(missingCors.status,'warning');
+  assert.match(missingCors.detail,/ALLOWED_ORIGINS est absent/);
+
+  process.env.ALLOWED_ORIGINS='https://sunupilot.example,capacitor://localhost';
+  const withAllowlist=await request(app).get('/api/admin/management/go-live-readiness').set(admin.auth);
+  assert.equal(withAllowlist.status,200,withAllowlist.text);
+  const configuredCors=withAllowlist.body.checks.find(check=>check.id==='cors');
+  assert.equal(configuredCors.status,'pass');
+  assert.match(configuredCors.detail,/explicitement autorisée/);
+ }finally{
+  if(originalAppUrl===undefined)delete process.env.APP_URL;else process.env.APP_URL=originalAppUrl;
+  if(originalAllowedOrigins===undefined)delete process.env.ALLOWED_ORIGINS;else process.env.ALLOWED_ORIGINS=originalAllowedOrigins;
+ }
 });
 test('les moyens de paiement et réductions non valides sont rejetés côté serveur',async()=>{
  const provider=await request(app).patch('/api/admin/management/payment-methods/invented').set(admin.auth).send({enabled:true});
