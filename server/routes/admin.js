@@ -1059,7 +1059,9 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
     addCheck('backup_encryption', 'Clé de chiffrement des sauvegardes', backupKeyReady ? 'pass' : (production ? 'blocker' : 'warning'),
       backupKeyReady ? 'Une clé d’écriture de sauvegarde est disponible ; aucune valeur de clé n’est exposée.' : 'Clé de sauvegarde absente ou invalide.');
 
-    const originList = String(process.env.ALLOWED_ORIGINS || appUrl).split(',').map(value => value.trim()).filter(Boolean);
+    // Ne jamais déduire une allowlist CORS à partir d'APP_URL : en production,
+    // le middleware CORS n'autorise aucune origine cross-origin si ALLOWED_ORIGINS est absent.
+    const originList = String(process.env.ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
     let originReady = false;
     try {
       const publicOrigin = new URL(appUrl).origin;
@@ -1070,11 +1072,16 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
         return !production && parsed.protocol === 'http:' &&
           ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
       };
-      originReady = originList.includes(publicOrigin) && originList.every(originIsAllowed);
+      originReady = originList.length > 0 &&
+        originList.includes(publicOrigin) &&
+        originList.every(originIsAllowed);
     } catch (_) {}
-    addCheck('cors', 'Origines CORS', originReady ? 'pass' : (production ? 'blocker' : 'warning'),
-      originReady ? 'L’origine APP_URL est autorisée ; HTTPS web et origine Capacitor locale sont acceptés.' :
-        'ALLOWED_ORIGINS doit inclure exactement APP_URL et ne contenir que HTTPS ou les origines natives Capacitor autorisées.');
+    const corsDetail = originReady
+      ? 'L’origine APP_URL est explicitement autorisée ; HTTPS web et origine Capacitor locale sont acceptés.'
+      : (!originList.length
+        ? 'ALLOWED_ORIGINS est absent ; configurez explicitement APP_URL et les origines natives nécessaires.'
+        : 'ALLOWED_ORIGINS doit inclure exactement APP_URL et ne contenir que HTTPS ou les origines natives Capacitor autorisées.');
+    addCheck('cors', 'Origines CORS', originReady ? 'pass' : (production ? 'blocker' : 'warning'), corsDetail);
 
     if (!uniqueAdminIds.length) {
       addCheck('admin_allowlist', 'Liste blanche des administrateurs', 'blocker',
