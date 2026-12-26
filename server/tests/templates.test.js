@@ -243,7 +243,7 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
 
   test('les bandeaux sombres posent le logo sur une pastille pierre lisible par un logo clair ou foncé', () => {
     const bandeauxSombres = [
-      'moderne', 'corporate', 'prestige', 'executive', 'consolide', 'azur',
+      'executive', 'consolide', 'azur',
       'circuit', 'nova', 'luxe', 'tech', 'saphir', 'imperial'
     ];
     for (const template of bandeauxSombres) {
@@ -252,7 +252,7 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
         `${template} : la pastille grise doit garder un logo clair comme un logo foncé lisible`);
     }
     // Les en-têtes clairs conservent une pastille blanche, qui se fond dans le papier.
-    for (const template of ['creatif', 'atelier', 'institution', 'signature']) {
+    for (const template of ['moderne', 'corporate', 'prestige', 'creatif', 'atelier', 'institution', 'signature']) {
       const html = rendreAvecLogo(template, 'moyen');
       assert.match(html, /<span class="sf-doc-logo" style="[^"]*background:#fff/,
         `${template} : un en-tête clair ne doit pas afficher de pastille grise`);
