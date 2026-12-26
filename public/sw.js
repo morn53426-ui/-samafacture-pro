@@ -20,7 +20,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v25';
+const CACHE_NAME = 'sunupilot-shell-v26';
 
 // Versionné séparément du shell : tout changement du HTML préchargé (PAGES_TO_WARM) ou de la
 // stratégie de navigation doit incrémenter cette version pour purger l'ancien cache à l'activation.

@@ -995,6 +995,8 @@ describe('Préchargement — pannes partielles, quota, reprise et annulation', (
       return jsonResponse(200, emptyCompanyResponse(p));
     };
     h.setOnline(true);
+    // setOnline ne déclenche pas l'événement « online » : rétablir la joignabilité comme le fait son écouteur.
+    h.Offline.markReachable(true);
     const result = await h.Offline.prefetchNow();
     assert.equal(result.status, 'partial');
 
