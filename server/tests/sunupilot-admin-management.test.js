@@ -175,6 +175,13 @@ test('le rapport de préparation au lancement est protégé et distingue les con
   const configuredCors=withAllowlist.body.checks.find(check=>check.id==='cors');
   assert.equal(configuredCors.status,'pass');
   assert.match(configuredCors.detail,/explicitement autorisée/);
+
+  // Un URL HTTPS avec chemin n'est pas un Origin navigateur et ne doit pas être accepté.
+  process.env.ALLOWED_ORIGINS='https://sunupilot.example,https://trusted.example/path';
+  const malformedAllowlist=await request(app).get('/api/admin/management/go-live-readiness').set(admin.auth);
+  assert.equal(malformedAllowlist.status,200,malformedAllowlist.text);
+  const malformedCors=malformedAllowlist.body.checks.find(check=>check.id==='cors');
+  assert.equal(malformedCors.status,'warning');
  }finally{
   if(originalAppUrl===undefined)delete process.env.APP_URL;else process.env.APP_URL=originalAppUrl;
   if(originalAllowedOrigins===undefined)delete process.env.ALLOWED_ORIGINS;else process.env.ALLOWED_ORIGINS=originalAllowedOrigins;
