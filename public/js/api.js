@@ -878,6 +878,9 @@ const Offline = (() => {
 
   async function requestPrefetchPath(run, path, companyOwner) {
     const bearer = clientUtiliseBearer();
+    // Les réponses d'administration contiennent des informations privées : ne jamais les
+    // mettre dans le cache hors ligne partagé, ni les restituer à partir d'une ancienne copie.
+    const adminPrivateRead = method === 'GET' && /^\/admin(?:\/|$)/.test(path);
     const headers = {
       'Content-Type': 'application/json',
       'X-SF-Client': bearer ? 'native' : 'web'
@@ -2171,6 +2174,7 @@ const Api = {
 
     // Lecture : si le serveur ne répond pas, la dernière copie connue est servie.
     const serveFromCache = async () => {
+      if (adminPrivateRead) return null;
       const cached = await Offline.cacheRead(path);
       if (!cached) return null;
       Offline.noteStale(cached.savedAt);
@@ -2183,6 +2187,7 @@ const Api = {
         method,
         headers,
         credentials: bearer ? 'omit' : 'same-origin',
+        cache: adminPrivateRead ? 'no-store' : 'default',
         body: body ? JSON.stringify(body) : undefined
       }, (method === 'GET' || queueable) ? Offline.REQUEST_TIMEOUT_MS : 0);
     } catch (networkErr) {
@@ -2254,7 +2259,7 @@ const Api = {
     if (!res.ok) {
       throw new Error(data.error || `Erreur ${res.status} : une erreur est survenue.`);
     }
-    if (method === 'GET' && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
+    if (method === 'GET' && !adminPrivateRead && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
     return data;
   },
   get(path) { return this.request(path); },
