@@ -2,13 +2,14 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
-const { app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
+const { app, pool, setupTestDatabase, emailDeTest, confirmerEmailCompteTest, nettoyerUtilisateur, teardownTestEnvironment } = require('./setup');
 let admin=null,user=null,promotionId=null;
 const originalEnv={admins:process.env.SUNUPILOT_ADMIN_USER_IDS,mfa:process.env.SUNUPILOT_ADMIN_MFA};
 async function creerCompte(prefix){
  const email=emailDeTest(prefix);
  const response=await request(app).post('/api/auth/register').send({nom:prefix,email,password:'motdepasse123',acceptTerms:true});
  assert.equal(response.status,201,response.text);
+ await confirmerEmailCompteTest(response.body.user.id);
  return {id:response.body.user.id,email,token:response.body.token,auth:{Authorization:'Bearer '+response.body.token}};
 }
 before(async()=>{
