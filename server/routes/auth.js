@@ -625,7 +625,7 @@ router.post('/login', loginLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'Email et mot de passe requis.' });
     }
 
-    const [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [email.toLowerCase()]);
+    const [rows] = await pool.query("SELECT *, CASE WHEN platform_blocked_at IS NOT NULL AND (platform_blocked_until IS NULL OR platform_blocked_until > UTC_TIMESTAMP()) THEN 1 ELSE 0 END AS platform_is_blocked FROM users WHERE email = ?", [email.toLowerCase()]);
     const user = rows[0];
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       await journaliserEvenementAuth(req, {
@@ -647,6 +647,10 @@ router.post('/login', loginLimiter, async (req, res, next) => {
     }
     // Vérifié après le mot de passe : l'état d'un compte n'est pas révélé à un tiers.
     if (user.closed_at) return res.status(403).json(COMPTE_FERME);
+    if (Number(user.platform_is_blocked) === 1) {
+      await journaliserEvenementAuth(req, { tenantId: Number(user.id), actorUserId: null, actorKind: 'anonymous', eventType: 'auth.login.blocked', category: 'security', severity: 'high', entityType: 'account', entityId: user.id, outcome: 'blocked', metadata: { auth_method: 'password', reason: 'platform_admin_block' } });
+      return res.status(403).json({ error: user.platform_block_reason || 'Votre compte est bloqué par l’administration.', code: 'COMPTE_BLOQUE' });
+    }
     if (user.email_verification_required_at && !user.email_verified_at) {
       await journaliserEvenementAuth(req, {
         tenantId: Number(user.id), actorUserId: null, actorKind: 'anonymous',
@@ -737,17 +741,19 @@ router.post('/google', async (req, res, next) => {
     }
     const emailLower = email.toLowerCase();
 
-    let [rows] = await pool.query('SELECT * FROM users WHERE google_id = ?', [googleId]);
+    let [rows] = await pool.query("SELECT *, CASE WHEN platform_blocked_at IS NOT NULL AND (platform_blocked_until IS NULL OR platform_blocked_until > UTC_TIMESTAMP()) THEN 1 ELSE 0 END AS platform_is_blocked FROM users WHERE google_id = ?", [googleId]);
     let user = rows[0];
     let authResult = null;
 
     if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
+    if (user && Number(user.platform_is_blocked) === 1) return res.status(403).json({ error: user.platform_block_reason || 'Votre compte est bloqué par l’administration.', code: 'COMPTE_BLOQUE' });
     if (user) {
       authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user });
     } else {
-      [rows] = await pool.query('SELECT * FROM users WHERE email = ?', [emailLower]);
+      [rows] = await pool.query("SELECT *, CASE WHEN platform_blocked_at IS NOT NULL AND (platform_blocked_until IS NULL OR platform_blocked_until > UTC_TIMESTAMP()) THEN 1 ELSE 0 END AS platform_is_blocked FROM users WHERE email = ?", [emailLower]);
       user = rows[0];
       if (user && user.closed_at) return res.status(403).json(COMPTE_FERME);
+    if (user && Number(user.platform_is_blocked) === 1) return res.status(403).json({ error: user.platform_block_reason || 'Votre compte est bloqué par l’administration.', code: 'COMPTE_BLOQUE' });
       if (user) {
         try {
           authResult = await authentifierGoogleAvecAuditAtomique(req, { googleId, user, linkExisting: true });

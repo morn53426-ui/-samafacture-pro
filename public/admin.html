@@ -89,6 +89,83 @@
         <article class="admin-panel"><div class="admin-panel-heading"><div><p class="admin-eyebrow">Formules</p><h2>Comptes par formule</h2></div></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Formule</th><th>Comptes</th><th>Abonnements actifs</th></tr></thead><tbody id="plans-table"></tbody></table></div><p class="admin-footnote">Un compte en essai peut aussi avoir une formule sélectionnée ; ce tableau ne prouve pas un encaissement.</p></article>
         <article class="admin-panel"><div class="admin-panel-heading"><div><p class="admin-eyebrow">Contenu</p><h2>Pages les plus consultées</h2></div></div><div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Page</th><th>Vues</th><th>Sessions estimées</th></tr></thead><tbody id="pages-table"></tbody></table></div></article>
       </section>
+
+      <section class="admin-management" aria-labelledby="management-title">
+        <div class="admin-panel-heading">
+          <div><p class="admin-eyebrow">Pilotage de la plateforme</p><h2 id="management-title">Centre de gestion</h2><p class="admin-muted">Actions disponibles après contrôle administrateur et double authentification.</p></div>
+          <button class="admin-button admin-button-secondary" type="button" id="management-refresh">Actualiser</button>
+        </div>
+        <p class="admin-footnote" id="management-status" role="status" aria-live="polite">Chargement des paramètres de gestion…</p>
+        <div class="admin-management-kpis" aria-label="Synthèse de gestion">
+          <article><span>Utilisateurs</span><strong id="manage-users-total">—</strong><small id="manage-users-detail">— actifs · — bloqués</small></article>
+          <article><span>Promotions actives</span><strong id="manage-promos-active">—</strong><small id="manage-promos-total">— campagnes</small></article>
+          <article><span>Codes actifs</span><strong id="manage-codes-active">—</strong><small id="manage-codes-total">— codes au total</small></article>
+          <article><span>Réductions accordées</span><strong id="manage-discounts">—</strong><small>Réductions enregistrées par devise</small></article>
+        </div>
+        <div class="admin-panel-grid">
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Encaissement</p><h3>Moyens de paiement</h3><p class="admin-muted">Interrupteurs de configuration administrateur. Ils ne rendent pas le checkout SaaS disponible.</p></div></div>
+            <div id="management-payments" class="admin-management-list"><p class="admin-empty-cell">Chargement…</p></div>
+            <p class="admin-caution">Wave et PayDunya restent indisponibles pour les abonnements tant que les mandats de renouvellement et le règlement récurrent ne sont pas validés. Aucun paiement réel n’est activé ici.</p>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Navigation</p><h3>Visibilité des pages</h3><p class="admin-muted">Masquage dans la navigation et réponse 404 pour les visiteurs non autorisés.</p></div></div>
+            <div id="management-pages" class="admin-management-list"><p class="admin-empty-cell">Chargement…</p></div>
+          </article>
+        </div>
+        <article class="admin-panel admin-management-users">
+          <div class="admin-panel-heading"><div><p class="admin-eyebrow">Comptes</p><h3>Utilisateurs et blocages</h3><p class="admin-muted">Le blocage révoque les sessions en cours. Les comptes administrateurs plateforme sont protégés.</p></div></div>
+          <form id="management-user-search" class="admin-inline-form">
+            <label for="management-user-query">Rechercher par nom, email ou identifiant</label>
+            <input id="management-user-query" type="search" maxlength="120" placeholder="Nom, email ou ID">
+            <button class="admin-button admin-button-secondary" type="submit">Rechercher</button>
+          </form>
+          <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Utilisateur</th><th>Formule</th><th>Statut</th><th>Action</th></tr></thead><tbody id="management-users"><tr><td colspan="4" class="admin-empty-cell">Chargement…</td></tr></tbody></table></div>
+        </article>
+        <article class="admin-panel admin-management-promotions">
+          <div class="admin-panel-heading"><div><p class="admin-eyebrow">Campagnes commerciales</p><h3>Créer une promotion</h3><p class="admin-muted">Les offres sont enregistrées en XOF et pourront être utilisées lorsque le tarif SaaS et le checkout seront approuvés.</p></div></div>
+          <form id="management-promotion-form" class="admin-form-grid">
+            <label>Nom de la campagne<input name="name" maxlength="120" required placeholder="Promotion de lancement"></label>
+            <label>Description<input name="description" maxlength="500" placeholder="Offre limitée"></label>
+            <label>Type de réduction<select name="discount_type"><option value="percent">Pourcentage</option><option value="fixed">Montant fixe (FCFA)</option></select></label>
+            <label>Valeur<input name="discount_value" type="number" min="1" step="1" required placeholder="20"></label>
+            <label>Montant minimum (FCFA)<input name="minimum_amount" type="number" min="0" step="1" value="0"></label>
+            <label>Réduction maximale (FCFA)<input name="maximum_discount" type="number" min="1" step="1" placeholder="Facultatif"></label>
+            <label>Formule ciblée<select name="target_plan"><option value="">Toutes les formules</option><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select></label>
+            <label>Utilisations max.<input name="max_uses" type="number" min="1" step="1" placeholder="Illimité si vide"></label>
+            <label>Limite par utilisateur<input name="per_user_limit" type="number" min="1" max="1000" step="1" value="1" required></label>
+            <label>Début (facultatif)<input name="starts_at" type="datetime-local"></label>
+            <label>Fin (facultatif)<input name="ends_at" type="datetime-local"></label>
+            <label class="admin-checkbox-label"><input name="new_users_only" type="checkbox"> Nouveaux comptes uniquement (30 jours)</label>
+            <label>État initial<select name="status"><option value="draft">Brouillon</option><option value="active">Active</option></select></label>
+            <div class="admin-form-actions"><button class="admin-button" type="submit">Créer la promotion</button></div>
+          </form>
+          <p id="management-promotion-message" class="admin-footnote" role="status" aria-live="polite"></p>
+        </article>
+        <div class="admin-panel-grid">
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Distribution</p><h3>Générer des codes promo</h3></div></div>
+            <form id="management-code-form" class="admin-form-grid">
+              <label class="admin-form-span">Promotion<select id="management-code-promotion" name="promotion_id" required><option value="">Sélectionner une campagne</option></select></label>
+              <label>Préfixe<input name="prefix" maxlength="12" pattern="[A-Za-z0-9]*" placeholder="SUNU"></label>
+              <label>Nombre de codes<input name="count" type="number" min="1" max="100" value="1" required></label>
+              <label class="admin-form-span">Code personnalisé (facultatif)<input name="code" maxlength="40" placeholder="BIENVENUE20"></label>
+              <label class="admin-form-span">ID utilisateur bénéficiaire (facultatif)<input name="reserved_user_id" type="number" min="1" step="1" placeholder="Laisser vide pour un code public"></label>
+              <div class="admin-form-actions"><button class="admin-button" type="submit">Générer les codes</button></div>
+            </form>
+            <p id="management-code-message" class="admin-footnote" role="status" aria-live="polite"></p>
+            <div id="management-generated-codes" class="admin-generated-codes" hidden></div>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><p class="admin-eyebrow">Suivi</p><h3>Codes d’une promotion</h3></div></div>
+            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Code</th><th>Utilisations</th><th>État</th><th>Action</th></tr></thead><tbody id="management-codes"><tr><td colspan="4" class="admin-empty-cell">Sélectionnez une promotion pour consulter ses codes.</td></tr></tbody></table></div>
+          </article>
+        </div>
+        <article class="admin-panel">
+          <div class="admin-panel-heading"><div><p class="admin-eyebrow">Offres</p><h3>Campagnes promotionnelles</h3></div></div>
+          <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>Campagne</th><th>Réduction</th><th>Codes</th><th>Utilisations</th><th>État</th><th>Actions</th></tr></thead><tbody id="management-promotions"><tr><td colspan="6" class="admin-empty-cell">Chargement…</td></tr></tbody></table></div>
+        </article>
+      </section>
       <p class="admin-data-note">Montants séparés par devise, sans conversion ni addition entre devises différentes.</p>
     </div>
   </main>

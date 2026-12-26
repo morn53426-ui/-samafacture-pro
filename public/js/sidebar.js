@@ -207,11 +207,27 @@ function renderSidebar(activePage) {
       button.closest('.nav-group')?.classList.toggle('is-open', !expanded);
     });
   });
+  applyHiddenPageNavigation();
   ensureWorkspaceTopbar();
   initRealtime();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     document.body.classList.remove('sidebar-initializing');
   }));
+}
+
+async function applyHiddenPageNavigation() {
+  try {
+    const data=await Api.get('/public/page-visibility');
+    const hidden=new Set(Array.isArray(data.hidden_pages)?data.hidden_pages:[]);
+    if(!hidden.size)return;
+    document.querySelectorAll('#app-sidebar a[href]').forEach(anchor=>{
+      let page='';
+      try{page=new URL(anchor.getAttribute('href'),location.href).pathname.split('/').pop();}catch(_){return;}
+      if(hidden.has(page))anchor.hidden=true;
+    });
+  }catch(error){
+    console.warn('Impossible de synchroniser la visibilité des pages :',error.message);
+  }
 }
 
 function toggleSidebar() {

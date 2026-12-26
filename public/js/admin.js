@@ -85,7 +85,7 @@ function render(data){
  const s=data.summary||{};
  byId('kpi-pageviews').textContent=fmtCount(s.page_views);byId('kpi-sessions').textContent=fmtCount(s.estimated_sessions);byId('kpi-accounts').textContent=fmtCount(s.registered_accounts);byId('kpi-new-accounts').textContent='Nouvelles inscriptions : '+fmtCount(s.new_accounts);byId('kpi-trials').textContent=fmtCount(s.active_trials);byId('kpi-paid-subscribers').textContent=fmtCount(s.accounts_with_confirmed_subscription_payment);byId('kpi-active-subscriptions').textContent=fmtCount(s.active_saas_subscriptions);
  byId('period-caption').textContent='Période analysée : du '+data.period.from+' au '+data.period.to+' (UTC).';
- renderRevenue(data.revenue||{});renderPlans(data.plans||{});renderPages(data.traffic&&data.traffic.top_pages);loadReconciliation(true);
+ renderRevenue(data.revenue||{});renderPlans(data.plans||{});renderPages(data.traffic&&data.traffic.top_pages);loadReconciliation(true);loadManagement();
  byId('admin-state').hidden=true;byId('admin-dashboard').hidden=false;renderCharts(data).catch(()=>notice('Impossible de construire les graphiques.'));
 }
 let mfaMode=null;
@@ -118,6 +118,181 @@ async function load(){
 byId('period-form').addEventListener('submit',event=>{event.preventDefault();if(byId('period-from').value>byId('period-to').value){state('La date de début doit être antérieure ou égale à la date de fin.',true);return;}load();});
 byId('reconciliation-refresh').addEventListener('click',()=>loadReconciliation(true));
 byId('reconciliation-more').addEventListener('click',()=>loadReconciliation(false));
+
+// Gestion opérationnelle des modules administrateur. Les mutations utilisent Api.request
+// pour conserver l'authentification HttpOnly/Bearer, l'en-tête CSRF et les contrats communs.
+const adminPatch = (path, body) => Api.request(path, { method: 'PATCH', body });
+const managementLabels = {
+  wave: 'Wave', paydunya: 'PayDunya',
+  'abonnement.html': 'Abonnements',
+  'assistant-ia.html': 'Assistant IA',
+  'automatisations.html': 'Automatisations',
+  'crm.html': 'CRM',
+  'rapports.html': 'Rapports',
+  'produits.html': 'Produits et services',
+  'achats.html': 'Achats et stocks',
+  'factures-recurrentes.html': 'Factures récurrentes',
+  'paiements-professionnels.html': 'Paiements professionnels',
+  'internationalisation.html': 'Préférences régionales',
+  'support.html': 'Support',
+  'aide.html': 'Centre d’aide',
+  'groupe-entreprise.html': 'Groupe entreprise'
+};
+function setManagementStatus(message, error=false) {
+ const el=byId('management-status'); if(!el)return;
+ el.textContent=message; el.classList.toggle('is-error',error);
+}
+function renderManagementPayments(items) {
+ byId('management-payments').innerHTML=(items||[]).map(item=>
+  '<div class="admin-management-row"><div><strong>'+esc(managementLabels[item.provider]||item.provider)+'</strong><small>'+(item.enabled?'Configuration administrateur activée':'Configuration administrateur désactivée')+'</small></div><label class="admin-switch"><input type="checkbox" data-payment-provider="'+esc(item.provider)+'" '+(item.enabled?'checked':'')+'><span>Actif</span></label></div>'
+ ).join('')||'<p class="admin-empty-cell">Aucun moyen répertorié.</p>';
+}
+function renderManagementPages(items) {
+ byId('management-pages').innerHTML=(items||[]).map(item=>
+  '<div class="admin-management-row"><strong>'+esc(managementLabels[item.page]||item.page)+'</strong><label class="admin-switch"><input type="checkbox" data-page-name="'+esc(item.page)+'" '+(item.visible?'checked':'')+'><span>Visible</span></label></div>'
+ ).join('')||'<p class="admin-empty-cell">Aucune page administrable.</p>';
+}
+function renderManagementUsers(items) {
+ byId('management-users').innerHTML=(items||[]).map(item=>{
+  const blocked=Number(item.blocked)===1;
+  const protectedAdmin=String(item.id)===String(Api.currentUser()?.id);
+  return '<tr><td><strong>'+esc(item.nom||'Compte sans nom')+'</strong><small class="admin-user-meta">#'+esc(item.id)+' · '+esc(item.email)+'</small></td><td>'+esc(item.plan||'gratuit')+'</td><td><span class="admin-status-pill '+(blocked?'is-blocked':'is-active')+'">'+(blocked?'Bloqué':'Actif')+'</span></td><td>'+(protectedAdmin?'<span class="admin-footnote">Votre compte</span>':'<button type="button" class="admin-button admin-button-small '+(blocked?'admin-button-secondary':'admin-button-danger')+'" data-user-id="'+esc(item.id)+'" data-user-blocked="'+(blocked?'1':'0')+'">'+(blocked?'Débloquer':'Bloquer')+'</button>')+'</td></tr>';
+ }).join('')||'<tr><td colspan="4" class="admin-empty-cell">Aucun utilisateur trouvé.</td></tr>';
+}
+function promotionStateLabel(status) {
+ return status==='active'?'Active':status==='disabled'?'Désactivée':'Brouillon';
+}
+function renderManagementPromotions(items) {
+ const rows=items||[];
+ byId('management-promotions').innerHTML=rows.map(item=>{
+  const discount=item.discount_type==='percent'?fmtCount(item.discount_value)+' %':fmtAmount(item.discount_value,item.currency);
+  return '<tr><td><strong>'+esc(item.name)+'</strong><small class="admin-user-meta">#'+esc(item.id)+'</small></td><td>'+esc(discount)+'</td><td>'+fmtCount(item.code_count)+'</td><td>'+fmtCount(item.redemption_count)+'</td><td><span class="admin-status-pill '+(item.status==='active'?'is-active':'is-muted')+'">'+promotionStateLabel(item.status)+'</span></td><td><div class="admin-row-actions"><button type="button" class="admin-button admin-button-small admin-button-secondary" data-promo-codes="'+esc(item.id)+'">Codes</button><button type="button" class="admin-button admin-button-small" data-promo-status="'+esc(item.id)+'" data-next-status="'+(item.status==='active'?'disabled':'active')+'">'+(item.status==='active'?'Désactiver':'Activer')+'</button></div></td></tr>';
+ }).join('')||'<tr><td colspan="6" class="admin-empty-cell">Aucune campagne créée.</td></tr>';
+ const select=byId('management-code-promotion'),current=select.value;
+ select.innerHTML='<option value="">Sélectionner une campagne</option>'+rows.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name)+' · '+promotionStateLabel(item.status)+'</option>').join('');
+ if(rows.some(item=>String(item.id)===current))select.value=current;
+}
+async function loadManagementUsers() {
+ const query=byId('management-user-query').value.trim();
+ const params=new URLSearchParams({limit:'50',offset:'0'});
+ if(query)params.set('q',query);
+ const data=await Api.get('/admin/management/users?'+params.toString());
+ renderManagementUsers(data.items);
+}
+async function loadManagement() {
+ try {
+  const [overview,payments,pages,promotions]=await Promise.all([
+   Api.get('/admin/management/overview'),
+   Api.get('/admin/management/payment-methods'),
+   Api.get('/admin/management/pages'),
+   Api.get('/admin/management/promotions')
+  ]);
+  const u=overview.users||{},p=overview.promotions||{},c=overview.codes||{};
+  byId('manage-users-total').textContent=fmtCount(u.total);
+  byId('manage-users-detail').textContent=fmtCount(u.active)+' actifs · '+fmtCount(u.blocked)+' bloqués';
+  byId('manage-promos-active').textContent=fmtCount(p.active);
+  byId('manage-promos-total').textContent=fmtCount(p.total)+' campagnes';
+  byId('manage-codes-active').textContent=fmtCount(c.active);
+  byId('manage-codes-total').textContent=fmtCount(c.total)+' codes';
+  byId('manage-discounts').textContent=(overview.discounts_by_currency||[]).map(row=>fmtAmount(row.discount_total,row.currency)).join(' · ')||'0 FCFA';
+  renderManagementPayments(payments.items);
+  renderManagementPages(pages.items);
+  renderManagementPromotions(promotions.items);
+  await loadManagementUsers();
+  setManagementStatus('Paramètres et campagnes chargés. Les opérations financières restent soumises aux contrôles de disponibilité.');
+ } catch(error) { setManagementStatus(error.message||'Chargement de la gestion impossible.',true); }
+}
+async function loadManagementCodes(promotionId) {
+ const data=await Api.get('/admin/management/promotions/'+encodeURIComponent(promotionId)+'/codes');
+ byId('management-codes').innerHTML=(data.items||[]).map(item=>{
+  const enabled=item.status==='active';
+  return '<tr><td><code>'+esc(item.code)+'</code>'+(item.reserved_user_id?'<small class="admin-user-meta">Réservé à #'+esc(item.reserved_user_id)+'</small>':'')+'</td><td>'+fmtCount(item.redemption_count)+'</td><td>'+promotionStateLabel(item.status)+'</td><td><button type="button" class="admin-button admin-button-small '+(enabled?'admin-button-danger':'admin-button-secondary')+'" data-code-id="'+esc(item.id)+'" data-code-enabled="'+(enabled?'1':'0')+'">'+(enabled?'Désactiver':'Activer')+'</button></td></tr>';
+ }).join('')||'<tr><td colspan="4" class="admin-empty-cell">Aucun code pour cette campagne.</td></tr>';
+}
+byId('management-refresh').addEventListener('click',()=>loadManagement());
+byId('management-user-search').addEventListener('submit',event=>{event.preventDefault();loadManagementUsers().catch(error=>setManagementStatus(error.message,true));});
+byId('management-promotion-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const form=event.currentTarget,values=new FormData(form);
+ const body={
+  name:values.get('name'),description:values.get('description'),discount_type:values.get('discount_type'),
+  discount_value:Number(values.get('discount_value')),minimum_amount:Number(values.get('minimum_amount')||0),
+  maximum_discount:values.get('maximum_discount')||null,target_plan:values.get('target_plan')||null,
+  max_uses:values.get('max_uses')||null,per_user_limit:Number(values.get('per_user_limit')||1),
+  starts_at:values.get('starts_at')?new Date(values.get('starts_at')).toISOString():null,
+  ends_at:values.get('ends_at')?new Date(values.get('ends_at')).toISOString():null,
+  new_users_only:values.get('new_users_only')==='on',status:values.get('status')
+ };
+ const msg=byId('management-promotion-message');
+ try {
+  await Api.post('/admin/management/promotions',body);
+  msg.textContent='Promotion créée. Vous pouvez maintenant générer ses codes.';
+  form.reset();form.elements.per_user_limit.value='1';form.elements.minimum_amount.value='0';
+  await loadManagement();
+ } catch(error) { msg.textContent=error.message||'Création impossible.'; }
+});
+byId('management-code-form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const values=new FormData(event.currentTarget);
+ const promotionId=values.get('promotion_id');
+ const body={count:Number(values.get('count')),prefix:values.get('prefix')||'',code:values.get('code')||null,reserved_user_id:values.get('reserved_user_id')||null};
+ const msg=byId('management-code-message');
+ try {
+  const result=await Api.post('/admin/management/promotions/'+encodeURIComponent(promotionId)+'/codes',body);
+  const box=byId('management-generated-codes');
+  box.hidden=false;box.innerHTML='<strong>Codes générés (à copier maintenant)</strong><div>'+result.codes.map(code=>'<code>'+esc(code)+'</code>').join(' ')+'</div>';
+  msg.textContent=result.codes.length+' code(s) créé(s).';
+  await loadManagement();await loadManagementCodes(promotionId);
+ } catch(error) { msg.textContent=error.message||'Génération impossible.'; }
+});
+document.addEventListener('change',async event=>{
+ const target=event.target;
+ if(target.matches('[data-payment-provider]')) {
+  const provider=target.dataset.paymentProvider;
+  try { await adminPatch('/admin/management/payment-methods/'+encodeURIComponent(provider),{enabled:target.checked});setManagementStatus('Configuration '+provider+' enregistrée. Le checkout reste indisponible.'); }
+  catch(error) { target.checked=!target.checked;setManagementStatus(error.message||'Modification impossible.',true); }
+ }
+ if(target.matches('[data-page-name]')) {
+  const page=target.dataset.pageName;
+  try { await adminPatch('/admin/management/pages/'+encodeURIComponent(page),{visible:target.checked});setManagementStatus('Visibilité de la page mise à jour.'); }
+  catch(error) { target.checked=!target.checked;setManagementStatus(error.message||'Modification impossible.',true); }
+ }
+});
+document.addEventListener('click',async event=>{
+ const userButton=event.target.closest('[data-user-id]');
+ if(userButton) {
+  const wasBlocked=userButton.dataset.userBlocked==='1';
+  const reason=wasBlocked?'':window.prompt('Motif obligatoire du blocage (au moins 5 caractères) :');
+  if(!wasBlocked && (!reason || reason.trim().length<5))return;
+  if(!window.confirm(wasBlocked?'Confirmer le déblocage de cet utilisateur ?':'Confirmer le blocage de cet utilisateur ?'))return;
+  try { await adminPatch('/admin/management/users/'+encodeURIComponent(userButton.dataset.userId)+'/block',{blocked:!wasBlocked,reason:reason||null});await loadManagement(); }
+  catch(error) { setManagementStatus(error.message||'Action impossible.',true); }
+  return;
+ }
+ const promoButton=event.target.closest('[data-promo-status]');
+ if(promoButton) {
+  const id=promoButton.dataset.promoStatus,nextStatus=promoButton.dataset.nextStatus;
+  if(!window.confirm((nextStatus==='active'?'Activer':'Désactiver')+' cette promotion ?'))return;
+  try { await adminPatch('/admin/management/promotions/'+encodeURIComponent(id),{status:nextStatus});await loadManagement(); }
+  catch(error) { setManagementStatus(error.message||'Modification impossible.',true); }
+  return;
+ }
+ const codesButton=event.target.closest('[data-promo-codes]');
+ if(codesButton) {
+  byId('management-code-promotion').value=codesButton.dataset.promoCodes;
+  try { await loadManagementCodes(codesButton.dataset.promoCodes); }
+  catch(error) { setManagementStatus(error.message||'Chargement des codes impossible.',true); }
+  return;
+ }
+ const codeButton=event.target.closest('[data-code-id]');
+ if(codeButton) {
+  const enabled=codeButton.dataset.codeEnabled!=='1';
+  if(!window.confirm((enabled?'Réactiver':'Désactiver')+' ce code promo ?'))return;
+  try { await adminPatch('/admin/management/codes/'+encodeURIComponent(codeButton.dataset.codeId),{enabled});await loadManagement();const id=byId('management-code-promotion').value;if(id)await loadManagementCodes(id); }
+  catch(error) { setManagementStatus(error.message||'Modification impossible.',true); }
+ }
+});
+
 requireAuthPage();
 if(!Api.utiliseBearer() || Api.token()){initializeDates();load();}
 })();

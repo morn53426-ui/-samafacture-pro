@@ -282,4 +282,17 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
    } catch (err) { next(err); }
  });
 
+router.get('/page-visibility',async(req,res,next)=>{
+  try{
+    const [rows]=await pool.query("SELECT setting_key,setting_value FROM sunupilot_admin_settings WHERE setting_key LIKE 'page:%'");
+    const hidden_pages=rows.filter(row=>{
+      let value=row.setting_value;
+      if(typeof value==='string'){try{value=JSON.parse(value);}catch(_){value=null;}}
+      return value&&value.visible===false;
+    }).map(row=>row.setting_key.slice(5));
+    res.set('Cache-Control','no-store');
+    res.json({hidden_pages});
+  }catch(err){next(err);}
+});
+
 module.exports = router;

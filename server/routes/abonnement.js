@@ -97,6 +97,66 @@ router.get('/moyens-disponibles', requireAuth, (req, res) => {
  *       400: { description: "Plan ou moyen de paiement invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  *       503: { description: "Le renouvellement automatique n'est pas encore disponible ; aucun paiement n'est lancé.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
+
+// Aperçu d'un code promotionnel : le prix et l'éligibilité sont toujours lus côté serveur.
+// Aucun code n'est réservé et aucun paiement n'est créé par cette route.
+router.post('/code-promo/preview', requireAuth, async (req, res, next) => {
+  const plan=String(req.body?.plan||'');
+  const code=String(req.body?.code||'').trim().toUpperCase();
+  if(!['starter','pro','entreprise'].includes(plan)||!/^[A-Z0-9_-]{4,40}$/.test(code))
+    return res.status(400).json({error:'Formule ou code promotionnel invalide.',code:'PROMO_INPUT_INVALID'});
+  try{
+    const [prices]=await pool.query(
+      "SELECT id,plan,version,interval_months,amount,currency FROM saas_subscription_price_versions "+
+      "WHERE plan=? AND statut='active' AND (valid_from IS NULL OR valid_from<=UTC_TIMESTAMP()) "+
+      "AND (valid_until IS NULL OR valid_until>UTC_TIMESTAMP()) ORDER BY version DESC LIMIT 1",[plan]
+    );
+    if(!prices.length)return res.status(503).json({error:'Aucun tarif SaaS publié et approuvé pour cette formule. Le code ne peut pas encore être appliqué.',code:'SAAS_PRICE_NOT_PUBLISHED'});
+    const price=prices[0];
+    if(price.currency!=='XOF')return res.status(409).json({error:'Cette devise ne prend pas encore en charge les codes promotionnels.',code:'PROMO_CURRENCY_UNSUPPORTED'});
+    const [rows]=await pool.query(
+      "SELECT c.id AS code_id,c.status AS code_status,c.max_uses AS code_max_uses,c.per_user_limit AS code_per_user_limit,c.reserved_user_id,"+
+      "p.id AS promotion_id,p.name,p.discount_type,p.discount_value,p.currency,p.minimum_amount,p.maximum_discount,p.max_uses AS promotion_max_uses,p.per_user_limit AS promotion_per_user_limit,p.target_plan,p.target_user_id,p.new_users_only,p.starts_at,p.ends_at,p.status AS promotion_status "+
+      "FROM sunupilot_promo_codes c JOIN sunupilot_promotions p ON p.id=c.promotion_id WHERE c.code=? LIMIT 1",[code]
+    );
+    const promo=rows[0];
+    if(!promo||promo.code_status!=='active'||promo.promotion_status!=='active')return res.status(404).json({error:'Ce code promo est invalide ou désactivé.',code:'PROMO_CODE_UNAVAILABLE'});
+    const now=Date.now();
+    const starts=promo.starts_at?new Date(String(promo.starts_at).replace(' ','T')+'Z').getTime():null;
+    const ends=promo.ends_at?new Date(String(promo.ends_at).replace(' ','T')+'Z').getTime():null;
+    if((starts!==null&&starts>now)||(ends!==null&&ends<=now))return res.status(409).json({error:'Ce code promo est hors de sa période de validité.',code:'PROMO_CODE_OUT_OF_DATE'});
+    if((promo.target_plan&&promo.target_plan!==plan)||(promo.reserved_user_id&&Number(promo.reserved_user_id)!==Number(req.user.id))||(promo.target_user_id&&Number(promo.target_user_id)!==Number(req.user.id)))
+      return res.status(403).json({error:'Ce code promo ne s’applique pas à votre compte ou à cette formule.',code:'PROMO_NOT_ELIGIBLE'});
+    const base=Math.round(Number(price.amount));
+    if(!Number.isSafeInteger(base)||base<=0||base<Number(promo.minimum_amount||0))return res.status(409).json({error:'Le montant de cette formule ne remplit pas les conditions de la promotion.',code:'PROMO_MINIMUM_NOT_REACHED'});
+    if(Number(promo.new_users_only)===1){
+      const [[account]]=await pool.query('SELECT created_at FROM users WHERE id=? LIMIT 1',[req.user.id]);
+      const created=account?.created_at?new Date(String(account.created_at).replace(' ','T')+'Z').getTime():0;
+      if(!created||created<now-30*86400000)return res.status(403).json({error:'Cette offre est réservée aux comptes créés depuis moins de 30 jours.',code:'PROMO_NEW_USERS_ONLY'});
+    }
+    const [usage]=await pool.query(
+      "SELECT COUNT(*) AS promotion_total,SUM(user_id=?) AS promotion_user_total,"+
+      "SUM(promo_code_id=?) AS code_total,SUM(promo_code_id=? AND user_id=?) AS code_user_total "+
+      "FROM sunupilot_promo_redemptions WHERE promotion_id=? AND status IN ('reserved','applied')",
+      [req.user.id,promo.code_id,promo.code_id,req.user.id,promo.promotion_id]
+    );
+    const stats=usage[0]||{};
+    const promotionMax=promo.promotion_max_uses==null?null:Number(promo.promotion_max_uses);
+    const codeMax=promo.code_max_uses==null?null:Number(promo.code_max_uses);
+    if((promotionMax!==null&&Number(stats.promotion_total)>=promotionMax)||(codeMax!==null&&Number(stats.code_total)>=codeMax))
+      return res.status(409).json({error:'Le nombre maximal d’utilisations de cette offre ou de ce code est atteint.',code:'PROMO_LIMIT_REACHED'});
+    const userLimits=[Number(promo.promotion_per_user_limit||1),promo.code_per_user_limit==null?null:Number(promo.code_per_user_limit)].filter(Number.isFinite);
+    const userLimit=Math.min(...userLimits);
+    if(Number(stats.promotion_user_total)>=Number(promo.promotion_per_user_limit||1)||Number(stats.code_user_total)>=userLimit)
+      return res.status(409).json({error:'Vous avez déjà utilisé cette promotion le nombre maximal de fois.',code:'PROMO_USER_LIMIT_REACHED'});
+    let discount=promo.discount_type==='percent'?Math.floor(base*Number(promo.discount_value)/100):Math.floor(Number(promo.discount_value));
+    if(promo.maximum_discount!==null&&promo.maximum_discount!==undefined)discount=Math.min(discount,Math.floor(Number(promo.maximum_discount)));
+    discount=Math.max(0,Math.min(base,discount));
+    if(!Number.isSafeInteger(discount)||discount<=0)return res.status(409).json({error:'La réduction calculée est nulle ou invalide.',code:'PROMO_ZERO_DISCOUNT'});
+    res.json({code,promotion:{id:Number(promo.promotion_id),name:promo.name},plan,currency:price.currency,interval_months:Number(price.interval_months),amount_before:base,discount_amount:discount,amount_after:base-discount,checkout_available:false,notice:'Aucun paiement ne sera lancé : le checkout SaaS reste en attente de validation fournisseur.'});
+  }catch(err){next(err);}
+});
+
 router.post('/payer', requireAuth, async (req, res) => {
   const { plan, fournisseur } = req.body || {};
   if (!['starter', 'pro', 'entreprise'].includes(plan)) {

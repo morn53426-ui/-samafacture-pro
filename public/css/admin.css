@@ -76,3 +76,48 @@
 :root[data-theme="dark"] .admin-button-secondary:hover{background:var(--cream)}
 :root[data-theme="dark"] .admin-reconciliation-panel code{color:var(--ink)}
 @media(max-width:520px){.admin-reconciliation-actions{width:100%;justify-content:flex-start}.admin-reconciliation-actions .admin-button{width:100%}.admin-reconciliation-footer .admin-button{width:100%}}
+
+
+/* Centre de gestion plateforme */
+.admin-management{display:grid;gap:16px;margin-top:28px}
+.admin-management-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.admin-management-kpis article{display:grid;gap:7px;padding:16px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);min-width:0}
+.admin-management-kpis span,.admin-management-kpis small{font-size:.76rem;color:var(--ink-soft)}
+.admin-management-kpis strong{font-size:1.45rem;color:var(--brand-indigo);overflow-wrap:anywhere}
+.admin-management-list{display:grid;gap:8px}
+.admin-management-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);min-width:0}
+.admin-management-row:last-child{border-bottom:0}
+.admin-management-row>div{display:grid;gap:3px;min-width:0}
+.admin-management-row strong{font-size:.86rem;color:var(--ink)}
+.admin-management-row small,.admin-user-meta{display:block;margin-top:4px;color:var(--ink-soft);font-size:.72rem;overflow-wrap:anywhere}
+.admin-switch{display:flex;align-items:center;gap:8px;flex-shrink:0;font-size:.78rem;color:var(--ink-soft);cursor:pointer}
+.admin-switch input{width:18px;height:18px;accent-color:var(--emerald)}
+.admin-inline-form{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.admin-inline-form label{display:grid;gap:5px;flex:1 1 240px;font-size:.78rem;color:var(--ink-soft)}
+.admin-inline-form input,.admin-form-grid input,.admin-form-grid select{width:100%;min-height:42px;box-sizing:border-box;border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 11px;background:var(--paper);color:var(--ink);font:inherit}
+.admin-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.admin-form-grid>label{display:grid;gap:6px;font-size:.77rem;color:var(--ink-soft);min-width:0}
+.admin-form-grid .admin-form-span{grid-column:1/-1}
+.admin-form-grid .admin-checkbox-label{display:flex;align-items:center;gap:8px}
+.admin-checkbox-label input{width:18px;min-height:18px}
+.admin-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end}
+.admin-button-small{min-height:34px;padding:0 10px;font-size:.74rem;white-space:nowrap}
+.admin-button-danger{background:#A6333B}
+.admin-button-danger:hover{background:#84272E}
+.admin-row-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.admin-status-pill{display:inline-flex;padding:5px 8px;border-radius:999px;font-size:.7rem;font-weight:700;white-space:nowrap}
+.admin-status-pill.is-active{background:#DDF4E6;color:#17653C}
+.admin-status-pill.is-blocked{background:#FCE5E6;color:#9D2D35}
+.admin-status-pill.is-muted{background:var(--cream);color:var(--ink-soft)}
+.admin-generated-codes{display:grid;gap:8px;margin-top:12px;padding:12px;border-radius:var(--radius-sm);background:var(--cream);overflow-wrap:anywhere}
+.admin-generated-codes code{display:inline-block;margin:4px;padding:4px 7px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:.78rem}
+.admin-management .admin-table{min-width:680px}
+.admin-management-users .admin-table{min-width:620px}
+.admin-management .admin-panel{min-width:0}
+.admin-management h3{margin:0;color:var(--brand-indigo);font-size:1.02rem}
+.admin-management .admin-panel-heading{margin-bottom:12px}
+:root[data-theme="dark"] .admin-management-kpis strong,:root[data-theme="dark"] .admin-management h3{color:var(--ink)}
+:root[data-theme="dark"] .admin-status-pill.is-active{background:#12352C;color:#C5F3D4}
+:root[data-theme="dark"] .admin-status-pill.is-blocked{background:#44242A;color:#FFB9BE}
+@media(max-width:900px){.admin-management-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.admin-management-kpis{gap:8px}.admin-management-kpis article{padding:12px}.admin-management-kpis strong{font-size:1.2rem}.admin-form-grid{grid-template-columns:1fr}.admin-form-grid .admin-form-span,.admin-form-actions{grid-column:1}.admin-inline-form{display:grid;grid-template-columns:1fr}.admin-inline-form button{width:100%}.admin-row-actions{justify-content:flex-start}}

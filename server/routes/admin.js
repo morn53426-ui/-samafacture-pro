@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const { requireAuth } = require('../middleware/auth');
 const { pool } = require('../config/db');
@@ -367,6 +368,299 @@ router.get('/overview', async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
+});
+
+
+// Centre de gestion Sunupilot : tous ces endpoints sont déjà protégés par
+// requireAuth, requirePlatformAdmin, noStore, rate limit et requireAdminMfa.
+const ADMIN_PAGES = [
+  'abonnement.html','assistant-ia.html','automatisations.html','crm.html','rapports.html',
+  'produits.html','achats.html','factures-recurrentes.html','paiements-professionnels.html',
+  'internationalisation.html','support.html','aide.html','groupe-entreprise.html'
+];
+const ADMIN_PAYMENT_PROVIDERS = ['wave','paydunya'];
+
+function adminJson(value) {
+  if (value && typeof value === 'object') return value;
+  if (typeof value !== 'string') return null;
+  try { return JSON.parse(value); } catch (_) { return null; }
+}
+function adminNumber(value, allowZero = false) {
+  const n = Number(value);
+  return Number.isFinite(n) && (allowZero ? n >= 0 : n > 0) ? n : null;
+}
+function adminDate(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.length > 40) return undefined;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString().slice(0,19).replace('T',' ');
+}
+async function saveAdminSetting(conn, key, value, actorId) {
+  await conn.query(
+    'INSERT INTO sunupilot_admin_settings (setting_key,setting_value,updated_by_user_id) VALUES (?,?,?) ' +
+    'ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value),updated_by_user_id=VALUES(updated_by_user_id),updated_at=UTC_TIMESTAMP()',
+    [key,JSON.stringify(value),actorId]
+  );
+}
+async function readAdminSetting(key) {
+  const [rows] = await pool.query('SELECT setting_value,updated_at FROM sunupilot_admin_settings WHERE setting_key=? LIMIT 1',[key]);
+  return rows.length ? {value:adminJson(rows[0].setting_value),updated_at:rows[0].updated_at} : null;
+}
+async function auditAdminMutation(req, conn, eventType, entityType, entityId, metadata) {
+  await appendAuditEvent({
+    tenantId:null, actorUserId:Number(req.user.id), actorKind:'platform_admin',
+    eventType, category:'administration', severity:'medium',
+    entityType, entityId:String(entityId), outcome:'success',
+    ipAddress:req.ip || null, userAgent:req.get('user-agent') || null,
+    requestId:req.requestId || null, metadata:metadata || null
+  },conn);
+}
+
+router.get('/management/overview', async(req,res,next)=>{
+  try {
+    const result=await withReadSnapshot(conn=>Promise.all([
+      conn.query('SELECT COUNT(*) AS total,SUM(closed_at IS NULL) AS active,SUM(platform_blocked_at IS NOT NULL AND (platform_blocked_until IS NULL OR platform_blocked_until>UTC_TIMESTAMP())) AS blocked FROM users'),
+      conn.query("SELECT COUNT(*) AS total,SUM(status='active') AS active FROM sunupilot_promotions"),
+      conn.query("SELECT COUNT(*) AS total,SUM(status='active') AS active FROM sunupilot_promo_codes"),
+      conn.query("SELECT COUNT(*) AS total FROM sunupilot_promo_redemptions WHERE status IN ('reserved','applied')"),
+      conn.query("SELECT COALESCE(SUM(discount_amount),0) AS discount_total,currency FROM sunupilot_promo_redemptions WHERE status IN ('reserved','applied','refunded') GROUP BY currency")
+    ]));
+    res.json({users:result[0][0][0]||{},promotions:result[1][0][0]||{},codes:result[2][0][0]||{},redemptions:Number(result[3][0][0]?.total||0),discounts_by_currency:result[4][0]});
+  } catch(err){next(err);}
+});
+
+router.get('/management/payment-methods',async(req,res,next)=>{
+  try {
+    const items=[];
+    for(const provider of ADMIN_PAYMENT_PROVIDERS){
+      const setting=await readAdminSetting('payment:'+provider);
+      items.push({provider,enabled:setting?.value?.enabled===true,available_for_saas_checkout:false,
+        note:'Le checkout SaaS demeure indisponible tant que le renouvellement automatique et le mandat du prestataire ne sont pas validés.'});
+    }
+    res.json({items});
+  }catch(err){next(err);}
+});
+router.patch('/management/payment-methods/:provider',async(req,res,next)=>{
+  const provider=String(req.params.provider||'').toLowerCase();
+  if(!ADMIN_PAYMENT_PROVIDERS.includes(provider))return res.status(404).json({error:'Moyen de paiement non administrable.'});
+  if(typeof req.body?.enabled!=='boolean')return res.status(400).json({error:'Le champ enabled doit être booléen.'});
+  try{
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      await saveAdminSetting(conn,'payment:'+provider,{enabled:req.body.enabled},req.user.id);
+      await auditAdminMutation(req,conn,'admin.payment_method.configured','payment_provider',provider,{enabled:req.body.enabled});
+      await conn.commit();
+      auditAdmin('payment_method_configured',req,{provider,enabled:req.body.enabled});
+      res.json({provider,enabled:req.body.enabled,available_for_saas_checkout:false});
+    }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
+  }catch(err){next(err);}
+});
+
+router.get('/management/pages',async(req,res,next)=>{
+  try{
+    const [rows]=await pool.query("SELECT setting_key,setting_value,updated_at FROM sunupilot_admin_settings WHERE setting_key LIKE 'page:%'");
+    const stored=new Map(rows.map(row=>[row.setting_key.slice(5),adminJson(row.setting_value)]));
+    res.json({items:ADMIN_PAGES.map(page=>({page,visible:stored.get(page)?.visible!==false,updated_at:rows.find(row=>row.setting_key==='page:'+page)?.updated_at||null}))});
+  }catch(err){next(err);}
+});
+router.patch('/management/pages/:page',async(req,res,next)=>{
+  const page=String(req.params.page||'');
+  if(!ADMIN_PAGES.includes(page))return res.status(404).json({error:'Page non administrable.'});
+  if(typeof req.body?.visible!=='boolean')return res.status(400).json({error:'Le champ visible doit être booléen.'});
+  try{
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      await saveAdminSetting(conn,'page:'+page,{visible:req.body.visible},req.user.id);
+      await auditAdminMutation(req,conn,'admin.page_visibility.changed','page',page,{visible:req.body.visible});
+      await conn.commit();
+      auditAdmin('page_visibility_changed',req,{page,visible:req.body.visible});
+      res.json({page,visible:req.body.visible});
+    }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
+  }catch(err){next(err);}
+});
+
+router.get('/management/users',async(req,res,next)=>{
+  const limit=Number(req.query.limit===undefined?50:req.query.limit);
+  const offset=Number(req.query.offset===undefined?0:req.query.offset);
+  if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isInteger(offset)||offset<0||offset>100000)return res.status(400).json({error:'Pagination invalide.'});
+  const search=String(req.query.q||'').trim().slice(0,120);
+  try{
+    const [rows]=await pool.query(
+      "SELECT id,nom,email,role,plan,created_at,closed_at,platform_blocked_at,platform_blocked_until,platform_block_reason,"+
+      "CASE WHEN platform_blocked_at IS NOT NULL AND (platform_blocked_until IS NULL OR platform_blocked_until>UTC_TIMESTAMP()) THEN 1 ELSE 0 END AS blocked "+
+      "FROM users WHERE (?='' OR nom LIKE ? OR email LIKE ? OR CAST(id AS CHAR)=?) ORDER BY id DESC LIMIT ? OFFSET ?",
+      [search,'%'+search+'%','%'+search+'%',search,limit,offset]
+    );
+    res.json({items:rows,limit,offset});
+  }catch(err){next(err);}
+});
+router.patch('/management/users/:id/block',async(req,res,next)=>{
+  const targetId=Number(req.params.id),blocked=req.body?.blocked;
+  if(!Number.isSafeInteger(targetId)||targetId<=0||typeof blocked!=='boolean')return res.status(400).json({error:'Identifiant ou état de blocage invalide.'});
+  if(targetId===Number(req.user.id))return res.status(409).json({error:'Vous ne pouvez pas bloquer votre propre compte.',code:'ADMIN_SELF_BLOCK_DENIED'});
+  const adminIds=String(process.env.SUNUPILOT_ADMIN_USER_IDS||'').split(',').map(v=>v.trim()).filter(v=>/^\d+$/.test(v));
+  if(adminIds.includes(String(targetId)))return res.status(409).json({error:'Un administrateur plateforme ne peut pas être bloqué depuis cette interface.',code:'PLATFORM_ADMIN_BLOCK_DENIED'});
+  const reason=String(req.body?.reason||'').trim().slice(0,500);
+  if(blocked&&reason.length<5)return res.status(400).json({error:'Un motif d’au moins 5 caractères est obligatoire.'});
+  let until=null;
+  if(blocked&&req.body?.blocked_until){
+    until=adminDate(req.body.blocked_until);
+    if(until===undefined||until<=new Date().toISOString().slice(0,19).replace('T',' '))return res.status(400).json({error:'La date de fin du blocage doit être future et valide.'});
+  }
+  try{
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      const [users]=await conn.query('SELECT id FROM users WHERE id=? FOR UPDATE',[targetId]);
+      if(!users.length){await conn.rollback();return res.status(404).json({error:'Utilisateur introuvable.'});}
+      await conn.query(
+        "UPDATE users SET platform_blocked_at="+(blocked?'UTC_TIMESTAMP()':'NULL')+
+        ",platform_blocked_until=?,platform_block_reason=?,token_version=token_version+1 WHERE id=?",
+        [blocked?until:null,blocked?reason:null,targetId]
+      );
+      await auditAdminMutation(req,conn,blocked?'admin.user.blocked':'admin.user.unblocked','user',targetId,{blocked,reason:blocked?reason:null,blocked_until:blocked?until:null});
+      await conn.commit();
+      auditAdmin(blocked?'user_blocked':'user_unblocked',req,{target_user_id:targetId});
+      res.json({user_id:targetId,blocked,blocked_until:blocked?until:null});
+    }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
+  }catch(err){next(err);}
+});
+
+function validateAdminPromotion(input){
+  const name=String(input?.name||'').trim(),type=String(input?.discount_type||'');
+  const value=adminNumber(input?.discount_value);
+  if(!name||name.length>120)return {error:'Le nom de la campagne est obligatoire (120 caractères maximum).'};
+  if(!['percent','fixed'].includes(type)||value===null||(type==='percent'&&value>100)||(type==='fixed'&&!Number.isSafeInteger(value)))return {error:'Réduction invalide : pourcentage entre 1 et 100 ou montant entier en FCFA.'};
+  const currency=String(input.currency||'XOF').toUpperCase();
+  const minimum=adminNumber(input.minimum_amount===undefined?0:input.minimum_amount,true);
+  const maxDiscountProvided=input.maximum_discount!==undefined&&input.maximum_discount!==null&&input.maximum_discount!=='';
+  const maximum=maxDiscountProvided?adminNumber(input.maximum_discount):null;
+  const maxUses=input.max_uses==null||input.max_uses===''?null:Number(input.max_uses);
+  const perUser=input.per_user_limit==null||input.per_user_limit===''?1:Number(input.per_user_limit);
+  const plan=input.target_plan?String(input.target_plan):null;
+  const targetUser=input.target_user_id==null||input.target_user_id===''?null:Number(input.target_user_id);
+  const starts=adminDate(input.starts_at),ends=adminDate(input.ends_at);
+  if(currency!=='XOF'||minimum===null||(maxDiscountProvided&&maximum===null)||
+    (maxUses!==null&&(!Number.isInteger(maxUses)||maxUses<1||maxUses>10000000))||
+    !Number.isInteger(perUser)||perUser<1||perUser>1000||
+    (plan&&!['starter','pro','entreprise'].includes(plan))||
+    (targetUser!==null&&(!Number.isSafeInteger(targetUser)||targetUser<=0))||
+    starts===undefined||ends===undefined||(starts&&ends&&starts>=ends))return {error:'Devise, période, limite ou ciblage invalide.'};
+  const status=['draft','active','disabled'].includes(input.status)?input.status:'draft';
+  return {value:{name,description:input.description==null?null:String(input.description).trim().slice(0,500),type,value,currency,minimum,maximum,maxUses,perUser,plan,targetUser,newUsers:input.new_users_only===true,starts:starts||null,ends:ends||null,status}};
+}
+
+router.get('/management/promotions',async(req,res,next)=>{
+  try{
+    const [rows]=await pool.query(
+      "SELECT p.id,p.name,p.description,p.discount_type,p.discount_value,p.currency,p.minimum_amount,p.maximum_discount,p.max_uses,p.per_user_limit,p.target_plan,p.target_user_id,p.new_users_only,p.starts_at,p.ends_at,p.status,p.created_at,"+
+      "(SELECT COUNT(*) FROM sunupilot_promo_codes c WHERE c.promotion_id=p.id) AS code_count,"+
+      "(SELECT COUNT(*) FROM sunupilot_promo_codes c WHERE c.promotion_id=p.id AND c.status='active') AS active_code_count,"+
+      "(SELECT COUNT(*) FROM sunupilot_promo_redemptions r WHERE r.promotion_id=p.id) AS redemption_count,"+
+      "(SELECT COALESCE(SUM(r.discount_amount),0) FROM sunupilot_promo_redemptions r WHERE r.promotion_id=p.id AND r.status IN ('reserved','applied','refunded')) AS discount_total "+
+      "FROM sunupilot_promotions p ORDER BY p.created_at DESC LIMIT 100"
+    );
+    res.json({items:rows});
+  }catch(err){next(err);}
+});
+router.post('/management/promotions',async(req,res,next)=>{
+  const checked=validateAdminPromotion(req.body||{});
+  if(checked.error)return res.status(400).json({error:checked.error});
+  const p=checked.value;
+  try{
+    if(p.targetUser){
+      const [users]=await pool.query('SELECT id FROM users WHERE id=? AND closed_at IS NULL',[p.targetUser]);
+      if(!users.length)return res.status(400).json({error:'Utilisateur ciblé introuvable ou fermé.'});
+    }
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      const [created]=await conn.query(
+        "INSERT INTO sunupilot_promotions (name,description,discount_type,discount_value,currency,minimum_amount,maximum_discount,max_uses,per_user_limit,target_plan,target_user_id,new_users_only,starts_at,ends_at,status,created_by_user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [p.name,p.description,p.type,p.value,p.currency,p.minimum,p.maximum,p.maxUses,p.perUser,p.plan,p.targetUser,p.newUsers?1:0,p.starts,p.ends,p.status,req.user.id]
+      );
+      await auditAdminMutation(req,conn,'admin.promotion.created','promotion',created.insertId,{discount_type:p.type,discount_value:p.value,currency:p.currency,status:p.status});
+      await conn.commit();
+      auditAdmin('promotion_created',req,{promotion_id:created.insertId});
+      res.status(201).json({id:created.insertId,name:p.name,status:p.status});
+    }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
+  }catch(err){next(err);}
+});
+router.patch('/management/promotions/:id',async(req,res,next)=>{
+  const id=Number(req.params.id),status=String(req.body?.status||'');
+  if(!Number.isSafeInteger(id)||id<=0||!['draft','active','disabled'].includes(status))return res.status(400).json({error:'Identifiant ou statut invalide.'});
+  try{
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      const [updated]=await conn.query('UPDATE sunupilot_promotions SET status=? WHERE id=?',[status,id]);
+      if(updated.affectedRows!==1){await conn.rollback();return res.status(404).json({error:'Promotion introuvable.'});}
+      await auditAdminMutation(req,conn,'admin.promotion.status_changed','promotion',id,{status});
+      await conn.commit();
+      res.json({id,status});
+    }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
+  }catch(err){next(err);}
+});
+function generatePromoCode(prefix){return (prefix?prefix+'-':'')+crypto.randomBytes(5).toString('hex').toUpperCase();}
+router.post('/management/promotions/:id/codes',async(req,res,next)=>{
+  const promotionId=Number(req.params.id),count=Number(req.body?.count===undefined?1:req.body.count);
+  const prefix=String(req.body?.prefix||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
+  const manual=req.body?.code==null?null:String(req.body.code).trim().toUpperCase();
+  const reserved=req.body?.reserved_user_id==null||req.body.reserved_user_id===''?null:Number(req.body.reserved_user_id);
+  if(!Number.isSafeInteger(promotionId)||promotionId<=0||!Number.isInteger(count)||count<1||count>100||
+    (manual&&(!/^[A-Z0-9_-]{4,40}$/.test(manual)||count!==1))||
+    (reserved!==null&&(!Number.isSafeInteger(reserved)||reserved<=0)))return res.status(400).json({error:'Paramètres de génération de codes invalides.'});
+  try{
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      const [promos]=await conn.query('SELECT id,max_uses,per_user_limit FROM sunupilot_promotions WHERE id=? FOR UPDATE',[promotionId]);
+      if(!promos.length){await conn.rollback();return res.status(404).json({error:'Promotion introuvable.'});}
+      if(reserved){const [users]=await conn.query('SELECT id FROM users WHERE id=? AND closed_at IS NULL',[reserved]);if(!users.length){await conn.rollback();return res.status(400).json({error:'Utilisateur bénéficiaire introuvable ou fermé.'});}}
+      const codes=[];
+      for(let index=0;index<count;index++){
+        let code=manual||generatePromoCode(prefix),inserted=false;
+        for(let attempt=0;attempt<5&&!inserted;attempt++){
+          try{
+            await conn.query("INSERT INTO sunupilot_promo_codes (promotion_id,code,status,max_uses,per_user_limit,reserved_user_id,created_by_user_id) VALUES (?,?,'active',?,?,?,?)",
+              [promotionId,code,promos[0].max_uses,promos[0].per_user_limit,reserved,req.user.id]);
+            inserted=true;
+          }catch(err){if(err.code!=='ER_DUP_ENTRY'||manual)throw err;code=generatePromoCode(prefix);}
+        }
+        if(!inserted)throw new Error('Impossible de générer un code unique.');
+        codes.push(code);
+      }
+      await auditAdminMutation(req,conn,'admin.promo_codes.generated','promotion',promotionId,{count:codes.length,reserved_for_user:Boolean(reserved)});
+      await conn.commit();
+      auditAdmin('promo_codes_generated',req,{promotion_id:promotionId,count:codes.length});
+      res.status(201).json({promotion_id:promotionId,codes});
+    }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
+  }catch(err){next(err);}
+});
+router.get('/management/promotions/:id/codes',async(req,res,next)=>{
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({error:'Promotion invalide.'});
+  try{
+    const [rows]=await pool.query("SELECT c.id,c.code,c.status,c.max_uses,c.per_user_limit,c.reserved_user_id,c.created_at,COUNT(r.id) AS redemption_count FROM sunupilot_promo_codes c LEFT JOIN sunupilot_promo_redemptions r ON r.promo_code_id=c.id WHERE c.promotion_id=? GROUP BY c.id ORDER BY c.created_at DESC LIMIT 200",[id]);
+    res.json({items:rows});
+  }catch(err){next(err);}
+});
+router.patch('/management/codes/:id',async(req,res,next)=>{
+  const id=Number(req.params.id);
+  if(!Number.isSafeInteger(id)||id<=0||typeof req.body?.enabled!=='boolean')return res.status(400).json({error:'Identifiant ou état du code invalide.'});
+  try{
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      const [updated]=await conn.query('UPDATE sunupilot_promo_codes SET status=? WHERE id=?',[req.body.enabled?'active':'disabled',id]);
+      if(updated.affectedRows!==1){await conn.rollback();return res.status(404).json({error:'Code promo introuvable.'});}
+      await auditAdminMutation(req,conn,'admin.promo_code.status_changed','promo_code',id,{enabled:req.body.enabled});
+      await conn.commit();
+      res.json({id,enabled:req.body.enabled});
+    }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
+  }catch(err){next(err);}
 });
 
 module.exports = router;
