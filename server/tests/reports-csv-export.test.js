@@ -10,7 +10,7 @@ const reportsPath = path.resolve(__dirname, '../../public/js/pages/rapports.js')
 const reportsSource = fs.readFileSync(reportsPath, 'utf8');
 
 test('l’export CSV échappe les cellules et neutralise les formules de tableur', () => {
-  const match = reportsSource.match(/function csvCell\(value\) \{[\s\S]*?\n  \}/);
+  const match = reportsSource.match(/function csvCell\(value(?:, numeric = false)?\) \{[\s\S]*?\n  \}/);
   assert.ok(match, 'le sérialiseur CSV doit être présent');
   const csvCell = vm.runInNewContext('(' + match[0] + ')');
 
@@ -24,5 +24,5 @@ test('l’export CSV échappe les cellules et neutralise les formules de tableur
   assert.equal(csvCell('+33 77 000 00 00'), '"\'+33 77 000 00 00"');
 
   assert.match(reportsSource, /header\.map\(csvCell\)/);
-  assert.match(reportsSource, /values\.map\(csvCell\)/);
+  assert.match(reportsSource, /values\.map\(\(value, index\) => csvCell\(value, index > 0\)\)/);
 });
