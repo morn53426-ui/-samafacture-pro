@@ -167,10 +167,11 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
 
  // Simuler une consommation déjà confirmée sans lancer de checkout réel :
  // le même code doit ensuite être refusé dès que son quota est atteint.
- const usedCodeId=codes.body.items[0].id;
+ const usedCode=codes.body.items.find(item=>item.code===generated.body.codes[0]);
+ assert.ok(usedCode,'le code à consommer doit figurer dans la liste de codes');
  await pool.query(
   "INSERT INTO sunupilot_promo_redemptions (promotion_id,promo_code_id,user_id,checkout_key,amount_before,discount_amount,amount_after,currency,status) VALUES (?,?,?,?,?,?,?,'XOF','applied')",
-  [promotionId,usedCodeId,user.id,'a'.repeat(64),15000,3000,12000]
+  [promotionId,usedCode.id,user.id,('promo-test-'+promotionId+'-'+user.id).padEnd(64,'x'),15000,3000,12000]
  );
  const exhausted=await request(app).post('/api/abonnement/code-promo/preview')
   .set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
