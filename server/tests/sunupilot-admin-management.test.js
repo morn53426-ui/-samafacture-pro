@@ -30,7 +30,7 @@ after(async()=>{
    await pool.query('DELETE FROM sunupilot_promotions WHERE id=?',[promotionId]);
   }
   if(priceVersionId)await pool.query('DELETE FROM saas_subscription_price_versions WHERE id=?',[priceVersionId]);
-  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','page:rapports.html','platform:notice')");
+  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','page:rapports.html','page:automatisations.html','page:crm.html','page:achats.html','page:factures-recurrentes.html','page:paiements-professionnels.html','page:internationalisation.html','page:groupe-entreprise.html','platform:notice')");
   if(user)await nettoyerUtilisateur(user.id);
   if(admin)await nettoyerUtilisateur(admin.id);
  }finally{
@@ -92,6 +92,64 @@ test('masquer Rapports ne bloque pas les API partagées par le tableau de bord e
  }finally{
   const restored=await request(app).patch('/api/admin/management/pages/rapports.html').set(admin.auth).send({visible:true});
   assert.equal(restored.status,200,restored.text);
+ }
+});
+test('masquer un module bloque ses API dédiées sans couper les API partagées',async()=>{
+ const cases=[
+  {page:'automatisations.html',apis:[{path:'/api/pro/automations'}]},
+  {page:'crm.html',apis:[
+   {path:'/api/pro/crm/overview'},
+   {path:'/api/pro/clients/999999/portal'},
+   {path:'/api/pro/clients/%31/portal'},
+   {path:'/api/pro/clients/1.0/portal'}
+  ]},
+  {page:'achats.html',apis:[
+   {path:'/api/pro/suppliers'},
+   {path:'/api/pro/purchase-orders'},
+   {path:'/api/pro/inventory/stock'}
+  ]},
+  {page:'factures-recurrentes.html',apis:[{path:'/api/factures-recurrentes'}]},
+  {page:'paiements-professionnels.html',apis:[
+   {path:'/api/pro/payment-gateways'},
+   {method:'post',path:'/api/pro/invoices/999999/checkout',body:{fournisseur:'wave'}},
+   {method:'post',path:'/api/pro/invoices/%31/checkout',body:{fournisseur:'wave'}},
+   {method:'post',path:'/api/pro/invoices/1.0/checkout',body:{fournisseur:'wave'}}
+  ]},
+  {page:'internationalisation.html',apis:[{path:'/api/pro/localization'}]},
+  {page:'groupe-entreprise.html',apis:[{path:'/api/pro/company-group/membership'}]}
+ ];
+ const hidden=[];
+ try{
+  for(const item of cases){
+   const changed=await request(app).patch('/api/admin/management/pages/'+item.page)
+    .set(admin.auth).send({visible:false});
+   assert.equal(changed.status,200,item.page+' '+changed.text);
+   hidden.push(item.page);
+
+   for(const api of item.apis){
+    const response=api.method==='post'
+      ? await request(app).post(api.path).set(user.auth).send(api.body||{})
+      : await request(app).get(api.path).set(user.auth);
+    assert.equal(response.status,404,api.path+' should be hidden: '+response.text);
+    assert.equal(response.body.code,'PAGE_HIDDEN');
+   }
+  }
+
+  // Ces ressources servent aussi à d'autres écrans (factures, devis, achats).
+  for(const path of ['/api/clients','/api/produits','/api/pro/warehouses']){
+   const response=await request(app).get(path).set(user.auth);
+   assert.equal(response.status,200,path+' doit rester partagé: '+response.text);
+  }
+
+  // Le relevé client est utilisé hors du CRM : seule la route portail est bloquée.
+  const statement=await request(app).get('/api/pro/clients/999999/statement').set(user.auth);
+  assert.notEqual(statement.body.code,'PAGE_HIDDEN');
+ }finally{
+  for(const page of hidden){
+   const restored=await request(app).patch('/api/admin/management/pages/'+page)
+    .set(admin.auth).send({visible:true});
+   assert.equal(restored.status,200,page+' restore: '+restored.text);
+  }
  }
 });
 test('un blocage révoque les sessions et empêche une nouvelle connexion jusqu’au déblocage',async()=>{
