@@ -21,6 +21,10 @@ const API_PAGES = [
   ['/api/pro/localization','internationalisation.html'],
   ['/api/pro/company-group','groupe-entreprise.html']
 ];
+const API_PAGE_PATTERNS = [
+  [/^\\/api\\/pro\\/clients\\/\\d+\\/portal(?:\\/|$)/, 'crm.html'],
+  [/^\\/api\\/pro\\/invoices\\/\\d+\\/checkout(?:\\/|$)/, 'paiements-professionnels.html']
+];
 function decodeSetting(value) {
   if (value && typeof value === 'object') return value;
   if (typeof value !== 'string') return null;
@@ -31,7 +35,9 @@ function pageForRequest(req) {
   const requestPath = String(req.path || '').toLowerCase();
   if (requestPath.startsWith('/api/')) {
     const match = API_PAGES.find(([prefix]) => requestPath === prefix || requestPath.startsWith(prefix + '/'));
-    return match ? match[1] : null;
+    if (match) return match[1];
+    const patternMatch = API_PAGE_PATTERNS.find(([pattern]) => pattern.test(requestPath));
+    return patternMatch ? patternMatch[1] : null;
   }
   const page = path.basename(requestPath);
   return PAGES.has(page) ? page : null;
