@@ -17,7 +17,10 @@ test('l’export CSV échappe les cellules et neutralise les formules de tableur
   assert.equal(csvCell('=HYPERLINK("https://evil.example")'), '"\'=HYPERLINK(""https://evil.example"")"');
   assert.equal(csvCell(' \t@SUM(1,1)'), '"\' \t@SUM(1,1)"');
   assert.equal(csvCell('Client; "SARL"\r\nNouveau'), '"Client; ""SARL""\r\nNouveau"');
-  assert.equal(csvCell(-125.5), '"-125.5"', 'un nombre négatif reste une valeur numérique, pas une formule');
+  assert.equal(csvCell(-125.5, true), '"-125.5"', 'un nombre négatif reste une valeur numérique, pas une formule');
+  assert.equal(csvCell('-125.50', true), '"-125.50"', 'un DECIMAL MySQL sous forme de chaîne reste numérique');
+  assert.equal(csvCell('1.25', true), '"1.25"');
+  assert.equal(csvCell('-125.50'), '"\'-125.50"', 'un libellé reste neutralisé même s’il ressemble à un nombre');
   assert.equal(csvCell('+33 77 000 00 00'), '"\'+33 77 000 00 00"');
 
   assert.match(reportsSource, /header\.map\(csvCell\)/);
