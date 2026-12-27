@@ -23,6 +23,6 @@ test('l’export CSV échappe les cellules et neutralise les formules de tableur
   assert.equal(csvCell('-125.50'), '"\'-125.50"', 'un libellé reste neutralisé même s’il ressemble à un nombre');
   assert.equal(csvCell('+33 77 000 00 00'), '"\'+33 77 000 00 00"');
 
-  assert.match(reportsSource, /header\.map\(csvCell\)/);
+  assert.match(reportsSource, /header\.map\(value => csvCell\(value\)\)/);
   assert.match(reportsSource, /values\.map\(\(value, index\) => csvCell\(value, index > 0\)\)/);
 });
