@@ -9832,37 +9832,37 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
 }
 
 /* ===== Modèles de facture : compositions (public/js/facture-templates.js) ===== */
-.invoice-doc .m-t-classique { --m-accent: #1F2937; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F5F5F4; --m-font: var(--font-display); }
-.invoice-doc .m-t-moderne { --m-accent: #4F46E5; --m-band: #312E81; --m-on: #ffffff; --m-tint: #EEF2FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-minimaliste { --m-accent: #111111; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F4F4F5; --m-font: var(--font-display); }
-.invoice-doc .m-t-elegant { --m-accent: #9D174D; --m-band: #ffffff; --m-on: #18181B; --m-tint: #FDF2F8; --m-font: Georgia, 'Times New Roman', serif; }
-.invoice-doc .m-t-corporate { --m-accent: #1D4ED8; --m-band: #0F172A; --m-on: #ffffff; --m-tint: #EFF6FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-creatif { --m-accent: #C2410C; --m-band: #FFEDD5; --m-on: #18181B; --m-tint: #FFF7ED; --m-font: var(--font-display); }
-.invoice-doc .m-t-prestige { --m-accent: #A16207; --m-band: #1C1917; --m-on: #ffffff; --m-tint: #FEFCE8; --m-font: Georgia, 'Times New Roman', serif; }
-.invoice-doc .m-t-heritage { --m-accent: #7F1D1D; --m-band: #FFFBF5; --m-on: #18181B; --m-tint: #FEF2F2; --m-font: Georgia, 'Times New Roman', serif; }
-.invoice-doc .m-t-diamant { --m-accent: #7C3AED; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F5F3FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-epure { --m-accent: #0F766E; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F0FDFA; --m-font: var(--font-display); }
-.invoice-doc .m-t-azur { --m-accent: #0369A1; --m-band: #075985; --m-on: #ffffff; --m-tint: #F0F9FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-circuit { --m-accent: #047857; --m-band: #022C22; --m-on: #ffffff; --m-tint: #ECFDF5; --m-font: var(--font-mono); }
-.invoice-doc .m-t-platine { --m-accent: #475569; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F1F5F9; --m-font: var(--font-display); }
-.invoice-doc .m-t-atelier { --m-accent: #9A3412; --m-band: #FFF7ED; --m-on: #18181B; --m-tint: #FFF7ED; --m-font: var(--font-display); }
-.invoice-doc .m-t-saveurs { --m-accent: #BE123C; --m-band: #FFE4E6; --m-on: #18181B; --m-tint: #FFF1F2; --m-font: Georgia, 'Times New Roman', serif; }
-.invoice-doc .m-t-executive { --m-accent: #1E3A8A; --m-band: #111827; --m-on: #ffffff; --m-tint: #EFF6FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-institution { --m-accent: #1E40AF; --m-band: #F8FAFC; --m-on: #18181B; --m-tint: #EFF6FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-signature { --m-accent: #065F46; --m-band: #ffffff; --m-on: #18181B; --m-tint: #ECFDF5; --m-font: Georgia, 'Times New Roman', serif; }
-.invoice-doc .m-t-consolide { --m-accent: #334155; --m-band: #1E293B; --m-on: #ffffff; --m-tint: #F1F5F9; --m-font: var(--font-display); }
-.invoice-doc .m-t-nova { --m-accent: #7E22CE; --m-band: #3B0764; --m-on: #ffffff; --m-tint: #FAF5FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-nordique { --m-accent: #4D7C0F; --m-band: #F7FEE7; --m-on: #18181B; --m-tint: #F7FEE7; --m-font: var(--font-display); }
-.invoice-doc .m-t-luxe { --m-accent: #92400E; --m-band: #0C0A09; --m-on: #ffffff; --m-tint: #FAF7F2; --m-font: Georgia, 'Times New Roman', serif; }
-.invoice-doc .m-t-tech { --m-accent: #0E7490; --m-band: #083344; --m-on: #ffffff; --m-tint: #ECFEFF; --m-font: var(--font-mono); }
-.invoice-doc .m-t-horizon { --m-accent: #EA580C; --m-band: #FFF7ED; --m-on: #18181B; --m-tint: #FFF7ED; --m-font: var(--font-display); }
-.invoice-doc .m-t-eclipse { --m-accent: #14532D; --m-band: #F0FDF4; --m-on: #18181B; --m-tint: #F0FDF4; --m-font: var(--font-display); }
-.invoice-doc .m-t-saphir { --m-accent: #2563EB; --m-band: #172554; --m-on: #ffffff; --m-tint: #EFF6FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-conseil { --m-accent: #78350F; --m-band: #ffffff; --m-on: #18181B; --m-tint: #FAF6F0; --m-font: var(--font-display); }
-.invoice-doc .m-t-imperial { --m-accent: #854D0E; --m-band: #1F1B2E; --m-on: #ffffff; --m-tint: #FEF9E7; --m-font: Georgia, 'Times New Roman', serif; }
-.invoice-doc .m-t-panorama { --m-accent: #0F766E; --m-band: #CCFBF1; --m-on: #18181B; --m-tint: #F0FDFA; --m-font: var(--font-display); }
-.invoice-doc .m-t-groupe { --m-accent: #3730A3; --m-band: #EEF2FF; --m-on: #18181B; --m-tint: #EEF2FF; --m-font: var(--font-display); }
-.invoice-doc .m-t-majeste { --m-accent: #6B21A8; --m-band: #ffffff; --m-on: #18181B; --m-tint: #FAF5FF; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-classique { --m-accent: #1F2937; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-moderne { --m-accent: #1F3A5F; --m-band: #1F3A5F; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-minimaliste { --m-accent: #111111; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-elegant { --m-accent: #6B2737; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-corporate { --m-accent: #1E3A5F; --m-band: #14213A; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-creatif { --m-accent: #8A3B12; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-prestige { --m-accent: #6F5520; --m-band: #1C1917; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-heritage { --m-accent: #6B1F1F; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-diamant { --m-accent: #3D3A6B; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-epure { --m-accent: #1F5752; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-azur { --m-accent: #1C4E6E; --m-band: #1C4E6E; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-circuit { --m-accent: #1F4D3A; --m-band: #13261F; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-mono); }
+.invoice-doc .m-t-platine { --m-accent: #475569; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-atelier { --m-accent: #7A3318; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-saveurs { --m-accent: #7A1F35; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-executive { --m-accent: #1B2A4A; --m-band: #111827; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-institution { --m-accent: #1D3A73; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-signature { --m-accent: #1E4D3B; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-consolide { --m-accent: #334155; --m-band: #1E293B; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-nova { --m-accent: #44305C; --m-band: #2E2440; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-nordique { --m-accent: #43591F; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-luxe { --m-accent: #6B4A1F; --m-band: #141210; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-tech { --m-accent: #1D5563; --m-band: #132F38; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-mono); }
+.invoice-doc .m-t-horizon { --m-accent: #9A4A12; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-eclipse { --m-accent: #1F4A2E; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-saphir { --m-accent: #23408E; --m-band: #172554; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-conseil { --m-accent: #5C3A1E; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-imperial { --m-accent: #6E5320; --m-band: #1F1D29; --m-on: #ffffff; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
+.invoice-doc .m-t-panorama { --m-accent: #2F5F5A; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-groupe { --m-accent: #2F2F6E; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: var(--font-display); }
+.invoice-doc .m-t-majeste { --m-accent: #4B2A63; --m-band: #ffffff; --m-on: #18181B; --m-tint: #F6F6F4; --m-font: Georgia, 'Times New Roman', serif; }
 .invoice-doc .m-head { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 26px; color: var(--m-on); box-sizing: border-box; }
 .invoice-doc .m-co { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-width: 0; }
 .invoice-doc .m-co-text { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
@@ -9872,36 +9872,36 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
 .invoice-doc .m-doc { flex: 0 0 auto; }
 .invoice-doc .m-title { margin: 0; color: inherit; letter-spacing: normal; font-family: var(--m-font); font-size: 26px; font-weight: 700; line-height: 1; }
 .invoice-doc .m-ref { font-family: var(--font-mono); font-size: 13px; margin-top: 8px; }
-.invoice-doc .m-h-line { padding: 0 0 20px; border-bottom: 3px solid var(--m-accent); }
+.invoice-doc .m-h-line { padding: 0 0 20px; border-bottom: 2px solid var(--m-accent); }
 .invoice-doc .m-h-bar { padding: 34px 40px; background: var(--m-band); }
-.invoice-doc .m-h-split { padding: 0 40px; background: linear-gradient(105deg, var(--m-band) 0 66%, var(--m-accent) 66% 100%); min-height: 134px; }
+.invoice-doc .m-h-split { padding: 0 40px; background: linear-gradient(90deg, var(--m-band) 0 66%, var(--m-accent) 66% 100%); min-height: 134px; }
 .invoice-doc .m-h-split .m-doc { color: #fff; }
 .invoice-doc .m-h-center { flex-direction: column; text-align: center; padding-bottom: 20px; border-bottom: 1px solid var(--m-accent); }
 .invoice-doc .m-h-center .m-co { flex-direction: column; gap: 8px; }
 .invoice-doc .m-h-center .m-co-text { flex: 0 0 auto; }
 .invoice-doc .m-h-center .m-doc { text-align: center !important; }
 .invoice-doc .m-h-center .m-title { color: var(--m-accent); font-size: 22px; }
-.invoice-doc .m-h-side { padding: 30px 40px; background: var(--m-band); border-left: 14px solid var(--m-accent); }
+.invoice-doc .m-h-side { padding: 30px 40px; background: var(--m-band); border-left: 8px solid var(--m-accent); border-bottom: 1px solid var(--line); }
 .invoice-doc .m-h-side .m-title { color: var(--m-accent); }
 .invoice-doc .m-h-giant { flex-direction: column-reverse; align-items: stretch; gap: 22px; }
 .invoice-doc .m-h-giant .m-doc { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; border-bottom: 2px solid var(--m-accent); padding-bottom: 14px; }
-.invoice-doc .m-h-giant .m-title { font-size: 56px; color: var(--m-accent); }
-.invoice-doc .m-h-blob { padding: 22px 26px; background: var(--m-band); border-radius: 56px 14px 56px 14px; }
-.invoice-doc .m-h-blob .m-doc { background: var(--m-accent); color: #fff; padding: 14px 22px; border-radius: 40px; }
+.invoice-doc .m-h-giant .m-title { font-size: 36px; color: var(--m-accent); }
+.invoice-doc .m-h-blob { padding: 0 0 18px; background: var(--m-band); border-bottom: 1px solid var(--m-accent); }
+.invoice-doc .m-h-blob .m-doc { border: 1px solid var(--m-accent); color: var(--m-accent); padding: 14px 22px; }
 .invoice-doc .m-h-blob .m-title { font-size: 19px; }
 .invoice-doc .m-h-stack { padding: 0 0 0 40px; align-items: stretch; background: #fff; border-bottom: 1px solid var(--m-accent); }
 .invoice-doc .m-h-stack .m-co { padding: 28px 0; }
 .invoice-doc .m-h-stack .m-doc { background: var(--m-band); color: var(--m-on); padding: 34px 40px 28px 34px; min-width: 210px; }
 .invoice-doc .m-h-stack.m-dark .m-co { color: var(--m-band); }
-.invoice-doc .m-h-stack.m-dark .m-title { color: #FCD34D; }
+.invoice-doc .m-h-stack.m-dark .m-title { color: #fff; }
 .invoice-doc .m-h-frame { padding: 26px 30px; background: var(--m-band); border: 1px solid var(--m-accent); outline: 1px solid var(--m-accent); outline-offset: -7px; }
-.invoice-doc .m-h-stripe { padding: 36px 40px 18px; border-top: 0; background: linear-gradient(90deg, var(--m-accent), var(--m-tint)) top left / 100% 10px no-repeat; }
+.invoice-doc .m-h-stripe { padding: 34px 40px 18px; border-top: 6px solid var(--m-accent); border-bottom: 1px solid var(--line); }
 .invoice-doc .m-h-stripe .m-title { color: var(--m-accent); }
-.invoice-doc .m-h-diagonal { padding: 30px 40px 50px; background: var(--m-band); clip-path: polygon(0 0, 100% 0, 100% 72%, 0 100%); }
+.invoice-doc .m-h-diagonal { padding: 30px 40px; background: var(--m-band); border-bottom: 4px solid var(--m-accent); }
 .invoice-doc .m-h-grid { padding: 24px 40px; background: var(--m-band); align-items: stretch; }
 .invoice-doc .m-h-grid .m-co { flex: 1; border: 1px solid var(--m-accent); padding: 14px; }
 .invoice-doc .m-h-grid .m-doc { border: 1px solid var(--m-accent); padding: 18px; min-width: 190px; }
-.invoice-doc .m-h-card { padding: 24px 28px; background: var(--m-band); border-radius: 22px; box-shadow: 0 10px 0 -2px var(--m-accent); }
+.invoice-doc .m-h-card { padding: 24px 28px; background: var(--m-band); border: 1px solid var(--m-accent); border-top-width: 8px; }
 
 .invoice-doc .m-parties { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; margin-bottom: 22px; align-items: start; }
 .invoice-doc .m-client { grid-row: span 2; min-width: 0; overflow-wrap: anywhere; }
@@ -9909,37 +9909,33 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
 .invoice-doc .m-dates, .invoice-doc .m-status { text-align: right; }
 .invoice-doc .m-dates > span { color: var(--ink-soft); }
 .invoice-doc .m-p-cards { grid-template-columns: 1.2fr 1fr; gap: 0 14px; grid-template-rows: auto auto; }
-.invoice-doc .m-p-cards .m-client { background: var(--m-tint); border-radius: 16px; padding: 16px 18px; align-self: stretch; }
-.invoice-doc .m-p-cards .m-dates { border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; padding: 14px 18px 4px; }
-.invoice-doc .m-p-cards .m-status { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 16px 16px; padding: 4px 18px 12px; }
-.invoice-doc .m-p-strip { grid-template-columns: 1.3fr 1.5fr auto; gap: 0; background: var(--m-tint); border-top: 2px solid var(--m-accent); }
+.invoice-doc .m-p-cards .m-client { background: var(--m-tint); padding: 16px 18px; align-self: stretch; }
+.invoice-doc .m-p-cards .m-dates { border: 1px solid var(--line); border-bottom: 0; padding: 14px 18px 4px; }
+.invoice-doc .m-p-cards .m-status { border: 1px solid var(--line); border-top: 0; padding: 4px 18px 12px; }
+.invoice-doc .m-p-strip { grid-template-columns: 1.3fr 1.5fr auto; gap: 0; background: var(--m-tint); border-top: 1px solid var(--m-accent); }
 .invoice-doc .m-p-strip > div { grid-row: auto; padding: 13px 16px; text-align: left; }
 .invoice-doc .m-p-strip .m-dates { border-left: 1px solid var(--line); border-right: 1px solid var(--line); align-self: stretch; }
-.invoice-doc .m-p-rail .m-client { border-left: 4px solid var(--m-accent); padding: 2px 0 2px 16px; }
+.invoice-doc .m-p-rail .m-client { border-left: 2px solid var(--m-accent); padding: 2px 0 2px 16px; }
 
 .invoice-doc table.sf-document-table.m-table thead th { background: transparent !important; color: var(--m-accent) !important; font-weight: 700; border-bottom: 2px solid var(--m-accent); }
 .invoice-doc table.sf-document-table.m-table tbody tr { background: transparent; }
 .invoice-doc table.sf-document-table.m-table tbody td { border-bottom: 1px solid var(--line); }
 .invoice-doc table.sf-document-table.m-tb-solid thead th, .invoice-doc table.sf-document-table.m-tb-pill thead th { background: var(--m-accent) !important; color: #fff !important; border-bottom: 0; }
 .invoice-doc table.sf-document-table.m-tb-pill { border-radius: 0; }
-.invoice-doc table.sf-document-table.m-tb-pill thead th:first-child { border-radius: 30px 0 0 30px; }
-.invoice-doc table.sf-document-table.m-tb-pill thead th:last-child { border-radius: 0 30px 30px 0; }
 .invoice-doc table.sf-document-table.m-tb-zebra tbody tr:nth-child(odd) { background: var(--m-tint); }
 .invoice-doc table.sf-document-table.m-tb-zebra tbody td { border-bottom: 0; }
 .invoice-doc table.sf-document-table.m-tb-boxed th, .invoice-doc table.sf-document-table.m-tb-boxed td { border: 1px solid var(--m-accent) !important; }
 .invoice-doc table.sf-document-table.m-tb-boxed { border-radius: 0; }
-.invoice-doc table.sf-document-table.m-tb-dotted thead th { border-bottom: 2px dashed var(--m-accent); }
-.invoice-doc table.sf-document-table.m-tb-dotted tbody td { border-bottom: 1px dashed var(--m-accent); }
-.invoice-doc table.sf-document-table.m-tb-rows { border-collapse: separate; border-spacing: 0 6px; }
+.invoice-doc table.sf-document-table.m-tb-dotted thead th { border-bottom: 1px solid var(--m-accent); border-top: 1px solid var(--m-accent); }
+.invoice-doc table.sf-document-table.m-tb-dotted tbody td { border-bottom: 1px solid var(--line); }
+.invoice-doc table.sf-document-table.m-tb-rows { border-collapse: collapse; }
 .invoice-doc table.sf-document-table.m-tb-rows thead th { border-bottom: 0; }
-.invoice-doc table.sf-document-table.m-tb-rows tbody td { background: var(--m-tint); border-bottom: 0; }
-.invoice-doc table.sf-document-table.m-tb-rows tbody td:first-child { border-radius: 12px 0 0 12px; }
-.invoice-doc table.sf-document-table.m-tb-rows tbody td:last-child { border-radius: 0 12px 12px 0; }
+.invoice-doc table.sf-document-table.m-tb-rows tbody td { border-bottom: 1px solid #fff; background: var(--m-tint); }
 
 .invoice-doc .m-total-wrap { display: flex; justify-content: flex-end; margin-top: 16px; }
 .invoice-doc .m-tot { width: 300px; max-width: 100%; box-sizing: border-box; }
-.invoice-doc .m-tot--card { background: var(--m-tint); border-radius: 16px; padding: 14px 18px; }
-.invoice-doc .m-tot--solid { background: var(--m-accent); border-radius: 14px; padding: 14px 18px; }
+.invoice-doc .m-tot--card { background: var(--m-tint); border-top: 2px solid var(--m-accent); padding: 14px 18px; }
+.invoice-doc .m-tot--solid { background: var(--m-accent); padding: 14px 18px; }
 .invoice-doc .m-tot--solid .sf-total-row, .invoice-doc .m-tot--solid .sf-total-row * { color: #fff !important; }
 .invoice-doc .m-tot--big { width: 340px; }
 .invoice-doc .m-tot--big .sf-total-grand strong { font-size: 26px; color: var(--m-accent); }
@@ -9950,19 +9946,18 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
   .invoice-doc .m-h-stack { padding: 0 40px; }
   .invoice-doc .m-h-stack .m-doc { padding: 16px; }
   .invoice-doc .m-doc { text-align: left !important; }
-  .invoice-doc .m-h-giant .m-title { font-size: 34px; }
+  .invoice-doc .m-h-giant .m-title { font-size: 30px; }
   .invoice-doc .m-parties { grid-template-columns: 1fr; }
   .invoice-doc .m-client { grid-row: auto; }
   .invoice-doc .m-dates, .invoice-doc .m-status { text-align: left; }
 }
 @media print {
   .invoice-doc .m-head { break-inside: avoid; margin-bottom: 16px; }
-  .invoice-doc .m-h-card { box-shadow: none; border-bottom: 6px solid var(--m-accent); }
   .invoice-doc .m-parties { margin-bottom: 12px; }
   /* Les coordonnées client longues ne doivent pas étrangler la colonne étroite
      du bandeau à trois colonnes sur A4 : donner la priorité au bloc client. */
   .invoice-doc .m-p-strip { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) auto; }
-  .invoice-doc .m-h-giant .m-title { font-size: 40px; }
+  .invoice-doc .m-h-giant .m-title { font-size: 30px; }
   /* Le logo agrandi ne doit pas ajouter de page : on reprend sa hauteur sur les marges. */
   .invoice-doc .m-h-grid:has(.sf-doc-logo-img) { padding-top: 12px; padding-bottom: 12px; }
   .invoice-doc .m-h-grid:has(.sf-doc-logo-img) .m-co { padding: 6px 10px; }
