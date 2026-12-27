@@ -6,7 +6,7 @@ Cette évolution ajoute un centre de gestion sous /api/admin/management. Toutes 
 - Synthèse des utilisateurs, promotions, codes et réductions.
 - Configuration administrative des fournisseurs Wave et PayDunya. Ce paramètre ne rend pas le checkout récurrent disponible : les routes publiques continuent d'annoncer ces moyens comme indisponibles jusqu'à validation des mandats récurrents.
 - Visibilité des pages allowlistées. Le backend renvoie un 404 pour les pages masquées et les API spécifiques mappées (Assistant, Abonnement, Rapports), sauf pour l'administrateur plateforme. Les webhooks de paiement restent traités séparément.
-- Blocage et déblocage d'un utilisateur, motif requis, échéance facultative et révocation des sessions via l'incrément de users.token_version. Les comptes administrateurs plateforme et le compte administrateur courant sont protégés.
+- Blocage et déblocage d'un utilisateur, motif requis, échéance facultative et révocation des sessions via l'incrément de users.token_version. Les clés API de ce compte sont également refusées pendant la suspension, puis redeviennent utilisables après déblocage si elles n'ont pas été révoquées ou expirées. Les comptes administrateurs plateforme et le compte administrateur courant sont protégés.
 - Création de promotions en XOF, réduction en pourcentage ou FCFA, dates, ciblage plan/compte, plafonds d'utilisation et génération de codes individuels ou en lots.
 - Prévisualisation utilisateur d'un code promo depuis la page Abonnement. Le prix est relu depuis le catalogue tarifaire actif côté serveur, les conditions et quotas sont vérifiés, et le montant final est calculé côté serveur.
 
