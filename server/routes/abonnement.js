@@ -127,8 +127,14 @@ router.post('/code-promo/preview', requireAuth, async (req, res, next) => {
     if((starts!==null&&starts>now)||(ends!==null&&ends<=now))return res.status(409).json({error:'Ce code promo est hors de sa période de validité.',code:'PROMO_CODE_OUT_OF_DATE'});
     if((promo.target_plan&&promo.target_plan!==plan)||(promo.reserved_user_id&&Number(promo.reserved_user_id)!==Number(req.user.id))||(promo.target_user_id&&Number(promo.target_user_id)!==Number(req.user.id)))
       return res.status(403).json({error:'Ce code promo ne s’applique pas à votre compte ou à cette formule.',code:'PROMO_NOT_ELIGIBLE'});
-    const base=Math.round(Number(price.amount));
-    if(!Number.isSafeInteger(base)||base<=0||base<Number(promo.minimum_amount||0))return res.status(409).json({error:'Le montant de cette formule ne remplit pas les conditions de la promotion.',code:'PROMO_MINIMUM_NOT_REACHED'});
+    // Les tarifs SaaS XOF doivent rester des FCFA entiers. Ne pas arrondir
+    // silencieusement une valeur décimale issue d'un tarif mal configuré.
+    const base=Number(price.amount);
+    if(!Number.isSafeInteger(base)||base<=0)return res.status(409).json({
+      error:'Le tarif XOF publié est invalide : le montant doit être un nombre entier de FCFA.',
+      code:'SAAS_PRICE_INVALID'
+    });
+    if(base<Number(promo.minimum_amount||0))return res.status(409).json({error:'Le montant de cette formule ne remplit pas les conditions de la promotion.',code:'PROMO_MINIMUM_NOT_REACHED'});
     if(Number(promo.new_users_only)===1){
       const [[account]]=await pool.query('SELECT created_at FROM users WHERE id=? LIMIT 1',[req.user.id]);
       const created=account?.created_at?new Date(String(account.created_at).replace(' ','T')+'Z').getTime():0;
