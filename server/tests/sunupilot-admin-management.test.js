@@ -111,6 +111,18 @@ test('un blocage révoque les sessions et empêche une nouvelle connexion jusqu�
  user.auth={Authorization:'Bearer '+login.body.token};
 });
 test('les campagnes et codes promo sont créés, listés et désactivables',async()=>{
+ const fractionalMinimum=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
+  name:'Seuil fractionnaire invalide',discount_type:'percent',discount_value:20,
+  currency:'XOF',minimum_amount:0.5,status:'active'
+ });
+ assert.equal(fractionalMinimum.status,400,fractionalMinimum.text);
+
+ const fractionalMaximum=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
+  name:'Plafond fractionnaire invalide',discount_type:'percent',discount_value:20,
+  currency:'XOF',minimum_amount:0,maximum_discount:10.5,status:'active'
+ });
+ assert.equal(fractionalMaximum.status,400,fractionalMaximum.text);
+
  const created=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
   name:'Campagne tests',description:'Réduction de lancement',discount_type:'percent',discount_value:20,
   currency:'XOF',minimum_amount:0,per_user_limit:1,target_plan:'pro',status:'active'
@@ -133,6 +145,15 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
   [version.next_version]
  );
  priceVersionId=price.insertId;
+
+ // Un tarif XOF fractionnaire doit être rejeté et non arrondi silencieusement.
+ await pool.query('UPDATE saas_subscription_price_versions SET amount=15000.50 WHERE id=?',[priceVersionId]);
+ const fractionalPricePreview=await request(app).post('/api/abonnement/code-promo/preview')
+  .set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
+ assert.equal(fractionalPricePreview.status,409,fractionalPricePreview.text);
+ assert.equal(fractionalPricePreview.body.code,'SAAS_PRICE_INVALID');
+ await pool.query('UPDATE saas_subscription_price_versions SET amount=15000 WHERE id=?',[priceVersionId]);
+
  const preview=await request(app).post('/api/abonnement/code-promo/preview').set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
  assert.equal(preview.status,200,preview.text);
  assert.equal(preview.body.amount_before,15000);
@@ -143,6 +164,19 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
   'SELECT COUNT(*) AS total FROM sunupilot_promo_redemptions WHERE promotion_id=?',[promotionId]
  );
  assert.equal(Number(redemptions.total),0,'un aperçu ne doit jamais consommer ou réserver le code');
+
+ // Simuler une consommation déjà confirmée sans lancer de checkout réel :
+ // le même code doit ensuite être refusé dès que son quota est atteint.
+ const usedCodeId=codes.body.items[0].id;
+ await pool.query(
+  "INSERT INTO sunupilot_promo_redemptions (promotion_id,promo_code_id,user_id,checkout_key,amount_before,discount_amount,amount_after,currency,status) VALUES (?,?,?,?,?,?,?,'XOF','applied')",
+  [promotionId,usedCodeId,user.id,'a'.repeat(64),15000,3000,12000]
+ );
+ const exhausted=await request(app).post('/api/abonnement/code-promo/preview')
+  .set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
+ assert.equal(exhausted.status,409,exhausted.text);
+ assert.equal(exhausted.body.code,'PROMO_LIMIT_REACHED');
+
  const [[codeStatus]]=await pool.query(
   'SELECT status FROM sunupilot_promo_codes WHERE code=?',[generated.body.codes[0]]
  );
