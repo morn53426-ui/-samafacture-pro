@@ -24,7 +24,7 @@ Cette évolution ajoute un centre de gestion sous /api/admin/management. Toutes 
 - GET /api/public/page-visibility
 
 ## Limites opérationnelles conservées
-La souscription SaaS récurrente demeure désactivée : aucun moyen de paiement réel n'est activé par ce module, aucun prélèvement n'est initié, et l'aperçu promo ne réserve ni ne consomme un code. La consommation atomique d'un code devra être intégrée au checkout après validation des mandats, des webhooks et des tarifs définitifs. Les paiements professionnels et la comptabilité existants ne sont pas modifiés.
+La souscription SaaS récurrente demeure désactivée : aucun moyen de paiement réel n'est activé par ce module, aucun prélèvement n'est initié, et l'aperçu promo ne réserve ni ne consomme un code. Les seuils et plafonds exprimés en XOF sont des montants entiers de FCFA ; un tarif catalogue XOF fractionnaire est refusé au lieu d'être arrondi. Avant toute ouverture du checkout, la consommation d'un code devra être atomique dans une transaction qui verrouille la promotion et le code, réserve une clé de checkout idempotente, contrôle les quotas globaux et individuels, puis fait évoluer la réservation uniquement après confirmation signée du prestataire. Les échecs, expirations et remboursements devront libérer ou réconcilier la réservation sans compter deux fois une utilisation. Les paiements professionnels et la comptabilité existants ne sont pas modifiés.
 
 
 ## Phases 11 à 20 — supervision et gouvernance de plateforme
