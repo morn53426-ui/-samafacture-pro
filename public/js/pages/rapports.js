@@ -121,7 +121,7 @@
     if (!currentRows.length) { alert('Aucune donnée à exporter.'); return; }
     const isProduit = currentGroupBy === 'produit';
     const header = isProduit ? ['Produit', 'Quantite', 'Total'] : ['Periode', 'Factures', 'Total'];
-    const lines = [header.map(csvCell).join(';')];
+    const lines = [header.map(value => csvCell(value)).join(';')];
     currentRows.forEach(r => {
       const values = isProduit ? [r.label, r.quantite, r.total] : [r.label, r.nb_factures, r.total];
       lines.push(values.map((value, index) => csvCell(value, index > 0)).join(';'));
