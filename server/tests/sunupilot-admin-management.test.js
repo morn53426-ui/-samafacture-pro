@@ -30,7 +30,7 @@ after(async()=>{
    await pool.query('DELETE FROM sunupilot_promotions WHERE id=?',[promotionId]);
   }
   if(priceVersionId)await pool.query('DELETE FROM saas_subscription_price_versions WHERE id=?',[priceVersionId]);
-  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','platform:notice')");
+  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','page:rapports.html','platform:notice')");
   if(user)await nettoyerUtilisateur(user.id);
   if(admin)await nettoyerUtilisateur(admin.id);
  }finally{
@@ -67,6 +67,32 @@ test('le masquage d’une page est persisté et les accès web/API ciblés sont 
  assert.notEqual(adminAccess.status,404);
  const restored=await request(app).patch('/api/admin/management/pages/assistant-ia.html').set(admin.auth).send({visible:true});
  assert.equal(restored.status,200);assert.equal(restored.body.visible,true);
+});
+test('masquer Rapports ne bloque pas les API partagées par le tableau de bord et Finances',async()=>{
+ const hidden=await request(app).patch('/api/admin/management/pages/rapports.html').set(admin.auth).send({visible:false});
+ assert.equal(hidden.status,200,hidden.text);
+ try{
+  const html=await request(app).get('/rapports.html').set(user.auth);
+  assert.equal(html.status,404,html.text);
+  assert.equal(html.body.code,'PAGE_HIDDEN');
+
+  // Ces deux lectures sont aussi utilisées par le tableau de bord et Finances.
+  const sales=await request(app).get('/api/rapports/ventes?group_by=month').set(user.auth);
+  assert.equal(sales.status,200,sales.text);
+  assert.ok(Array.isArray(sales.body.rows));
+
+  const accounting=await request(app).get('/api/rapports/comptabilite').set(user.auth);
+  assert.equal(accounting.status,200,accounting.text);
+  assert.ok(Object.prototype.hasOwnProperty.call(accounting.body,'recettes'));
+
+  // L'export Excel est propre à la page Rapports et reste bloqué avec elle.
+  const exportExcel=await request(app).get('/api/rapports/export-excel').set(user.auth);
+  assert.equal(exportExcel.status,404,exportExcel.text);
+  assert.equal(exportExcel.body.code,'PAGE_HIDDEN');
+ }finally{
+  const restored=await request(app).patch('/api/admin/management/pages/rapports.html').set(admin.auth).send({visible:true});
+  assert.equal(restored.status,200,restored.text);
+ }
 });
 test('un blocage révoque les sessions et empêche une nouvelle connexion jusqu’au déblocage',async()=>{
  const self=await request(app).patch('/api/admin/management/users/'+admin.id+'/block').set(admin.auth).send({blocked:true,reason:'Test interdit'});

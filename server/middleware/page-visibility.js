@@ -9,7 +9,7 @@ const PAGES = new Set([
 ]);
 const API_PAGES = [
   ['/api/assistant','assistant-ia.html'],
-  ['/api/rapports','rapports.html']
+  ['/api/rapports/export-excel','rapports.html']
 ];
 function decodeSetting(value) {
   if (value && typeof value === 'object') return value;
