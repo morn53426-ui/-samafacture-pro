@@ -25,9 +25,28 @@ function server(h, { pages = 1, gate } = {}) {
 }
 const paths = (h) => h.fetchCalls.map((call) => API(call.url));
 
+// Attente bornée d'une condition observable (même motif que offline-prefetch.test.js), à la
+// place d'un `tick` fixe qui peut expirer avant la fin réelle de init() sous charge.
+const waitFor = async (predicate, timeoutMs = 2500, message = 'Condition de test non atteinte dans le délai') => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await predicate()) return true;
+    await tick(5);
+  }
+  throw new Error(message);
+};
+
 async function ready() {
   const h = createHarness();
-  await tick(30);
+  // init() s'exécute dans une microtâche après l'évaluation du module et se termine par
+  // schedulePrefetch(). On observe l'appel réel à requestIdleCallback (stub posé avant que la
+  // microtâche d'init ne s'exécute) : un `tick(30)` fixe pouvait expirer avant refresh() +
+  // loadReadIndex(), laissant cancelPrefetch() sans effet et le cycle planifié polluer le test.
+  let idleCalls = 0;
+  h.context.window.requestIdleCallback = () => { idleCalls += 1; return idleCalls; };
+  h.context.window.cancelIdleCallback = () => {};
+  await waitFor(() => idleCalls === 1, 2500,
+    'init() n’a pas planifié le cycle de préchargement au démarrage dans le délai de 2,5 s');
   h.Offline.cancelPrefetch(); // écarte le cycle planifié au démarrage
   h.fetchCalls.length = 0;
   return h;
@@ -73,8 +92,13 @@ describe('Préchargement — démarrage', () => {
   test('le chargement de l’application planifie un seul cycle', async () => {
     let scheduled = 0;
     const h = createHarness();
+    // Stub posé avant la microtâche qui lance init() : on attend la planification réelle (borne
+    // 2,5 s) au lieu d'un `tick(30)` fixe qui expirait parfois avant schedulePrefetch().
     h.context.window.requestIdleCallback = () => { scheduled += 1; return scheduled; };
-    await tick(30);
+    await waitFor(() => scheduled >= 1, 2500,
+      'le chargement de l’application n’a pas planifié de cycle de préchargement dans le délai de 2,5 s');
+    // Laisse à un éventuel second déclenchement le temps de se manifester avant l'assertion.
+    await tick(15);
     assert.equal(scheduled, 1);
   });
 });

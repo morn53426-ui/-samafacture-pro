@@ -9,7 +9,9 @@ const { createHarness, networkError, tick } = require('./helpers/offline-harness
 describe('Mode hors ligne — saisies en attente', () => {
   let h;
   beforeEach(async () => {
-    h = createHarness();
+    // Saisies créées hors ligne (donc jamais tentées) : un échec réseau direct marque désormais
+    // la saisie comme tentée et verrouillée, ce qui n'est pas le sujet de ce fichier.
+    h = createHarness({ online: false });
     await tick();
     h.fetchImpl = networkError;
   });
