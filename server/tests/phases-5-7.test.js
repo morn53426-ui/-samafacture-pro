@@ -549,7 +549,7 @@ test('webhooks : identifiants URL refusés et changements signés sans journalis
     : legacyCreate.details_json;
   assert.equal(legacyDetails.url, undefined, 'l’URL complète ne doit pas être copiée dans l’ancien journal');
   assert.equal(legacyDetails.hostname, 'hooks.example.test');
-  assert.doesNotMatch(legacyCreate.details_json, new RegExp(destinationToken));
+  assert.doesNotMatch(JSON.stringify(legacyDetails), new RegExp(destinationToken));
 
   const [[signedCreate]] = await pool.query(
     "SELECT event_type, metadata_json FROM pro_audit_events WHERE tenant_id = ? AND event_type = 'integration.webhook.created' AND entity_id = ? ORDER BY chain_sequence DESC LIMIT 1",
