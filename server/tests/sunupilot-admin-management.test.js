@@ -96,13 +96,23 @@ test('masquer Rapports ne bloque pas les API partagées par le tableau de bord e
 });
 test('masquer un module bloque ses API dédiées sans couper les API partagées',async()=>{
  const cases=[
-  {page:'automatisations.html',apis:['/api/pro/automations']},
-  {page:'crm.html',apis:['/api/pro/crm/overview']},
-  {page:'achats.html',apis:['/api/pro/suppliers','/api/pro/purchase-orders','/api/pro/inventory/stock']},
-  {page:'factures-recurrentes.html',apis:['/api/factures-recurrentes']},
-  {page:'paiements-professionnels.html',apis:['/api/pro/payment-gateways']},
-  {page:'internationalisation.html',apis:['/api/pro/localization']},
-  {page:'groupe-entreprise.html',apis:['/api/pro/company-group/membership']}
+  {page:'automatisations.html',apis:[{path:'/api/pro/automations'}]},
+  {page:'crm.html',apis:[
+   {path:'/api/pro/crm/overview'},
+   {path:'/api/pro/clients/999999/portal'}
+  ]},
+  {page:'achats.html',apis:[
+   {path:'/api/pro/suppliers'},
+   {path:'/api/pro/purchase-orders'},
+   {path:'/api/pro/inventory/stock'}
+  ]},
+  {page:'factures-recurrentes.html',apis:[{path:'/api/factures-recurrentes'}]},
+  {page:'paiements-professionnels.html',apis:[
+   {path:'/api/pro/payment-gateways'},
+   {method:'post',path:'/api/pro/invoices/999999/checkout',body:{fournisseur:'wave'}}
+  ]},
+  {page:'internationalisation.html',apis:[{path:'/api/pro/localization'}]},
+  {page:'groupe-entreprise.html',apis:[{path:'/api/pro/company-group/membership'}]}
  ];
  const hidden=[];
  try{
@@ -112,9 +122,11 @@ test('masquer un module bloque ses API dédiées sans couper les API partagées'
    assert.equal(changed.status,200,item.page+' '+changed.text);
    hidden.push(item.page);
 
-   for(const path of item.apis){
-    const response=await request(app).get(path).set(user.auth);
-    assert.equal(response.status,404,path+' should be hidden: '+response.text);
+   for(const api of item.apis){
+    const response=api.method==='post'
+      ? await request(app).post(api.path).set(user.auth).send(api.body||{})
+      : await request(app).get(api.path).set(user.auth);
+    assert.equal(response.status,404,api.path+' should be hidden: '+response.text);
     assert.equal(response.body.code,'PAGE_HIDDEN');
    }
   }
@@ -124,6 +136,10 @@ test('masquer un module bloque ses API dédiées sans couper les API partagées'
    const response=await request(app).get(path).set(user.auth);
    assert.equal(response.status,200,path+' doit rester partagé: '+response.text);
   }
+
+  // Le relevé client est utilisé hors du CRM : seule la route portail est bloquée.
+  const statement=await request(app).get('/api/pro/clients/999999/statement').set(user.auth);
+  assert.notEqual(statement.body.code,'PAGE_HIDDEN');
  }finally{
   for(const page of hidden){
    const restored=await request(app).patch('/api/admin/management/pages/'+page)
