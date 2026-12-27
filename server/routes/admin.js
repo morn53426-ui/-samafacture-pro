@@ -551,7 +551,11 @@ function validateAdminPromotion(input){
   const plan=input.target_plan?String(input.target_plan):null;
   const targetUser=input.target_user_id==null||input.target_user_id===''?null:Number(input.target_user_id);
   const starts=adminDate(input.starts_at),ends=adminDate(input.ends_at);
-  if(currency!=='XOF'||minimum===null||(maxDiscountProvided&&maximum===null)||
+  // Le XOF n'a pas de sous-unité : les seuils et plafonds exprimés en FCFA
+  // doivent être des entiers, sinon l'interface pourrait afficher des fractions
+  // que le calcul de remise tronquerait ensuite.
+  if(currency!=='XOF'||minimum===null||!Number.isSafeInteger(minimum)||
+    (maxDiscountProvided&&(maximum===null||!Number.isSafeInteger(maximum)))||
     (maxUses!==null&&(!Number.isInteger(maxUses)||maxUses<1||maxUses>10000000))||
     !Number.isInteger(perUser)||perUser<1||perUser>1000||
     (plan&&!['starter','pro','entreprise'].includes(plan))||
