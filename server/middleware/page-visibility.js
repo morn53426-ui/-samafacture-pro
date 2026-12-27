@@ -22,8 +22,8 @@ const API_PAGES = [
   ['/api/pro/company-group','groupe-entreprise.html']
 ];
 const API_PAGE_PATTERNS = [
-  [/^\/api\/pro\/clients\/\d+\/portal(?:\/|$)/, 'crm.html'],
-  [/^\/api\/pro\/invoices\/\d+\/checkout(?:\/|$)/, 'paiements-professionnels.html']
+  [/^\/api\/pro\/clients\/[^/]+\/portal(?:\/|$)/, 'crm.html'],
+  [/^\/api\/pro\/invoices\/[^/]+\/checkout(?:\/|$)/, 'paiements-professionnels.html']
 ];
 function decodeSetting(value) {
   if (value && typeof value === 'object') return value;

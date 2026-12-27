@@ -99,7 +99,9 @@ test('masquer un module bloque ses API dédiées sans couper les API partagées'
   {page:'automatisations.html',apis:[{path:'/api/pro/automations'}]},
   {page:'crm.html',apis:[
    {path:'/api/pro/crm/overview'},
-   {path:'/api/pro/clients/999999/portal'}
+   {path:'/api/pro/clients/999999/portal'},
+   {path:'/api/pro/clients/%31/portal'},
+   {path:'/api/pro/clients/1.0/portal'}
   ]},
   {page:'achats.html',apis:[
    {path:'/api/pro/suppliers'},
@@ -109,7 +111,9 @@ test('masquer un module bloque ses API dédiées sans couper les API partagées'
   {page:'factures-recurrentes.html',apis:[{path:'/api/factures-recurrentes'}]},
   {page:'paiements-professionnels.html',apis:[
    {path:'/api/pro/payment-gateways'},
-   {method:'post',path:'/api/pro/invoices/999999/checkout',body:{fournisseur:'wave'}}
+   {method:'post',path:'/api/pro/invoices/999999/checkout',body:{fournisseur:'wave'}},
+   {method:'post',path:'/api/pro/invoices/%31/checkout',body:{fournisseur:'wave'}},
+   {method:'post',path:'/api/pro/invoices/1.0/checkout',body:{fournisseur:'wave'}}
   ]},
   {page:'internationalisation.html',apis:[{path:'/api/pro/localization'}]},
   {page:'groupe-entreprise.html',apis:[{path:'/api/pro/company-group/membership'}]}
