@@ -123,6 +123,12 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
  });
  assert.equal(fractionalMaximum.status,400,fractionalMaximum.text);
 
+ const excessPercentPrecision=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
+  name:'Pourcentage trop précis',discount_type:'percent',discount_value:20.125,
+  currency:'XOF',minimum_amount:0,status:'active'
+ });
+ assert.equal(excessPercentPrecision.status,400,excessPercentPrecision.text);
+
  const created=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
   name:'Campagne tests',description:'Réduction de lancement',discount_type:'percent',discount_value:20,
   currency:'XOF',minimum_amount:0,per_user_limit:1,target_plan:'pro',status:'active'
