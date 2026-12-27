@@ -10,6 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/abonnement-promo.css" />
 <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#29265E" />
 <link rel="icon" type="image/png" href="images/icon-192.png" />
@@ -57,6 +58,19 @@
       <div id="plan-cards" class="subscription-plan-grid">
         <div class="subscription-loading card"><span class="loading-spinner"></span> Chargement des offres…</div>
       </div>
+    </section>
+
+    <section class="subscription-promo-preview card" aria-labelledby="subscription-promo-title">
+      <div class="subscription-section-heading"><div><span class="subscription-overline">OFFRES COMMERCIALES</span><h2 id="subscription-promo-title">Vous avez un code promo ?</h2>
+        <p>Saisissez votre code pour vérifier son éligibilité. Cette vérification ne réserve pas le code et ne lance aucun paiement.</p></div></div>
+      <form id="subscription-promo-form" class="subscription-promo-form">
+        <label for="subscription-promo-plan">Formule concernée</label>
+        <select id="subscription-promo-plan" name="plan"><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select>
+        <label for="subscription-promo-code">Code promotionnel</label>
+        <input id="subscription-promo-code" name="code" maxlength="40" autocomplete="off" placeholder="Ex. BIENVENUE20" required>
+        <button type="submit" class="btn btn-primary" id="subscription-promo-submit">Vérifier le code</button>
+      </form>
+      <p id="subscription-promo-result" class="subscription-promo-result" role="status" aria-live="polite">Les réductions ne seront proposées qu’après publication d’un tarif SaaS approuvé.</p>
     </section>
 
     <section class="subscription-payment-methods" aria-labelledby="payment-methods-title">

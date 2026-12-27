@@ -163,3 +163,14 @@ test('un compte email non confirmé ne peut pas ouvrir de Socket.IO avant vérif
     etatSession.compte = compteInitial;
   }
 });
+
+test('un compte bloqué par la plateforme ne peut pas ouvrir de connexion temps réel', async () => {
+  etatSession.valide = true;
+  etatSession.compte.platform_blocked = 1;
+  try {
+    const { err } = await handshake(middleware, { token: jeton() });
+    assert.ok(err, 'la connexion doit être refusée');
+  } finally {
+    delete etatSession.compte.platform_blocked;
+  }
+});

@@ -1,0 +1,10 @@
+.subscription-promo-preview{margin:24px 0;padding:clamp(18px,3vw,28px);border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);box-shadow:var(--shadow-xs)}
+.subscription-promo-preview h2{margin:6px 0;color:var(--brand-indigo)}
+.subscription-promo-preview .subscription-section-heading{margin-bottom:16px}
+.subscription-promo-preview p{color:var(--ink-soft)}
+.subscription-promo-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.subscription-promo-form label{display:grid;gap:6px;font-size:.8rem;font-weight:600;color:var(--ink-soft);min-width:0}
+.subscription-promo-form input,.subscription-promo-form select{width:100%;min-height:44px;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--paper);color:var(--ink);font:inherit}
+.subscription-promo-form button{min-height:44px;white-space:nowrap}
+.subscription-promo-result{margin:12px 0 0;padding:10px 12px;border-radius:var(--radius-sm);background:var(--surface-muted);font-size:.84rem;overflow-wrap:anywhere}
+@media(max-width:760px){.subscription-promo-form{grid-template-columns:1fr}.subscription-promo-form button{width:100%}}

@@ -41,6 +41,7 @@ on:
       - 'server/routes/analytics.js'
       - 'server/utils/sunupilot-analytics.js'
       - 'server/tests/sunupilot-admin.test.js'
+      - 'server/tests/sunupilot-admin-operations.test.js'
       - 'server/app.js'
       - 'server/config/monitoring.js'
       - 'server/utils/log-sanitizer.js'
@@ -195,6 +196,7 @@ jobs:
           server/routes/analytics.js
           server/utils/sunupilot-analytics.js
           server/tests/sunupilot-admin.test.js
+          server/tests/sunupilot-admin-operations.test.js
           server/tests/visual/recette-visuelle.js
           server/tests/local-date-format.test.js
           server/tests/optional-fields.test.js

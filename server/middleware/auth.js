@@ -76,6 +76,9 @@ async function requireAuth(req, res, next) {
     if (!account) {
       return res.status(401).json({ error: 'Session invalide ou expirée. Veuillez vous reconnecter.' });
     }
+    if (Number(account.platform_blocked) === 1) {
+      return res.status(403).json({ error: account.platform_block_reason || 'Votre compte est temporairement bloqué par l’administration.', code: 'COMPTE_BLOQUE', blocked_until: account.platform_blocked_until || null });
+    }
     if (Number(account.trial_expired) === 1) {
       // La transition et sa preuve HMAC sont atomiques et idempotentes entre workers.
       await expireTrialIfDue(payload.id);

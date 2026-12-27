@@ -56,6 +56,16 @@ test('la production refuse HTTP et exige exactement son origine HTTPS publique',
     process.env.ALLOWED_ORIGINS = 'https://factures.example.com';
     assert.doesNotThrow(() => require('../config/runtime').validateProductionConfig());
 
+    // L'origine native Capacitor est autorisée uniquement sous sa forme exacte.
+    process.env.ALLOWED_ORIGINS = 'https://factures.example.com,capacitor://localhost';
+    assert.doesNotThrow(() => require('../config/runtime').validateProductionConfig());
+
+    process.env.ALLOWED_ORIGINS = 'https://factures.example.com,http://localhost:8100';
+    assert.throws(() => require('../config/runtime').validateProductionConfig(), /HTTPS canonique|capacitor/);
+
+    process.env.ALLOWED_ORIGINS = 'https://factures.example.com,capacitor://localhost/';
+    assert.throws(() => require('../config/runtime').validateProductionConfig(), /HTTPS canonique|capacitor/);
+
     process.env.ALLOWED_ORIGINS = 'https://autre-domaine.example.com';
     assert.throws(() => require('../config/runtime').validateProductionConfig(), /APP_URL/);
   } finally {
