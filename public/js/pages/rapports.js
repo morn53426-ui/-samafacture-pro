@@ -108,7 +108,7 @@
     let text = String(value ?? '');
     // Les libellés viennent de données utilisateur (clients, produits) : neutraliser
     // les formules de tableur après tout préfixe de contrôle/espace, sans altérer les nombres.
-    if (typeof value === 'string' && /^[\\u0000-\\u0020]*[=+\\-@]/.test(text)) {
+    if (typeof value === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(text)) {
       text = "'" + text;
     }
     // Toujours citer les cellules : protège les séparateurs, guillemets et retours à la ligne.
