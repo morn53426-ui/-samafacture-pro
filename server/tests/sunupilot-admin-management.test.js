@@ -171,6 +171,13 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
  );
  assert.equal(Number(redemptions.total),0,'un aperçu ne doit jamais consommer ou réserver le code');
 
+ // 8,2 % de 15 000 F doit donner 1 230 F, sans perte due aux flottants.
+ await pool.query('UPDATE sunupilot_promotions SET discount_value=8.20 WHERE id=?',[promotionId]);
+ const exactPercent=await request(app).post('/api/abonnement/code-promo/preview')
+  .set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
+ assert.equal(exactPercent.body.discount_amount,1230,exactPercent.text);
+ await pool.query('UPDATE sunupilot_promotions SET discount_value=20 WHERE id=?',[promotionId]);
+
  // Simuler une consommation déjà confirmée sans lancer de checkout réel :
  // le même code doit ensuite être refusé dès que son quota est atteint.
  const usedCode=codes.body.items.find(item=>item.code===generated.body.codes[0]);

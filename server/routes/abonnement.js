@@ -155,7 +155,7 @@ router.post('/code-promo/preview', requireAuth, async (req, res, next) => {
     const userLimit=Math.min(...userLimits);
     if(Number(stats.promotion_user_total)>=Number(promo.promotion_per_user_limit||1)||Number(stats.code_user_total)>=userLimit)
       return res.status(409).json({error:'Vous avez déjà utilisé cette promotion le nombre maximal de fois.',code:'PROMO_USER_LIMIT_REACHED'});
-    let discount=promo.discount_type==='percent'?Math.floor(base*Number(promo.discount_value)/100):Math.floor(Number(promo.discount_value));
+    let discount=promo.discount_type==='percent'?Math.floor(base*Math.round(Number(promo.discount_value)*100)/10000):Math.floor(Number(promo.discount_value));
     if(promo.maximum_discount!==null&&promo.maximum_discount!==undefined)discount=Math.min(discount,Math.floor(Number(promo.maximum_discount)));
     discount=Math.max(0,Math.min(base,discount));
     if(!Number.isSafeInteger(discount)||discount<=0)return res.status(409).json({error:'La réduction calculée est nulle ou invalide.',code:'PROMO_ZERO_DISCOUNT'});
