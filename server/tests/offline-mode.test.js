@@ -69,6 +69,23 @@ describe('Mode hors ligne — lecture', () => {
     assert.deepEqual(await h.Api.get('/auth/me'), { user: { id: 7 } });
   });
 
+  test('la visibilité des pages ne doit jamais être lue depuis une copie périmée', async () => {
+    const visibility = { hidden_pages: ['assistant-ia.html'] };
+    let fetchOptions;
+    h.fetchImpl = async (_url, options) => {
+      fetchOptions = options;
+      return jsonResponse(200, visibility);
+    };
+
+    assert.deepEqual(await h.Api.get('/public/page-visibility'), visibility);
+    assert.equal(fetchOptions.cache, 'no-store', 'la politique de visibilité doit être lue sur le serveur');
+    await tick();
+    assert.equal(await h.Offline.cacheRead('/public/page-visibility'), null, 'la visibilité ne doit pas être enregistrée dans IndexedDB');
+
+    h.fetchImpl = networkError;
+    await assert.rejects(h.Api.get('/public/page-visibility'), /Impossible de contacter le serveur/);
+  });
+
   test('la copie locale est propre à chaque société active', async () => {
     h.fetchImpl = async () => jsonResponse(200, { clients: [{ id: 1, nom: 'Société A' }] });
     await h.Api.get('/clients');
