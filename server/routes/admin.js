@@ -539,9 +539,12 @@ router.patch('/management/users/:id/block',async(req,res,next)=>{
 
 function validateAdminPromotion(input){
   const name=String(input?.name||'').trim(),type=String(input?.discount_type||'');
+  const rawValue=String(input?.discount_value??'').trim();
   const value=adminNumber(input?.discount_value);
+  const percentPrecisionValid=type!=='percent'||/^\d+(?:\.\d{1,2})?$/.test(rawValue);
   if(!name||name.length>120)return {error:'Le nom de la campagne est obligatoire (120 caractères maximum).'};
-  if(!['percent','fixed'].includes(type)||value===null||(type==='percent'&&value>100)||(type==='fixed'&&!Number.isSafeInteger(value)))return {error:'Réduction invalide : pourcentage entre 1 et 100 ou montant entier en FCFA.'};
+  if(!['percent','fixed'].includes(type)||value===null||!percentPrecisionValid||
+    (type==='percent'&&value>100)||(type==='fixed'&&!Number.isSafeInteger(value)))return {error:'Réduction invalide : pourcentage entre 1 et 100 avec deux décimales maximum, ou montant entier en FCFA.'};
   const currency=String(input.currency||'XOF').toUpperCase();
   const minimum=adminNumber(input.minimum_amount===undefined?0:input.minimum_amount,true);
   const maxDiscountProvided=input.maximum_discount!==undefined&&input.maximum_discount!==null&&input.maximum_discount!=='';
