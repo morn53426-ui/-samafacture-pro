@@ -104,17 +104,19 @@
     loadComptabilite().catch(err => alert(err.message));
   }
 
-  function csvCell(value) {
+  function csvCell(value, numeric = false) {
     let text = String(value ?? '');
-    // Les libellés viennent de données utilisateur (clients, produits) : neutraliser
-    // les formules de tableur après tout préfixe de contrôle/espace, sans altérer les nombres.
-    if (typeof value === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(text)) {
+    // MySQL renvoie parfois les DECIMAL sous forme de chaînes : seules les colonnes
+    // numériques explicitement déclarées acceptent cette représentation sans préfixe.
+    const validNumber = numeric && /^-?\d+(?:\.\d+)?$/.test(text);
+    // Les libellés viennent de données utilisateur : neutraliser les formules après
+    // tout préfixe de contrôle/espace sans altérer les valeurs numériques validées.
+    if (!validNumber && typeof value === 'string' && /^[\u0000-\u0020]*[=+\-@]/.test(text)) {
       text = "'" + text;
     }
     // Toujours citer les cellules : protège les séparateurs, guillemets et retours à la ligne.
     return '"' + text.replace(/"/g, '""') + '"';
   }
-
   function exportCsv() {
     if (!currentRows.length) { alert('Aucune donnée à exporter.'); return; }
     const isProduit = currentGroupBy === 'produit';
@@ -122,7 +124,7 @@
     const lines = [header.map(csvCell).join(';')];
     currentRows.forEach(r => {
       const values = isProduit ? [r.label, r.quantite, r.total] : [r.label, r.nb_factures, r.total];
-      lines.push(values.map(csvCell).join(';'));
+      lines.push(values.map((value, index) => csvCell(value, index > 0)).join(';'));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     Api.saveBlob(blob, `rapport-ventes-${currentGroupBy}.csv`);
