@@ -4,6 +4,7 @@ const request = require('supertest');
 const {
   app, pool, setupTestDatabase, emailDeTest, nettoyerUtilisateur, teardownTestEnvironment
 } = require('./setup');
+const { verifyAuditChain } = require('../utils/audit-ledger');
 
 let userA, tokenA, userB, tokenB, clientA, clientB, originalEnv;
 const smtpVars = ['SMTP_HOST','SMTP_USER','SMTP_PASSWORD','SMTP_PORT','APP_URL'];
@@ -506,6 +507,76 @@ test('associer une ligne d’achat saisie libre à un produit permet sa récepti
   const received = products.body.produits.find(p => Number(p.id) === Number(product.body.produit.id));
   assert.equal(Number(received.stock), 1, 'la réception alimente le produit associé');
 });
+test('webhooks : identifiants URL refusés et changements signés sans journaliser le jeton de destination', async () => {
+  const rejected = await request(app).post('/api/pro/integrations/webhooks')
+    .set('Authorization', 'Bearer ' + tokenA)
+    .send({
+      url: 'https://webhook-user:do-not-store-this@hooks.example.test/endpoint',
+      evenements: ['client.created']
+    });
+  assert.equal(rejected.status, 400, rejected.text);
+  assert.match(rejected.body.error, /identifiants intégrés/);
+
+  for (const url of [
+    'https://[::1]/endpoint',
+    'https://10.0.0.8/endpoint',
+    'https://100.64.0.1/endpoint',
+    'https://192.0.2.10/endpoint'
+  ]) {
+    const invalidTarget = await request(app).post('/api/pro/integrations/webhooks')
+      .set('Authorization', 'Bearer ' + tokenA)
+      .send({ url, evenements: ['client.created'] });
+    assert.equal(invalidTarget.status, 400, url + ' ' + invalidTarget.text);
+    assert.match(invalidTarget.body.error, /IP privée ou réservée/);
+  }
+
+  const destinationToken = 'webhook-destination-token-must-not-be-logged';
+  const created = await request(app).post('/api/pro/integrations/webhooks')
+    .set('Authorization', 'Bearer ' + tokenA)
+    .send({
+      url: 'https://hooks.example.test/endpoint?access_token=' + destinationToken,
+      evenements: ['client.created', 'invoice.created']
+    });
+  assert.equal(created.status, 201, created.text);
+
+  const [[legacyCreate]] = await pool.query(
+    "SELECT details_json FROM pro_audit_logs WHERE user_id = ? AND action = 'webhook.cree' AND entite_id = ? ORDER BY id DESC LIMIT 1",
+    [userA, String(created.body.id)]
+  );
+  assert.ok(legacyCreate, 'l’ancien journal doit garder une trace compatible');
+  const legacyDetails = typeof legacyCreate.details_json === 'string'
+    ? JSON.parse(legacyCreate.details_json)
+    : legacyCreate.details_json;
+  assert.equal(legacyDetails.url, undefined, 'l’URL complète ne doit pas être copiée dans l’ancien journal');
+  assert.equal(legacyDetails.hostname, 'hooks.example.test');
+  assert.doesNotMatch(JSON.stringify(legacyDetails), new RegExp(destinationToken));
+
+  const [[signedCreate]] = await pool.query(
+    "SELECT event_type, metadata_json FROM pro_audit_events WHERE tenant_id = ? AND event_type = 'integration.webhook.created' AND entity_id = ? ORDER BY chain_sequence DESC LIMIT 1",
+    [userA, String(created.body.id)]
+  );
+  assert.ok(signedCreate, 'la création doit produire un événement HMAC');
+  const signedMetadata = typeof signedCreate.metadata_json === 'string'
+    ? JSON.parse(signedCreate.metadata_json)
+    : signedCreate.metadata_json;
+  assert.deepEqual(signedMetadata, {
+    events: ['client.created', 'invoice.created'],
+    hostname: 'hooks.example.test'
+  });
+  assert.doesNotMatch(JSON.stringify(signedMetadata), new RegExp(destinationToken));
+
+  const deleted = await request(app).delete('/api/pro/integrations/webhooks/' + created.body.id)
+    .set('Authorization', 'Bearer ' + tokenA);
+  assert.equal(deleted.status, 200, deleted.text);
+  const [[signedDelete]] = await pool.query(
+    "SELECT event_type FROM pro_audit_events WHERE tenant_id = ? AND event_type = 'integration.webhook.deleted' AND entity_id = ? ORDER BY chain_sequence DESC LIMIT 1",
+    [userA, String(created.body.id)]
+  );
+  assert.ok(signedDelete, 'la suppression doit produire un événement HMAC');
+  const integrity = await verifyAuditChain(userA);
+  assert.equal(integrity.valid, true, JSON.stringify(integrity));
+});
+
 test('automatisations : créer, lister, désactiver et supprimer les règles autorisées', async () => {
   const rules = [
     { type: 'relance_impayes_email', nom: 'Relance impayés test', configuration: { jours_retard: 10, frequence_jours: 5 } },

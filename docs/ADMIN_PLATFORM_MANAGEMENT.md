@@ -5,7 +5,7 @@ Cette évolution ajoute un centre de gestion sous /api/admin/management. Toutes 
 ## Fonctions livrées
 - Synthèse des utilisateurs, promotions, codes et réductions.
 - Configuration administrative des fournisseurs Wave et PayDunya. Ce paramètre ne rend pas le checkout récurrent disponible : les routes publiques continuent d'annoncer ces moyens comme indisponibles jusqu'à validation des mandats récurrents.
-- Visibilité des pages allowlistées. Le backend renvoie un 404 pour les pages masquées et les API spécifiques mappées (Assistant, Abonnement, Rapports), sauf pour l'administrateur plateforme. Les webhooks de paiement restent traités séparément.
+- Visibilité des pages allowlistées. Le backend renvoie un 404 pour les pages masquées et leurs API dédiées mappées, y compris les routes paramétrées de portail client (CRM) et de checkout facture (Paiements professionnels), sauf pour l'administrateur plateforme. Les API partagées entre plusieurs écrans (clients, relevés clients, produits, factures et entrepôts utilisés par les devis/factures) restent accessibles ; les webhooks de paiement restent traités séparément.
 - Blocage et déblocage d'un utilisateur, motif requis, échéance facultative et révocation des sessions via l'incrément de users.token_version. Les clés API de ce compte sont également refusées pendant la suspension, puis redeviennent utilisables après déblocage si elles n'ont pas été révoquées ou expirées. Les comptes administrateurs plateforme et le compte administrateur courant sont protégés.
 - Création de promotions en XOF, réduction en pourcentage ou FCFA, dates, ciblage plan/compte, plafonds d'utilisation et génération de codes individuels ou en lots.
 - Prévisualisation utilisateur d'un code promo depuis la page Abonnement. Le prix est relu depuis le catalogue tarifaire actif côté serveur, les conditions et quotas sont vérifiés, et le montant final est calculé côté serveur.
@@ -24,7 +24,7 @@ Cette évolution ajoute un centre de gestion sous /api/admin/management. Toutes 
 - GET /api/public/page-visibility
 
 ## Limites opérationnelles conservées
-La souscription SaaS récurrente demeure désactivée : aucun moyen de paiement réel n'est activé par ce module, aucun prélèvement n'est initié, et l'aperçu promo ne réserve ni ne consomme un code. La consommation atomique d'un code devra être intégrée au checkout après validation des mandats, des webhooks et des tarifs définitifs. Les paiements professionnels et la comptabilité existants ne sont pas modifiés.
+La souscription SaaS récurrente demeure désactivée : aucun moyen de paiement réel n'est activé par ce module, aucun prélèvement n'est initié, et l'aperçu promo ne réserve ni ne consomme un code. Les seuils et plafonds exprimés en XOF sont des montants entiers de FCFA ; un tarif catalogue XOF fractionnaire est refusé au lieu d'être arrondi. Les pourcentages de remise sont limités à deux décimales, conformément à la précision de stockage. Avant toute ouverture du checkout, la consommation d'un code devra être atomique dans une transaction qui verrouille la promotion et le code, réserve une clé de checkout idempotente, contrôle les quotas globaux et individuels, puis fait évoluer la réservation uniquement après confirmation signée du prestataire. Les échecs, expirations et remboursements devront libérer ou réconcilier la réservation sans compter deux fois une utilisation. Les paiements professionnels et la comptabilité existants ne sont pas modifiés.
 
 
 ## Phases 11 à 20 — supervision et gouvernance de plateforme

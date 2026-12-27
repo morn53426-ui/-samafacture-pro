@@ -30,7 +30,7 @@ after(async()=>{
    await pool.query('DELETE FROM sunupilot_promotions WHERE id=?',[promotionId]);
   }
   if(priceVersionId)await pool.query('DELETE FROM saas_subscription_price_versions WHERE id=?',[priceVersionId]);
-  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','page:rapports.html','platform:notice')");
+  await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key IN ('payment:wave','page:assistant-ia.html','page:rapports.html','page:automatisations.html','page:crm.html','page:achats.html','page:factures-recurrentes.html','page:paiements-professionnels.html','page:internationalisation.html','page:groupe-entreprise.html','platform:notice')");
   if(user)await nettoyerUtilisateur(user.id);
   if(admin)await nettoyerUtilisateur(admin.id);
  }finally{
@@ -94,6 +94,64 @@ test('masquer Rapports ne bloque pas les API partagées par le tableau de bord e
   assert.equal(restored.status,200,restored.text);
  }
 });
+test('masquer un module bloque ses API dédiées sans couper les API partagées',async()=>{
+ const cases=[
+  {page:'automatisations.html',apis:[{path:'/api/pro/automations'}]},
+  {page:'crm.html',apis:[
+   {path:'/api/pro/crm/overview'},
+   {path:'/api/pro/clients/999999/portal'},
+   {path:'/api/pro/clients/%31/portal'},
+   {path:'/api/pro/clients/1.0/portal'}
+  ]},
+  {page:'achats.html',apis:[
+   {path:'/api/pro/suppliers'},
+   {path:'/api/pro/purchase-orders'},
+   {path:'/api/pro/inventory/stock'}
+  ]},
+  {page:'factures-recurrentes.html',apis:[{path:'/api/factures-recurrentes'}]},
+  {page:'paiements-professionnels.html',apis:[
+   {path:'/api/pro/payment-gateways'},
+   {method:'post',path:'/api/pro/invoices/999999/checkout',body:{fournisseur:'wave'}},
+   {method:'post',path:'/api/pro/invoices/%31/checkout',body:{fournisseur:'wave'}},
+   {method:'post',path:'/api/pro/invoices/1.0/checkout',body:{fournisseur:'wave'}}
+  ]},
+  {page:'internationalisation.html',apis:[{path:'/api/pro/localization'}]},
+  {page:'groupe-entreprise.html',apis:[{path:'/api/pro/company-group/membership'}]}
+ ];
+ const hidden=[];
+ try{
+  for(const item of cases){
+   const changed=await request(app).patch('/api/admin/management/pages/'+item.page)
+    .set(admin.auth).send({visible:false});
+   assert.equal(changed.status,200,item.page+' '+changed.text);
+   hidden.push(item.page);
+
+   for(const api of item.apis){
+    const response=api.method==='post'
+      ? await request(app).post(api.path).set(user.auth).send(api.body||{})
+      : await request(app).get(api.path).set(user.auth);
+    assert.equal(response.status,404,api.path+' should be hidden: '+response.text);
+    assert.equal(response.body.code,'PAGE_HIDDEN');
+   }
+  }
+
+  // Ces ressources servent aussi à d'autres écrans (factures, devis, achats).
+  for(const path of ['/api/clients','/api/produits','/api/pro/warehouses']){
+   const response=await request(app).get(path).set(user.auth);
+   assert.equal(response.status,200,path+' doit rester partagé: '+response.text);
+  }
+
+  // Le relevé client est utilisé hors du CRM : seule la route portail est bloquée.
+  const statement=await request(app).get('/api/pro/clients/999999/statement').set(user.auth);
+  assert.notEqual(statement.body.code,'PAGE_HIDDEN');
+ }finally{
+  for(const page of hidden){
+   const restored=await request(app).patch('/api/admin/management/pages/'+page)
+    .set(admin.auth).send({visible:true});
+   assert.equal(restored.status,200,page+' restore: '+restored.text);
+  }
+ }
+});
 test('un blocage révoque les sessions et suspend aussi les clés API jusqu’au déblocage',async()=>{
  const self=await request(app).patch('/api/admin/management/users/'+admin.id+'/block').set(admin.auth).send({blocked:true,reason:'Test interdit'});
  assert.equal(self.status,409);assert.equal(self.body.code,'ADMIN_SELF_BLOCK_DENIED');
@@ -126,6 +184,24 @@ test('un blocage révoque les sessions et suspend aussi les clés API jusqu’au
  user.auth={Authorization:'Bearer '+login.body.token};
 });
 test('les campagnes et codes promo sont créés, listés et désactivables',async()=>{
+ const fractionalMinimum=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
+  name:'Seuil fractionnaire invalide',discount_type:'percent',discount_value:20,
+  currency:'XOF',minimum_amount:0.5,status:'active'
+ });
+ assert.equal(fractionalMinimum.status,400,fractionalMinimum.text);
+
+ const fractionalMaximum=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
+  name:'Plafond fractionnaire invalide',discount_type:'percent',discount_value:20,
+  currency:'XOF',minimum_amount:0,maximum_discount:10.5,status:'active'
+ });
+ assert.equal(fractionalMaximum.status,400,fractionalMaximum.text);
+
+ const excessPercentPrecision=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
+  name:'Pourcentage trop précis',discount_type:'percent',discount_value:20.125,
+  currency:'XOF',minimum_amount:0,status:'active'
+ });
+ assert.equal(excessPercentPrecision.status,400,excessPercentPrecision.text);
+
  const created=await request(app).post('/api/admin/management/promotions').set(admin.auth).send({
   name:'Campagne tests',description:'Réduction de lancement',discount_type:'percent',discount_value:20,
   currency:'XOF',minimum_amount:0,per_user_limit:1,target_plan:'pro',status:'active'
@@ -148,6 +224,15 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
   [version.next_version]
  );
  priceVersionId=price.insertId;
+
+ // Un tarif XOF fractionnaire doit être rejeté et non arrondi silencieusement.
+ await pool.query('UPDATE saas_subscription_price_versions SET amount=15000.50 WHERE id=?',[priceVersionId]);
+ const fractionalPricePreview=await request(app).post('/api/abonnement/code-promo/preview')
+  .set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
+ assert.equal(fractionalPricePreview.status,409,fractionalPricePreview.text);
+ assert.equal(fractionalPricePreview.body.code,'SAAS_PRICE_INVALID');
+ await pool.query('UPDATE saas_subscription_price_versions SET amount=15000 WHERE id=?',[priceVersionId]);
+
  const preview=await request(app).post('/api/abonnement/code-promo/preview').set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
  assert.equal(preview.status,200,preview.text);
  assert.equal(preview.body.amount_before,15000);
@@ -158,6 +243,27 @@ test('les campagnes et codes promo sont créés, listés et désactivables',asyn
   'SELECT COUNT(*) AS total FROM sunupilot_promo_redemptions WHERE promotion_id=?',[promotionId]
  );
  assert.equal(Number(redemptions.total),0,'un aperçu ne doit jamais consommer ou réserver le code');
+
+ // 8,2 % de 15 000 F doit donner 1 230 F, sans perte due aux flottants.
+ await pool.query('UPDATE sunupilot_promotions SET discount_value=8.20 WHERE id=?',[promotionId]);
+ const exactPercent=await request(app).post('/api/abonnement/code-promo/preview')
+  .set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
+ assert.equal(exactPercent.body.discount_amount,1230,exactPercent.text);
+ await pool.query('UPDATE sunupilot_promotions SET discount_value=20 WHERE id=?',[promotionId]);
+
+ // Simuler une consommation déjà confirmée sans lancer de checkout réel :
+ // le même code doit ensuite être refusé dès que son quota est atteint.
+ const usedCode=codes.body.items.find(item=>item.code===generated.body.codes[0]);
+ assert.ok(usedCode,'le code à consommer doit figurer dans la liste de codes');
+ await pool.query(
+  "INSERT INTO sunupilot_promo_redemptions (promotion_id,promo_code_id,user_id,checkout_key,amount_before,discount_amount,amount_after,currency,status) VALUES (?,?,?,?,?,?,?,'XOF','applied')",
+  [promotionId,usedCode.id,user.id,('promo-test-'+promotionId+'-'+user.id).padEnd(64,'x'),15000,3000,12000]
+ );
+ const exhausted=await request(app).post('/api/abonnement/code-promo/preview')
+  .set(user.auth).send({plan:'pro',code:generated.body.codes[0]});
+ assert.equal(exhausted.status,409,exhausted.text);
+ assert.equal(exhausted.body.code,'PROMO_LIMIT_REACHED');
+
  const [[codeStatus]]=await pool.query(
   'SELECT status FROM sunupilot_promo_codes WHERE code=?',[generated.body.codes[0]]
  );
