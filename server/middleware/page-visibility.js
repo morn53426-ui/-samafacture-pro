@@ -9,7 +9,17 @@ const PAGES = new Set([
 ]);
 const API_PAGES = [
   ['/api/assistant','assistant-ia.html'],
-  ['/api/rapports/export-excel','rapports.html']
+  ['/api/rapports/export-excel','rapports.html'],
+  ['/api/pro/automations','automatisations.html'],
+  ['/api/pro/crm','crm.html'],
+  ['/api/pro/purchase-orders','achats.html'],
+  ['/api/pro/suppliers','achats.html'],
+  // Les entrepôts restent partagés par Achats, Devis et la création de factures.
+  ['/api/pro/inventory','achats.html'],
+  ['/api/factures-recurrentes','factures-recurrentes.html'],
+  ['/api/pro/payment-gateways','paiements-professionnels.html'],
+  ['/api/pro/localization','internationalisation.html'],
+  ['/api/pro/company-group','groupe-entreprise.html']
 ];
 function decodeSetting(value) {
   if (value && typeof value === 'object') return value;
