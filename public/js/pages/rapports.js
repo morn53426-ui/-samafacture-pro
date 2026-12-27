@@ -104,13 +104,25 @@
     loadComptabilite().catch(err => alert(err.message));
   }
 
+  function csvCell(value) {
+    let text = String(value ?? '');
+    // Les libellés viennent de données utilisateur (clients, produits) : neutraliser
+    // les formules de tableur après tout préfixe de contrôle/espace, sans altérer les nombres.
+    if (typeof value === 'string' && /^[\\u0000-\\u0020]*[=+\\-@]/.test(text)) {
+      text = "'" + text;
+    }
+    // Toujours citer les cellules : protège les séparateurs, guillemets et retours à la ligne.
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
   function exportCsv() {
     if (!currentRows.length) { alert('Aucune donnée à exporter.'); return; }
     const isProduit = currentGroupBy === 'produit';
     const header = isProduit ? ['Produit', 'Quantite', 'Total'] : ['Periode', 'Factures', 'Total'];
-    const lines = [header.join(';')];
+    const lines = [header.map(csvCell).join(';')];
     currentRows.forEach(r => {
-      lines.push(isProduit ? [r.label, r.quantite, r.total].join(';') : [r.label, r.nb_factures, r.total].join(';'));
+      const values = isProduit ? [r.label, r.quantite, r.total] : [r.label, r.nb_factures, r.total];
+      lines.push(values.map(csvCell).join(';'));
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     Api.saveBlob(blob, `rapport-ventes-${currentGroupBy}.csv`);
