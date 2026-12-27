@@ -9,7 +9,21 @@ const PAGES = new Set([
 ]);
 const API_PAGES = [
   ['/api/assistant','assistant-ia.html'],
-  ['/api/rapports','rapports.html']
+  ['/api/rapports/export-excel','rapports.html'],
+  ['/api/pro/automations','automatisations.html'],
+  ['/api/pro/crm','crm.html'],
+  ['/api/pro/purchase-orders','achats.html'],
+  ['/api/pro/suppliers','achats.html'],
+  // Les entrepôts restent partagés par Achats, Devis et la création de factures.
+  ['/api/pro/inventory','achats.html'],
+  ['/api/factures-recurrentes','factures-recurrentes.html'],
+  ['/api/pro/payment-gateways','paiements-professionnels.html'],
+  ['/api/pro/localization','internationalisation.html'],
+  ['/api/pro/company-group','groupe-entreprise.html']
+];
+const API_PAGE_PATTERNS = [
+  [/^\/api\/pro\/clients\/[^/]+\/portal(?:\/|$)/, 'crm.html'],
+  [/^\/api\/pro\/invoices\/[^/]+\/checkout(?:\/|$)/, 'paiements-professionnels.html']
 ];
 function decodeSetting(value) {
   if (value && typeof value === 'object') return value;
@@ -21,7 +35,9 @@ function pageForRequest(req) {
   const requestPath = String(req.path || '').toLowerCase();
   if (requestPath.startsWith('/api/')) {
     const match = API_PAGES.find(([prefix]) => requestPath === prefix || requestPath.startsWith(prefix + '/'));
-    return match ? match[1] : null;
+    if (match) return match[1];
+    const patternMatch = API_PAGE_PATTERNS.find(([pattern]) => pattern.test(requestPath));
+    return patternMatch ? patternMatch[1] : null;
   }
   const page = path.basename(requestPath);
   return PAGES.has(page) ? page : null;
