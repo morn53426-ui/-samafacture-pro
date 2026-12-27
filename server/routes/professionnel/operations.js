@@ -282,10 +282,15 @@ router.get('/integrations/webhooks', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 router.post('/integrations/webhooks', async (req, res, next) => {
+  let conn;
   try {
+    const uid = owner(req);
     const url = String(req.body.url || '').trim();
     let parsed;
     try { parsed = new URL(url); } catch (_) { return res.status(400).json({ error: 'URL de webhook invalide.' }); }
+    if (parsed.username || parsed.password) {
+      return res.status(400).json({ error: 'Les identifiants intégrés dans l’URL du webhook sont interdits.' });
+    }
     if (parsed.protocol !== 'https:' || (parsed.port && parsed.port !== '443')) return res.status(400).json({ error: 'Les webhooks doivent utiliser HTTPS sur le port standard.' });
     const host = parsed.hostname.toLowerCase();
     const literalIp = net.isIP(host);
@@ -298,18 +303,74 @@ router.post('/integrations/webhooks', async (req, res, next) => {
     const events = Array.isArray(req.body.evenements) ? [...new Set(req.body.evenements.filter(x => allowedEvents.includes(x)))] : [];
     if (!events.length) return res.status(400).json({ error: 'Sélectionnez au moins un événement valide.' });
     const secret = crypto.randomBytes(32).toString('hex');
-    const [result] = await pool.query('INSERT INTO pro_webhooks (user_id, url, secret_enc, evenements_json) VALUES (?, ?, ?, ?)', [owner(req), url, encryptSecret(secret), JSON.stringify(events)]);
-    await audit(req, 'webhook.cree', 'webhook', result.insertId, { url, events });
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query(
+      'INSERT INTO pro_webhooks (user_id, url, secret_enc, evenements_json) VALUES (?, ?, ?, ?)',
+      [uid, url, encryptSecret(secret), JSON.stringify(events)]
+    );
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'integration.webhook.created',
+      category: 'integration',
+      severity: 'medium',
+      entityType: 'webhook',
+      entityId: String(result.insertId),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: { hostname: host, events }
+    }, conn);
+    await conn.commit();
+    // Ne jamais enregistrer l'URL : ses paramètres peuvent contenir des jetons.
+    await audit(req, 'webhook.cree', 'webhook', result.insertId, { hostname: host, events });
     res.status(201).json({ id: result.insertId, url, evenements: events, secret, warning: 'Conservez le secret : il ne sera pas réaffiché.' });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 router.delete('/integrations/webhooks/:id', async (req, res, next) => {
+  let conn;
   try {
-    const [result] = await pool.query('DELETE FROM pro_webhooks WHERE id = ? AND user_id = ?', [req.params.id, owner(req)]);
-    if (!result.affectedRows) return res.status(404).json({ error: 'Webhook introuvable.' });
+    const uid = owner(req);
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const [result] = await conn.query(
+      'DELETE FROM pro_webhooks WHERE id = ? AND user_id = ?',
+      [req.params.id, uid]
+    );
+    if (!result.affectedRows) {
+      await conn.rollback();
+      return res.status(404).json({ error: 'Webhook introuvable.' });
+    }
+    await appendAuditEvent({
+      tenantId: uid,
+      actorUserId: actor(req),
+      eventType: 'integration.webhook.deleted',
+      category: 'integration',
+      severity: 'medium',
+      entityType: 'webhook',
+      entityId: String(req.params.id),
+      outcome: 'success',
+      ipAddress: req.ip || null,
+      userAgent: req.get('user-agent') || null,
+      requestId: req.requestId || null,
+      metadata: {}
+    }, conn);
+    await conn.commit();
     await audit(req, 'webhook.supprime', 'webhook', req.params.id, {});
     res.json({ success: true });
-  } catch (err) { next(err); }
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    next(err);
+  } finally {
+    if (conn) conn.release();
+  }
 });
 router.post('/integrations/webhooks/:id/test', async (req, res, next) => {
   try {
