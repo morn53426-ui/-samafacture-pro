@@ -145,6 +145,7 @@ async function initSocket(httpServer) {
       const payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
       const account = await require('./utils/session').getSessionContext(payload);
       if (!account) throw new Error('révoqué');
+      if (Number(account.platform_blocked) === 1) throw new Error('compte bloqué');
       if (account.email_verification_required_at && !account.email_verified_at) {
         throw new Error('email non confirmé');
       }
@@ -160,6 +161,7 @@ async function initSocket(httpServer) {
     // La salle personnelle reste disponible ; un membre ou le propriétaire d'un groupe
     // rejoint le tenant sélectionné uniquement après validation de son accès actif.
     socket.join(`user:${socket.userId}`);
+    socket.join(`compte:${socket.userId}`);
     if (socket.tenantId !== socket.userId) socket.join(`user:${socket.tenantId}`);
   });
 
@@ -178,4 +180,9 @@ function notifierUtilisateur(userId, event, payload) {
   io.to(`user:${userId}`).emit(event, payload);
 }
 
-module.exports = { initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant, getSocketRecoveryOptions, parseCookieHeader, origineSocketAutorisee };
+function deconnecterUtilisateur(userId) {
+  if (!io || !userId) return;
+  io.in(`compte:${userId}`).disconnectSockets(true);
+}
+
+module.exports = { deconnecterUtilisateur, initSocket, closeSocket, notifierUtilisateur, resolveSocketTenant, getSocketRecoveryOptions, parseCookieHeader, origineSocketAutorisee };

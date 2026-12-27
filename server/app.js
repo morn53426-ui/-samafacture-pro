@@ -48,6 +48,7 @@ const paymentWebhooksRoutes = require('./routes/payment-webhooks');
 const customerPortalRoutes = require('./routes/portal');
 const analyticsRoutes = require('./routes/analytics');
 const adminRoutes = require('./routes/admin');
+const pageVisibilityMiddleware = require('./middleware/page-visibility');
 const { startScheduler } = require('./config/scheduler');
 const { startBackupScheduler } = require('./config/backup');
 const { getRuntimeConfig, validateProductionConfig } = require('./config/runtime');
@@ -224,6 +225,7 @@ const apiLimiter = rateLimit({
 app.use('/api/', apiLimiter);
 
 // API
+app.use(pageVisibilityMiddleware);
 app.use('/api/auth', authRoutes);
 app.use('/api/compte', compteRoutes);
 app.use('/api/clients', clientsRoutes);
