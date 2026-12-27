@@ -96,13 +96,13 @@ test('masquer Rapports ne bloque pas les API partagées par le tableau de bord e
 });
 test('masquer un module bloque ses API dédiées sans couper les API partagées',async()=>{
  const cases=[
-  {page:'automatisations.html',api:'/api/pro/automations'},
-  {page:'crm.html',api:'/api/pro/crm/overview'},
-  {page:'achats.html',api:'/api/pro/purchase-orders'},
-  {page:'factures-recurrentes.html',api:'/api/factures-recurrentes'},
-  {page:'paiements-professionnels.html',api:'/api/pro/payment-gateways'},
-  {page:'internationalisation.html',api:'/api/pro/localization'},
-  {page:'groupe-entreprise.html',api:'/api/pro/company-group/membership'}
+  {page:'automatisations.html',apis:['/api/pro/automations']},
+  {page:'crm.html',apis:['/api/pro/crm/overview']},
+  {page:'achats.html',apis:['/api/pro/suppliers','/api/pro/purchase-orders','/api/pro/inventory/stock']},
+  {page:'factures-recurrentes.html',apis:['/api/factures-recurrentes']},
+  {page:'paiements-professionnels.html',apis:['/api/pro/payment-gateways']},
+  {page:'internationalisation.html',apis:['/api/pro/localization']},
+  {page:'groupe-entreprise.html',apis:['/api/pro/company-group/membership']}
  ];
  const hidden=[];
  try{
@@ -112,9 +112,11 @@ test('masquer un module bloque ses API dédiées sans couper les API partagées'
    assert.equal(changed.status,200,item.page+' '+changed.text);
    hidden.push(item.page);
 
-   const response=await request(app).get(item.api).set(user.auth);
-   assert.equal(response.status,404,item.api+' should be hidden: '+response.text);
-   assert.equal(response.body.code,'PAGE_HIDDEN');
+   for(const path of item.apis){
+    const response=await request(app).get(path).set(user.auth);
+    assert.equal(response.status,404,path+' should be hidden: '+response.text);
+    assert.equal(response.body.code,'PAGE_HIDDEN');
+   }
   }
 
   // Ces ressources servent aussi à d'autres écrans (factures, devis, achats).
