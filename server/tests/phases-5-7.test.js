@@ -531,7 +531,9 @@ test('webhooks : identifiants URL refusés et changements signés sans journalis
     [userA, String(created.body.id)]
   );
   assert.ok(legacyCreate, 'l’ancien journal doit garder une trace compatible');
-  const legacyDetails = JSON.parse(legacyCreate.details_json);
+  const legacyDetails = typeof legacyCreate.details_json === 'string'
+    ? JSON.parse(legacyCreate.details_json)
+    : legacyCreate.details_json;
   assert.equal(legacyDetails.url, undefined, 'l’URL complète ne doit pas être copiée dans l’ancien journal');
   assert.equal(legacyDetails.hostname, 'hooks.example.test');
   assert.doesNotMatch(legacyCreate.details_json, new RegExp(destinationToken));
@@ -541,11 +543,14 @@ test('webhooks : identifiants URL refusés et changements signés sans journalis
     [userA, String(created.body.id)]
   );
   assert.ok(signedCreate, 'la création doit produire un événement HMAC');
-  assert.deepEqual(JSON.parse(signedCreate.metadata_json), {
+  const signedMetadata = typeof signedCreate.metadata_json === 'string'
+    ? JSON.parse(signedCreate.metadata_json)
+    : signedCreate.metadata_json;
+  assert.deepEqual(signedMetadata, {
     events: ['client.created', 'invoice.created'],
     hostname: 'hooks.example.test'
   });
-  assert.doesNotMatch(signedCreate.metadata_json, new RegExp(destinationToken));
+  assert.doesNotMatch(JSON.stringify(signedMetadata), new RegExp(destinationToken));
 
   const deleted = await request(app).delete('/api/pro/integrations/webhooks/' + created.body.id)
     .set('Authorization', 'Bearer ' + tokenA);
