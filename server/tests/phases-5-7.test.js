@@ -517,6 +517,19 @@ test('webhooks : identifiants URL refusés et changements signés sans journalis
   assert.equal(rejected.status, 400, rejected.text);
   assert.match(rejected.body.error, /identifiants intégrés/);
 
+  for (const url of [
+    'https://[::1]/endpoint',
+    'https://10.0.0.8/endpoint',
+    'https://100.64.0.1/endpoint',
+    'https://192.0.2.10/endpoint'
+  ]) {
+    const invalidTarget = await request(app).post('/api/pro/integrations/webhooks')
+      .set('Authorization', 'Bearer ' + tokenA)
+      .send({ url, evenements: ['client.created'] });
+    assert.equal(invalidTarget.status, 400, url + ' ' + invalidTarget.text);
+    assert.match(invalidTarget.body.error, /IP privée ou réservée/);
+  }
+
   const destinationToken = 'webhook-destination-token-must-not-be-logged';
   const created = await request(app).post('/api/pro/integrations/webhooks')
     .set('Authorization', 'Bearer ' + tokenA)
