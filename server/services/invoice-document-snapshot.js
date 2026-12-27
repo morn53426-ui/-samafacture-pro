@@ -11,7 +11,7 @@ const ISSUER_FIELDS = [
   'entreprise_telephone', 'entreprise_email', 'entreprise_ninea',
   'entreprise_rccm', 'entreprise_site_web', 'entreprise_banque',
   'entreprise_rib', 'entreprise_conditions_reglement',
-  'entreprise_mentions_legales', 'signature_default', 'facture_template',
+  'entreprise_mentions_legales', 'signature_default', 'cachet_entreprise', 'facture_template',
   'facture_personnalisation', 'pays_code', 'devise', 'locale', 'langue',
   'format_date', 'fuseau_horaire'
 ];
@@ -96,12 +96,14 @@ function applyDocumentSnapshot(invoice, snapshot) {
     entreprise_conditions_reglement: valid.issuer.entreprise_conditions_reglement,
     entreprise_mentions_legales: valid.issuer.entreprise_mentions_legales,
     signature_default: valid.issuer.signature_default,
+    // Un instantané antérieur au cachet ne doit pas en recevoir un après coup.
+    cachet_entreprise: valid.issuer.cachet_entreprise ?? null,
     facture_template: valid.issuer.facture_template,
     facture_personnalisation: valid.issuer.facture_personnalisation
   };
   return {
     facture,
-    issuer: { ...valid.issuer },
+    issuer: { ...valid.issuer, cachet_entreprise: valid.issuer.cachet_entreprise ?? null },
     lignes: valid.lines.map(line => ({ ...line })),
     snapshot_captured_at: valid.captured_at
   };
@@ -141,7 +143,7 @@ async function captureInvoiceDocumentSnapshot(executor, userId, invoiceId, { rep
   const [issuerRows] = await executor.query(
     'SELECT nom, entreprise_nom, entreprise_logo, entreprise_adresse, entreprise_telephone, entreprise_email, ' +
     'entreprise_ninea, entreprise_rccm, entreprise_site_web, entreprise_banque, entreprise_rib, ' +
-    'entreprise_conditions_reglement, entreprise_mentions_legales, signature_default, facture_template, ' +
+    'entreprise_conditions_reglement, entreprise_mentions_legales, signature_default, cachet_entreprise, facture_template, ' +
     'facture_personnalisation, pays_code, devise, locale, langue, format_date, fuseau_horaire ' +
     'FROM users WHERE id = ? LIMIT 1 FOR UPDATE',
     [userId]

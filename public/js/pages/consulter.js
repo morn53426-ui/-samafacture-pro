@@ -22,7 +22,8 @@
         entreprise_site_web: facture.entreprise_site_web,
         entreprise_conditions_reglement: facture.entreprise_conditions_reglement,
         entreprise_mentions_legales: facture.entreprise_mentions_legales,
-        signature_default: facture.signature_default
+        signature_default: facture.signature_default,
+        cachet_entreprise: facture.cachet_entreprise
       };
       const templates = createFactureTemplates({
         escapeHtml,

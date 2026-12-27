@@ -189,7 +189,7 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
               u.entreprise_email, u.entreprise_logo, u.entreprise_ninea, u.entreprise_rccm,
               u.entreprise_site_web,
               u.entreprise_conditions_reglement, u.entreprise_mentions_legales,
-              u.signature_default, u.facture_template, u.facture_personnalisation, u.fuseau_horaire AS company_timezone
+              u.signature_default, u.cachet_entreprise, u.facture_template, u.facture_personnalisation, u.fuseau_horaire AS company_timezone
        FROM factures f
        JOIN clients c ON c.id = f.client_id AND c.user_id = f.user_id
        JOIN users u ON u.id = f.user_id

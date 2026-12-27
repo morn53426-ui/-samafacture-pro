@@ -110,6 +110,20 @@
             </div>
           </div>
         </div>
+        <div class="field">
+          <label>Cachet de l’entreprise</label>
+          <div class="u-d-flex u-items-center u-gap-14">
+            <div id="cachet-preview" class="signature-preview-box">
+              <span class="u-color-ink-soft u-fs-70">Aucun cachet</span>
+            </div>
+            <div>
+              <input type="file" id="cachet-file-input" accept="image/png,image/jpeg,image/webp" class="u-d-none" data-sf-change="handleCachetUpload" data-sf-args='["$event"]' />
+              <button type="button" class="btn btn-sm btn-outline" data-sf-click="cliquerSur" data-sf-args='["cachet-file-input"]'>Choisir une image</button>
+              <button type="button" class="btn btn-sm btn-outline u-d-none u-ml-6" id="cachet-remove-btn" data-sf-click="removeCachet">Retirer</button>
+              <div class="helper u-mt-6">Photo ou scan de votre vrai cachet. PNG à fond transparent recommandé, 1 Mo maximum. Apposé sur vos factures et devis.</div>
+            </div>
+          </div>
+        </div>
         <div class="settings-company-fields-grid">
         <div class="field"><label for="entreprise_nom">Nom de l'entreprise</label><input type="text" id="entreprise_nom" /></div>
         <div class="field"><label for="entreprise_adresse">Adresse</label><input type="text" id="entreprise_adresse" /></div>

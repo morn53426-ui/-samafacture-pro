@@ -3,6 +3,7 @@
 
   let currentLogo = null;
   let currentSignature = null;
+  let currentCachet = null;
   const invoiceTemplatePreviewState = {
     renderer: null,
     user: null,
@@ -80,6 +81,7 @@
       entreprise_conditions_reglement: document.getElementById('entreprise_conditions_reglement')?.value || user.entreprise_conditions_reglement || '',
       entreprise_mentions_legales: document.getElementById('entreprise_mentions_legales')?.value || user.entreprise_mentions_legales || '',
       signature_default: currentSignature,
+      cachet_entreprise: currentCachet,
       devise: document.getElementById('devise')?.value || user.devise || 'FCFA'
     };
     const renderer = createFactureTemplates({
@@ -416,8 +418,10 @@
     document.getElementById('plan-actuel-label').textContent = planLabels[u.plan] || 'Gratuit';
     currentLogo = u.entreprise_logo || null;
     currentSignature = u.signature_default || null;
+    currentCachet = u.cachet_entreprise || null;
     renderLogoPreview();
     renderSignaturePreview();
+    renderCachetPreview();
     updateLivePreviewName();
     renderInvoiceTemplateGallery(u, u.facture_template || 'classique');
   }
@@ -586,6 +590,44 @@
     renderSignaturePreview();
   }
 
+  function renderCachetPreview() {
+    const preview = document.getElementById('cachet-preview');
+    const removeBtn = document.getElementById('cachet-remove-btn');
+    if (currentCachet) {
+      const image = document.createElement('img');
+      image.src = currentCachet;
+      image.alt = 'Cachet';
+      image.className = 'u-img-contenue';
+      preview.replaceChildren(image);
+    } else {
+      const vide = document.createElement('span');
+      vide.className = 'u-color-ink-soft u-fs-70';
+      vide.textContent = 'Aucun cachet';
+      preview.replaceChildren(vide);
+    }
+    removeBtn.classList.toggle('u-d-none', !currentCachet);
+  }
+
+  function handleCachetUpload(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { alert('Veuillez choisir une image PNG, JPG ou WebP.'); return; }
+    if (file.size > 1024 * 1024) { alert('Image trop volumineuse (1 Mo maximum).'); return; }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      currentCachet = reader.result;
+      renderCachetPreview();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function removeCachet() {
+    currentCachet = null;
+    renderCachetPreview();
+  }
+
   const entrepriseForm = document.getElementById('entreprise-form');
   const entrepriseSaveButton = document.getElementById('entreprise-save-button') || entrepriseForm?.querySelector('button[type=submit]');
 
@@ -636,6 +678,7 @@
         entreprise_nom: document.getElementById('entreprise_nom')?.value || '',
         entreprise_logo: currentLogo,
         signature_default: currentSignature,
+        cachet_entreprise: currentCachet,
         entreprise_adresse: document.getElementById('entreprise_adresse')?.value || '',
         entreprise_telephone: document.getElementById('entreprise_telephone')?.value || '',
         entreprise_email: document.getElementById('entreprise_email')?.value || '',

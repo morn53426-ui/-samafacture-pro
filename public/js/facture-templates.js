@@ -108,6 +108,13 @@ function createFactureTemplates(helpers) {
       : '';
   }
 
+  // Cachet importé par l'entreprise : affiché tel quel, à côté de sa signature.
+  function cachetHtml(user) {
+    return user.cachet_entreprise
+      ? `<img class="sf-doc-cachet" src="${escapeHtml(user.cachet_entreprise)}" alt="Cachet de l’entreprise" />`
+      : '';
+  }
+
   function logoHtml(user, maxSize, personnalisation, maxWidth = maxSize) {
     if (!user.entreprise_logo) return '';
     // Échelle relative à la taille prévue par le modèle (jamais une valeur absolue) : le logo
@@ -272,7 +279,7 @@ function createFactureTemplates(helpers) {
         <div style="max-width:55%; color:var(--ink-soft); font-size:0.85rem;">
           ${facture.commentaires ? `<div>${escapeHtml(facture.commentaires)}</div>` : ''}
           ${facture.mode_paiement ? `<div style="margin-top:6px;">Mode de paiement : ${escapeHtml(facture.mode_paiement)}</div>` : ''}
-          ${signatureHtml(user, 180)}
+          ${user.cachet_entreprise ? `<div class="sf-doc-visa">${signatureHtml(user, 180)}${cachetHtml(user)}</div>` : signatureHtml(user, 180)}
         </div>
         <div class="sf-doc-footer-actions${verificationClass ? ' ' + verificationClass : ''}" style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 64)}

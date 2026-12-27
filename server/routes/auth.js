@@ -1072,7 +1072,7 @@ router.put('/entreprise', requireAuth, async (req, res, next) => {
       entreprise_nom, entreprise_logo, entreprise_adresse, entreprise_telephone, entreprise_email,
       entreprise_ninea, entreprise_rccm, entreprise_site_web, entreprise_banque, entreprise_rib,
       entreprise_conditions_reglement, entreprise_mentions_legales,
-      devise, facture_template, signature_default, facture_personnalisation
+      devise, facture_template, signature_default, facture_personnalisation, cachet_entreprise
     } = req.body;
 
     const { error: erreurPerso, cleaned: personnalisationValidee } = validerPersonnalisation(facture_personnalisation);
@@ -1101,6 +1101,15 @@ router.put('/entreprise', requireAuth, async (req, res, next) => {
       }
       if (!isValidImageDataUrl(signature_default)) {
         return res.status(400).json({ error: 'Format de signature invalide.' });
+      }
+    }
+
+    if (cachet_entreprise) {
+      if (typeof cachet_entreprise !== 'string' || cachet_entreprise.length > 1.4 * 1024 * 1024) {
+        return res.status(400).json({ error: 'Cachet trop volumineux (1 Mo maximum).' });
+      }
+      if (!isValidImageDataUrl(cachet_entreprise)) {
+        return res.status(400).json({ error: "Format d'image invalide pour le cachet." });
       }
     }
 
@@ -1180,7 +1189,7 @@ router.put('/entreprise', requireAuth, async (req, res, next) => {
           entreprise_email = ?, entreprise_ninea = ?, entreprise_rccm = ?, entreprise_site_web = ?,
           entreprise_banque = ?, entreprise_rib = ?, entreprise_conditions_reglement = ?,
           entreprise_mentions_legales = ?, devise = ?, facture_template = ?, signature_default = ?,
-          facture_personnalisation = ?
+          facture_personnalisation = ?, cachet_entreprise = ?
          WHERE id = ?`,
         [
           entreprise_nom, entreprise_logo || null, entreprise_adresse, entreprise_telephone, entreprise_email,
@@ -1192,7 +1201,10 @@ router.put('/entreprise', requireAuth, async (req, res, next) => {
           texteOptionnel(entreprise_conditions_reglement, lockedUser.entreprise_conditions_reglement, 5000),
           texteOptionnel(entreprise_mentions_legales, lockedUser.entreprise_mentions_legales, 2000),
           requestedCurrency, template, signature_default || null,
-          personnalisationValidee ? JSON.stringify(personnalisationValidee) : null, req.user.id
+          personnalisationValidee ? JSON.stringify(personnalisationValidee) : null,
+          // Champ absent (ancienne page en cache) : le cachet enregistré est conservé.
+          cachet_entreprise === undefined ? (lockedUser.cachet_entreprise ?? null) : (cachet_entreprise || null),
+          req.user.id
         ]
       );
       await conn.commit();

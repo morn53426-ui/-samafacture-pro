@@ -121,6 +121,7 @@ const definition = {
           entreprise_mentions_legales: { type: 'string', nullable: true },
           entreprise_logo: { type: 'string', nullable: true, description: 'Image encodée en base64 (data URL).' },
           signature_default: { type: 'string', nullable: true, description: 'Image encodée en base64 (data URL).' },
+          cachet_entreprise: { type: 'string', nullable: true, description: 'Cachet de l’entreprise, image base64 (data URL), 1 Mo maximum.' },
           facture_template: { type: 'string', enum: ['classique', 'moderne', 'minimaliste', 'elegant', 'corporate', 'creatif', 'prestige', 'heritage', 'diamant', 'epure', 'azur', 'circuit', 'platine', 'atelier', 'saveurs'] },
           facture_personnalisation: {
             type: 'object', nullable: true,

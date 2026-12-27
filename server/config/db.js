@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 37;
+const CURRENT_SCHEMA_VERSION = 38;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -208,6 +208,7 @@ async function runMigrations(conn) {
   // v36 : empreinte SHA-256 du corps des créations API publiques pour refuser
   // une Idempotency-Key réutilisée avec un contenu différent.
   // v37 : instantanés documentaires immuables stockés dans une table dédiée.
+  // v38 : image du cachet de l'entreprise, nullable ; aucun compte existant modifié.
   await conn.query(`
     CREATE TABLE IF NOT EXISTS facture_usage_mensuelle (
       user_id INT UNSIGNED NOT NULL,
@@ -242,6 +243,7 @@ async function runMigrations(conn) {
     { table: 'users', column: 'token_version', definition: 'INT NOT NULL DEFAULT 0' },
     { table: 'users', column: 'reset_token_expires', definition: 'DATETIME' },
     { table: 'users', column: 'signature_default', definition: 'MEDIUMTEXT' },
+    { table: 'users', column: 'cachet_entreprise', definition: 'MEDIUMTEXT' },
     { table: 'users', column: 'terms_accepted_at', definition: 'DATETIME NULL' },
     { table: 'users', column: 'terms_version', definition: 'VARCHAR(30) NULL' },
     { table: 'users', column: 'privacy_version', definition: 'VARCHAR(30) NULL' },
