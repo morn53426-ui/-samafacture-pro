@@ -7,8 +7,6 @@
 function createFactureTemplates(helpers) {
   const { escapeHtml, formatMontant, formatDate, statutBadge } = helpers;
 
-  // Pastille des en-têtes sombres : garde lisible un logo clair comme un logo foncé.
-  const LOGO_PASTILLE_SOMBRE = '#948B7E';
 
   // --- Personnalisation (couleurs / logo / police) --------------------------------------------
   // Objet optionnel `personnalisation` reçu par chaque renderXxx (voir renderInvoiceHtml en bas de
@@ -110,16 +108,17 @@ function createFactureTemplates(helpers) {
       : '';
   }
 
-  function logoHtml(user, maxSize, personnalisation) {
+  function logoHtml(user, maxSize, personnalisation, maxWidth = maxSize) {
     if (!user.entreprise_logo) return '';
     // Échelle relative à la taille prévue par le modèle (jamais une valeur absolue) : le logo
     // reste toujours à l'intérieur du cadre que chaque modèle lui a réservé.
     const echelle = LOGO_ECHELLES[personnalisation && personnalisation.logo_taille] || 1;
     const taille = Math.round(maxSize * echelle);
+    const largeur = Math.round(maxWidth * echelle);
     // `inline-block` préserve l'alignement centré ou à droite des modèles qui placent le logo
     // dans un conteneur textuel ; `width/height:auto` conserve les proportions d'un logo large
     // ou haut sans le déformer. Le cadre éventuel est fourni par logoFrameHtml().
-    return `<img class="sf-doc-logo-img" src="${escapeHtml(user.entreprise_logo)}" alt="Logo" style="display:inline-block;vertical-align:middle;width:auto;height:auto;max-width:${taille}px;max-height:${taille}px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(15,23,42,.35));" />`;
+    return `<img class="sf-doc-logo-img" src="${escapeHtml(user.entreprise_logo)}" alt="Logo" style="display:inline-block;vertical-align:middle;width:auto;height:auto;max-width:${largeur}px;max-height:${taille}px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(15,23,42,.35));" />`;
   }
 
   // Cadre autour du logo. Il épouse la forme réelle de l'image (carrée ou en bandeau) et
@@ -148,7 +147,7 @@ function createFactureTemplates(helpers) {
       'overflow:hidden',
       'max-width:100%'
     ].join(';');
-    return `<span class="sf-doc-logo" style="${style}">${logoHtml(user, maxSize, personnalisation)}</span>`;
+    return `<span class="sf-doc-logo" style="${style}">${logoHtml(user, maxSize, personnalisation, cadre.maxWidth)}</span>`;
   }
 
   function lignesRowsHtml(lignes) {
@@ -325,15 +324,14 @@ function createFactureTemplates(helpers) {
   const ENTETES_PLEINE_LARGEUR = new Set(['bar', 'split', 'diagonal', 'stripe', 'stack', 'side', 'grid']);
 
   function logoModeleHtml(id, user, composition, personnalisation) {
-    const taille = id === 'classique' ? 56 : 52;
-    // Fond sombre : pastille pierre. Quelques en-têtes clairs gardent une pastille blanche.
-    if (composition.dark) {
-      return logoFrameHtml(user, taille, personnalisation, { padding: 6, background: LOGO_PASTILLE_SOMBRE, radius: 10 });
+    // Zone large : un logo horizontal garde une hauteur lisible, un logo carré reste carré.
+    const hauteur = 72;
+    const largeur = 200;
+    // Fond sombre ou teinté : pastille blanche, pour que le logo garde ses vraies couleurs.
+    if (composition.dark || ['creatif', 'atelier', 'institution', 'signature'].includes(id)) {
+      return logoFrameHtml(user, hauteur, personnalisation, { maxWidth: largeur, padding: 8, background: '#fff', radius: 10 });
     }
-    if (['creatif', 'atelier', 'institution', 'signature'].includes(id)) {
-      return logoFrameHtml(user, taille, personnalisation, { padding: 6, background: '#fff', radius: 10 });
-    }
-    return logoHtml(user, taille, personnalisation);
+    return logoHtml(user, hauteur, personnalisation, largeur);
   }
 
   // Classes historiques conservées pour les règles d'impression A4 ciblées de style.css.

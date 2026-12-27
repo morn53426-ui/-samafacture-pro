@@ -91,9 +91,9 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
     const normal = rendre('classique', {});
     const grand = rendre('classique', { logo_taille: 'grand' });
     const petit = rendre('classique', { logo_taille: 'petit' });
-    assert.match(normal, /max-width:56px/);
-    assert.match(grand, /max-width:64px/); // 56 * 1.15
-    assert.match(petit, /max-width:48px/); // 56 * 0.85 arrondi
+    assert.match(normal, /max-width:200px;max-height:72px/);
+    assert.match(grand, /max-width:230px;max-height:83px/); // × 1,15
+    assert.match(petit, /max-width:170px;max-height:61px/); // × 0,85
   });
 
   test('police/taille_texte/epaisseur_texte/couleur_texte ajoutent un conteneur englobant', () => {

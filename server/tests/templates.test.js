@@ -220,9 +220,10 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
       assert.match(style, /object-fit:contain/, `${template} : le logo ne doit jamais être étiré`);
       const maxWidth = style.match(/max-width:(\d+)px/);
       const maxHeight = style.match(/max-height:(\d+)px/);
-      assert.ok(maxWidth && maxHeight, `${template} : le logo doit être borné dans un carré`);
-      assert.equal(maxWidth[1], maxHeight[1],
-        `${template} : la taille « grand » doit s'appliquer aux deux dimensions`);
+      assert.ok(maxWidth && maxHeight, `${template} : le logo doit être borné en largeur et en hauteur`);
+      // 72 × 200 px en « moyen », agrandis de 15 % en « grand ».
+      assert.equal(Number(maxHeight[1]), 83, `${template} : le logo doit rester bien visible en hauteur`);
+      assert.equal(Number(maxWidth[1]), 230, `${template} : un logo horizontal doit disposer de largeur`);
     }
   });
 
@@ -237,27 +238,22 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
           `${template} : le cadre ne doit pas imposer une hauteur fixe`);
         assert.match(style, /padding:\d+px/,
           `${template} : le cadre doit réserver une marge autour du logo`);
-        assert.match(style, /background:(?:#fff|#948B7E)/,
+        assert.match(style, /background:#fff/,
           `${template} : le cadre doit rester opaque pour un logo sombre`);
       }
     }
   });
 
-  test('les bandeaux sombres posent le logo sur une pastille pierre lisible par un logo clair ou foncé', () => {
-    const bandeauxSombres = [
+  test('les bandeaux sombres et teintés posent le logo sur une pastille blanche', () => {
+    const avecPastille = [
       'moderne', 'corporate', 'prestige', 'executive', 'consolide', 'azur',
-      'circuit', 'nova', 'luxe', 'tech', 'saphir', 'imperial'
+      'circuit', 'nova', 'luxe', 'tech', 'saphir', 'imperial',
+      'creatif', 'atelier', 'institution', 'signature'
     ];
-    for (const template of bandeauxSombres) {
-      const html = rendreAvecLogo(template, 'moyen');
-      assert.match(html, /<span class="sf-doc-logo" style="[^"]*background:#948B7E/,
-        `${template} : la pastille grise doit garder un logo clair comme un logo foncé lisible`);
-    }
-    // Les en-têtes clairs conservent une pastille blanche, qui se fond dans le papier.
-    for (const template of ['creatif', 'atelier', 'institution', 'signature']) {
+    for (const template of avecPastille) {
       const html = rendreAvecLogo(template, 'moyen');
       assert.match(html, /<span class="sf-doc-logo" style="[^"]*background:#fff/,
-        `${template} : un en-tête clair ne doit pas afficher de pastille grise`);
+        `${template} : le logo doit garder ses vraies couleurs sur une pastille blanche`);
     }
   });
 
