@@ -21,10 +21,25 @@ async function authenticateApiKey(req, res, next) {
     if (!raw || !/^sf_live_[a-f0-9]{64}$/i.test(raw)) return res.status(401).json({ error: 'Clé API manquante ou invalide.' });
     const hash = crypto.createHash('sha256').update(raw).digest('hex');
     const [rows] = await pool.query(
-      'SELECT id, user_id, scopes_json FROM pro_api_keys WHERE token_hash = ? AND revoked_at IS NULL AND (expire_at IS NULL OR expire_at > NOW()) LIMIT 1',
+      'SELECT k.id, k.user_id, k.scopes_json, u.closed_at, u.platform_block_reason, u.platform_blocked_until, ' +
+      'CASE WHEN u.platform_blocked_at IS NOT NULL AND (u.platform_blocked_until IS NULL OR u.platform_blocked_until > UTC_TIMESTAMP()) THEN 1 ELSE 0 END AS platform_blocked ' +
+      'FROM pro_api_keys k JOIN users u ON u.id = k.user_id ' +
+      'WHERE k.token_hash = ? AND k.revoked_at IS NULL AND (k.expire_at IS NULL OR k.expire_at > NOW()) LIMIT 1',
       [hash]
     );
     if (!rows.length) return res.status(401).json({ error: 'Clé API inconnue, expirée ou révoquée.' });
+    // Les clés API sont une authentification indépendante des JWT : elles doivent
+    // appliquer les mêmes suspensions plateforme et fermetures de compte.
+    if (rows[0].closed_at) {
+      return res.status(403).json({ error: 'Ce compte est fermé.', code: 'COMPTE_FERME' });
+    }
+    if (Number(rows[0].platform_blocked) === 1) {
+      return res.status(403).json({
+        error: rows[0].platform_block_reason || 'Ce compte est temporairement bloqué par l’administration.',
+        code: 'COMPTE_BLOQUE',
+        blocked_until: rows[0].platform_blocked_until || null
+      });
+    }
     let scopes;
     try {
       scopes = Array.isArray(rows[0].scopes_json)

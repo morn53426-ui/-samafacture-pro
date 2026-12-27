@@ -152,19 +152,34 @@ test('masquer un module bloque ses API dédiées sans couper les API partagées'
   }
  }
 });
-test('un blocage révoque les sessions et empêche une nouvelle connexion jusqu’au déblocage',async()=>{
+test('un blocage révoque les sessions et suspend aussi les clés API jusqu’au déblocage',async()=>{
  const self=await request(app).patch('/api/admin/management/users/'+admin.id+'/block').set(admin.auth).send({blocked:true,reason:'Test interdit'});
  assert.equal(self.status,409);assert.equal(self.body.code,'ADMIN_SELF_BLOCK_DENIED');
+
+ // Une clé API est une authentification indépendante du JWT : elle doit être suspendue aussi.
+ const keyCreated=await request(app).post('/api/pro/integrations/api-keys').set(user.auth)
+  .send({nom:'Clé API blocage compte',scopes:['clients:read']});
+ assert.equal(keyCreated.status,201,keyCreated.text);
+ const apiKeyHeaders={'X-SamaFacture-Key':keyCreated.body.token};
+ const beforeBlock=await request(app).get('/api/v1/health').set(apiKeyHeaders);
+ assert.equal(beforeBlock.status,200,beforeBlock.text);
+
  const blocked=await request(app).patch('/api/admin/management/users/'+user.id+'/block').set(admin.auth).send({blocked:true,reason:'Vérification administrative'});
  assert.equal(blocked.status,200,blocked.text);assert.equal(blocked.body.blocked,true);
  const oldSession=await request(app).get('/api/auth/me').set(user.auth);
  assert.ok([401,403].includes(oldSession.status));
  const blockedLogin=await request(app).post('/api/auth/login').send({email:user.email,password:'motdepasse123'});
  assert.equal(blockedLogin.status,403,blockedLogin.text);assert.equal(blockedLogin.body.code,'COMPTE_BLOQUE');
+ const blockedApi=await request(app).get('/api/v1/health').set(apiKeyHeaders);
+ assert.equal(blockedApi.status,403,blockedApi.text);
+ assert.equal(blockedApi.body.code,'COMPTE_BLOQUE');
+
  const unblocked=await request(app).patch('/api/admin/management/users/'+user.id+'/block').set(admin.auth).send({blocked:false});
  assert.equal(unblocked.status,200,unblocked.text);assert.equal(unblocked.body.blocked,false);
  const login=await request(app).post('/api/auth/login').send({email:user.email,password:'motdepasse123'});
  assert.equal(login.status,200,login.text);
+ const apiKeyAfterUnblock=await request(app).get('/api/v1/health').set(apiKeyHeaders);
+ assert.equal(apiKeyAfterUnblock.status,200,apiKeyAfterUnblock.text);
  // Le blocage a incrémenté token_version : le jeton initial n'est plus valide.
  user.auth={Authorization:'Bearer '+login.body.token};
 });
