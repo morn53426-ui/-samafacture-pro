@@ -4,7 +4,7 @@ const {
   paydunyaConfigured, waveConfigured, flutterwaveConfigured, flutterwaveMode
 } = require('../../config/payments');
 const crypto = require('crypto');
-const { decryptSecret, encryptSecret } = require('../../utils/pro-webhooks');
+const { decryptSecret, encryptSecret, isPrivateAddress } = require('../../utils/pro-webhooks');
 const { localDateString } = require('../../utils/local-date');
 const net = require('net');
 const { pool } = require('../../config/db');
@@ -292,12 +292,14 @@ router.post('/integrations/webhooks', async (req, res, next) => {
       return res.status(400).json({ error: 'Les identifiants intégrés dans l’URL du webhook sont interdits.' });
     }
     if (parsed.protocol !== 'https:' || (parsed.port && parsed.port !== '443')) return res.status(400).json({ error: 'Les webhooks doivent utiliser HTTPS sur le port standard.' });
-    const host = parsed.hostname.toLowerCase();
+    // WHATWG URL conserve les crochets des IPv6 dans hostname (ex. "[::1]").
+    // Les retirer avant net.isIP et réutiliser la même politique IP que le worker
+    // évite d'enregistrer des cibles qui échoueront seulement à la livraison.
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     const literalIp = net.isIP(host);
-    const privateIpv4 = literalIp === 4 && (/^(10|127|0)\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host));
-    const privateIpv6 = literalIp === 6 && (host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80'));
-    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || privateIpv4 || privateIpv6) {
-      return res.status(400).json({ error: 'Les webhooks ne peuvent pas cibler un hôte local ou une adresse IP privée.' });
+    const privateIp = literalIp !== 0 && isPrivateAddress(host);
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || privateIp) {
+      return res.status(400).json({ error: 'Les webhooks ne peuvent pas cibler un hôte local ou une adresse IP privée ou réservée.' });
     }
     const allowedEvents = ['invoice.created','payment.received','client.created'];
     const events = Array.isArray(req.body.evenements) ? [...new Set(req.body.evenements.filter(x => allowedEvents.includes(x)))] : [];
