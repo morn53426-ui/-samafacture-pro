@@ -265,7 +265,31 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     const response = await sw.dispatchFetch('/factures.html?page=2', navigationOptions);
     assert.equal(response, fresh);
     await new Promise(resolve => setTimeout(resolve, 5));
-    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [[PAGES_CACHE, '/factures.html?page=2']]);
+    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [[PAGES_CACHE, '/factures.html']]);
+  });
+
+  test('une navigation paramétrée ne persiste jamais sa query string dans le cache de pages', async () => {
+    const fresh = basicOk('réinitialisation');
+    const sw = loadServiceWorker({ fetchImpl: async () => fresh });
+    assert.equal(await sw.dispatchFetch('/reinitialiser-mot-de-passe.html?token=abc123', navigationOptions), fresh);
+    await new Promise(resolve => setTimeout(resolve, 5));
+
+    assert.deepEqual(
+      sw.puts.map(put => [put.cache, put.request]),
+      [[PAGES_CACHE, '/reinitialiser-mot-de-passe.html']],
+      'seule la page de base doit être enregistrée, sans query string'
+    );
+    for (const put of sw.puts) {
+      assert.ok(!put.request.includes('?'), 'aucune query string ne doit être mise en cache : ' + put.request);
+      assert.ok(!put.request.includes('token'), 'aucun jeton ne doit être mis en cache : ' + put.request);
+    }
+
+    // La page de base en cache continue de servir les visites paramétrées hors ligne (ignoreSearch).
+    const offline = loadServiceWorker({
+      stored: { '/reinitialiser-mot-de-passe.html': fresh },
+      fetchImpl: async () => { throw new TypeError('Failed to fetch'); }
+    });
+    assert.equal(await offline.dispatchFetch('/reinitialiser-mot-de-passe.html?token=abc123', navigationOptions), fresh);
   });
 
   test('réseau coupé : la dernière copie de la page est servie', async () => {
@@ -377,6 +401,33 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     assert.equal(await sw.dispatchFetch('/js/theme.js'), cachedScript);
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [[CACHE_NAME, 'https://app.example.com/js/theme.js']]);
+  });
+
+  test('une ressource statique paramétrée ne persiste jamais sa query string dans le cache shell', async () => {
+    const fresh = basicOk('script');
+    const sw = loadServiceWorker({ fetchImpl: async () => fresh });
+    assert.equal(await sw.dispatchFetch('/js/theme.js?token=abc123'), fresh);
+    await new Promise(resolve => setTimeout(resolve, 5));
+
+    assert.equal(sw.events.includes('caches.open:' + CACHE_NAME), true, 'le cache shell doit être utilisé');
+    assert.deepEqual(
+      sw.puts.map(put => [put.cache, put.request]),
+      [[CACHE_NAME, 'https://app.example.com/js/theme.js']],
+      'seule l’URL sans query doit être enregistrée'
+    );
+    assert.equal(sw.puts[0].response, fresh, 'la réponse réseau doit être servie');
+    for (const put of sw.puts) {
+      assert.ok(!put.request.includes('?'), 'aucune query string ne doit être mise en cache : ' + put.request);
+      assert.ok(!put.request.includes('token'), 'aucun jeton ne doit être mis en cache : ' + put.request);
+    }
+
+    // La clé sans query retrouve la copie en cache pour une requête statique paramétrée.
+    const cachedScript = basicOk('copie');
+    const hit = loadServiceWorker({
+      stored: { '/js/theme.js': cachedScript },
+      fetchImpl: async () => { throw new TypeError('Failed to fetch'); }
+    });
+    assert.equal(await hit.dispatchFetch('/js/theme.js?token=abc123'), cachedScript);
   });
 
   test('l’installation attend le précache complet avant de prendre le contrôle', async () => {
