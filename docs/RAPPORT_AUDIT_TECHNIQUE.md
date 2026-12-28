@@ -10,7 +10,7 @@
 | Pôle | Constat | Statut |
 |---|---|---|
 | P0-1 Sauvegardes et restauration hors site | Mécanisme présent et testé en local (chiffrement AES-256-GCM, SigV4, vérification SHA-256, relecture distante simulée) ; bucket réel et restauration distante réelle non testés | Partiellement traité — hors site opérationnel à établir par l'exploitant |
-| P0-2 Avoir validé → solde de facture | Point documenté comme décision métier (non déduit automatiquement) dans `docs/VALIDATION_PAIEMENTS.md` §4, `docs/VALIDATION_COMPTAU_SYSCOHADA.md` et `RECETTE_PREPRODUCTION.md` | NON CORRIGÉ — décision métier à valider par un expert-comptable |
+| P0-2 Avoir validé → solde de facture | Point documenté comme décision métier (non déduit automatiquement) dans `docs/VALIDATION_PAIEMENTS.md` §4, `docs/VALIDATION_COMPTAU_SYSCOHADA.md` et `docs/guides/RECETTE_PREPRODUCTION.md` | NON CORRIGÉ — décision métier à valider par un expert-comptable |
 | P0-3 Documents juridiques | `[À FOURNIR]` conservé volontairement (ne pas fabriquer d'identité) | NON CORRIGÉ — validation juridique humaine requise |
 | P0-4 Paiements | `/api/abonnement/payer` renvoie 503 (blocage volontaire des abonnements récurrents) ; webhooks Wave/PayDunya validés par tests ; aucun paiement réel | Partiellement traité — sandbox réel requis |
 | P1-1 Authentification | Mot de passe ≥ 8 caractères, confirmation email obligatoire, TOTP admin, anti-CSRF, révocation via `token_version` | Partiellement traité |
@@ -64,7 +64,7 @@ Résultat : **18 tests, 13 réussis, 0 échec, 5 ignorés** (les ignorés sont d
 
 ### 3.2 Décision documentée
 
-`docs/VALIDATION_PAIEMENTS.md` §4 : « Un avoir validé n'est pas automatiquement déduit du solde de facture dans cette version (réconciliation comptable dédiée…) ». Le même point figure dans `docs/VALIDATION_COMPTAU_SYSCOHADA.md` et `RECETTE_PREPRODUCTION.md`.
+`docs/VALIDATION_PAIEMENTS.md` §4 : « Un avoir validé n'est pas automatiquement déduit du solde de facture dans cette version (réconciliation comptable dédiée…) ». Le même point figure dans `docs/VALIDATION_COMPTAU_SYSCOHADA.md` et `docs/guides/RECETTE_PREPRODUCTION.md`.
 
 ### 3.3 État
 
@@ -76,7 +76,7 @@ Résultat : **18 tests, 13 réussis, 0 échec, 5 ignorés** (les ignorés sont d
 
 - `public/confidentialite.html` et `public/conditions.html` contiennent volontairement des marqueurs `[À FOURNIR …]` : dénomination sociale, forme juridique, siège, pays, immatriculation, contact, durées de conservation (C-01…C-08), hébergement et transferts (H-01…H-03), bases légales, mesure d'audience, modalités de demande et de suppression.
 - Aucune identité, adresse, numéro ou durée légale n'a été inventée (conformité à la consigne de l'audit).
-- Export portable (`GET /api/compte/export`) et clôture de compte (`POST /api/compte/cloture`) sont implémentés (voir `RISK_REGISTER.md`).
+- Export portable (`GET /api/compte/export`) et clôture de compte (`POST /api/compte/cloture`) sont implémentés (voir `docs/guides/RISK_REGISTER.md`).
 
 ### 4.2 État
 
@@ -149,7 +149,7 @@ Résultat : **18 tests, 13 réussis, 0 échec, 5 ignorés** (les ignorés sont d
 
 ### 8.3 État
 
-- **Partiellement traité** — protections en place et testées ; absence de WAF/`limit_req` au bord (voir `RISK_REGISTER.md`).
+- **Partiellement traité** — protections en place et testées ; absence de WAF/`limit_req` au bord (voir `docs/guides/RISK_REGISTER.md`).
 
 ## 9. P1-4 — Fichiers téléchargés et antivirus
 
@@ -227,7 +227,7 @@ Vérifications de cette passe : ESLint 10.15.0 sur les 19 fichiers modifiés →
 | Bucket S3 réel / restauration distante réelle | Non testé | `docs/VALIDATION_SAUVEGARDES.md` |
 | Endpoint API mobile | À fournir au build via `SUNUPILOT_API_URL` ; CORS doit autoriser les origines natives | `mobile/scripts/prepare-web-assets.js`, `mobile/README.md` |
 | Paiement réel / sandbox prestataire | Non effectué | `docs/VALIDATION_PAIEMENTS.md` |
-| Stockage des jetons Bearer mobile | À auditer | `RISK_REGISTER.md` (P0-4) |
+| Stockage des jetons Bearer mobile | À auditer | `docs/guides/RISK_REGISTER.md` (P0-4) |
 | Suite complète | Exécutée le 22 décembre 2026 : 1114 tests, 1106 réussis, 2 échecs qualifiés environnement local, 6 ignorés | §11.3 |
 | Idempotence de l'API publique : même clé + corps différent | Rejoue la première facture sans comparer le corps (aucune empreinte stockée dans `factures`) | `server/routes/public-api.js` ; à arbitrer entre migration additive d'une empreinte et réutilisation d'`idempotency_receipts` |
 | `total_ligne` d'une ligne de facture calculé hors remise et arrondi par ligne | Sémantique d'affichage ligne à qualifier avant modification | `server/routes/factures.js` `computeTotals` |
@@ -239,7 +239,7 @@ Vérifications de cette passe : ESLint 10.15.0 sur les 19 fichiers modifiés →
 ## 14. Livrable associé
 
 - Branche : `audit-technique-20261221` (créée depuis l'état de travail courant, qui contient les phases P0-4 déjà en cours).
-- PR à préparer (non poussée) avec ce rapport, la mise à jour de `RISK_REGISTER.md` et le correctif de commentaire de `security-headers.js`.
+- PR à préparer (non poussée) avec ce rapport, la mise à jour de `docs/guides/RISK_REGISTER.md` et le correctif de commentaire de `security-headers.js`.
 
 
 ## Mise à jour mobile — 23 décembre 2026

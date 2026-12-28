@@ -26,7 +26,7 @@ function createSecurityHeaders({ env = process.env.NODE_ENV } = {}) {
       res.setHeader('Pragma', 'no-cache');
     }
 
-    // Content-Security-Policy — voir AUDIT_PRODUCTION.md §2.4 et SECURITY_REPORT.md pour le détail
+    // Content-Security-Policy — voir AUDIT_PRODUCTION.md §2.4 et docs/guides/SECURITY_REPORT.md pour le détail
     // des choix ci-dessous. Les polices Geist sont auto-hébergées et les seules origines
     // externes restantes sont Google Identity et les deux CDN de secours de
     // public/js/chart-loader.js pour Chart.js — tout le reste est bloqué par défaut

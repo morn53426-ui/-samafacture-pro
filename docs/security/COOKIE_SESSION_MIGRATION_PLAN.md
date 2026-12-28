@@ -215,7 +215,7 @@ Ce plan initial a été rédigé sur `0fb59c7b625e7705c0fcd19783e6071f1336f321`.
 
 ### Limites et validations restantes
 
-- Aucun essai dans un vrai navigateur, ni sur Safari iOS/Chrome Android réel : la recette de `RECETTE_PREPRODUCTION.md` reste obligatoire (console CSP, Google Identity, CDN, Socket.IO cookie, service worker `v14`, proxy inverse conservant `Host`/`X-Forwarded-Host`).
+- Aucun essai dans un vrai navigateur, ni sur Safari iOS/Chrome Android réel : la recette de `docs/guides/RECETTE_PREPRODUCTION.md` reste obligatoire (console CSP, Google Identity, CDN, Socket.IO cookie, service worker `v14`, proxy inverse conservant `Host`/`X-Forwarded-Host`).
 - Les tests locaux utilisent MySQL WAMP sous Windows ; la CI GitHub Actions sur le SHA exact de la PR reste à confirmer.
 - `style-src 'unsafe-inline'`, les origines CDN externes et l'absence de nonce/`report-uri` restent des limites CSP documentées.
 - Le jeton natif Capacitor reste dans `localStorage` (hors périmètre de cette migration web).

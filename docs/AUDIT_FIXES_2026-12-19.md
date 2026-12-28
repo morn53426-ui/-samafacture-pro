@@ -65,7 +65,7 @@ Toutes sont optionnelles et désactivées par défaut ; aucune valeur réelle ni
 
 - Sécurité jetons/QR : `server/services/public-document-tokens.js`, `server/routes/public.js`, `server/routes/factures.js`, `server/routes/factures-recurrentes.js`, `server/routes/public-api.js`, `server/routes/professionnel/sales-team.js`, `public/js/whatsapp-share.js`, `public/consulter.html`, `public/verifier.html`, `server/database/migrations/017_public_document_tokens.sql`, `server/database/schema.sql`.
 - Facturation/comptabilité : `server/routes/professionnel/sales-team.js`, `server/routes/professionnel/shared.js`, `server/routes/payment-webhooks.js`, `server/routes/factures.js`.
-- Sauvegardes : `server/services/backup-offsite.js`, `server/backup-offsite-now.js`, `server/config/backup.js`, `server/restore-backup.js`, `BACKUP_OFFSITE_RUNBOOK.md`, `.env.example`, `server/.env.example`, `server/package.json`.
+- Sauvegardes : `server/services/backup-offsite.js`, `server/backup-offsite-now.js`, `server/config/backup.js`, `server/restore-backup.js`, `docs/guides/BACKUP_OFFSITE_RUNBOOK.md`, `.env.example`, `server/.env.example`, `server/package.json`.
 - Emails : `server/email-outbox.js`, `server/config/scheduler.js`, `server/services/recurring-invoice-email.js`, `server/routes/factures-recurrentes.js`, `.github/workflows/lint.yml`.
 - Permissions/sessions : `server/middleware/tenant.js`, `server/middleware/auth.js` (inchangé fonctionnellement), `server/utils/session-identity.js`, `server/app.js`, `server/middleware/security-headers.js`, `public/js/api.js`, pages web concernées.
 - Supervision/documentation : `server/pdf-worker-health.js`, `server/workers/pdf-worker.js`, `docker-compose.yml`, `public/conditions.html`, `public/confidentialite.html`.

@@ -92,7 +92,7 @@ function centsToAmount(cents) {
 
 /**
  * Insère toutes les lignes d'une facture/devis en UNE seule requête (multi-row INSERT) plutôt
- * qu'une requête par ligne — voir AMELIORATIONS_SCALABILITE.md. Sur une facture de 20 lignes,
+ * qu'une requête par ligne — voir docs/guides/AMELIORATIONS_SCALABILITE.md. Sur une facture de 20 lignes,
  * c'est 1 aller-retour MySQL au lieu de 20 : à volume élevé (beaucoup de créations/duplications
  * de factures en parallèle), ça réduit d'autant le temps de connexion tenue sur le pool et la
  * latence perçue par l'utilisateur. Ne fait rien si `lignes` est vide (une facture sans lignes
@@ -255,7 +255,7 @@ function remiseInputValue(value) {
 /**
  * Applique plusieurs variations de stock en UNE seule requête (UPDATE ... CASE) plutôt qu'une
  * requête par produit — même logique que insererLignesFacture ci-dessus (voir
- * AMELIORATIONS_SCALABILITE.md) : une facture de 20 lignes ne tenait auparavant la connexion
+ * docs/guides/AMELIORATIONS_SCALABILITE.md) : une facture de 20 lignes ne tenait auparavant la connexion
  * transactionnelle que le temps de 20 allers-retours MySQL séquentiels (décompte à la création,
  * restitution à l'annulation/suppression, transformation devis→facture). Audit final : ce point
  * avait été traité pour l'insertion des lignes mais pas pour l'ajustement du stock — corrigé ici

@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const compose = fs.readFileSync(path.join(ROOT, 'docker-compose.staging.yml'), 'utf8');
 const envExample = fs.readFileSync(path.join(ROOT, '.env.staging.example'), 'utf8');
 const caddyfile = fs.readFileSync(path.join(ROOT, 'deploy/Caddyfile.staging'), 'utf8');
-const runbook = fs.readFileSync(path.join(ROOT, 'RUNBOOK_RELEASE.md'), 'utf8');
+const runbook = fs.readFileSync(path.join(ROOT, 'docs/guides/RUNBOOK_RELEASE.md'), 'utf8');
 
 describe('staging — isolation réseau et conservation des données', () => {
   test('Caddy staging utilise un port HTTPS séparé et son autorité TLS locale', () => {
