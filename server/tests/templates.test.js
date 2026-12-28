@@ -619,6 +619,7 @@ describe('Impression et génération PDF', () => {
 });
 
 test('le détail de TVA répartit les centimes sans dépasser le total global', () => {
+  const templates = createFactureTemplates(helpersDeTest());
   const facture = factureDeTest({
     sous_total: 2,
     remise: 0,
@@ -634,15 +635,15 @@ test('le détail de TVA répartit les centimes sans dépasser le total global', 
     isDevis: false, qrCode: null, template: 'classique'
   });
 
-  const section = html.match(/<section class="sf-doc-tax[^"]*"[^>]*>[\\s\\S]*?<\\/section>/);
+  const section = html.match(/<section class="sf-doc-tax[^"]*"[^>]*>[\s\S]*?<\/section>/);
   assert.ok(section, 'le détail de TVA doit être rendu');
 
-  const lireMontant = (value) => Number(value.replace(/[^\\d,.-]/g, '').replace(/,/g, '.'));
+  const lireMontant = (value) => Number(value.replace(/[^\d,.-]/g, '').replace(/,/g, '.'));
   const taxesParTaux = [...section[0].matchAll(
-    /<div class="sf-doc-tax-row">[\\s\\S]*?<strong class="mono">([^<]+)<\\/strong>/g
+    /<div class="sf-doc-tax-row">[\s\S]*?<strong class="mono">([^<]+)<\/strong>/g
   )].map((match) => lireMontant(match[1]));
   const totalAffiche = section[0].match(
-    /<div class="sf-doc-tax-total">[\\s\\S]*?<strong class="mono">([^<]+)<\\/strong>/
+    /<div class="sf-doc-tax-total">[\s\S]*?<strong class="mono">([^<]+)<\/strong>/
   );
 
   assert.deepEqual(taxesParTaux, [0.01, 0.01],
