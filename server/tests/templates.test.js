@@ -617,3 +617,40 @@ describe('Impression et génération PDF', () => {
       'Un fichier vide ne doit pas être présenté comme un téléchargement réussi.');
   });
 });
+
+test('le détail de TVA répartit les centimes sans dépasser le total global', () => {
+  const facture = factureDeTest({
+    sous_total: 2,
+    remise: 0,
+    total_tva: 0.02,
+    total: 2.02
+  });
+  const lignes = [
+    { designation: 'Base au taux 0,5 %', quantite: 1, prix_unitaire: 1, tva: 0.5, total_ligne: 1.01 },
+    { designation: 'Base au taux 1,5 %', quantite: 1, prix_unitaire: 1, tva: 1.5, total_ligne: 1.02 }
+  ];
+  const html = templates.renderInvoiceHtml({
+    user: userDeTest(), facture, lignes,
+    isDevis: false, qrCode: null, template: 'classique'
+  });
+
+  const section = html.match(/<section class="sf-doc-tax[^"]*"[^>]*>[\\s\\S]*?<\\/section>/);
+  assert.ok(section, 'le détail de TVA doit être rendu');
+
+  const lireMontant = (value) => Number(value.replace(/[^\\d,.-]/g, '').replace(/,/g, '.'));
+  const taxesParTaux = [...section[0].matchAll(
+    /<div class="sf-doc-tax-row">[\\s\\S]*?<strong class="mono">([^<]+)<\\/strong>/g
+  )].map((match) => lireMontant(match[1]));
+  const totalAffiche = section[0].match(
+    /<div class="sf-doc-tax-total">[\\s\\S]*?<strong class="mono">([^<]+)<\\/strong>/
+  );
+
+  assert.deepEqual(taxesParTaux, [0.01, 0.01],
+    'les deux taux doivent se partager les centimes disponibles de façon déterministe');
+  assert.ok(totalAffiche, 'le total global de TVA doit être affiché');
+  assert.equal(
+    Math.round(taxesParTaux.reduce((sum, value) => sum + value, 0) * 100),
+    Math.round(lireMontant(totalAffiche[1]) * 100),
+    'la somme des montants arrondis par taux doit égaler le total global affiché'
+  );
+});
