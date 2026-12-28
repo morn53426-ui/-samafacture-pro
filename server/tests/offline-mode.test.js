@@ -132,6 +132,19 @@ describe('Mode hors ligne — lecture', () => {
   });
 });
 
+describe('Mode hors ligne — purge et écritures concurrentes', () => {
+  test('une écriture `meta` en vol ne réapparaît pas après la déconnexion', async () => {
+    const h = createHarness();
+    await h.Offline.metaWrite('amorce', 1);
+    const pending = h.Offline.savePrefetchTargets({ entreprises: [{ id: 99, nom: 'Entreprise Privée' }] });
+    const write = h.Offline.metaWrite('prefetch', { nom: 'Entreprise Privée' });
+    h.Api.clearSession();
+    await Promise.all([pending, write]);
+    await tick(40);
+    assert.equal(h.indexedDB.stores('sunupilot-offline').stores.get('meta').data.size, 0);
+  });
+});
+
 describe('Mode hors ligne — saisie et file d’attente', () => {
   let h;
   beforeEach(async () => { h = createHarness({ online: false }); await tick(); });

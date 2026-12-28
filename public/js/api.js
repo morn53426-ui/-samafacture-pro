@@ -621,10 +621,9 @@ const Offline = (() => {
     // La purge passe après les écritures de `reads` déjà engagées, sinon l'une d'elles pourrait
     // laisser des données sur l'appareil après la déconnexion. `meta` est purgé dans la même
     // transaction readwrite pour que les deux stores disparaissent atomiquement.
-    // Limite : les écritures `meta` ne passent pas par `readWriteQueue` ; IndexedDB sérialise
-    // les transactions sur un même store dans leur ordre de création (une écriture `meta` déjà
-    // engagée avant la purge se termine donc avant elle), mais un appel `metaWrite` déclenché
-    // postérieurement par une continuation asynchrone non annulée pourrait réécrire `meta`.
+    // Les écritures `meta` ne passent pas par `readWriteQueue` : l'époque invalide toutes
+    // celles demandées avant cette purge et pas encore émises.
+    metaEpoch += 1;
     const clear = () => {
       readIndex = new Map();
       return txStores(['reads', 'meta'], 'readwrite', (storeOf) => [
@@ -689,7 +688,9 @@ const Offline = (() => {
     return row ? row.value : null;
   }
 
-  async function metaWriteFor(ownerUserId, name, value) {
+  let metaEpoch = 0;
+
+  async function metaWriteFor(ownerUserId, name, value, epoch = metaEpoch) {
     const uid = String(ownerUserId || '');
     const safeName = String(name || '').trim();
     if (!uid || !safeName) return false;
@@ -700,8 +701,14 @@ const Offline = (() => {
       value: sanitizeMetaValue(value, 0),
       updatedAt: Date.now()
     };
-    const stored = await tx('meta', 'readwrite', (store) => store.put(row));
-    return stored !== undefined;
+    // Contrôle fait à l'émission de la requête, donc après l'ouverture asynchrone de la base.
+    // Écriture périmée : une simple lecture à la place, pour que la transaction se termine.
+    let written = false;
+    const stored = await tx('meta', 'readwrite', (store) => {
+      written = epoch === metaEpoch;
+      return written ? store.put(row) : store.get(row.key);
+    });
+    return written && stored !== undefined;
   }
 
   function metaRead(name) { return metaReadFor(userId(), name); }
@@ -772,6 +779,7 @@ const Offline = (() => {
     if (!uid) return null;
     const targets = parsePrefetchTargets(payload);
     if (!targets) return null;
+    const epoch = metaEpoch;
     const existing = await metaReadFor(uid, 'prefetch');
     const unchanged = Boolean(existing) && typeof existing === 'object'
       && samePrefetchTargets(existing.targets, targets);
@@ -795,11 +803,11 @@ const Offline = (() => {
         targets,
         companies: pendingPrefetchCompanies(targets)
       };
-    const stored = await metaWriteFor(uid, 'prefetch', value);
+    const stored = await metaWriteFor(uid, 'prefetch', value, epoch);
     if (!stored) return null;
     // Une liste de sociétés modifiée repart d'une progression vierge : les pages déjà
     // complètes de l'ancienne liste ne sont pas considérées comme acquises pour la nouvelle.
-    if (!unchanged) await metaWriteFor(uid, 'prefetch-progress', { companies: {} });
+    if (!unchanged) await metaWriteFor(uid, 'prefetch-progress', { companies: {} }, epoch);
     return sanitizeMetaValue(value, 0);
   }
 
@@ -888,7 +896,7 @@ const Offline = (() => {
 
   function persistPrefetchProgressFor(run, progress) {
     if (isPrefetchCanceled(run)) return Promise.resolve(false);
-    return metaWriteFor(run.userId, 'prefetch-progress', progress);
+    return metaWriteFor(run.userId, 'prefetch-progress', progress, run.metaEpoch);
   }
 
   function isPrefetchCanceled(run) {
@@ -1134,6 +1142,7 @@ const Offline = (() => {
     const run = {
       userId: cycleUserId,
       generation,
+      metaEpoch,
       controller: typeof AbortController !== 'undefined' ? new AbortController() : null,
       stop: false,
       storageFull: false,
@@ -1211,7 +1220,7 @@ const Offline = (() => {
         targets,
         companies: summaries
       };
-      const persisted = await metaWriteFor(cycleUserId, 'prefetch', value);
+      const persisted = await metaWriteFor(cycleUserId, 'prefetch', value, run.metaEpoch);
       if (isPrefetchCanceled(run)) return { status: 'canceled' };
       if (!persisted) return { status: run.storageFull ? 'storage-full' : 'partial' };
       return { status };
