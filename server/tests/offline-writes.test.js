@@ -709,7 +709,8 @@ describe('Hors ligne — P0.4 : garde transactionnelle de suppression d’une fa
     // file a relu l’élément (`queue.get`) puis a été annulée, sans demander de `queue.delete`.
     const refusalTx = h.indexedDB.transactions.filter((entry) =>
       entry.mode === 'readwrite' && entry.stores.length === 1 && entry.stores[0] === 'queue'
-      && entry.ops.includes('queue.get'));
+      && entry.ops.includes('queue.get') && !entry.ops.includes('queue.put'));
+    // (le marquage avant envoi de l’élément 1 relit puis écrit : il est écarté par le filtre)
     assert.equal(refusalTx.length, 1, 'une seule décision transactionnelle de suppression a eu lieu');
     assert.equal(refusalTx[0].aborted, true, 'la transaction de suppression est annulée');
     assert.equal(refusalTx[0].committed, false);
@@ -809,5 +810,42 @@ describe('Hors ligne — E2 : dépenses en attente dans la liste', () => {
     assert.equal(listA.depenses[0].offline_pending, true);
     assert.equal(listA.depenses[0].id, depenseA.local_id);
     assert.equal(listA.depenses[1].id, 31);
+  });
+});
+
+describe('Hors ligne — deux onglets : file modifiée pendant une synchronisation', () => {
+  // Le second onglet partage IndexedDB mais a son propre `state.syncing` (false).
+  async function syncAvecSecondOnglet(action) {
+    const h = createHarness();
+    await tick();
+    h.setOnline(false);
+    await h.Api.post('/clients', { nom: 'A' });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const second = await h.Api.post('/clients', { nom: 'B' });
+    h.setOnline(true);
+    const sent = [];
+    h.fetchImpl = async (url, options) => {
+      sent.push(JSON.parse(options.body).nom);
+      if (sent.length === 1) {
+        h.Offline.state.syncing = false;
+        await action(h, second.local_id);
+        h.Offline.state.syncing = true;
+      }
+      return jsonResponse(201, { client: { id: sent.length } });
+    };
+    await h.Offline.sync();
+    await tick();
+    return { h, sent };
+  }
+
+  test('une saisie supprimée depuis un autre onglet n’est ni envoyée ni recréée', async () => {
+    const { h, sent } = await syncAvecSecondOnglet((tab, id) => tab.Offline.deleteQueued(id));
+    assert.deepEqual(sent, ['A']);
+    assert.equal(h.Offline.state.items.length, 0);
+  });
+
+  test('une saisie modifiée depuis un autre onglet part dans sa nouvelle version', async () => {
+    const { sent } = await syncAvecSecondOnglet((tab, id) => tab.Offline.editQueued(id, { nom: 'B corrigé' }));
+    assert.deepEqual(sent, ['A', 'B corrigé']);
   });
 });

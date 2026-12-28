@@ -1770,7 +1770,13 @@ const Offline = (() => {
     state.authNeeded = false;
     render();
 
-    for (const item of items) {
+    for (const queued of items) {
+      // `items` est un instantané du début de cycle : un autre onglet (qui a son propre
+      // `state.syncing`) a pu supprimer ou modifier cette saisie depuis. Chaque écriture avant
+      // l'envoi relit donc l'élément dans sa transaction, pour ne jamais ressusciter une saisie
+      // supprimée ni écraser une modification.
+      let item = await tx('queue', 'readonly', (store) => store.get(queued.id));
+      if (!item || item.status !== 'pending') continue;
       // Les correspondances sont strictement propres au compte ET à la société d'origine.
       // La file est synchronisée globalement, mais un identifiant local d'une autre société
       // ne doit jamais être remappé dans le corps d'une requête de cette société.
@@ -1779,10 +1785,10 @@ const Offline = (() => {
       // Un client ou un produit créé hors ligne a été refusé (ou supprimé) : l'élément qui s'y rattache ne
       // doit pas partir avec un identifiant local que le serveur ne connaît pas.
       if (hasUnresolvedLocalRef(item.body, idmap)) {
-        item.status = 'failed';
-        item.error = 'Dépend d’un client ou d’un produit créé hors ligne qui n’a pas été enregistré. Corrigez ou supprimez-le d’abord.';
-        await tx('queue', 'readwrite', (store) => store.put(item));
-        failed++;
+        const refused = await mutateQueueItem(item.id, (current) => (current
+          ? { value: { ...current, status: 'failed', error: 'Dépend d’un client ou d’un produit créé hors ligne qui n’a pas été enregistré. Corrigez ou supprimez-le d’abord.' } }
+          : { error: 'supprimée' }));
+        if (refused && refused.ok) failed++;
         continue;
       }
       const headers = Object.assign({
@@ -1792,12 +1798,17 @@ const Offline = (() => {
       }, Api.authHeaders());
       if (item.companyOwner) headers['X-SF-Company-Owner'] = item.companyOwner;
       // Noté avant l'envoi : même si la réponse se perd, la saisie a pu atteindre le serveur et
-      // ne doit plus être modifiée. Si ce marquage n'est pas enregistré, on n'envoie pas :
+      // ne doit plus être modifiée. Relecture et marquage dans la même transaction : c'est la
+      // version marquée qui part. Si ce marquage n'est pas enregistré, on n'envoie pas :
       // l'élément reste non tenté et le prochain cycle le reprendra (choix conservateur).
-      item.attemptedAt = Date.now();
-      item.attemptCount = Number(item.attemptCount || 0) + 1;
-      const marked = await tx('queue', 'readwrite', (store) => store.put(item));
-      if (marked === undefined) break;
+      const claim = await mutateQueueItem(item.id, (current) => (current && current.status === 'pending'
+        ? { value: { ...current, attemptedAt: Date.now(), attemptCount: Number(current.attemptCount || 0) + 1 } }
+        : { error: 'supprimée' }));
+      if (claim && claim.error) continue;
+      if (!claim || !claim.ok) break;
+      item = claim.item;
+      // La version relue a pu changer depuis le contrôle de dépendance ci-dessus.
+      if (hasUnresolvedLocalRef(item.body, idmap)) break;
       let res;
       try {
         res = await fetchWithTimeout(API_BASE + item.path, {
