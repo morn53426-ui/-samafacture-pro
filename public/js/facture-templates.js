@@ -1028,23 +1028,75 @@ function createFactureTemplates(helpers) {
 
   function taxBreakdownHtml(facture, lignes, template = '') {
     if (!Array.isArray(lignes) || lignes.length < 2) return '';
-    const subtotal = Math.max(0, Number(facture.sous_total) || 0);
-    const discount = Math.min(Math.max(0, Number(facture.remise) || 0), subtotal);
-    const groups = new Map();
-    for (const line of lignes) {
-      const rate = Number(line.tva) || 0;
-      const base = Math.max(0, (Number(line.quantite) || 0) * (Number(line.prix_unitaire) || 0));
-      const netBase = subtotal > 0 ? base - discount * (base / subtotal) : base;
-      const group = groups.get(rate) || { base: 0, tax: 0 };
-      group.base += netBase;
-      group.tax += netBase * rate / 100;
-      groups.set(rate, group);
+    // Mêmes centimes entiers que computeTotals côté serveur : la remise est répartie
+    // par les plus forts restes, pour que les bases affichées totalisent le net exact.
+    const toScaled = (value, factor) => BigInt(Math.round(Math.max(0, Number(value) || 0) * factor));
+    const lineCents = lignes.map((line) =>
+      (toScaled(line.quantite, 1000) * toScaled(line.prix_unitaire, 100) + 500n) / 1000n
+    );
+    const subtotalCents = lineCents.reduce((sum, value) => sum + value, 0n);
+    const requestedDiscount = toScaled(facture.remise, 100);
+    const discountCents = requestedDiscount > subtotalCents ? subtotalCents : requestedDiscount;
+    const shares = lineCents.map((value, index) => ({
+      index,
+      part: subtotalCents > 0n ? discountCents * value / subtotalCents : 0n,
+      rest: subtotalCents > 0n ? discountCents * value % subtotalCents : 0n
+    }));
+    let leftover = discountCents - shares.reduce((sum, share) => sum + share.part, 0n);
+    for (const share of [...shares].sort((a, b) =>
+      a.rest === b.rest ? a.index - b.index : (a.rest > b.rest ? -1 : 1)
+    )) {
+      if (leftover <= 0n) break;
+      share.part += 1n;
+      leftover -= 1n;
     }
+    const groups = new Map();
+    lignes.forEach((line, index) => {
+      const rate = Number(line.tva) || 0;
+      const netCents = lineCents[index] - shares[index].part;
+      const group = groups.get(rate) || { baseCents: 0n, taxNumerator: 0n };
+      group.baseCents += netCents;
+      group.taxNumerator += netCents * toScaled(rate, 100);
+      groups.set(rate, group);
+    });
     if (groups.size < 2) return '';
-    const rows = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([rate, values]) => `
+    // Le total de TVA est arrondi une seule fois par le serveur : on répartit ses
+    // centimes entre les taux (plus forts restes, taux croissant à égalité).
+    const allocations = [...groups.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([rate, values]) => ({
+        rate,
+        values,
+        cents: Number(values.taxNumerator / 10000n),
+        remainder: Number(values.taxNumerator % 10000n)
+      }));
+    const targetTaxCents = Math.max(0, Math.round((Number(facture.total_tva) || 0) * 100));
+    let remainingCents = targetTaxCents - allocations.reduce((sum, group) => sum + group.cents, 0);
+
+    if (remainingCents > 0 && allocations.length) {
+      const roundingOrder = [...allocations].sort((a, b) =>
+        b.remainder - a.remainder || a.rate - b.rate
+      );
+      for (let index = 0; remainingCents > 0; index += 1) {
+        roundingOrder[index % roundingOrder.length].cents += 1;
+        remainingCents -= 1;
+      }
+    } else if (remainingCents < 0) {
+      const roundingOrder = [...allocations].sort((a, b) =>
+        a.remainder - b.remainder || b.rate - a.rate
+      );
+      while (remainingCents < 0) {
+        const group = roundingOrder.find((item) => item.cents > 0);
+        if (!group) break;
+        group.cents -= 1;
+        remainingCents += 1;
+      }
+    }
+
+    const rows = allocations.map(({ rate, values, cents }) => `
       <div class="sf-doc-tax-row">
-        <span>TVA ${rate}% <span class="sf-doc-tax-base">· base ${formatMontant(Math.round(values.base * 100) / 100)}</span></span>
-        <strong class="mono">${formatMontant(Math.round(values.tax * 100) / 100)}</strong>
+        <span>TVA ${rate}% <span class="sf-doc-tax-base">· base ${formatMontant(Number(values.baseCents) / 100)}</span></span>
+        <strong class="mono">${formatMontant(cents / 100)}</strong>
       </div>
     `).join('');
     const variantClass = template === 'platine' ? ' sf-doc-tax-platine' : '';
