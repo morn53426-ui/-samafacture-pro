@@ -1,3 +1,4 @@
+// v28 : file d'attente, préchargement et repli dépenses hors ligne fiabilisés (public/js/api.js).
 // v25 : polices Geist et barre latérale réunies avec les soldes, avoirs et instantanés de main.
 // (branche UI, v23) : polices Geist et Geist Mono auto-hébergées (fin de la dépendance Google Fonts,
 //   graisses normalisées 400/500/600/700 pour un rendu écran, PWA et PDF cohérent).
@@ -20,7 +21,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v27';
+const CACHE_NAME = 'sunupilot-shell-v28';
 
 // Versionné séparément du shell : tout changement du HTML préchargé (PAGES_TO_WARM) ou de la
 // stratégie de navigation doit incrémenter cette version pour purger l'ancien cache à l'activation.
