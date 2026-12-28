@@ -153,7 +153,7 @@ describe('SUNUPILOT — phases 11 à 20 du centre de supervision', () => {
     assert.ok(dashboard.includes('loadManagementOperations'));
     assert.ok(dashboard.includes('/admin/management/audit-events/integrity'));
     assert.ok(dashboard.includes('/admin/management/subscription-overview'));
-    assert.ok(serviceWorker.includes("const CACHE_NAME = 'sunupilot-shell-v27'"));
+    assert.ok(serviceWorker.includes("const CACHE_NAME = 'sunupilot-shell-v28'"));
     assert.ok(serviceWorker.includes("'/css/abonnement-promo.css'"));
   });
 

@@ -745,6 +745,50 @@ describe('Factures : idempotence des créations', () => {
       .send({ client_id: clientId, type: 'devis', lignes: [{ designation: 'X', quantite: 1, prix_unitaire: 100, tva: 0 }] });
     assert.equal(res.status, 400);
   });
+
+  test('un total décimal 1,15 × 1,10 avec TVA 18 % donne 1,27 HT et 1,50 TTC', async () => {
+    const res = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        client_id: clientId,
+        type: 'facture',
+        lignes: [{ designation: 'Article décimal', quantite: 1.15, prix_unitaire: 1.10, tva: 18 }]
+      });
+    assert.equal(res.status, 201, res.text);
+    assert.equal(res.body.facture.sous_total, 1.27);
+    assert.equal(res.body.facture.total_tva, 0.23);
+    assert.equal(res.body.facture.total, 1.50);
+  });
+
+  test('un rejeu avec la même Idempotency-Key et un corps modifié renvoie la facture d’origine sans consommer de numéro', async () => {
+    const key = `idem-rejeu-${Date.now()}`;
+    const payload = {
+      client_id: clientId,
+      type: 'facture',
+      lignes: [{ designation: 'Article original', quantite: 1, prix_unitaire: 1500, tva: 0 }]
+    };
+    const first = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send(payload);
+    assert.equal(first.status, 201, first.text);
+    const [[avant]] = await pool.query('SELECT COUNT(*) AS n FROM factures WHERE user_id = ?', [userId]);
+
+    const replay = await request(app)
+      .post('/api/factures')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', key)
+      .send({ ...payload, lignes: [{ designation: 'Article modifié', quantite: 2, prix_unitaire: 9999, tva: 18 }] });
+    assert.equal(replay.status, 200, replay.text);
+    assert.equal(replay.body.idempotent_replay, true);
+    assert.equal(replay.body.facture.id, first.body.facture.id);
+    assert.equal(replay.body.facture.numero, first.body.facture.numero);
+
+    const [[apres]] = await pool.query('SELECT COUNT(*) AS n FROM factures WHERE user_id = ?', [userId]);
+    assert.equal(Number(apres.n), Number(avant.n), 'aucun nouveau document ni numéro consommé');
+  });
 });
 
 // Fermeture des ressources après les hooks de nettoyage métier de ce fichier.

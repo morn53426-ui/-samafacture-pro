@@ -589,13 +589,13 @@ const pagination = (totalPages, extra = {}) => Object.assign(
   extra
 );
 
-const waitFor = async (predicate, timeoutMs = 2500) => {
+const waitFor = async (predicate, timeoutMs = 2500, message = 'Condition de test non atteinte dans le délai') => {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return true;
     await tick(5);
   }
-  throw new Error('Condition de test non atteinte dans le délai');
+  throw new Error(message);
 };
 
 const emptyCompanyResponse = (path) => {
@@ -845,7 +845,11 @@ describe('Préchargement — ordonnancement, gardes et concurrence', () => {
     const h = createHarness({
       online: true, requestIdleCallback: idle.request, cancelIdleCallback: idle.cancel
     });
-    await tick(30);
+    // init() attend refresh() puis loadReadIndex() avant schedulePrefetch() : sous charge de la
+    // suite complète, une attente fixe de 30 ms peut expirer avant la planification. On attend
+    // donc la condition réelle (entrée planifiée), avec une borne déterministe.
+    await waitFor(() => idle.queue.size === 1, 2500,
+      'le cycle de préchargement au repos n’a pas été planifié dans le délai de 2,5 s');
     assert.equal(idle.queue.size, 1, 'init planifie un seul cycle au repos');
     assert.equal(h.fetchCalls.length, 0, 'aucune requête avant le déclenchement au repos');
     const scheduledOptions = Array.from(idle.queue.values())[0].options;
@@ -1226,7 +1230,11 @@ describe('Préchargement — pannes partielles, quota, reprise et annulation', (
     const h = createHarness({
       online: true, requestIdleCallback: idle.request, cancelIdleCallback: idle.cancel
     });
-    await tick(30);
+    // init() attend refresh() puis loadReadIndex() avant schedulePrefetch() : sous charge de la
+    // suite complète, une attente fixe de 30 ms peut expirer avant la planification. On attend
+    // donc la condition réelle (entrée planifiée), avec une borne déterministe.
+    await waitFor(() => idle.queue.size === 1, 2500,
+      'le cycle de préchargement au repos n’a pas été planifié dans le délai de 2,5 s');
     assert.equal(idle.queue.size, 1);
     h.Api.clearSession({ remote: false });
     assert.equal(idle.queue.size, 0);

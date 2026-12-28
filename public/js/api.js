@@ -166,6 +166,58 @@ const Offline = (() => {
     });
   }
 
+  // Transaction atomique sur un ou plusieurs stores (`stores` : nom ou tableau de noms).
+  // `work(storeOf)` crée les requêtes (put/delete…) et renvoie la requête ou la liste de
+  // requêtes ; les écritures ne sont validées qu'à la validation complète de la transaction.
+  // Si une requête échoue, la transaction est annulée et la promesse résout `undefined` :
+  // aucune écriture partielle n'est appliquée. Sinon elle résout `{ committed: true, result }`.
+  // Une exception synchrone levée par `work` après ouverture d'un store annule aussi la
+  // transaction (les requêtes déjà émises ne sont jamais validées) et résout `undefined`.
+  function txStores(stores, mode, work) {
+    return openDb().then((db) => {
+      if (!db) return undefined;
+      return new Promise((resolve) => {
+        let settled = false;
+        const settle = (value) => { if (!settled) { settled = true; resolve(value); } };
+        try {
+          const names = Array.isArray(stores) ? stores : [stores];
+          const transaction = db.transaction(names, mode);
+          let result;
+          let aborted = false;
+          const abort = () => {
+            if (aborted) return;
+            aborted = true;
+            try { if (typeof transaction.abort === 'function') transaction.abort(); } catch (_) { /* déjà terminée */ }
+            settle(undefined);
+          };
+          let touched = false;
+          let requests;
+          try {
+            requests = work((name) => { touched = true; return transaction.objectStore(name); });
+          } catch (_) {
+            // Exception synchrone de `work` : si un store a été ouvert, des requêtes ont pu être
+            // émises. On annule alors la transaction pour qu'aucune écriture partielle ne soit
+            // validée. Sans store ouvert, aucune requête n'existe : comportement inchangé, la
+            // promesse résout `undefined` immédiatement (jamais laissée en suspens).
+            if (touched) abort();
+            else settle(undefined);
+            return;
+          }
+          const list = Array.isArray(requests) ? requests : (requests ? [requests] : []);
+          list.forEach((request) => {
+            if (!request || typeof request !== 'object') return;
+            request.onsuccess = () => { result = request.result; };
+            request.onerror = abort;
+          });
+          transaction.oncomplete = () => { if (!aborted) settle({ committed: true, result }); };
+          transaction.onerror = abort;
+          transaction.onabort = abort;
+          if (!list.length) settle(undefined);
+        } catch (_) { settle(undefined); }
+      });
+    });
+  }
+
   // ----- Contexte (utilisateur et société actifs) -----
   function userId() { const user = Api.currentUser(); return user && user.id != null ? String(user.id) : ''; }
   function companyOwner() { return localStorage.getItem('sf_company_owner') || ''; }
@@ -1294,51 +1346,83 @@ const Offline = (() => {
     return 'BROUILLON-' + String(next).padStart(4, '0');
   }
 
-  // Total TTC d'un document en attente, en centimes entiers, avec la même sémantique que
-  // computeTotals côté serveur (server/routes/factures.js) : chaque ligne est arrondie au
-  // centime, la remise est plafonnée au sous-total puis répartie au prorata, et la TVA est
-  // calculée sur la base NETTE de remise avant d'être arrondie une seule fois au document.
-  // Un simple sous-total − remise + TVA brute afficherait un montant trop élevé hors ligne.
+  // Total TTC affiché d'un document en attente : parité avec computeTotals côté serveur
+  // (server/routes/factures.js) en arithmétique entière BigInt (parsing décimal à l'échelle du
+  // serveur, arrondi demi-supérieur, remise plafonnée au sous-total puis répartie au prorata,
+  // TVA calculée sur la base nette de remise et arrondie une seule fois au document, frais de
+  // livraison) pour toute saisie valide acceptée par le serveur ; une saisie invalide ou hors
+  // bornes est rejetée 400 côté serveur et n'est donc jamais comptabilisée. Affichage
+  // seulement : le serveur reste la référence pour le numéro et les totaux définitifs
+  // attribués à la synchronisation. Auto-contenue (aucune variable externe).
   function documentTotal(body) {
-    const lines = Array.isArray(body && body.lignes) ? body.lignes : [];
-    const cents = (value) => {
-      const n = Number(value);
-      return Number.isFinite(n) ? Math.round(n * 100) : 0;
+    const quantityScale = 100n;
+    const taxScale = 10000n;
+    const parseScaled = (value, scale, optional) => {
+      if ((value === undefined || value === null || value === '') && optional) return 0n;
+      if (typeof value !== 'number' && typeof value !== 'string') return 0n;
+      const raw = String(value).trim();
+      const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(raw);
+      if (!match) return 0n;
+      const decimals = match[2] || '';
+      if (decimals.length > scale) return 0n;
+      const factor = 10n ** BigInt(scale);
+      return BigInt(match[1]) * factor + BigInt(decimals.padEnd(scale, '0') || '0');
     };
-    const linesCents = lines.map((l) => ({
-      ht: cents((Number(l.quantite) || 0) * (Number(l.prix_unitaire) || 0)),
-      tva: Math.round((Number(l.tva) || 0) * 100)
-    }));
-    const subtotal = linesCents.reduce((sum, l) => sum + l.ht, 0);
-    const discount = Math.min(Math.max(cents(body.remise), 0), subtotal);
-    // Même répartition que le serveur : parts entières, puis centimes restants aux plus
-    // grands restes (index croissant en cas d'égalité, comme le tri stable côté serveur).
-    const allocations = linesCents.map((l, index) => {
-      const numerator = discount * l.ht;
+    const roundBigIntDivision = (numerator, denominator) => {
+      if (denominator <= 0n) return 0n;
+      return (numerator + denominator / 2n) / denominator;
+    };
+    const lignes = Array.isArray(body && body.lignes) ? body.lignes : [];
+    const lignesBrutes = lignes.map((ligne) => {
+      const source = ligne || {};
+      const quantite = parseScaled(source.quantite, 2, false);
+      const prix = parseScaled(source.prix_unitaire, 2, false);
+      const tva = parseScaled(source.tva, 2, true);
       return {
-        index,
-        part: subtotal > 0 ? Math.floor(numerator / subtotal) : 0,
-        reste: subtotal > 0 ? numerator % subtotal : 0
+        ht: roundBigIntDivision(quantite * prix, quantityScale),
+        tvaHundredths: tva
       };
     });
-    let remaining = discount - allocations.reduce((sum, a) => sum + a.part, 0);
-    const order = allocations
-      .filter((a) => a.part < linesCents[a.index].ht)
-      .sort((a, b) => (b.reste - a.reste) || (a.index - b.index));
-    for (const allocation of order) {
-      if (remaining <= 0) break;
-      allocation.part += 1;
-      remaining -= 1;
+    const sousTotal = lignesBrutes.reduce((sum, ligne) => sum + ligne.ht, 0n);
+    const frais = parseScaled(body && body.frais_livraison, 2, true);
+    const remiseBrute = body && body.remise;
+    const remiseInput = remiseBrute === undefined || remiseBrute === null || remiseBrute === '' ? 0 : remiseBrute;
+    const remise = parseScaled(remiseInput, 2, true);
+    const remiseCents = remise > sousTotal ? sousTotal : remise;
+    const allocations = lignesBrutes.map((ligne, index) => {
+      const numerateur = remiseCents * ligne.ht;
+      return {
+        index,
+        part: sousTotal > 0n ? numerateur / sousTotal : 0n,
+        reste: sousTotal > 0n ? numerateur % sousTotal : 0n
+      };
+    });
+    let centimesRestants = remiseCents - allocations.reduce((sum, allocation) => sum + allocation.part, 0n);
+    const ordreAllocation = allocations
+      .filter((allocation) => allocation.part < lignesBrutes[allocation.index].ht)
+      .sort((a, b) => {
+        if (a.reste === b.reste) return a.index - b.index;
+        return a.reste > b.reste ? -1 : 1;
+      });
+    for (const allocation of ordreAllocation) {
+      if (centimesRestants <= 0n) break;
+      allocation.part += 1n;
+      centimesRestants -= 1n;
     }
-    const vatNumerator = allocations.reduce(
-      (sum, a) => sum + (linesCents[a.index].ht - a.part) * linesCents[a.index].tva,
-      0
-    );
-    const vat = Math.round(vatNumerator / 10000);
-    return (subtotal - discount + vat + cents(body.frais_livraison)) / 100;
+    let totalTVANumerateur = 0n;
+    allocations.forEach((allocation, index) => {
+      const ligneNette = lignesBrutes[index].ht - allocation.part;
+      totalTVANumerateur += ligneNette * lignesBrutes[index].tvaHundredths;
+    });
+    const totalTVA = roundBigIntDivision(totalTVANumerateur, taxScale);
+    const totalCents = sousTotal - remiseCents + totalTVA + frais;
+    return Number(totalCents) / 100;
   }
 
-  async function queueWrite(path, method, body, idempotencyKey) {
+  // `options.attempted` : true lorsque la mise en file suit un envoi réseau réellement tenté
+  // (échec réseau ou 502/503/504 non JSON). L'élément est alors marqué tenté et verrouillé ;
+  // une création immédiate hors ligne (`navigator.onLine === false`) reste jamais tentée.
+  async function queueWrite(path, method, body, idempotencyKey, options) {
     const info = target(path, method);
     if (!info) throw new Error(MSG_ACTION_ONLINE);
     if (!userId()) throw new Error(MSG_OFFLINE_GENERIC);
@@ -1348,6 +1432,7 @@ const Offline = (() => {
     }
     const localId = 'local-' + newKey();
     const isDoc = info.key === 'facture';
+    const attempted = Boolean(options && options.attempted);
     const item = {
       id: localId,
       userId: userId(),
@@ -1357,8 +1442,8 @@ const Offline = (() => {
       body: body || {},
       idempotencyKey,
       createdAt: Date.now(),
-      attemptedAt: null,
-      attemptCount: 0,
+      attemptedAt: attempted ? Date.now() : null,
+      attemptCount: attempted ? 1 : 0,
       updatedAt: Date.now(),
       status: 'pending',
       error: null,
@@ -1393,46 +1478,158 @@ const Offline = (() => {
     );
   }
 
-  async function isQueuedEditable(id) {
-    const item = (await queueItems()).find((item) => item.id === id);
+  // Élément de file modifiable localement ? Compatibilité legacy : `attemptedAt` nul OU absent et
+  // `attemptCount` nul/absent = jamais tenté.
+  function queueItemEditable(item) {
     if (!item || item.status !== 'pending') return false;
-    if (item.attemptedAt !== null) return false;
+    if (item.attemptedAt != null) return false;
     if (Number(item.attemptCount || 0) !== 0) return false;
     const activeCompany = companyOwner();
     if (((item.companyOwner || '') !== activeCompany) && (activeCompany !== '' || (item.companyOwner || '') !== '')) return false;
     return true;
   }
 
-  async function editQueued(id, body) {
-    if (!(await isQueuedEditable(id))) throw new Error('Saisie non modifiable : déjà envoyée, en cours de synchronisation, ou société différente.');
+  async function isQueuedEditable(id) {
+    // Pendant une synchronisation (drapeau posé dès l'entrée de sync()), un élément peut être en
+    // cours d'envoi ou sur le point de l'être : aucune édition locale n'est acceptée (garde contre
+    // la course avec runSync, y compris pour un appel fait dans le même tick que sync()).
+    if (state.syncing) return false;
     const item = (await queueItems()).find((item) => item.id === id);
-    if (!item) throw new Error('Saisie introuvable');
-    const updated = {
-      ...item,
-      body: body || {},
-      updatedAt: Date.now(),
-      summary: summarize(item.kind, body || {})
-    };
-    const stored = await tx('queue', 'readwrite', (store) => store.put(updated));
-    if (!stored) throw new Error(MSG_STORAGE_FAILED);
+    return queueItemEditable(item);
+  }
+
+  // Transaction atomique « relire, vérifier, écrire » sur la file hors ligne.
+  // `decide(item)` est appelée de façon SYNCHRONE avec l'élément relu DANS la transaction
+  // `readwrite`, immédiatement avant l'écriture et sans `await` entre les deux : la garde ne peut
+  // pas être contournée par une synchronisation (`state.syncing`) ou une autre écriture qui
+  // démarrerait entre la lecture initiale et l'écriture. `decide` renvoie `{ error }` pour refuser
+  // sans rien écrire, `{ remove: true }` pour supprimer l'élément ou `{ value }` pour l'enregistrer.
+  // Résout `{ ok: true, item }` après validation de la transaction, `{ error }` si l'opération est
+  // refusée, ou `undefined` si le stockage est indisponible ou la transaction échoue.
+  function mutateQueueItem(id, decide) {
+    return openDb().then((db) => {
+      if (!db) return undefined;
+      return new Promise((resolve) => {
+        let settled = false;
+        const settle = (value) => { if (!settled) { settled = true; resolve(value); } };
+        try {
+          const transaction = db.transaction('queue', 'readwrite');
+          const store = transaction.objectStore('queue');
+          let planned = null;
+          let aborted = false;
+          const abort = () => {
+            if (aborted) return;
+            aborted = true;
+            try { if (typeof transaction.abort === 'function') transaction.abort(); } catch (_) { /* déjà terminée */ }
+          };
+          const lookup = store.get(id);
+          lookup.onsuccess = () => {
+            let decision;
+            try { decision = decide(lookup.result); } catch (_) { decision = null; }
+            if (!decision) { settle(undefined); abort(); return; }
+            if (decision.error) { settle({ error: decision.error }); abort(); return; }
+            let request;
+            try {
+              if (decision.remove) {
+                request = store.delete(id);
+              } else {
+                planned = decision.value || null;
+                if (!planned) { settle(undefined); abort(); return; }
+                request = store.put(planned);
+              }
+            } catch (_) { settle(undefined); abort(); return; }
+            if (request) request.onerror = () => { settle(undefined); abort(); };
+          };
+          lookup.onerror = () => { settle(undefined); abort(); };
+          transaction.oncomplete = () => settle({ ok: true, item: planned });
+          transaction.onerror = () => settle(undefined);
+          transaction.onabort = () => settle(undefined);
+        } catch (_) { settle(undefined); }
+      });
+    });
+  }
+
+  async function editQueued(id, body) {
+    const EDIT_LOCKED = 'Saisie non modifiable : déjà envoyée, en cours de synchronisation, ou société différente.';
+    // Garde d'entrée (rejet rapide) ; la même vérification est refaite dans la transaction
+    // d'écriture, au dernier moment possible.
+    if (!(await isQueuedEditable(id))) throw new Error(EDIT_LOCKED);
+    const updatedBody = body || {};
+    // `tx()` fait un `await openDb()` avant `db.transaction(...)` : une revérification juste avant
+    // l'appel laisserait une fenêtre de microtâches. L'élément est donc relu et les conditions
+    // (`state.syncing`, statut, tentative, société) sont revérifiées DANS la transaction, en
+    // synchrone juste avant le `put` : si sync() a démarré, marqué l'élément tenté ou l'a supprimé
+    // entre-temps, on refuse sans écraser le marquage d'envoi ni ressusciter un élément supprimé.
+    const outcome = await mutateQueueItem(id, (item) => {
+      if (state.syncing || !queueItemEditable(item)) return { error: EDIT_LOCKED };
+      return {
+        value: {
+          ...item,
+          body: updatedBody,
+          updatedAt: Date.now(),
+          summary: summarize(item.kind, updatedBody)
+        }
+      };
+    });
+    if (outcome && outcome.error) throw new Error(outcome.error);
+    if (!outcome || !outcome.ok || !outcome.item) throw new Error(MSG_STORAGE_FAILED);
+    const updated = outcome.item;
     await refresh();
     return updated;
   }
 
+  // Refus de suppression d'un élément de file, ou null s'il est supprimable.
+  function deleteRefusal(item) {
+    if (!item) return 'Saisie introuvable';
+    // Une saisie déjà tentée (et pas encore refusée par le serveur) a pu atteindre le serveur :
+    // elle sera vérifiée et synchronisée, jamais supprimée localement. Les éléments `failed`
+    // (refus explicite du serveur) restent supprimables.
+    if (item.status === 'pending' && (item.attemptedAt != null || Number(item.attemptCount || 0) > 0)) {
+      return 'Saisie déjà envoyée au serveur : elle sera vérifiée et synchronisée, elle ne peut plus être supprimée.';
+    }
+    // Une saisie d'une autre société du même compte ne se supprime pas depuis la société active.
+    if ((item.companyOwner || '') !== companyOwner()) {
+      return 'Saisie d’une autre société : elle ne peut pas être supprimée depuis la société active.';
+    }
+    return null;
+  }
+
   async function deleteQueued(id) {
-    const item = (await queueItems()).find((item) => item.id === id);
+    const SYNC_BLOCKED = 'Saisie non supprimable : une synchronisation est en cours. Réessayez une fois la synchronisation terminée.';
+    // Pendant une synchronisation, un envoi peut être en cours : refus explicite avant toute
+    // autre logique, sans rien supprimer de la file.
+    if (state.syncing) throw new Error(SYNC_BLOCKED);
+    let item = (await queueItems()).find((entry) => entry.id === id);
     if (!item) throw new Error('Saisie introuvable');
+    const refusal = deleteRefusal(item);
+    if (refusal) throw new Error(refusal);
     // Un client ou un produit saisi hors ligne ne peut pas être retiré tant qu'une facture en
     // attente l'utilise : elle ne pourrait plus jamais être synchronisée.
     if (item.kind === 'client' || item.kind === 'produit') {
-      const used = (await queueItems()).some((other) => other.kind === 'facture' && other.body && (
+      const all = await queueItems();
+      // Relecture après l'await : l'état de la file ou la synchronisation a pu changer.
+      item = all.find((entry) => entry.id === id);
+      if (!item) throw new Error('Saisie introuvable');
+      const lateRefusal = state.syncing ? SYNC_BLOCKED : deleteRefusal(item);
+      if (lateRefusal) throw new Error(lateRefusal);
+      const used = all.some((other) => other.kind === 'facture' && other.body && (
         other.body.client_id === item.id
         || (Array.isArray(other.body.lignes) && other.body.lignes.some((line) => line && line.produit_id === item.id))
       ));
       if (used) throw new Error('Impossible de supprimer : une facture en attente utilise cette saisie. Supprimez d’abord la facture.');
     }
-    const deleted = await tx('queue', 'readwrite', (store) => store.delete(item.id));
-    if (deleted === undefined && (await queueItems()).some((other) => other.id === id)) throw new Error(MSG_STORAGE_FAILED);
+    // Dernière revérification DANS la transaction `delete` (voir mutateQueueItem) : `tx()` fait un
+    // `await openDb()` avant `db.transaction(...)`, la décision synchrone sur l'élément relu et
+    // `state.syncing` ferme donc la fenêtre avec runSync() (envoi en cours, marquage tenté,
+    // suppression) au dernier moment possible.
+    const outcome = await mutateQueueItem(id, (current) => {
+      if (state.syncing) return { error: SYNC_BLOCKED };
+      const lateRefusal = deleteRefusal(current);
+      if (lateRefusal) return { error: lateRefusal };
+      return { remove: true };
+    });
+    if (outcome && outcome.error) throw new Error(outcome.error);
+    if (!outcome || !outcome.ok) throw new Error(MSG_STORAGE_FAILED);
     await refresh();
     return { deleted: true };
   }
@@ -1497,6 +1694,22 @@ const Offline = (() => {
       }));
       return Object.assign({}, data, { factures: pendingRows.concat(data.factures) });
     }
+
+    // Liste des dépenses : les saisies en attente apparaissent en tête de la liste (le serveur trie
+    // par date_depense décroissante), comme les factures en attente. Une ligne en attente ne porte
+    // aucun champ comptable inventé : `comptabilisee` reste absent, donc jamais marquée comptabilisée.
+    if (info.key === 'depense' && Array.isArray(data.depenses)) {
+      // Même isolation multi-société que pour les clients et produits : la file est commune au
+      // compte, mais une liste métier n'affiche que les saisies de la société actuellement active.
+      const activeCompany = companyOwner();
+      const mine = (await queueItems()).filter((item) =>
+        item.kind === 'depense' && item.path === p && item.status === 'pending'
+        && (item.companyOwner || '') === activeCompany
+      );
+      if (!mine.length) return data;
+      const pendingRows = mine.map((item) => Object.assign({}, item.body, { id: item.id, offline_pending: true }));
+      return Object.assign({}, data, { depenses: pendingRows.concat(data.depenses) });
+    }
     return data;
   }
 
@@ -1552,11 +1765,18 @@ const Offline = (() => {
     const idmaps = await loadIdMap();
     let synced = 0;
     let failed = 0;
-    state.syncing = true;
+    // `state.syncing` est posé et remis à false par `sync()` : il doit être actif avant tout await
+    // pour fermer la course avec édition/suppression et empêcher deux cycles concurrents.
     state.authNeeded = false;
     render();
 
-    for (const item of items) {
+    for (const queued of items) {
+      // `items` est un instantané du début de cycle : un autre onglet (qui a son propre
+      // `state.syncing`) a pu supprimer ou modifier cette saisie depuis. Chaque écriture avant
+      // l'envoi relit donc l'élément dans sa transaction, pour ne jamais ressusciter une saisie
+      // supprimée ni écraser une modification.
+      let item = await tx('queue', 'readonly', (store) => store.get(queued.id));
+      if (!item || item.status !== 'pending') continue;
       // Les correspondances sont strictement propres au compte ET à la société d'origine.
       // La file est synchronisée globalement, mais un identifiant local d'une autre société
       // ne doit jamais être remappé dans le corps d'une requête de cette société.
@@ -1565,10 +1785,10 @@ const Offline = (() => {
       // Un client ou un produit créé hors ligne a été refusé (ou supprimé) : l'élément qui s'y rattache ne
       // doit pas partir avec un identifiant local que le serveur ne connaît pas.
       if (hasUnresolvedLocalRef(item.body, idmap)) {
-        item.status = 'failed';
-        item.error = 'Dépend d’un client ou d’un produit créé hors ligne qui n’a pas été enregistré. Corrigez ou supprimez-le d’abord.';
-        await tx('queue', 'readwrite', (store) => store.put(item));
-        failed++;
+        const refused = await mutateQueueItem(item.id, (current) => (current
+          ? { value: { ...current, status: 'failed', error: 'Dépend d’un client ou d’un produit créé hors ligne qui n’a pas été enregistré. Corrigez ou supprimez-le d’abord.' } }
+          : { error: 'supprimée' }));
+        if (refused && refused.ok) failed++;
         continue;
       }
       const headers = Object.assign({
@@ -1578,10 +1798,17 @@ const Offline = (() => {
       }, Api.authHeaders());
       if (item.companyOwner) headers['X-SF-Company-Owner'] = item.companyOwner;
       // Noté avant l'envoi : même si la réponse se perd, la saisie a pu atteindre le serveur et
-      // ne doit plus être modifiée.
-      item.attemptedAt = Date.now();
-      item.attemptCount = Number(item.attemptCount || 0) + 1;
-      await tx('queue', 'readwrite', (store) => store.put(item));
+      // ne doit plus être modifiée. Relecture et marquage dans la même transaction : c'est la
+      // version marquée qui part. Si ce marquage n'est pas enregistré, on n'envoie pas :
+      // l'élément reste non tenté et le prochain cycle le reprendra (choix conservateur).
+      const claim = await mutateQueueItem(item.id, (current) => (current && current.status === 'pending'
+        ? { value: { ...current, attemptedAt: Date.now(), attemptCount: Number(current.attemptCount || 0) + 1 } }
+        : { error: 'supprimée' }));
+      if (claim && claim.error) continue;
+      if (!claim || !claim.ok) break;
+      item = claim.item;
+      // La version relue a pu changer depuis le contrôle de dépendance ci-dessus.
+      if (hasUnresolvedLocalRef(item.body, idmap)) break;
       let res;
       try {
         res = await fetchWithTimeout(API_BASE + item.path, {
@@ -1606,13 +1833,24 @@ const Offline = (() => {
 
       if (res.ok) {
         const created = data[(WRITE_TARGETS[item.path] || {}).key];
-        if (created && created.id != null) {
-          idmap[item.id] = created.id;
-          await tx('idmap', 'readwrite', (store) => store.put({
-            key: itemScope + '|' + item.id, localId: item.id, realId: created.id
-          }));
-        }
-        await tx('queue', 'readwrite', (store) => store.delete(item.id));
+        const hasCreated = Boolean(created && created.id != null);
+        // Commit atomique : correspondance idmap (si le serveur a renvoyé un identifiant) et
+        // suppression de l'élément de la file dans UNE seule transaction IndexedDB. Si elle
+        // échoue, rien n'est appliqué : l'élément reste en file et le rejeu idempotent (même
+        // clé) réparera l'état. Choix conservateur : on interrompt la boucle sans compter
+        // l'élément comme synchronisé, et le prochain cycle le reprendra.
+        const committed = await txStores(['idmap', 'queue'], 'readwrite', (storeOf) => {
+          const requests = [];
+          if (hasCreated) {
+            requests.push(storeOf('idmap').put({
+              key: itemScope + '|' + item.id, localId: item.id, realId: created.id
+            }));
+          }
+          requests.push(storeOf('queue').delete(item.id));
+          return requests;
+        });
+        if (!committed) break;
+        if (hasCreated) idmap[item.id] = created.id;
         synced++;
       } else {
         // Refus définitif du serveur (validation, stock insuffisant, droits…) : on garde l'élément
@@ -1624,7 +1862,8 @@ const Offline = (() => {
       }
     }
 
-    state.syncing = false;
+    // `state.syncing` est remis à false par `sync()` dans son finally, qui rappelle ensuite
+    // refresh()/render() : l'interface ne reste pas bloquée sur « synchronisation en cours ».
     await refresh();
     // La correspondance reste tant qu'un élément (même refusé) peut encore être renvoyé via « Réessayer ».
     if (state.items.length === 0) await clearIdMapForUser(userId());
@@ -1633,20 +1872,38 @@ const Offline = (() => {
 
   async function sync() {
     if (state.syncing || !userId()) return;
-    const run = async () => {
-      const result = await runSync();
-      if (result.synced > 0) {
-        toast(result.synced + ' élément' + (result.synced > 1 ? 's' : '') + ' synchronisé' + (result.synced > 1 ? 's' : '') + '. Actualisez la page pour voir les numéros définitifs.', 'success');
-        window.dispatchEvent(new CustomEvent('sf:offline-synced', { detail: result }));
+    // Posé de façon SYNCHRONE dès l'entrée, avant tout await et avant navigator.locks : un appel
+    // sync()/editQueued()/deleteQueued() fait dans le même tick voit immédiatement la
+    // synchronisation en cours, et deux cycles ne peuvent pas se chevaucher même sans locks.
+    state.syncing = true;
+    try {
+      const run = async () => {
+        const result = await runSync();
+        if (result.synced > 0) {
+          toast(result.synced + ' élément' + (result.synced > 1 ? 's' : '') + ' synchronisé' + (result.synced > 1 ? 's' : '') + '. Actualisez la page pour voir les numéros définitifs.', 'success');
+          window.dispatchEvent(new CustomEvent('sf:offline-synced', { detail: result }));
+        }
+        if (result.failed > 0) toast(result.failed + ' élément' + (result.failed > 1 ? 's' : '') + ' refusé' + (result.failed > 1 ? 's' : '') + ' par le serveur : ouvrez le détail en bas de page.', 'error');
+      };
+      // Un seul onglet synchronise à la fois ; l'Idempotency-Key protège de toute façon des doublons.
+      if (navigator.locks && navigator.locks.request) {
+        await navigator.locks.request('sunupilot-offline-sync', { ifAvailable: true }, async (lock) => { if (lock) await run(); });
+      } else {
+        await run();
       }
-      if (result.failed > 0) toast(result.failed + ' élément' + (result.failed > 1 ? 's' : '') + ' refusé' + (result.failed > 1 ? 's' : '') + ' par le serveur : ouvrez le détail en bas de page.', 'error');
-      scheduleRetry();
-    };
-    // Un seul onglet synchronise à la fois ; l'Idempotency-Key protège de toute façon des doublons.
-    if (navigator.locks && navigator.locks.request) {
-      await navigator.locks.request('sunupilot-offline-sync', { ifAvailable: true }, async (lock) => { if (lock) await run(); });
-    } else {
-      await run();
+    } finally {
+      // Remise à false garantie : succès, arrêt (break), refus de verrou (lock null) ou exception.
+      state.syncing = false;
+      // Rafraîchir après la remise à false : render() n'affiche plus « synchronisation en cours »
+      // et les actions redeviennent disponibles, même si le cycle a échoué ou a été refusé.
+      // Le refresh() de runSync() est conservé volontairement : il met à jour state.items avant
+      // clearIdMapForUser() ; ce second passage couvre aussi l'exception, le refus de verrou et
+      // l'absence d'éléments, et scheduleRetry() lit ensuite state.pending à jour.
+      try {
+        await refresh();
+      } finally {
+        scheduleRetry();
+      }
     }
   }
 
@@ -1655,7 +1912,7 @@ const Offline = (() => {
   function scheduleRetry() {
     if (retryTimer) { clearInterval(retryTimer); retryTimer = null; }
     if (state.pending > 0) {
-      retryTimer = setInterval(() => { if (navigator.onLine !== false && !document.hidden) sync(); }, RETRY_INTERVAL_MS);
+      retryTimer = setInterval(() => { if (navigator.onLine !== false && !document.hidden) sync().catch(() => {}); }, RETRY_INTERVAL_MS);
     }
   }
 
@@ -1666,7 +1923,7 @@ const Offline = (() => {
     const row = await tx('queue', 'readonly', (store) => store.get(id));
     if (row) { row.status = 'pending'; row.error = null; await tx('queue', 'readwrite', (store) => store.put(row)); }
     await refresh();
-    sync();
+    sync().catch(() => {});
   }
 
   // ----- Réseau -----
@@ -1734,7 +1991,7 @@ const Offline = (() => {
       // Planifier au plus une revalidation en arrière-plan si l'onglet est visible et en ligne
       if (!document.hidden && navigator.onLine !== false && !state.syncing) {
         // Une seule revalidation : si une sonde est déjà en cours, on n'en lance pas une nouvelle.
-        if (!state.syncing) sync(); // sync simple sans paramètres complexes pour l'instant
+        if (!state.syncing) sync().catch(() => {}); // sync simple sans paramètres complexes pour l'instant
       }
       return true;
     }
@@ -1789,7 +2046,7 @@ const Offline = (() => {
       const action = button.dataset.action;
       // Déplacer le focus sur le bouton actionné pour l'accessibilité
       button.focus();
-      if (action === 'sync') sync();
+      if (action === 'sync') sync().catch(() => {});
       if (action === 'details') {
         const list = bar.querySelector('.offline-bar-list');
         list.hidden = !list.hidden;
@@ -1887,12 +2144,29 @@ const Offline = (() => {
       title.textContent = item.label + (item.provisionalNumber ? ' ' + item.provisionalNumber : '') + (item.summary && item.summary.objet ? ' · ' + item.summary.objet : '') + totalText;
       row.appendChild(title);
       const failed = item.status === 'failed';
+      const neverAttempted = item.attemptedAt == null && Number(item.attemptCount || 0) === 0;
+      const itemCompany = item.companyOwner || '';
       const info = document.createElement('span');
       info.className = failed ? 'offline-bar-error' : 'offline-bar-wait';
-      info.textContent = failed ? (item.error || 'Refusé par le serveur') : 'en attente';
+      info.textContent = failed
+        ? (item.error || 'Refusé par le serveur')
+        : (neverAttempted ? 'en attente' : 'en attente — déjà envoyé');
       row.appendChild(info);
-      const actions = failed ? [['retry', 'Réessayer'], ['discard', 'Supprimer']]
-        : (state.syncing ? [] : [['discard', 'Supprimer']]);
+      // Pendant une synchronisation (state.syncing), aucune action (Réessayer, Supprimer) n'est
+      // affichée pour AUCUN élément, y compris `failed` de la société active : le cycle peut
+      // modifier chaque entrée.
+      // Hors synchronisation, aucune action pour un élément d'une autre société : il reste listé
+      // avec son libellé et son erreur, mais sans boutons.
+      // Un élément non refusé ne propose « Supprimer » que s'il est en attente, jamais tenté
+      // et de la société active ; un envoi déjà tenté ne peut plus être retiré de l'appareil.
+      // Les éléments refusés (`failed`) de la société active conservent « Réessayer » et « Supprimer ».
+      // Non testable en DOM dans ce harnais (document.body = null, render() sort immédiatement) :
+      // règle vérifiée par revue de code, à couvrir dans un lot UI avec DOM.
+      const sameCompany = itemCompany === companyOwner();
+      const canDiscard = item.status === 'pending' && neverAttempted && sameCompany;
+      const actions = state.syncing || !sameCompany ? []
+        : (failed ? [['retry', 'Réessayer'], ['discard', 'Supprimer']]
+          : (canDiscard ? [['discard', 'Supprimer']] : []));
       actions.forEach(([action, label]) => {
         const button = document.createElement('button');
         button.type = 'button';
@@ -2019,7 +2293,7 @@ const Offline = (() => {
       clearInterval(retryTimer);
       retryTimer = setInterval(() => {
         if (state.pending > 0 && navigator.onLine !== false && !document.hidden && !state.syncing) {
-          sync();
+          sync().catch(() => {});
         }
       }, 30000);
     }
@@ -2198,7 +2472,8 @@ const Api = {
       );
     } catch (networkErr) {
       Offline.markReachable(false);
-      if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey);
+      // L'envoi a été réellement tenté : la saisie mise en file est marquée tentée et verrouillée.
+      if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey, { attempted: true });
       if (method === 'GET') {
         const fallback = await serveFromCache();
         if (fallback) return fallback;
@@ -2220,7 +2495,8 @@ const Api = {
     // traitement qu'un réseau coupé.
     if ([502, 503, 504].includes(res.status) && !(res.headers.get('content-type') || '').includes('application/json')) {
       Offline.markReachable(false);
-      if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey);
+      // Envoi réellement tenté (réponse proxy non JSON) : saisie marquée tentée et verrouillée.
+      if (queueable) return Offline.queueWrite(path, method, body, idempotencyKey, { attempted: true });
       if (method === 'GET') {
         const fallback = await serveFromCache();
         if (fallback) return fallback;
