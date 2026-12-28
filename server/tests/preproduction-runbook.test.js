@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
-const recipe = fs.readFileSync(path.join(root, 'RECETTE_PREPRODUCTION.md'), 'utf8');
-const dockerGuide = fs.readFileSync(path.join(root, 'DOCKER_DEPLOIEMENT.md'), 'utf8');
+const recipe = fs.readFileSync(path.join(root, 'docs/guides/RECETTE_PREPRODUCTION.md'), 'utf8');
+const dockerGuide = fs.readFileSync(path.join(root, 'docs/guides/DOCKER_DEPLOIEMENT.md'), 'utf8');
 
 test('la recette staging crée et distingue les deux fichiers .env', () => {
   assert.ok(recipe.includes('cp .env.example .env'));

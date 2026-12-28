@@ -1,4 +1,4 @@
--- Migration : index manquant sur users.reset_token_hash (voir AMELIORATIONS_SCALABILITE.md)
+-- Migration : index manquant sur users.reset_token_hash (voir docs/guides/AMELIORATIONS_SCALABILITE.md)
 -- server/routes/auth.js interroge cette colonne par correspondance exacte
 -- (SELECT ... WHERE reset_token_hash = ? AND reset_token_expires > NOW()) à chaque clic sur un
 -- lien de réinitialisation de mot de passe, sans index dessus jusqu'ici — balayage complet de la

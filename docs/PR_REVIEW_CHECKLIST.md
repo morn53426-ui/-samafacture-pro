@@ -58,7 +58,7 @@ Merci de vérifier en priorité les points de la checklist `docs/PR_REVIEW_CHECK
 | Refus HTTP en production et archives non chiffrées | `server/config/backup.js` | Testé | Relecture |
 | Archive locale conservée si S3 échoue | `server/config/backup.js` | Testé | Relecture |
 | `RESTORE_ALLOW_NON_EMPTY=true` refusé en production | `server/restore-backup.js`, `restore-backup-safety.test.js` | 2 réussis, 3 ignorés sous Windows | CI Linux + exploitation |
-| Restauration réelle depuis archive chiffrée | `BACKUP_OFFSITE_RUNBOOK.md` | **Non exécuté** | Exploitant, base isolée |
+| Restauration réelle depuis archive chiffrée | `docs/guides/BACKUP_OFFSITE_RUNBOOK.md` | **Non exécuté** | Exploitant, base isolée |
 
 ### 2.4 Permissions et multi-tenant — P1
 
@@ -78,7 +78,7 @@ Merci de vérifier en priorité les points de la checklist `docs/PR_REVIEW_CHECK
 | Limitation par identité pour Bearer et cookie | `server/utils/session-identity.js`, `rate-limit-par-utilisateur.test.js` | 8 tests réussis | Relecture |
 | `Cache-Control: no-store` sur toutes les réponses `/api` | `server/middleware/security-headers.js`, `security-headers.test.js` | 4 tests réussis | Relecture + CI |
 | CSP, HSTS et en-têtes inchangés | middleware + test | Testé | Relecture |
-| Risque XSS/`unsafe-inline` toujours documenté comme ouvert | `SECURITY_REPORT.md`, `docs/AUDIT_FIXES_2026-12-19.md` | Documenté | Ne pas cocher comme résolu |
+| Risque XSS/`unsafe-inline` toujours documenté comme ouvert | `docs/guides/SECURITY_REPORT.md`, `docs/AUDIT_FIXES_2026-12-19.md` | Documenté | Ne pas cocher comme résolu |
 
 ### 2.6 Emails, PDF, juridique — P1/P2
 

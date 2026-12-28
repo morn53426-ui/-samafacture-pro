@@ -1,5 +1,5 @@
 // Vérifie la logique de la clé de apiLimiter (server/app.js) — voir
-// AMELIORATIONS_SCALABILITE.md §7 : comptage par utilisateur authentifié plutôt que par IP.
+// docs/guides/AMELIORATIONS_SCALABILITE.md §7 : comptage par utilisateur authentifié plutôt que par IP.
 // Le helper testé est celui réellement utilisé par app.js (Bearer et cookie de session).
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'secret-de-test-ne-jamais-utiliser-en-production';
 

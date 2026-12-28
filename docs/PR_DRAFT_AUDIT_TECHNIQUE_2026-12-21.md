@@ -9,7 +9,7 @@
 - `server/middleware/security-headers.js` : commentaire CSP clarifié et maintien de `'unsafe-inline'` dans `style-src` jusqu'à la phase 5 du plan `docs/PLAN_P0_4_REDUCTION_STYLES_INLINE.md` (le retrait anticipé aurait désactivé les attributs `style=` encore générés par le JS). Budget de dette `jsStyleAttrs` inchangé.
 - `public/js/facture-templates.js` : restauré depuis `HEAD` (corruption syntaxique détectée dans le chantier P0-4 phase 6 en cours) ; budget CSP réaligné dans `server/tests/csp-no-inline-style.test.js`. Aucune logique métier modifiée.
 - `docs/RAPPORT_AUDIT_TECHNIQUE.md` : nouveau rapport d'audit (synthèse, constats par priorité, tests exécutés, état des risques).
-- `RISK_REGISTER.md` : date de mise à jour (21 décembre 2026) et section « État de revue technique — 21 décembre 2026 ».
+- `docs/guides/RISK_REGISTER.md` : date de mise à jour (21 décembre 2026) et section « État de revue technique — 21 décembre 2026 ».
 
 ## Problèmes corrigés
 

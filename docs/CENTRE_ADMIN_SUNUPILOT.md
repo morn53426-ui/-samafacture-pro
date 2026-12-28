@@ -55,7 +55,7 @@ Aucune donnée analytique n'est supprimée automatiquement par défaut. La purge
 
 - Les identifiants de session sont générés côté navigateur : un client malveillant peut gonfler les « sessions estimées » dans la limite du quota par adresse. Ces chiffres ne sont pas une preuve d'audience.
 - Derrière un reverse proxy, définir `TRUST_PROXY` : sans cela toutes les requêtes partagent la même adresse et les quotas sont atteints trop vite.
-- Chart.js est chargé depuis des CDN sans contrôle d'intégrité (SRI) et la CSP autorise encore `'unsafe-inline'`, comme le reste de l'application (voir `SECURITY_REPORT.md`).
+- Chart.js est chargé depuis des CDN sans contrôle d'intégrité (SRI) et la CSP autorise encore `'unsafe-inline'`, comme le reste de l'application (voir `docs/guides/SECURITY_REPORT.md`).
 - Le journal d'audit n'est pas persisté en base ; une table dédiée supposerait une migration de schéma supplémentaire.
 
 La politique de confidentialité est complétée, mais la collecte et sa durée de conservation doivent être validées avant le déploiement au regard des obligations applicables, notamment au Sénégal. Définir une durée de conservation et un processus de réponse aux demandes d'exercice de droits.

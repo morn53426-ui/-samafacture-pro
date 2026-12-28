@@ -182,7 +182,7 @@ app.use((req, res, next) => {
 // même reverse proxy). La limiter comme un endpoint métier normal risquait de la faire
 // répondre 429 sous forte charge — Docker aurait alors cru le conteneur en panne et l'aurait
 // redémarré, un vrai risque de disponibilité confirmé par test de charge (voir
-// AMELIORATIONS_SCALABILITE.md §7 — non2xx proche de 100% sur /api/health à 10+ connexions
+// docs/guides/AMELIORATIONS_SCALABILITE.md §7 — non2xx proche de 100% sur /api/health à 10+ connexions
 // simultanées avant ce correctif).
 const apiLimiter = rateLimit({
   ...(isRedisConfigured() ? (() => {
@@ -205,7 +205,7 @@ const apiLimiter = rateLimit({
   skip: (req) => req.path === '/health' || req.originalUrl === '/api/health'
     || req.originalUrl.startsWith('/api/payment-webhooks'),
   // Compte par utilisateur authentifié (identifiant du jeton) plutôt que par adresse IP quand
-  // un jeton valide est présent — voir AMELIORATIONS_SCALABILITE.md §7. Avec un comptage par IP,
+  // un jeton valide est présent — voir docs/guides/AMELIORATIONS_SCALABILITE.md §7. Avec un comptage par IP,
   // toute une équipe derrière la même connexion (bureau, NAT partagé — un cas courant pour une
   // petite entreprise) se partageait un seul quota de 300 requêtes/minute à eux tous, alors que
   // chacun devrait avoir le sien. Repli sur l'IP (comportement identique à avant) pour tout

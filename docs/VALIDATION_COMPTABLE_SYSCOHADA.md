@@ -65,7 +65,7 @@ Ces tests vérifient des invariants techniques (équilibre débit/crédit, idemp
 
 - Les tests locaux utilisent MySQL local (WAMP) et non un environnement de staging Docker ; la CI Linux reste à vérifier sur le SHA exact de la PR.
 - Aucune revue de données comptables réelles n'a été effectuée.
-- Les documents `docs/accounting/AUDIT_AVOIRS_REMBOURSEMENTS_COMPTABILITE.md`, `RECETTE_PREPRODUCTION.md` et `MODULES_PROFESSIONNELS.md` décrivent les limites fonctionnelles existantes ; elles doivent rester cohérentes avec les affirmations commerciales.
+- Les documents `docs/accounting/AUDIT_AVOIRS_REMBOURSEMENTS_COMPTABILITE.md`, `docs/guides/RECETTE_PREPRODUCTION.md` et `docs/guides/MODULES_PROFESSIONNELS.md` décrivent les limites fonctionnelles existantes ; elles doivent rester cohérentes avec les affirmations commerciales.
 
 ## 5. Statut
 
