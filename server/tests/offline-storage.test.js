@@ -118,7 +118,7 @@ function createVersionedIndexedDb({ failure = null } = {}) {
         set oncomplete(fn) { tx.oncomplete = fn; },
         onerror: null,
         onabort: null,
-        objectStore: () => bindStore(db.stores.get(storeName), tx)
+        objectStore: (name) => bindStore(db.stores.get(name), tx)
       };
     };
     return db;
@@ -573,7 +573,7 @@ describe('Stockage hors ligne — pannes, purge et statistiques', () => {
     assert.equal(h.Offline.state.pending, 0);
   });
 
-  test('clearReadCache ne supprime que les lectures ; la purge ciblée respecte les autres utilisateurs', async () => {
+  test('clearReadCache supprime les lectures et les métadonnées ; la purge ciblée respecte les autres utilisateurs', async () => {
     const now = Date.now();
     const row = (key, userId) => ({
       key, userId, companyOwner: '99', path: '/clients',
@@ -604,7 +604,7 @@ describe('Stockage hors ligne — pannes, purge et statistiques', () => {
     assert.equal(db.stores.get('reads').data.size, 0);
     assert.equal(db.stores.get('queue').data.size, 1);
     assert.equal(db.stores.get('idmap').data.size, 1);
-    assert.equal(db.stores.get('meta').data.size, 1);
+    assert.equal(db.stores.get('meta').data.size, 0);
   });
 
   test('getStorageStats expose des valeurs réelles et filtrées par utilisateur', async () => {

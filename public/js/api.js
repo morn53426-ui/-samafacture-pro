@@ -612,16 +612,25 @@ const Offline = (() => {
     return copy;
   }
 
-  // Appelé à la déconnexion : les copies de lecture (données de l'entreprise) ne restent pas sur
-  // l'appareil. La file d'attente n'est PAS purgée : ce sont les saisies de l'utilisateur qui n'ont
-  // pas encore été envoyées au serveur.
+  // Appelé à la déconnexion : les copies de lecture (données de l'entreprise) et les métadonnées
+  // associées (noms d'entreprises, cibles et progression du préchargement dans `meta`) ne restent
+  // pas sur l'appareil. La file d'attente et la table de correspondance des identifiants ne sont
+  // PAS purgées : ce sont les saisies de l'utilisateur qui n'ont pas encore été envoyées au serveur.
   function clearReadCache() {
     cancelPrefetch();
-    // La purge passe après les écritures déjà engagées, sinon l'une d'elles pourrait laisser
-    // des données sur l'appareil après la déconnexion.
+    // La purge passe après les écritures de `reads` déjà engagées, sinon l'une d'elles pourrait
+    // laisser des données sur l'appareil après la déconnexion. `meta` est purgé dans la même
+    // transaction readwrite pour que les deux stores disparaissent atomiquement.
+    // Limite : les écritures `meta` ne passent pas par `readWriteQueue` ; IndexedDB sérialise
+    // les transactions sur un même store dans leur ordre de création (une écriture `meta` déjà
+    // engagée avant la purge se termine donc avant elle), mais un appel `metaWrite` déclenché
+    // postérieurement par une continuation asynchrone non annulée pourrait réécrire `meta`.
     const clear = () => {
       readIndex = new Map();
-      return tx('reads', 'readwrite', (store) => store.clear());
+      return txStores(['reads', 'meta'], 'readwrite', (storeOf) => [
+        storeOf('reads').clear(),
+        storeOf('meta').clear()
+      ]);
     };
     const result = readWriteQueue.then(clear, clear);
     readWriteQueue = result.catch(() => {});
@@ -2349,8 +2358,9 @@ const Api = {
     localStorage.removeItem('sf_token');
     localStorage.removeItem('sf_user');
     localStorage.removeItem('sf_company_owner');
-    // Les copies de lecture des données de l'entreprise ne restent pas sur l'appareil après
-    // déconnexion ; la file des saisies non envoyées est conservée (voir Offline.clearReadCache).
+    // Les copies de lecture des données de l'entreprise et leurs métadonnées (`reads` + `meta`)
+    // ne restent pas sur l'appareil après déconnexion ; la file des saisies non envoyées et la
+    // correspondance des identifiants sont conservées (voir Offline.clearReadCache).
     Offline.clearReadCache();
     if (!remote) return;
     // Best-effort : la déconnexion locale reste immédiate. En web, le cookie HttpOnly est

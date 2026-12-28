@@ -112,6 +112,24 @@ describe('Mode hors ligne — lecture', () => {
     const queued = Array.from(h.indexedDB.stores('sunupilot-offline').stores.get('queue').data.values());
     assert.equal(queued.length, 1, 'la saisie non envoyée doit survivre à la déconnexion');
   });
+
+  test('à la déconnexion, les métadonnées `meta` sont purgées avec les copies `reads`', async () => {
+    h.fetchImpl = async () => jsonResponse(200, { clients: [{ id: 1, nom: 'Awa' }] });
+    await h.Api.get('/clients');
+    await tick();
+    assert.equal(await h.Offline.metaWrite('prefetch_targets', [{ nom: 'Entreprise Privée' }]), true);
+    assert.ok(await h.Offline.metaRead('prefetch_targets'), 'la métadonnée doit exister avant déconnexion');
+
+    h.Api.clearSession();
+    await tick(40);
+
+    const stores = h.indexedDB.stores('sunupilot-offline').stores;
+    assert.equal(stores.get('reads').data.size, 0, 'le store reads doit être vide');
+    assert.equal(stores.get('meta').data.size, 0, 'le store meta doit être vide');
+    assert.equal(await h.Offline.cacheRead('/clients'), null, 'la copie de lecture doit avoir été purgée');
+    assert.equal(h.localStorage.getItem('sf_user'), null);
+    assert.equal(h.localStorage.getItem('sf_token'), null);
+  });
 });
 
 describe('Mode hors ligne — saisie et file d’attente', () => {

@@ -21,11 +21,11 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v28';
+const CACHE_NAME = 'sunupilot-shell-v29';
 
 // Versionné séparément du shell : tout changement du HTML préchargé (PAGES_TO_WARM) ou de la
 // stratégie de navigation doit incrémenter cette version pour purger l'ancien cache à l'activation.
-const PAGES_CACHE = 'sunupilot-pages-v2';
+const PAGES_CACHE = 'sunupilot-pages-v3';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
 
@@ -219,8 +219,12 @@ async function handleNavigation(request) {
 
   const network = fetch(request).then((response) => {
     if (isCacheableDocument(response)) {
+      // Jamais de query string dans la clé de cache : une URL de réinitialisation ou de
+      // vérification contient des jetons secrets qui ne doivent pas persister sur l'appareil.
+      // La page de base suffit, `cache.match(request, { ignoreSearch: true })` ci-dessus
+      // retrouve la copie pour les visites paramétrées.
       const url = new URL(request.url);
-      safeCachePut(cache, url.pathname + url.search, response.clone());
+      safeCachePut(cache, url.pathname, response.clone());
     }
     return response;
   });
@@ -241,11 +245,14 @@ async function handleNavigation(request) {
 }
 
 // Ressources statiques : réponse immédiate depuis le cache, rafraîchie en arrière-plan.
+// La query string n'est jamais persistée dans le cache shell (clé = origine + chemin seul).
 async function handleStatic(request) {
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
+  const url = new URL(request.url);
+  const cacheKey = url.origin + url.pathname;
+  const cached = await cache.match(cacheKey);
   const network = fetch(request).then((response) => {
-    if (isCacheableDocument(response)) safeCachePut(cache, request, response.clone());
+    if (isCacheableDocument(response)) safeCachePut(cache, cacheKey, response.clone());
     return response;
   });
   if (cached) {
