@@ -1041,10 +1041,49 @@ function createFactureTemplates(helpers) {
       groups.set(rate, group);
     }
     if (groups.size < 2) return '';
-    const rows = [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([rate, values]) => `
+    // Le total de TVA de la facture est arrondi globalement côté serveur.
+    // Arrondir chaque taux indépendamment peut faire apparaître un centime en trop
+    // dans le détail. On répartit donc les centimes du total global par la méthode
+    // des plus forts restes, avec le taux croissant comme départage déterministe.
+    const allocations = [...groups.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([rate, values]) => {
+        const exactCents = Math.max(0, values.tax * 100);
+        const cents = Math.floor(exactCents + 1e-9);
+        return {
+          rate,
+          values,
+          cents,
+          remainder: Math.max(0, Math.min(1, exactCents - cents))
+        };
+      });
+    const targetTaxCents = Math.max(0, Math.round((Number(facture.total_tva) || 0) * 100));
+    let remainingCents = targetTaxCents - allocations.reduce((sum, group) => sum + group.cents, 0);
+
+    if (remainingCents > 0 && allocations.length) {
+      const roundingOrder = [...allocations].sort((a, b) =>
+        b.remainder - a.remainder || a.rate - b.rate
+      );
+      for (let index = 0; remainingCents > 0; index += 1) {
+        roundingOrder[index % roundingOrder.length].cents += 1;
+        remainingCents -= 1;
+      }
+    } else if (remainingCents < 0) {
+      const roundingOrder = [...allocations].sort((a, b) =>
+        a.remainder - b.remainder || b.rate - a.rate
+      );
+      while (remainingCents < 0) {
+        const group = roundingOrder.find((item) => item.cents > 0);
+        if (!group) break;
+        group.cents -= 1;
+        remainingCents += 1;
+      }
+    }
+
+    const rows = allocations.map(({ rate, values, cents }) => `
       <div class="sf-doc-tax-row">
         <span>TVA ${rate}% <span class="sf-doc-tax-base">· base ${formatMontant(Math.round(values.base * 100) / 100)}</span></span>
-        <strong class="mono">${formatMontant(Math.round(values.tax * 100) / 100)}</strong>
+        <strong class="mono">${formatMontant(cents / 100)}</strong>
       </div>
     `).join('');
     const variantClass = template === 'platine' ? ' sf-doc-tax-platine' : '';
