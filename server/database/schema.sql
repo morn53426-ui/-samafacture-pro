@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS users (
   admin_totp_last_step BIGINT NULL,
   UNIQUE KEY uk_users_email (email),
   UNIQUE KEY uk_users_google_id (google_id),
-  KEY idx_users_reset_token_hash (reset_token_hash), -- voir AMELIORATIONS_SCALABILITE.md : SELECT ... WHERE reset_token_hash = ? (server/routes/auth.js) tournait sans index
+  KEY idx_users_reset_token_hash (reset_token_hash), -- voir docs/guides/AMELIORATIONS_SCALABILITE.md : SELECT ... WHERE reset_token_hash = ? (server/routes/auth.js) tournait sans index
   KEY idx_users_trial_status_end (trial_status, trial_ends_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

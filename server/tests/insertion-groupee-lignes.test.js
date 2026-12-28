@@ -1,5 +1,5 @@
 // Test unitaire de insererLignesFacture() (server/routes/factures.js) — voir
-// AMELIORATIONS_SCALABILITE.md. Simule la connexion MySQL (conn.query mocké) plutôt que
+// docs/guides/AMELIORATIONS_SCALABILITE.md. Simule la connexion MySQL (conn.query mocké) plutôt que
 // d'utiliser une vraie base : suffisant pour vérifier que la requête générée est correcte, sans
 // dépendre de MySQL. Non exécuté dans cet environnement : charger server/routes/factures.js tire
 // avec lui express/qrcode/mysql2/... (aucun n'est installé ici, voir AUDIT_PRODUCTION.md §1.1) —

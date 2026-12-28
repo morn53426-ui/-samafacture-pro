@@ -7,7 +7,7 @@
 
 ## 1. Ce qui est implémenté sur `main`
 
-- Sauvegardes chiffrées créées dans le volume Docker local `app_backups` (voir `BACKUP_OFFSITE_RUNBOOK.md`).
+- Sauvegardes chiffrées créées dans le volume Docker local `app_backups` (voir `docs/guides/BACKUP_OFFSITE_RUNBOOK.md`).
 - Réplication hors site optionnelle vers un stockage compatible S3 via `server/services/backup-offsite.js` (signature AWS SigV4 intégrée, sans dépendance externe), avec relecture complète de l'objet distant et vérification d'empreinte SHA-256.
 - Chaque réplication validée publie désormais un manifeste `<préfixe>/_monitor/latest.json` ; la commande `npm run backup:offsite:check` vérifie la fraîcheur, puis relit l'archive distante pour comparer SHA-256 et taille. Cette fonction est testée contre un serveur S3 simulé.
 - Le contrôle doit être planifié depuis un hôte indépendant avec des identifiants S3 en lecture seule ; une URL Healthchecks.io facultative permet d'envoyer les pings de succès/échec.
@@ -29,7 +29,7 @@ Les tests `restore-backup-safety.test.js` peuvent ignorer certaines assertions s
 - [ ] `BACKUP_ENABLED=true`, `BACKUP_ENCRYPTION_KEY` forte et conservée dans un coffre de secrets séparé du VPS et du bucket (sa perte rend les archives inutilisables).
 - [ ] Bucket distant dans un compte/projet indépendant de l'hébergement de l'application.
 - [ ] Versioning / protection contre suppression et politique de rétention configurés côté fournisseur.
-- [ ] Variables `BACKUP_OFFSITE_*` / `BACKUP_S3_*` renseignées hors dépôt (voir `BACKUP_OFFSITE_RUNBOOK.md` et `.env.example`).
+- [ ] Variables `BACKUP_OFFSITE_*` / `BACKUP_S3_*` renseignées hors dépôt (voir `docs/guides/BACKUP_OFFSITE_RUNBOOK.md` et `.env.example`).
 - [ ] Configurer le contrôle `backup:offsite:check` sur un hôte indépendant, ses identifiants S3 en lecture seule et le service d'alerte (ex. Healthchecks.io). Le code et le test simulé existent ; la configuration réelle reste à faire.
 
 ### 3.2 Preuves à produire en staging

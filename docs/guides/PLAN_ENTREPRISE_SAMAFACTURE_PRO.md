@@ -420,8 +420,8 @@ Ce plan a été rédigé à partir des fichiers présents dans le dépôt. Les d
 - MODULES_PROFESSIONNELS.md — périmètre et limites des modules professionnels ;
 - API_PUBLIQUE.md — API et webhooks ;
 - DOCKER_DEPLOIEMENT.md — déploiement, sécurité, sauvegardes et montée en charge ;
-- AUDIT_CONFORMITE_20_EXIGENCES_2026-11-13.md — points de conformité à revalider ;
-- RAPPORT_AUDIT_SECURITE_2026-11-15.md et RAPPORT_AUDIT_TRANSVERSAL_2026-11-15.md — constats de sécurité et d'audit datés.
+- docs/archive/AUDIT_CONFORMITE_20_EXIGENCES_2026-11-13.md — points de conformité à revalider ;
+- docs/archive/RAPPORT_AUDIT_SECURITE_2026-11-15.md et docs/archive/RAPPORT_AUDIT_TRANSVERSAL_2026-11-15.md — constats de sécurité et d'audit datés.
 
 ---
 

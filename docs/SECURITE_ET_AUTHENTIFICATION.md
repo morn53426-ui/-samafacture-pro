@@ -5,7 +5,7 @@
 **Commits de durcissement :** `3fab25f7` et `59555a68` (heartbeat worker PDF), `53157c2a` (cookie HttpOnly web + CSP sans script inline), `3cea32b4` et `99b5b688` (adaptation des tests UI et de la recette visuelle)  
 **Date :** 20 décembre 2026
 
-> Ce document décrit le contrat d'authentification effectivement implémenté et testé localement. Il ne remplace pas la recette navigateur/staging décrite dans `RECETTE_PREPRODUCTION.md`. Aucun déploiement, aucune fusion et aucun paiement réel n'ont été effectués.
+> Ce document décrit le contrat d'authentification effectivement implémenté et testé localement. Il ne remplace pas la recette navigateur/staging décrite dans `docs/guides/RECETTE_PREPRODUCTION.md`. Aucun déploiement, aucune fusion et aucun paiement réel n'ont été effectués.
 
 ## 1. Contrat d'authentification
 
@@ -78,7 +78,7 @@ La suite complète et les résultats détaillés figurent dans `docs/AUDIT_COMPL
 - **Proxy inverse** : le contrôle d'origine utilise `Host` ou `X-Forwarded-Host` ; vérifier que Nginx/Caddy conservent l'hôte public afin que les mutations web et Socket.IO par cookie ne soient pas refusés en 403.
 - **CSP** : `style-src 'unsafe-inline'` reste en place ; aucun nonce ni `report-uri` n'est configuré ; les origines CDN externes restent autorisées.
 - **Le jeton natif** reste stocké dans `localStorage` côté Capacitor : c'est le contrat assumé pour ce client, à traiter séparément si le stockage sécurisé natif devient disponible.
-- Les tests automatisés ne remplacent pas la recette manuelle de `RECETTE_PREPRODUCTION.md` ni les validations externes listées dans `docs/AUDIT_COMPLEMENTAIRE.md`.
+- Les tests automatisés ne remplacent pas la recette manuelle de `docs/guides/RECETTE_PREPRODUCTION.md` ni les validations externes listées dans `docs/AUDIT_COMPLEMENTAIRE.md`.
 
 ## 6. Rollback
 

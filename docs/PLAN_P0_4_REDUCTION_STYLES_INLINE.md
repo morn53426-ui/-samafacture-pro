@@ -7,7 +7,7 @@
 
 ## 1. Contexte
 
-Le risque **P0-4** du registre (`RISK_REGISTER.md`) reste partiellement traité :
+Le risque **P0-4** du registre (`docs/guides/RISK_REGISTER.md`) reste partiellement traité :
 
 - le web same-origin utilise le cookie HttpOnly et la protection CSRF ;
 - `script-src` n'autorise plus `'unsafe-inline'` et `script-src-attr 'none'` est en place ;
@@ -153,7 +153,7 @@ Chaque phase peut faire l'objet d'une PR dédiée, dans l'ordre, sans basculer l
   - impression/PDF factures et devis (19 modèles, marges, sauts de page, totaux) ;
   - pages publiques sans session (`consulter`, `verifier`, `paiement`, `invitation`, `abonnement-retour`, `offline`, `login`, `register`) ;
   - essai sur appareil mobile physique iOS/Android si des changements tactiles/layout sont constatés (sinon le préciser explicitement).
-- Mettre à jour `RISK_REGISTER.md` (P0-4 : réduction de `style-src` actée, reste le mobile Bearer et la recette physique) et, le cas échéant, `SECURITY_REPORT.md` / `README.md`.
+- Mettre à jour `docs/guides/RISK_REGISTER.md` (P0-4 : réduction de `style-src` actée, reste le mobile Bearer et la recette physique) et, le cas échéant, `docs/guides/SECURITY_REPORT.md` / `README.md`.
 
 > **Dépendance :** la CSP stricte ne doit être activée qu'après la fin des phases 1 à 4 et la validation de la recette, idéalement d'abord en staging avant la production.
 

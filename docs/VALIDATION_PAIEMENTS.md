@@ -25,9 +25,9 @@ Les tests locaux vérifient notamment : arrondis en centimes entiers, réservati
 
 Utiliser **exclusivement** des clés sandbox/test et des factures fictives en XOF. Ne jamais activer de clé live, de prélèvement automatique ou de compte client réel.
 
-- [ ] PayDunya : créer une intégration applicative dédiée, activer le mode test, vérifier les canaux carte / Wave Sénégal / Orange Money Sénégal (`GUIDE_TESTS_PAIEMENTS_SANDBOX.md`).
+- [ ] PayDunya : créer une intégration applicative dédiée, activer le mode test, vérifier les canaux carte / Wave Sénégal / Orange Money Sénégal (`docs/guides/GUIDE_TESTS_PAIEMENTS_SANDBOX.md`).
 - [ ] Wave : clé API créée sans l'option « Request signing » (ou clé régénérée) et secret de webhook distinct configuré.
-- [ ] Dérouler les 12 contrôles de `RECETTE_PREPRODUCTION.md` §5 : création de session, deuxième checkout concurrent `CHECKOUT_DEJA_ACTIF`, blocages paiement manuel/annulation, expiration locale non libératoire, confirmation terminale prestataire, webhook tardif/dupliqué, isolation entre sociétés, polling/lock de réconciliation, acomptes, remboursements, avoirs, traçabilité.
+- [ ] Dérouler les 12 contrôles de `docs/guides/RECETTE_PREPRODUCTION.md` §5 : création de session, deuxième checkout concurrent `CHECKOUT_DEJA_ACTIF`, blocages paiement manuel/annulation, expiration locale non libératoire, confirmation terminale prestataire, webhook tardif/dupliqué, isolation entre sociétés, polling/lock de réconciliation, acomptes, remboursements, avoirs, traçabilité.
 - [ ] Vérifier les retours d'URL (`abonnement-retour.html`, `paiement-retour.html`) sur navigateur réel et mobile.
 - [ ] Vérifier les webhooks avec un endpoint de test maîtrisé : signature HMAC-SHA256, retries, ordre et doublons.
 - [ ] Vérifier que les journaux et réponses ne contiennent ni clé API, ni secret de webhook, ni jeton, ni donnée personnelle inutile.
@@ -38,7 +38,7 @@ Utiliser **exclusivement** des clés sandbox/test et des factures fictives en XO
 - Les remboursements restent un suivi interne : la restitution effective auprès du prestataire est manuelle tant qu'un connecteur dédié n'existe pas.
 - Un avoir validé n'est pas automatiquement déduit du solde de facture dans cette version (réconciliation comptable dédiée ; voir `docs/VALIDATION_COMPTABLE_SYSCOHADA.md`).
 - L'envoi WhatsApp Business automatique, l'antivirus des pièces jointes et la signature qualifiée/certifiée ne sont pas disponibles.
-- Les sessions Wave/PayDunya peuvent expirer ou rester `open`/`pending` : ne jamais libérer un solde sur le seul chronomètre local ; suivre les règles de `RECETTE_PREPRODUCTION.md` §5.
+- Les sessions Wave/PayDunya peuvent expirer ou rester `open`/`pending` : ne jamais libérer un solde sur le seul chronomètre local ; suivre les règles de `docs/guides/RECETTE_PREPRODUCTION.md` §5.
 
 ## 5. Statut
 

@@ -2,13 +2,13 @@
 
 Votre entreprise, mieux pilotée. SUNUPILOT est une solution de facturation et de gestion pour commerçants, freelances, artisans et PME, pensée pour le contexte des entreprises sénégalaises et africaines.
 
-SUNUPILOT est une plateforme de facturation et de gestion destinée aux commerçants, indépendants et PME. Le périmètre principal comprend l'authentification, les clients, le catalogue, les factures/devis, les encaissements, les dépenses et les rapports. Une extension de modules professionnels (commandes, avoirs, acomptes, équipes, établissements, caisses, documents, analyses, automatisations et intégrations API/webhooks) est décrite dans [MODULES_PROFESSIONNELS.md](MODULES_PROFESSIONNELS.md), avec ses limites actuelles.
+SUNUPILOT est une plateforme de facturation et de gestion destinée aux commerçants, indépendants et PME. Le périmètre principal comprend l'authentification, les clients, le catalogue, les factures/devis, les encaissements, les dépenses et les rapports. Une extension de modules professionnels (commandes, avoirs, acomptes, équipes, établissements, caisses, documents, analyses, automatisations et intégrations API/webhooks) est décrite dans [MODULES_PROFESSIONNELS.md](docs/guides/MODULES_PROFESSIONNELS.md), avec ses limites actuelles.
 
-Pour l'API publique versionnée, ses permissions, ses exemples de requêtes et la signature des webhooks, consultez [API_PUBLIQUE.md](API_PUBLIQUE.md).
+Pour l'API publique versionnée, ses permissions, ses exemples de requêtes et la signature des webhooks, consultez [API_PUBLIQUE.md](docs/guides/API_PUBLIQUE.md).
 
-Pour configurer et utiliser les modèles complets de factures et devis, consultez [GUIDE_MODELES_FACTURES_DEVIS.md](GUIDE_MODELES_FACTURES_DEVIS.md).
+Pour configurer et utiliser les modèles complets de factures et devis, consultez [GUIDE_MODELES_FACTURES_DEVIS.md](docs/guides/GUIDE_MODELES_FACTURES_DEVIS.md).
 
-Pour consulter la stratégie commerciale, les offres envisagées, le plan d'acquisition des 100 premiers clients et la feuille de route d'internationalisation, consultez [PLAN_ENTREPRISE_SAMAFACTURE_PRO.md](PLAN_ENTREPRISE_SAMAFACTURE_PRO.md). Pour exécuter le premier test de marché au Sénégal, utilisez le [guide opérationnel du pilote commercial](PLAN_PILOTE_COMMERCIAL_SENEGAL.md).
+Pour consulter la stratégie commerciale, les offres envisagées, le plan d'acquisition des 100 premiers clients et la feuille de route d'internationalisation, consultez [PLAN_ENTREPRISE_SAMAFACTURE_PRO.md](docs/guides/PLAN_ENTREPRISE_SAMAFACTURE_PRO.md). Pour exécuter le premier test de marché au Sénégal, utilisez le [guide opérationnel du pilote commercial](docs/guides/PLAN_PILOTE_COMMERCIAL_SENEGAL.md).
 
 ## Ce qui est inclus
 
@@ -27,9 +27,9 @@ Pour consulter la stratégie commerciale, les offres envisagées, le plan d'acqu
   - Dépenses (CRUD) pour suivre les sorties d'argent
   - Rapports : ventes par jour/semaine/mois/année/client/produit, export CSV, résumé comptable (recettes, dépenses, bénéfice net, TVA collectée)
   - Paramètres entreprise : identité, coordonnées légales, banque/RIB, conditions de règlement, logo et personnalisation visuelle ; **19 modèles de facture/devis** partagés entre aperçu, impression et PDF
-  - **Base d’internationalisation** : paramètres pays, devise, fuseau IANA, langue préférée et formats de date ; échéances et plusieurs rapports utilisent la date civile de l’entreprise. Périmètre et limites (traduction complète, conversions de devises, fiscalité par pays) : [INTERNATIONALISATION_SCOPE.md](INTERNATIONALISATION_SCOPE.md).
+  - **Base d’internationalisation** : paramètres pays, devise, fuseau IANA, langue préférée et formats de date ; échéances et plusieurs rapports utilisent la date civile de l’entreprise. Périmètre et limites (traduction complète, conversions de devises, fiscalité par pays) : [INTERNATIONALISATION_SCOPE.md](docs/guides/INTERNATIONALISATION_SCOPE.md).
   - Centre d'aide (FAQ), Support technique (formulaire de contact) et Politique de confidentialité
-  - Checklist de préparation conformité (à compléter et faire valider) : [CONFORMITE_DONNEES_CHECKLIST.md](CONFORMITE_DONNEES_CHECKLIST.md)
+  - Checklist de préparation conformité (à compléter et faire valider) : [CONFORMITE_DONNEES_CHECKLIST.md](docs/guides/CONFORMITE_DONNEES_CHECKLIST.md)
   - Interface responsive : menu latéral escamotable sur mobile/tablette, tableaux et grilles adaptatifs
   - **Fonctionnalités Pro** : dupliquer une facture/devis, envoyer par email au client (avec lien de consultation en ligne sans compte), relance automatique par email pour les factures en attente/retard, QR code de vérification d'authenticité sur chaque document imprimé, signature électronique, factures récurrentes (génération automatique hebdomadaire/mensuelle/annuelle) — les échéances mensuelles/annuelles conservent le jour d'ancrage, et une génération manuelle anticipée ne décale pas la prochaine échéance planifiée.
   - **Email automatique des factures récurrentes (opt-in)** : case à cocher par modèle, désactivée par défaut. Nécessite un SMTP opérationnel et l'adresse email du client ; si l'envoi échoue, la facture demeure créée mais l'email n'est pas remis en file ni retenté automatiquement à ce stade.
@@ -131,16 +131,16 @@ docker compose --env-file server/.env ps
 docker compose --env-file server/.env logs -f app
 ```
 
-`docker-compose.yml` démarre l'API, le worker PDF, MySQL, Redis et le proxy HTTP local. L'image applicative utilise `node:26-bookworm-slim` avec Chromium système pour les PDF. MySQL et Redis restent dans le réseau Docker privé ; MySQL n'est pas publié sur Internet. Pour la configuration complète de production avec HTTPS, consultez [DOCKER_DEPLOIEMENT.md](DOCKER_DEPLOIEMENT.md).
+`docker-compose.yml` démarre l'API, le worker PDF, MySQL, Redis et le proxy HTTP local. L'image applicative utilise `node:26-bookworm-slim` avec Chromium système pour les PDF. MySQL et Redis restent dans le réseau Docker privé ; MySQL n'est pas publié sur Internet. Pour la configuration complète de production avec HTTPS, consultez [DOCKER_DEPLOIEMENT.md](docs/guides/DOCKER_DEPLOIEMENT.md).
 
 Le conteneur applicatif inclut :
 - une vérification de disponibilité Docker (`HEALTHCHECK`) sur `/api/ready`, qui contrôle MySQL et Redis lorsqu'il est configuré (`/api/health` vérifie seulement que le processus HTTP répond) ;
 - `dumb-init` comme processus n°1, pour que l'arrêt propre déjà implémenté dans `app.js` (fin des requêtes en cours, fermeture du pool MySQL) se déclenche réellement à l'arrêt du conteneur ;
 - un utilisateur système non-root.
 
-**TLS / reverse proxy** : le déploiement public recommandé utilise `docker-compose.production.yml` et `deploy/Caddyfile.production`. Caddy obtient et renouvelle les certificats TLS automatiquement. Avant démarrage, faites pointer le DNS du domaine vers le VPS et ouvrez les ports TCP 80/443 et UDP 443. Le serveur refuse de démarrer en mode production si `APP_URL` ou `ALLOWED_ORIGINS` n'utilise pas l'origine HTTPS publique attendue. Voir [DOCKER_DEPLOIEMENT.md](DOCKER_DEPLOIEMENT.md).
+**TLS / reverse proxy** : le déploiement public recommandé utilise `docker-compose.production.yml` et `deploy/Caddyfile.production`. Caddy obtient et renouvelle les certificats TLS automatiquement. Avant démarrage, faites pointer le DNS du domaine vers le VPS et ouvrez les ports TCP 80/443 et UDP 443. Le serveur refuse de démarrer en mode production si `APP_URL` ou `ALLOWED_ORIGINS` n'utilise pas l'origine HTTPS publique attendue. Voir [DOCKER_DEPLOIEMENT.md](docs/guides/DOCKER_DEPLOIEMENT.md).
 
-**Préproduction** : `docker-compose.staging.yml` et `.env.staging.example` démarrent la même image avec un domaine séparé, MailHog pour capturer les emails et des clés de paiement neutralisées. Les procédures de release, de remise à zéro du staging et de gestion d'incident sont dans [RUNBOOK_RELEASE.md](RUNBOOK_RELEASE.md) et [RUNBOOK_INCIDENT.md](RUNBOOK_INCIDENT.md).
+**Préproduction** : `docker-compose.staging.yml` et `.env.staging.example` démarrent la même image avec un domaine séparé, MailHog pour capturer les emails et des clés de paiement neutralisées. Les procédures de release, de remise à zéro du staging et de gestion d'incident sont dans [RUNBOOK_RELEASE.md](docs/guides/RUNBOOK_RELEASE.md) et [RUNBOOK_INCIDENT.md](docs/guides/RUNBOOK_INCIDENT.md).
 
 **CORS en production** : définissez `ALLOWED_ORIGINS` dans `server/.env` si des clients
 cross-origin doivent être autorisés (ex. `https://votredomaine.com`). En production, si la
@@ -162,7 +162,7 @@ Un contrôle HTTP non destructif de l'instance de staging peut être lancé avec
 `SAMAFACTURE_BASE_URL=https://staging.votre-domaine.tld npm run smoke:staging`
 depuis le dossier `server/`. Il vérifie la liveness, la readiness MySQL/Redis, la page
 d'accueil et le refus d'une route API sans jeton. Pour les contrôles métier, la recette
-détaillée est documentée dans [RECETTE_PREPRODUCTION.md](RECETTE_PREPRODUCTION.md).
+détaillée est documentée dans [RECETTE_PREPRODUCTION.md](docs/guides/RECETTE_PREPRODUCTION.md).
 
 La CI et le smoke test ne remplacent pas la recette de staging : il faut encore vérifier
 les parcours complets dans un navigateur, les emails réels de test, les webhooks vers des
@@ -171,14 +171,14 @@ distincte.
 
 **État de préparation (21 décembre 2026)** : la version fusionnée par la PR #466 est
 considérée comme viable pour une **préproduction avec réserves**, pas pour une ouverture
-commerciale. Le registre [RISK_REGISTER.md](RISK_REGISTER.md) fait foi : P0-3 (copie hors
+commerciale. Le registre [RISK_REGISTER.md](docs/guides/RISK_REGISTER.md) fait foi : P0-3 (copie hors
 site et restauration depuis le bucket) reste ouvert, et la recette complète exige Redis,
 Docker, un SMTP de test et des clés prestataires sandbox. Les résultats de tests obtenus
 sur un poste local ne remplacent ni la CI ni la recette de staging.
 
 ## Sécurité et fiabilité
 
-La configuration des règles de protection de `main` et des contrôles requis avant fusion est documentée dans [GITHUB_MAIN_PROTECTION_RUNBOOK.md](GITHUB_MAIN_PROTECTION_RUNBOOK.md) ; elle doit être activée et vérifiée par un administrateur du dépôt.
+La configuration des règles de protection de `main` et des contrôles requis avant fusion est documentée dans [GITHUB_MAIN_PROTECTION_RUNBOOK.md](docs/guides/GITHUB_MAIN_PROTECTION_RUNBOOK.md) ; elle doit être activée et vérifiée par un administrateur du dépôt.
 
 Les points suivants ont été audités et corrigés :
 - **Protection XSS** : toutes les données saisies par les utilisateurs (noms, notes, commentaires...) sont échappées avant affichage.
@@ -242,7 +242,7 @@ Les sauvegardes automatiques restent **sur le même disque dur** que la base de 
 
 Une sauvegarde qui reste uniquement sur le serveur qui peut tomber en panne n'est qu'une protection partielle.
 
-Pour organiser une copie chiffrée vers un stockage indépendant et tester une restauration hors serveur, consultez [BACKUP_OFFSITE_RUNBOOK.md](BACKUP_OFFSITE_RUNBOOK.md). Cette copie distante n'est pas activée automatiquement par défaut.
+Pour organiser une copie chiffrée vers un stockage indépendant et tester une restauration hors serveur, consultez [BACKUP_OFFSITE_RUNBOOK.md](docs/guides/BACKUP_OFFSITE_RUNBOOK.md). Cette copie distante n'est pas activée automatiquement par défaut.
 
 ## Tests automatisés
 
@@ -309,7 +309,7 @@ La facture "imprimable" (`facture-detail.html`) peut être exportée en vrai fic
 - Sur un hébergement Linux très limité en ressources (petit mutualisé), cette fonctionnalité peut nécessiter un plan supérieur ou un service séparé dédié à la génération de PDF. Sur Windows (WAMPserver local, développement) et sur la plupart des VPS/hébergements dédiés, elle fonctionne sans configuration supplémentaire.
 - `APP_URL` doit être correctement renseigné dans `.env` (voir plus haut) : c'est l'adresse que Puppeteer utilise pour charger la page à imprimer.
 
-**File de tâches asynchrones** : les nouvelles demandes sont traitées par Redis Streams avec consumer group, acquittement après état terminal (`XACK`) et reprise des tâches pending (`XAUTOCLAIM`). Les anciennes tâches encore présentes dans la liste Redis sont migrées au démarrage du worker. La livraison est au moins une fois : voir [PDF_QUEUE_OPERATIONS.md](PDF_QUEUE_OPERATIONS.md) pour le délai de visibilité, les tentatives, la persistance Redis et la recette de reprise.
+**File de tâches asynchrones** : les nouvelles demandes sont traitées par Redis Streams avec consumer group, acquittement après état terminal (`XACK`) et reprise des tâches pending (`XAUTOCLAIM`). Les anciennes tâches encore présentes dans la liste Redis sont migrées au démarrage du worker. La livraison est au moins une fois : voir [PDF_QUEUE_OPERATIONS.md](docs/guides/PDF_QUEUE_OPERATIONS.md) pour le délai de visibilité, les tentatives, la persistance Redis et la recette de reprise.
 
 Les PDF temporaires des tâches sont purgés automatiquement par le worker après une rétention configurable (25 heures par défaut), sans toucher aux fichiers étrangers au format UUID attendu. Les métadonnées de job expirent séparément selon `PDF_JOB_TTL_SECONDS`.
 
@@ -358,7 +358,7 @@ Les paiements reçus manuellement pour une facture (espèces, virement, paiement
 
 ### Conditions avant activation
 
-Avant toute mise en service, il faut obtenir une confirmation écrite du fournisseur pour le compte marchand concerné, intégrer le parcours de mandat récurrent autorisé, recueillir et conserver le consentement explicite et révocable du client, puis tester les renouvellements, échecs, notifications, résiliations, remboursements et rapprochements. Les décisions et critères de sortie sont suivis dans [ABONNEMENTS_RECURRENTES_DECISIONS.md](ABONNEMENTS_RECURRENTES_DECISIONS.md).
+Avant toute mise en service, il faut obtenir une confirmation écrite du fournisseur pour le compte marchand concerné, intégrer le parcours de mandat récurrent autorisé, recueillir et conserver le consentement explicite et révocable du client, puis tester les renouvellements, échecs, notifications, résiliations, remboursements et rapprochements. Les décisions et critères de sortie sont suivis dans [ABONNEMENTS_RECURRENTES_DECISIONS.md](docs/guides/ABONNEMENTS_RECURRENTES_DECISIONS.md).
 
 **En développement local, aucun débit réel ne doit être lancé.** Tant que ces contrôles ne sont pas terminés, la page et l'API doivent continuer à annoncer « en préparation » et à bloquer la souscription.
   
@@ -412,6 +412,6 @@ docker compose --env-file server/.env up -d --build
 docker compose --env-file server/.env up -d --scale app=3
 ```
 
-Configurer au minimum `REDIS_URL=redis://redis:6379`, `TRUST_PROXY=1`, `WEB_CONCURRENCY` et `DB_POOL_SIZE` selon les ressources du serveur. Le rate-limit et Socket.IO utilisent Redis en mode multi-conteneurs. Voir `deploy/nginx.scalable.conf.example` et `LOAD_TEST_10000.md`.
+Configurer au minimum `REDIS_URL=redis://redis:6379`, `TRUST_PROXY=1`, `WEB_CONCURRENCY` et `DB_POOL_SIZE` selon les ressources du serveur. Le rate-limit et Socket.IO utilisent Redis en mode multi-conteneurs. Voir `deploy/nginx.scalable.conf.example` et `docs/guides/LOAD_TEST_10000.md`.
 
 **Important :** plusieurs milliers d'utilisateurs simultanés nécessitent un test de charge réel sur l'infrastructure cible. La présence d'une architecture horizontale ne constitue pas à elle seule une garantie de 10 000 VU.
