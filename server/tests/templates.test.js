@@ -655,3 +655,19 @@ test('le détail de TVA répartit les centimes sans dépasser le total global', 
     'la somme des montants arrondis par taux doit égaler le total global affiché'
   );
 });
+
+test('les bases par taux totalisent le net après remise', () => {
+  const templates = createFactureTemplates(helpersDeTest());
+  const facture = factureDeTest({ sous_total: 3, remise: 1, total_tva: 0.2, total: 2.2 });
+  const lignes = [5, 10, 15].map((tva) => ({
+    designation: `Taux ${tva}`, quantite: 1, prix_unitaire: 1, tva, total_ligne: 1
+  }));
+  const html = templates.renderInvoiceHtml({
+    user: userDeTest(), facture, lignes,
+    isDevis: false, qrCode: null, template: 'classique'
+  });
+  const bases = [...html.matchAll(/<span class="sf-doc-tax-base">· base ([^<]+)<\/span>/g)]
+    .map((m) => Math.round(Number(m[1].replace(/[^\d,.-]/g, '').replace(/,/g, '.')) * 100));
+  assert.equal(bases.length, 3);
+  assert.equal(bases.reduce((a, b) => a + b, 0), 200);
+});
