@@ -45,19 +45,25 @@
 
     <section id="trial-banner" class="trial-status-banner" aria-live="polite" hidden></section>
     <div id="plan-msg" aria-live="polite"></div>
+    <section id="subscription-expiry" class="trial-status-banner" aria-live="polite" hidden></section>
 
     <section class="subscription-offers" aria-labelledby="offers-title">
       <div class="subscription-section-heading">
         <div>
           <span class="subscription-overline">NOS FORMULES</span>
           <h2 id="offers-title">Comparez les offres</h2>
-          <p>Les formules payantes seront mensuelles. Le renouvellement automatique restera facultatif, décoché par défaut et activé uniquement après consentement explicite et validation du mandat par le prestataire. Les souscriptions restent en préparation.</p>
+          <p id="offers-intro">Les formules payantes seront mensuelles. Le renouvellement automatique restera facultatif, décoché par défaut et activé uniquement après consentement explicite et validation du mandat par le prestataire. Les souscriptions restent en préparation.</p>
         </div>
         <div class="subscription-billing-note"><span class="ic" aria-hidden="true"><i data-icon="repeat"></i></span> Abonnement mensuel</div>
       </div>
       <div id="plan-cards" class="subscription-plan-grid">
         <div class="subscription-loading card"><span class="loading-spinner"></span> Chargement des offres…</div>
       </div>
+    </section>
+
+    <section id="subscription-history" class="subscription-promo-preview card" aria-labelledby="subscription-history-title" hidden>
+      <div class="subscription-section-heading"><div><span class="subscription-overline">HISTORIQUE</span><h2 id="subscription-history-title">Vos périodes et paiements</h2></div></div>
+      <ul id="subscription-history-list" class="plan-feature-list"></ul>
     </section>
 
     <section class="subscription-promo-preview card" aria-labelledby="subscription-promo-title">

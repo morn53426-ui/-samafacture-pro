@@ -12,13 +12,14 @@ const { isValidImageDataUrl } = require('../utils/validation');
 const { isProPlan, isEnterprisePlan, PRO_TEMPLATES, ENTERPRISE_TEMPLATES } = require('../utils/plans');
 const { sendMail } = require('../config/mailer');
 const { incrementerTokenVersion, invaliderCacheVersion } = require('../utils/session');
-const { TRIAL_DAYS, normalizeTrialPlan } = require('../utils/free-trial');
+const { normalizeTrialPlan } = require('../utils/free-trial');
 const { linkGoogleIdentity, findGoogleUserAfterInsertConflict } = require('../utils/google-account');
 const { SUPPORTED_CURRENCIES } = require('../config/localization');
 const { escapeHtmlEmail } = require('../utils/email-escape');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const { detectRepeatedLoginFailures } = require('../utils/security-alerts');
 const { expireTrialWithinTransaction } = require('../services/free-trial-lifecycle');
+const { getTrialDays, activeSubscription } = require('../services/saas-billing');
 
 
 const router = express.Router();
@@ -90,6 +91,7 @@ async function hasPendingWorkspaceInvitation(email) {
 
 
 async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null, linkExisting = false, newAccount = null }) {
+  const trialDays = await getTrialDays();
   return avecAuditAuthAtomique(req, async conn => {
     let targetUser = user;
     if (linkExisting) {
@@ -148,7 +150,7 @@ async function authentifierGoogleAvecAuditAtomique(req, { googleId, user = null,
         entityType: 'subscription_trial',
         entityId: result.user.id,
         outcome: 'success',
-        metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
+        metadata: { trial_plan: result.user.trial_plan, duration_days: trialDays }
       });
     }
     return events;
@@ -367,6 +369,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
     }
 
     const hash = await bcrypt.hash(password, 10);
+    const trialDays = await getTrialDays();
     const verificationRequiredAtSql = emailVerificationRequiredForNewAccount() ? 'UTC_TIMESTAMP()' : 'NULL';
     let authResult;
     try {
@@ -377,7 +380,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             "INSERT INTO users " +
             "(nom, email, password_hash, entreprise_nom, email_verification_required_at, terms_accepted_at, terms_version, privacy_version, " +
             "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-            `VALUES (?, ?, ?, ?, ${verificationRequiredAtSql}, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`,
+            `VALUES (?, ?, ?, ?, ${verificationRequiredAtSql}, NOW(), ?, ?, ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${trialDays} DAY), 'trialing')`,
             [nom, emailLower, hash, entreprise_nom || nom, TERMS_VERSION, PRIVACY_VERSION, trialPlan, trialPlan]
           );
         } else {
@@ -416,7 +419,7 @@ router.post('/register', registerLimiter, async (req, res, next) => {
             entityType: 'subscription_trial',
             entityId: result.user.id,
             outcome: 'success',
-            metadata: { trial_plan: result.user.trial_plan, duration_days: TRIAL_DAYS }
+            metadata: { trial_plan: result.user.trial_plan, duration_days: trialDays }
           });
         }
         return events;
@@ -778,11 +781,12 @@ router.post('/google', async (req, res, next) => {
         ? requestedTrialPlan
         : null;
       const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
+      const trialDays = await getTrialDays();
       const insertSql = trialPlan
         ? "INSERT INTO users " +
           "(nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at, " +
           "plan, trial_plan, trial_started_at, trial_ends_at, trial_status) " +
-          `VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW(), ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${TRIAL_DAYS} DAY), 'trialing')`
+          `VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW(), ?, ?, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ${trialDays} DAY), 'trialing')`
         : "INSERT INTO users (nom, email, password_hash, entreprise_nom, google_id, terms_accepted_at, terms_version, privacy_version, email_verified_at) " +
           "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?, NOW())";
       const insertParams = trialPlan
@@ -1316,6 +1320,14 @@ router.put('/plan', requireAuth, async (req, res, next) => {
             httpStatus: 403,
             error: 'Un plan payant ne peut être activé qu’après confirmation du paiement par le prestataire.',
             code: 'PAIEMENT_REQUIS'
+          };
+        }
+
+        if (await activeSubscription(conn, req.user.id)) {
+          return {
+            httpStatus: 409,
+            error: 'Un abonnement payé est en cours : il reste actif jusqu’à sa date d’expiration.',
+            code: 'ABONNEMENT_EN_COURS'
           };
         }
 

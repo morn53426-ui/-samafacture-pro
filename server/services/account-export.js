@@ -24,7 +24,7 @@ const TABLES_EXPORTEES = [
     'pro_refund_requests', 'pro_stocks_entrepots', 'pro_team_invitations', 'pro_team_roles',
     'pro_webhook_deliveries', 'pro_webhooks', 'saas_subscriptions',
     'facture_document_snapshots',
-    'saas_subscription_audit_events', 'saas_subscription_consents', 'saas_subscription_mandates'
+    'saas_notifications', 'saas_subscription_audit_events', 'saas_subscription_consents', 'saas_subscription_mandates'
   ].map((table) => parUtilisateur(table)),
   parUtilisateur('pro_audit_events', 'tenant_id'),
   parUtilisateur('pro_company_groups', 'owner_user_id'),

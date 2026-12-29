@@ -358,6 +358,20 @@ async function simulerRenouvellementsSaas() {
   }
 }
 
+/** Expire essais et abonnements échus et met en file les rappels (un seul processus à la fois). */
+async function maintenirAbonnements() {
+  const { runSubscriptionMaintenance } = require('../services/saas-billing');
+  try {
+    await withMysqlAdvisoryLock('samafacture:subscription-maintenance', async () => {
+      const { queued } = await runSubscriptionMaintenance();
+      if (queued) console.log(`📬 ${queued} rappel(s) d'échéance mis en file.`);
+    });
+  } catch (err) {
+    console.error('⚠️  Erreur de maintenance des abonnements :', err.message);
+    captureException(err);
+  }
+}
+
 async function livrerWebhooksEnAttente() {
   try {
     const count = await deliverPendingWebhooks();
@@ -371,19 +385,24 @@ async function livrerWebhooksEnAttente() {
 /** Démarre la vérification périodique (toutes les heures par défaut). */
 function startScheduler() {
   const intervalMs = (Number(process.env.RECURRING_CHECK_INTERVAL_MIN) || 60) * 60 * 1000;
-  verifierFacturesRecurrentes(); // premier passage juste après le démarrage
-  expirerPaiementsAbonnementEnAttente();
-  executerRelancesAutomatiques();
+  // L'une après l'autre : chaque tâche garde une connexion pour son verrou et en demande une
+  // seconde. Lancées ensemble, elles épuisaient le pool et bloquaient tout le serveur.
+  let enCours = false;
+  const passer = async () => {
+    if (enCours) return;
+    enCours = true;
+    try {
+      for (const tache of [verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente,
+        executerRelancesAutomatiques, purgerAnalyticsAnciennes, simulerRenouvellementsSaas, maintenirAbonnements]) {
+        await tache();
+      }
+    } finally {
+      enCours = false;
+    }
+  };
+  passer(); // premier passage juste après le démarrage
   livrerWebhooksEnAttente();
-  purgerAnalyticsAnciennes();
-  simulerRenouvellementsSaas();
-  const timer = setInterval(() => {
-    verifierFacturesRecurrentes();
-    expirerPaiementsAbonnementEnAttente();
-    executerRelancesAutomatiques();
-    purgerAnalyticsAnciennes();
-    simulerRenouvellementsSaas();
-  }, intervalMs);
+  const timer = setInterval(passer, intervalMs);
   timer.unref(); // ne bloque pas l'arrêt propre du serveur
 
   // Les webhooks sont traités à part pour respecter les délais de retry (1, 5, 30 min...)
@@ -393,4 +412,4 @@ function startScheduler() {
   webhookTimer.unref();
 }
 
-module.exports = { startScheduler, purgerAnalyticsAnciennes, verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente, executerRelancesAutomatiques, livrerWebhooksEnAttente, simulerRenouvellementsSaas };
+module.exports = { startScheduler, maintenirAbonnements, purgerAnalyticsAnciennes, verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente, executerRelancesAutomatiques, livrerWebhooksEnAttente, simulerRenouvellementsSaas };

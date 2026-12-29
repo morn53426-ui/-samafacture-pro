@@ -162,7 +162,7 @@ describe('SUNUPILOT — phases 11 à 20 du centre de supervision', () => {
     const end = admin.indexOf('module.exports = router;', start);
     const block = admin.slice(start, end);
     assert.ok(start >= 0 && end > start);
-    assert.ok(block.includes('schemaVersion >= 38'));
+    assert.ok(block.includes('schemaVersion >= 39'));
     assert.ok(block.includes('jwtPlaceholder'));
     assert.ok(block.includes('backupKeyReady = Boolean(getWriteEncryption())'));
     assert.ok(block.includes("parsed.protocol === 'capacitor:'"));

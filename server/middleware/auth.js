@@ -4,6 +4,7 @@ const { getSessionContext } = require('../utils/session');
 const { readSessionToken } = require('../utils/session-cookie');
 const { originesAutorisees, hoteAttendu, origineCorrespond } = require('../utils/origin-check');
 const { expireTrialIfDue } = require('../services/free-trial-lifecycle');
+const { expireSubscriptionIfDue } = require('../services/saas-billing');
 
 // Méthodes qui modifient un état côté serveur — précisément celles qu'une requête intersites
 // forgée (CSRF) chercherait à déclencher. GET/HEAD/OPTIONS ne devraient jamais avoir d'effet de
@@ -84,6 +85,10 @@ async function requireAuth(req, res, next) {
       await expireTrialIfDue(payload.id);
       account.plan = 'gratuit';
       account.trial_status = 'expired';
+    }
+    if (Number(account.subscription_expired) === 1 && await expireSubscriptionIfDue(payload.id)) {
+      const refreshed = await getSessionContext(payload);
+      account.plan = refreshed?.plan || 'gratuit';
     }
     if (account.email_verification_required_at && !account.email_verified_at) {
       const requestPath = String(req.originalUrl || req.url || '').split('?')[0];

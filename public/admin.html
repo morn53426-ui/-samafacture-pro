@@ -54,6 +54,7 @@
         <button class="admin-tab" type="button" role="tab" id="tab-finance" aria-controls="panel-finance" aria-selected="false" tabindex="-1" data-admin-tab="finance"><i class="ic" data-icon="wallet" aria-hidden="true"></i><span>Finances</span></button>
         <button class="admin-tab" type="button" role="tab" id="tab-management" aria-controls="panel-management" aria-selected="false" tabindex="-1" data-admin-tab="management"><i class="ic" data-icon="users" aria-hidden="true"></i><span>Gestion</span></button>
         <button class="admin-tab" type="button" role="tab" id="tab-ops" aria-controls="panel-ops" aria-selected="false" tabindex="-1" data-admin-tab="ops"><i class="ic" data-icon="activity" aria-hidden="true"></i><span>Supervision</span></button>
+        <button class="admin-tab" type="button" role="tab" id="tab-saas" aria-controls="panel-saas" aria-selected="false" tabindex="-1" data-admin-tab="saas"><i class="ic" data-icon="wallet-cards" aria-hidden="true"></i><span>Abonnements</span></button>
       </div>
 
       <!-- Vue d’ensemble -->
@@ -215,6 +216,60 @@
         </div>
       </section>
 
+      <section class="admin-tab-panel" id="panel-saas" role="tabpanel" aria-labelledby="tab-saas" data-admin-panel="saas" tabindex="0" hidden>
+        <p id="saas-status" class="admin-footnote" role="status" aria-live="polite"></p>
+        <div class="admin-panel-grid">
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><h3>Prix par durée</h3><p class="admin-muted">En FCFA. Un champ vidé retire la durée de la vente.</p></div></div>
+            <form id="saas-price-form" class="admin-form-grid">
+              <label>Formule<select name="plan"><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select></label>
+              <label>Durée<select name="months"><option value="1">1 mois</option><option value="3">3 mois</option><option value="6">6 mois</option><option value="9">9 mois</option><option value="12">12 mois</option></select></label>
+              <label>Prix<input name="amount" type="number" min="1" step="1" inputmode="numeric"></label>
+              <div class="admin-form-actions"><button class="admin-button" type="submit">Enregistrer le prix</button></div>
+            </form>
+            <ul id="saas-prices" class="admin-management-list"></ul>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><h3>Formule et essai</h3></div></div>
+            <form id="saas-plan-form" class="admin-form-grid">
+              <label>Formule<select name="plan"><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select></label>
+              <label>Nom affiché<input name="nom" required maxlength="40"></label>
+              <label>Description<input name="description" maxlength="240"></label>
+              <label>Avantages (un par ligne)<textarea name="avantages" rows="4"></textarea></label>
+              <label>Limites (une par ligne)<textarea name="limites" rows="2"></textarea></label>
+              <label><input name="actif" type="checkbox"> Formule en vente</label>
+              <div class="admin-form-actions"><button class="admin-button" type="submit">Enregistrer la formule</button></div>
+            </form>
+            <form id="saas-trial-form" class="admin-form-grid">
+              <label>Durée de l’essai (jours)<input name="days" type="number" min="1" max="90" required></label>
+              <div class="admin-form-actions"><button class="admin-button" type="submit">Enregistrer l’essai</button></div>
+            </form>
+          </article>
+          <article class="admin-panel">
+            <div class="admin-panel-heading"><div><h3>Accorder ou prolonger</h3><p class="admin-muted">Opération inscrite au journal d’audit.</p></div></div>
+            <form id="saas-grant-form" class="admin-form-grid">
+              <label>Identifiant du compte<input name="user_id" type="number" min="1" required></label>
+              <label>Formule<select name="plan"><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select></label>
+              <label>Durée en jours<input name="days" type="number" min="1" max="366" required></label>
+              <label>Motif<input name="reason" required minlength="5" maxlength="300"></label>
+              <div class="admin-form-actions"><button class="admin-button" type="submit">Accorder</button></div>
+            </form>
+          </article>
+        </div>
+        <article class="admin-panel">
+          <div class="admin-panel-heading"><div><h3>Suivi</h3></div></div>
+          <label>Afficher<select id="saas-view">
+            <option value="/abonnements?filtre=bientot">Échéances sous 7 jours</option>
+            <option value="/abonnements?filtre=actifs">Abonnements actifs</option>
+            <option value="/abonnements?filtre=expires">Abonnements expirés</option>
+            <option value="/abonnements?filtre=annules">Abonnements annulés</option>
+            <option value="/paiements">Paiements</option>
+            <option value="/notifications">Notifications envoyées</option>
+          </select></label>
+          <div class="admin-table-wrap is-scroll"><table class="admin-table"><tbody id="saas-rows"></tbody></table></div>
+        </article>
+      </section>
+
       <!-- Supervision -->
       <section class="admin-tab-panel admin-ops-section" id="panel-ops" role="tabpanel" aria-labelledby="tab-ops" data-admin-panel="ops" tabindex="0" hidden>
         <div class="admin-panel-heading admin-section-heading admin-ops-heading">
@@ -361,5 +416,5 @@
     </div>
   </main>
 </div>
-<script src="js/api.js"></script><script src="js/admin.js"></script>
+<script src="js/api.js"></script><script src="js/admin.js"></script><script src="js/admin-abonnements.js"></script>
 </body></html>

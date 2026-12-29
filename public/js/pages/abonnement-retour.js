@@ -8,6 +8,7 @@
         <div class="stat-icon icon-emerald" style="width:52px;height:52px;font-size:1.6rem;margin:0 auto 14px;">${Icon('check')}</div>
         <h3>Paiement confirmé</h3>
         <p style="color:var(--ink-soft);">Votre abonnement <strong>${escapeHtml(plan)}</strong> est actif. Votre profil et vos options ont été actualisés.</p>
+        <p><a href="abonnement.html">Voir la date d’expiration</a></p>
         <a href="parametres.html" class="btn btn-primary" style="margin-top:10px; display:inline-flex;">Voir mes paramètres</a>
       `;
     } else if (statut === 'a_rapprocher') {

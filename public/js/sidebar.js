@@ -9,6 +9,20 @@ function sidebarCollapsedFor({ isDesktop, isEnterpriseConsole, preference }) {
   return preference !== 'false';
 }
 
+// Après la fin d'un essai ou d'un abonnement, ouvre une fois la page des formules.
+// L'application reste utilisable ensuite avec la formule Gratuit ; les droits sont appliqués par le serveur.
+async function redirigerSiEcheance(activePage, user) {
+  if (activePage === 'abonnement' || !user?.id || navigator.onLine === false) return;
+  try {
+    const { notice } = await Api.get('/abonnement/mon-abonnement');
+    if (!notice) return;
+    const cle = 'sf_echeance_vue_' + user.id;
+    if (localStorage.getItem(cle) === notice.key) return;
+    localStorage.setItem(cle, notice.key);
+    location.href = 'abonnement.html';
+  } catch (_) { /* indisponible : nouvelle tentative à la prochaine page */ }
+}
+
 function renderSidebar(activePage) {
   const user = Api.currentUser();
   const nav = [
@@ -157,6 +171,8 @@ function renderSidebar(activePage) {
       </section>
     `;
   }).join('');
+
+  redirigerSiEcheance(activePage, user);
 
   const html = `
     <aside class="sidebar${sidebarCollapsed ? ' is-collapsed' : ''}" id="app-sidebar">

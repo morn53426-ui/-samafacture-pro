@@ -1,5 +1,6 @@
 const { pool } = require('../config/db');
 const { isEnterprisePlan } = require('../utils/plans');
+const { expireSubscriptionIfDue } = require('../services/saas-billing');
 
 const ROLE_PERMISSIONS = {
   proprietaire: ['*'],
@@ -73,6 +74,8 @@ async function resolveTenant(req, res, next) {
         req.companyMembership = null;
         req.permissions = ROLE_PERMISSIONS.proprietaire;
       } else {
+        // Les droits d'un espace partagé suivent l'abonnement du propriétaire, même absent.
+        await expireSubscriptionIfDue(selectedOwner);
         const [rows] = await pool.query(
           'SELECT m.owner_user_id, m.role, m.permissions_json FROM pro_team_members m JOIN users o ON o.id = m.owner_user_id ' +
           'WHERE m.member_user_id = ? AND m.owner_user_id = ? AND m.active = 1 AND o.closed_at IS NULL LIMIT 1',

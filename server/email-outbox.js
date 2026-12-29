@@ -75,6 +75,10 @@ function extractEmailVerificationToken(verificationUrl) {
 }
 
 async function isEmailJobDeliverable(job, message) {
+  if (job.entity_type === 'subscription_reminder') {
+    return require('./services/saas-billing').isReminderStillRelevant(job.entity_id);
+  }
+
   if (job.entity_type === 'recurring_invoice') {
     const [[invoice]] = await pool.query(
       `SELECT f.id, c.email AS client_email

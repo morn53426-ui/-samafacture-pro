@@ -29,7 +29,9 @@ async function getSessionContext(payload) {
               WHEN trial_status = 'trialing'
                AND (trial_ends_at IS NULL OR trial_ends_at <= UTC_TIMESTAMP())
               THEN 1 ELSE 0
-            END AS trial_expired
+            END AS trial_expired,
+            EXISTS (SELECT 1 FROM saas_subscriptions s WHERE s.user_id = users.id
+                     AND s.statut = 'active' AND s.current_period_end <= UTC_DATE()) AS subscription_expired
      FROM users WHERE id = ? LIMIT 1`,
     [id]
   );

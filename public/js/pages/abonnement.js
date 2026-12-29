@@ -103,7 +103,7 @@
         const endLabel = end ? new Intl.DateTimeFormat('fr-SN', { dateStyle: 'long', timeStyle: 'short', timeZone: 'Africa/Dakar' }).format(end) : 'date de fin indisponible';
         trialBanner.hidden = false;
         trialBanner.innerHTML = '<div class="trial-status-copy"><span class="subscription-overline">Essai gratuit en cours</span>' +
-          '<h2>Votre formule ' + escapeHtml(trialPlan) + ' est offerte pendant 7 jours</h2>' +
+          '<h2>Votre formule ' + escapeHtml(trialPlan) + ' est offerte pendant votre essai</h2>' +
           '<p>Fin de l’essai : <strong>' + escapeHtml(endLabel) + '</strong>. Le compteur ne redémarre pas lorsque vous changez de formule.</p>' +
           '<small>Aucune carte bancaire et aucun prélèvement automatique. À l’échéance, votre compte repasse au plan Gratuit et vos données restent conservées.</small></div>' +
           '<div class="trial-plan-switch"><label for="trial-plan-change">Changer de formule pendant l’essai</label>' +
@@ -207,6 +207,8 @@
 
     const safeMoyens = {
       wave: !!moyens.wave,
+      orange_money: !!moyens.orange_money,
+      carte: !!moyens.carte,
       paydunya: !!moyens.paydunya,
       tarifs: moyens.tarifs || {},
       facturation: moyens.facturation || null
@@ -219,9 +221,98 @@
       .map(plan => renderPlanCard(plan, user, safeMoyens))
       .join('');
 
-    const aucunMoyenConfigure = !safeMoyens.wave && !safeMoyens.paydunya;
+    if (safeMoyens.facturation?.mode === 'prepaye') renderPrepaid(moyens.catalogue || [], safeMoyens, user);
+    await renderSubscriptionState();
+
+    const aucunMoyenConfigure = !safeMoyens.wave && !safeMoyens.paydunya && !safeMoyens.orange_money && !safeMoyens.carte;
     document.getElementById('plan-fallback').style.display = aucunMoyenConfigure ? 'block' : 'none';
   }
+
+  const civilDate = value => new Intl.DateTimeFormat('fr-SN', { dateStyle: 'long', timeZone: 'UTC' })
+    .format(new Date(String(value).slice(0, 10) + 'T00:00:00Z'));
+  const fcfa = value => new Intl.NumberFormat('fr-SN', { maximumFractionDigits: 0 }).format(Number(value)) + ' FCFA';
+
+  // Abonnement prépayé : formules, durées et prix viennent uniquement de la configuration serveur.
+  function renderPrepaid(catalogue, moyens, user) {
+    document.getElementById('offers-intro').textContent =
+      'Payez une durée de 1 à 12 mois, sans prélèvement automatique. Un renouvellement avant expiration s’ajoute à votre date de fin actuelle.';
+    const note = document.querySelector('.subscription-billing-note');
+    if (note) note.textContent = 'Paiement par période';
+    // Ces blocs décrivent le paiement récurrent encore indisponible : ils contrediraient le prépayé.
+    // Les codes promo ne sont pas appliqués au paiement prépayé.
+    document.querySelectorAll('.subscription-payment-methods, #subscription-promo-form').forEach(el => {
+      (el.closest('.subscription-promo-preview') || el).hidden = true;
+    });
+    const providers = [['wave', 'Wave'], ['orange_money', 'Orange Money'], ['carte', 'Carte bancaire']].filter(([id]) => moyens[id]);
+    const list = items => items.map(item => '<li>' + escapeHtml(item) + '</li>').join('');
+    const cards = catalogue.filter(f => f.actif && f.durations.length).map(f => {
+      const select = 'duree-' + f.plan;
+      // Sans liste configurée par l'administrateur, on reprend les fonctionnalités réelles de la formule.
+      const avantages = f.avantages.length ? f.avantages
+        : (PLANS.find(p => p.id === f.plan)?.features || []).filter(item => !item.startsWith('Renouvellement automatique'));
+      return '<article class="subscription-plan-card' + (user.plan === f.plan ? ' is-current' : '') + '" data-plan="' + escapeHtml(f.plan) + '">' +
+        '<h3>' + escapeHtml(f.nom) + '</h3><p class="plan-description">' + escapeHtml(f.description) + '</p>' +
+        '<div class="field"><label for="' + select + '">Durée et prix</label><select id="' + select + '">' +
+        f.durations.map(d => '<option value="' + d.months + '">' + d.months + ' mois — ' + fcfa(d.amount) + '</option>').join('') + '</select></div>' +
+        '<p class="plan-includes">CE QUI EST INCLUS</p><ul class="plan-feature-list">' + list(avantages) + '</ul>' +
+        (f.limites.length ? '<p class="plan-includes">LIMITES</p><ul class="plan-feature-list">' + list(f.limites) + '</ul>' : '') +
+        '<div class="plan-card-actions"><div class="plan-payment-actions">' +
+        (providers.length
+          ? providers.map(([id, label]) => '<button type="button" class="btn btn-primary plan-action" data-pay="' + id + '" data-plan="' + escapeHtml(f.plan) + '">' +
+            (user.plan === f.plan ? 'Renouveler · ' : 'Souscrire · ') + label + '</button>').join('')
+          : '<div class="plan-unavailable">Paiement en ligne non configuré</div>') +
+        '</div></div></article>';
+    });
+    document.getElementById('plan-cards').innerHTML = cards.join('') || '<div class="card">Aucune formule n’est en vente pour le moment.</div>';
+  }
+
+  async function renderSubscriptionState() {
+    let state;
+    try { state = await Api.get('/abonnement/mon-abonnement'); } catch (_) { return; }
+    const banner = document.getElementById('subscription-expiry');
+    const title = state.notice?.type === 'trial_expired' ? 'Votre essai gratuit est terminé'
+      : state.notice?.type === 'subscription_expired' ? 'Votre abonnement a expiré'
+        : state.active ? 'Valable jusqu’au ' + civilDate(state.active.current_period_end) : '';
+    banner.hidden = !title;
+    if (title) {
+      banner.innerHTML = '<div class="trial-status-copy"><h2>' + escapeHtml(title) + '</h2><p>' +
+        (state.active
+          ? 'Formule ' + escapeHtml(PLAN_LABELS[state.active.plan] || state.active.plan) + '. L’accès payant s’arrête au début de ce jour ; renouvelez avant pour cumuler la durée.'
+          : 'Choisissez une formule et une durée pour retrouver les fonctionnalités payantes. Vos clients, factures et historiques sont conservés.') +
+        '</p></div>';
+    }
+    const statuses = { en_attente: 'en attente', payee: 'payé', echouee: 'échoué', expiree: 'expiré', a_rapprocher: 'en vérification' };
+    const rows = (state.periods || []).map(p => (p.statut === 'granted' ? 'Période accordée' : 'Période payée') + ' ' + (PLAN_LABELS[p.plan] || p.plan) +
+      ' : du ' + civilDate(p.period_start) + ' au ' + civilDate(p.period_end))
+      .concat((state.transactions || []).map(t => 'Paiement ' + fcfa(t.montant) + ' (' + (statuses[t.statut] || t.statut) + ') le ' + civilDate(t.created_at)));
+    document.getElementById('subscription-history').hidden = !rows.length;
+    document.getElementById('subscription-history-list').innerHTML = rows.map(row => '<li>' + escapeHtml(row) + '</li>').join('');
+  }
+
+  document.getElementById('plan-cards').addEventListener('click', async event => {
+    const button = event.target.closest('[data-pay]');
+    if (!button) return;
+    const restore = setButtonLoading(button, 'Redirection…');
+    try {
+      const { checkout_url: url, qr_code: qr, reference } = await Api.post('/abonnement/payer', {
+        plan: button.dataset.plan,
+        fournisseur: button.dataset.pay,
+        duree_mois: Number(document.getElementById('duree-' + button.dataset.plan).value)
+      });
+      if (!qr) { location.href = url; return; }
+      // Orange Money : QR à scanner depuis un ordinateur, lien direct depuis un téléphone.
+      restore();
+      const box = document.getElementById('plan-msg');
+      box.innerHTML = '<div class="card"><h3>Paiement Orange Money</h3><p>Scannez ce code avec Max It ou Orange Money (valable 10 minutes).</p>' +
+        '<img alt="QR code de paiement Orange Money" width="220" height="220" src="data:image/png;base64,' + escapeHtml(qr) + '">' +
+        '<p><a class="btn btn-primary" href="' + escapeHtml(url) + '" target="_blank" rel="noopener">Ouvrir dans l’application</a> ' +
+        '<a class="btn btn-outline" href="abonnement-retour.html?ref=' + encodeURIComponent(reference) + '">J’ai payé</a></p></div>';
+      box.scrollIntoView({ block: 'center' });
+    } catch (err) {
+      document.getElementById('plan-msg').innerHTML = '<div class="error-box">' + escapeHtml(err.message) + '</div>';
+      restore();
+    }
+  });
 
   function preparerPaiement(plan, fournisseur) {
     const montant = Number(window.SF_TARIFS_ABONNEMENT?.[plan]);
