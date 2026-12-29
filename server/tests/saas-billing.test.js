@@ -202,6 +202,75 @@ describe('Abonnements prépayés', () => {
     assert.equal(Number(days), 14);
   });
 
+  test('un rappel de paiement en attente est annulé après une annulation administrative', async () => {
+    const user = await register('rappel-admin-annule');
+    await abonnement.confirmerPaiementPourTests((await pay(user, 1)).payment, 1000);
+    await setEnd(user.id, day(3));
+    await billing.runSubscriptionMaintenance();
+
+    const [[notification]] = await pool.query(
+      "SELECT id FROM saas_notifications WHERE user_id = ? AND scope = 'subscription' AND kind = 'j3'",
+      [user.id]
+    );
+    assert.ok(notification, 'le rappel J-3 doit être mis en file');
+    assert.equal(await billing.isReminderStillRelevant(notification.id), true);
+
+    const sub = await subscription(user.id);
+    const cancelled = await asAdmin('post', '/abonnements/' + sub.id + '/annuler')
+      .send({ reason: 'Annulation demandée pour le test' });
+    assert.equal(cancelled.status, 200, cancelled.text);
+    assert.equal(await billing.isReminderStillRelevant(notification.id), false);
+
+    const sent = [];
+    await dispatchPendingEmails({
+      entityType: 'subscription_reminder',
+      batchSize: 100,
+      sender: async message => { sent.push(message.to); return { sent: true }; }
+    });
+    const [[job]] = await pool.query(
+      "SELECT statut FROM email_outbox WHERE entity_type = 'subscription_reminder' AND entity_id = ?",
+      [notification.id]
+    );
+    const [[accountRow]] = await pool.query('SELECT email FROM users WHERE id = ?', [user.id]);
+    assert.equal(job.statut, 'cancelled');
+    assert.equal(sent.includes(accountRow.email), false, 'aucun email d’échéance ne doit partir après l’annulation');
+  });
+
+  test('un rappel d’essai en attente est annulé après un abandon volontaire', async () => {
+    const user = await register('rappel-essai-abandonne', 'pro');
+    await pool.query(
+      'UPDATE users SET trial_ends_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 DAY) WHERE id = ?',
+      [user.id]
+    );
+    await billing.runSubscriptionMaintenance();
+
+    const [[notification]] = await pool.query(
+      "SELECT id FROM saas_notifications WHERE user_id = ? AND scope = 'trial' AND kind = 'j3'",
+      [user.id]
+    );
+    assert.ok(notification, 'le rappel d’essai J-3 doit être mis en file');
+    assert.equal(await billing.isReminderStillRelevant(notification.id), true);
+
+    const cancelled = await request(app).put('/api/auth/plan')
+      .set(auth(user)).send({ plan: 'gratuit' });
+    assert.equal(cancelled.status, 200, cancelled.text);
+    assert.equal(await billing.isReminderStillRelevant(notification.id), false);
+
+    const sent = [];
+    await dispatchPendingEmails({
+      entityType: 'subscription_reminder',
+      batchSize: 100,
+      sender: async message => { sent.push(message.to); return { sent: true }; }
+    });
+    const [[job]] = await pool.query(
+      "SELECT statut FROM email_outbox WHERE entity_type = 'subscription_reminder' AND entity_id = ?",
+      [notification.id]
+    );
+    const [[accountRow]] = await pool.query('SELECT email FROM users WHERE id = ?', [user.id]);
+    assert.equal(job.statut, 'cancelled');
+    assert.equal(sent.includes(accountRow.email), false, 'aucun rappel d’essai ne doit partir après l’abandon');
+  });
+
   test('drapeau désactivé : aucun paiement n’est lancé', async () => {
     const user = await register('flag');
     process.env.SAAS_PREPAID_CHECKOUT_ENABLED = 'false';
