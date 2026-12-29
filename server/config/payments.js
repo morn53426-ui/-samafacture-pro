@@ -6,6 +6,9 @@ function waveConfigured(credentials = process.env) {
 function flutterwaveConfigured(credentials = process.env) {
   return !!(credentials.FLW_SECRET_KEY && credentials.FLW_WEBHOOK_HASH);
 }
+function orangeConfigured(credentials = process.env) {
+  return !!(credentials.OM_CLIENT_ID && credentials.OM_CLIENT_SECRET && /^\d{6}$/.test(String(credentials.OM_MERCHANT_CODE || '')));
+}
 function paydunyaConfigured(credentials = process.env) {
   return !!(credentials.PAYDUNYA_MASTER_KEY && credentials.PAYDUNYA_PRIVATE_KEY && credentials.PAYDUNYA_TOKEN);
 }
@@ -127,6 +130,90 @@ async function chercherSessionsWave(reference, credentials = process.env) {
 }
 
 // ---------------------------------------------------------------------------
+// Orange Money Sénégal en direct — https://developer.orange-sonatel.com (OM Merchant Payment)
+// ---------------------------------------------------------------------------
+
+const ORANGE_VALIDITE_SECONDES = 600;
+
+function orangeBaseUrl(credentials = process.env) {
+  return credentials.OM_MODE === 'live' ? 'https://api.orange-sonatel.com' : 'https://api.sandbox.orange-sonatel.com';
+}
+
+/** Jeton OAuth à courte durée de vie, demandé à chaque opération (pas de cache). */
+async function jetonOrange(credentials) {
+  const res = await fetch(`${orangeBaseUrl(credentials)}/oauth/v1/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    signal: AbortSignal.timeout(15000),
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: credentials.OM_CLIENT_ID,
+      client_secret: credentials.OM_CLIENT_SECRET
+    }).toString()
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.access_token) {
+    const error = new Error('Authentification Orange Money refusée.');
+    error.providerStatus = res.status;
+    throw error;
+  }
+  return data.access_token;
+}
+
+/** Crée un QR code / lien de paiement Orange Money (usage unique). */
+async function creerPaiementOrange({ amount, reference, successUrl, cancelUrl, callbackUrl, merchantName, credentials = process.env }) {
+  let token;
+  try {
+    token = await jetonOrange(credentials);
+  } catch (error) {
+    error.providerRejected = true; // aucun paiement n'a pu être créé
+    throw error;
+  }
+  const res = await fetch(`${orangeBaseUrl(credentials)}/api/eWallet/v4/qrcode`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Callback-Url': callbackUrl },
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({
+      amount: { unit: 'XOF', value: Math.round(amount) },
+      code: String(credentials.OM_MERCHANT_CODE),
+      name: merchantName || 'Sunupilot',
+      reference,
+      metadata: { reference },
+      callbackSuccessUrl: successUrl,
+      callbackCancelUrl: cancelUrl,
+      validity: ORANGE_VALIDITE_SECONDES
+    })
+  });
+  const data = await res.json().catch(() => null);
+  const link = data?.deepLinks?.MAXIT || data?.deepLinks?.OM || data?.shortLink || data?.deepLink;
+  if (!res.ok || typeof link !== 'string' || !link.startsWith('https://')) {
+    const error = new Error('Impossible de créer le paiement Orange Money.');
+    error.providerRejected = res.status >= 400 && res.status < 500 &&
+      ![408, 409, 425, 429].includes(res.status);
+    error.providerStatus = res.status;
+    throw error;
+  }
+  const qrCode = typeof data.qrCode === 'string' && /^[A-Za-z0-9+/=]+$/.test(data.qrCode) ? data.qrCode : null;
+  return { checkoutUrl: link, providerRef: reference, qrCode };
+}
+
+/**
+ * Relit auprès d'Orange la transaction réussie portant notre référence. Le rappel Orange n'est
+ * pas signé : seule cette lecture permet de confirmer un paiement. Renvoie null sinon.
+ */
+async function chercherPaiementOrange(reference, credentials = process.env) {
+  const token = await jetonOrange(credentials);
+  const url = new URL(`${orangeBaseUrl(credentials)}/api/eWallet/v1/transactions`);
+  url.searchParams.set('reference', String(reference));
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  const list = Array.isArray(data) ? data : data?.content;
+  if (!Array.isArray(list)) return null;
+  return list.find(t => t?.reference === reference && t.status === 'SUCCESS' && t.amount?.unit === 'XOF') || null;
+}
+
+// ---------------------------------------------------------------------------
 // PayDunya — https://developers.paydunya.com (Orange Money, carte bancaire, Wave agrégé)
 // ---------------------------------------------------------------------------
 
@@ -239,7 +326,7 @@ function flutterwaveHeaders(credentials = process.env) {
 }
 
 /** Crée un lien de paiement par carte (Flutterwave Standard). tx_ref = notre référence interne. */
-async function creerPaiementFlutterwave({ amount, currency = 'XOF', reference, description, customerEmail, customerName, redirectUrl, credentials = process.env }) {
+async function creerPaiementFlutterwave({ amount, currency = 'XOF', reference, description, title, customerEmail, customerName, redirectUrl, credentials = process.env }) {
   const res = await fetch(`${FLUTTERWAVE_BASE_URL}/payments`, {
     method: 'POST',
     headers: flutterwaveHeaders(credentials),
@@ -251,7 +338,7 @@ async function creerPaiementFlutterwave({ amount, currency = 'XOF', reference, d
       redirect_url: redirectUrl,
       payment_options: 'card',
       customer: { email: customerEmail, name: customerName || 'Client' },
-      customizations: { title: 'Paiement de facture', description: description || 'Paiement de facture' }
+      customizations: { title: title || 'Paiement de facture', description: description || 'Paiement de facture' }
     })
   });
   let data = null;
@@ -311,6 +398,7 @@ async function verifierTransactionFlutterwave(reference, credentials = process.e
 
 module.exports = {
   waveConfigured, paydunyaConfigured, flutterwaveConfigured,
+  orangeConfigured, creerPaiementOrange, chercherPaiementOrange, ORANGE_VALIDITE_SECONDES,
   creerSessionWave, verifierSignatureWave, consulterSessionWave, chercherSessionsWave,
   creerFacturePaydunya, verifierHashPaydunya, confirmerFacturePaydunya,
   flutterwaveMode, creerPaiementFlutterwave, verifierHashFlutterwave, verifierTransactionFlutterwave

@@ -210,33 +210,52 @@ describe('Abonnements prépayés', () => {
     assert.equal(res.status, 503);
   });
 
-  test('Wave, Orange Money et carte sont trois paiements distincts, limités au canal choisi', async () => {
-    const user = await register('moyens');
-    const keys = ['PAYDUNYA_MASTER_KEY', 'PAYDUNYA_PRIVATE_KEY', 'PAYDUNYA_TOKEN', 'WAVE_API_KEY'];
-    const before = keys.map(key => process.env[key]);
-    const previousFetch = global.fetch;
-    const channels = [];
-    global.fetch = async (url, options) => {
-      channels.push(JSON.parse(options.body).invoice.channels);
-      return { ok: true, status: 200, json: async () => ({ response_code: '00', response_text: 'https://pay.example/' + channels.length, token: 'moyen-' + user.id + '-' + channels.length }) };
+  test('Orange Money direct et carte Flutterwave : activation seulement après relecture chez le prestataire', async () => {
+    const env = {
+      OM_CLIENT_ID: 'test', OM_CLIENT_SECRET: 'test', OM_MERCHANT_CODE: '123456',
+      FLW_SECRET_KEY: ['FLWSECK', 'TEST', 'x'].join('_'), FLW_WEBHOOK_HASH: 'hash-de-test-webhook'
     };
-    Object.assign(process.env, { PAYDUNYA_MASTER_KEY: 'test', PAYDUNYA_PRIVATE_KEY: 'test', PAYDUNYA_TOKEN: 'test' });
-    delete process.env.WAVE_API_KEY; // sans clés Wave directes, Wave passe par PayDunya
-    const start = fournisseur => request(app).post('/api/abonnement/payer').set(auth(user)).send({ plan: 'pro', fournisseur, duree_mois: 1 });
-    try {
-      const urls = [];
-      for (const moyen of ['wave', 'orange_money', 'carte']) {
-        const res = await start(moyen);
-        assert.equal(res.status, 201, res.text);
-        urls.push(res.body.checkout_url);
+    const before = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+    const previousFetch = global.fetch;
+    const paid = new Map(); // référence -> montant confirmé par le prestataire simulé
+    const reply = body => ({ ok: true, status: 200, json: async () => body });
+    global.fetch = async (url, options = {}) => {
+      const target = new URL(url);
+      if (target.pathname === '/oauth/v1/token') return reply({ access_token: 'jeton' });
+      if (target.pathname === '/api/eWallet/v4/qrcode') return reply({ qrCode: 'QUJD', deepLinks: { MAXIT: 'https://om.example/pay' } });
+      if (target.pathname === '/api/eWallet/v1/transactions') {
+        const reference = target.searchParams.get('reference');
+        return reply(paid.has(reference) ? [{ reference, status: 'SUCCESS', amount: { unit: 'XOF', value: paid.get(reference) } }] : []);
       }
-      assert.deepEqual(channels, [['wave-senegal'], ['orange-money-senegal'], ['card']]);
-      assert.equal(new Set(urls).size, 3);
-      assert.equal((await start('carte')).body.checkout_url, urls[2]);
-      assert.equal((await start('paydunya')).status, 400);
+      if (target.pathname === '/v3/payments') return reply({ status: 'success', data: { link: 'https://card.example/pay' } });
+      const tx_ref = target.searchParams.get('tx_ref');
+      return reply({ status: 'success', data: { tx_ref, status: 'successful', currency: 'XOF', amount: paid.get(tx_ref) || 1 } });
+    };
+    Object.assign(process.env, env);
+    try {
+      for (const [moyen, fournisseur, hook] of [['orange_money', 'orange_money', 'orange'], ['carte', 'flutterwave', 'flutterwave']]) {
+        const user = await register(moyen);
+        const res = await request(app).post('/api/abonnement/payer').set(auth(user)).send({ plan: 'pro', fournisseur: moyen, duree_mois: 1 });
+        assert.equal(res.status, 201, res.text);
+        const [[payment]] = await pool.query('SELECT * FROM abonnement_paiements WHERE internal_reference = ?', [res.body.reference]);
+        assert.equal(payment.fournisseur, fournisseur);
+        const notify = () => request(app).post('/api/abonnement/webhook/' + hook + '?ref=' + res.body.reference)
+          .set('verif-hash', env.FLW_WEBHOOK_HASH).send({ data: { tx_ref: res.body.reference } });
+        assert.equal((await notify()).status, 200);
+        assert.equal((await account(user.id)).plan, 'gratuit', 'non payé ou montant faux : rien n’est activé');
+        paid.set(res.body.reference, Number(payment.montant));
+        assert.equal((await notify()).status, 200);
+        assert.equal((await account(user.id)).plan, 'pro');
+        const end = (await subscription(user.id)).current_period_end;
+        assert.equal((await notify()).status, 200);
+        assert.deepEqual((await subscription(user.id)).current_period_end, end, 'rappel répété sans double prolongation');
+      }
+      assert.equal((await request(app).post('/api/abonnement/webhook/flutterwave').send({})).status, 401);
+      const user = await register('paydunya-retire');
+      assert.equal((await request(app).post('/api/abonnement/payer').set(auth(user)).send({ plan: 'pro', fournisseur: 'paydunya', duree_mois: 1 })).status, 400);
     } finally {
       global.fetch = previousFetch;
-      keys.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; });
+      for (const [key, value] of Object.entries(before)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     }
   });
 });

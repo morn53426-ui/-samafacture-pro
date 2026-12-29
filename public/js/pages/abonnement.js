@@ -294,12 +294,20 @@
     if (!button) return;
     const restore = setButtonLoading(button, 'Redirection…');
     try {
-      const { checkout_url: url } = await Api.post('/abonnement/payer', {
+      const { checkout_url: url, qr_code: qr, reference } = await Api.post('/abonnement/payer', {
         plan: button.dataset.plan,
         fournisseur: button.dataset.pay,
         duree_mois: Number(document.getElementById('duree-' + button.dataset.plan).value)
       });
-      location.href = url;
+      if (!qr) { location.href = url; return; }
+      // Orange Money : QR à scanner depuis un ordinateur, lien direct depuis un téléphone.
+      restore();
+      const box = document.getElementById('plan-msg');
+      box.innerHTML = '<div class="card"><h3>Paiement Orange Money</h3><p>Scannez ce code avec Max It ou Orange Money (valable 10 minutes).</p>' +
+        '<img alt="QR code de paiement Orange Money" width="220" height="220" src="data:image/png;base64,' + escapeHtml(qr) + '">' +
+        '<p><a class="btn btn-primary" href="' + escapeHtml(url) + '" target="_blank" rel="noopener">Ouvrir dans l’application</a> ' +
+        '<a class="btn btn-outline" href="abonnement-retour.html?ref=' + encodeURIComponent(reference) + '">J’ai payé</a></p></div>';
+      box.scrollIntoView({ block: 'center' });
     } catch (err) {
       document.getElementById('plan-msg').innerHTML = '<div class="error-box">' + escapeHtml(err.message) + '</div>';
       restore();

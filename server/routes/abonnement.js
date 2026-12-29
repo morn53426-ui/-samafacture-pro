@@ -6,11 +6,13 @@ const { captureException } = require('../config/monitoring');
 const { appendAuditEvent } = require('../utils/audit-ledger');
 const {
   waveConfigured, paydunyaConfigured, verifierSignatureWave, consulterSessionWave,
-  verifierHashPaydunya, confirmerFacturePaydunya
+  verifierHashPaydunya, confirmerFacturePaydunya,
+  orangeConfigured, chercherPaiementOrange, creerPaiementOrange, ORANGE_VALIDITE_SECONDES,
+  flutterwaveConfigured, creerPaiementFlutterwave, verifierHashFlutterwave, verifierTransactionFlutterwave
 } = require('../config/payments');
 
 const billing = require('../services/saas-billing');
-const { creerSessionWave, creerFacturePaydunya } = require('../config/payments');
+const { creerSessionWave } = require('../config/payments');
 
 const router = express.Router();
 
@@ -69,7 +71,7 @@ router.get('/moyens-disponibles', requireAuth, async (req, res, next) => {
   if (billing.isPrepaidCheckoutEnabled()) {
     return res.json({
       ...moyensConfigures(),
-      paydunya: paydunyaConfigured(),
+      paydunya: false,
       tarifs: Object.fromEntries(catalogue.flatMap(f => f.durations.filter(d => d.months === 1).map(d => [f.plan, d.amount]))),
       catalogue,
       facturation: {
@@ -219,13 +221,13 @@ router.get('/mon-abonnement', requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Moyens proposés au client. Orange Money et la carte (dont les cartes internationales) passent
-// par PayDunya, limité au canal choisi ; Wave passe en direct si ses clés sont configurées.
-const CANAUX_PAYDUNYA = { wave: 'wave-senegal', orange_money: 'orange-money-senegal', carte: 'card' };
+// Moyens du prépayé, chacun en direct chez son prestataire. La carte (nationale ou
+// internationale) passe par Flutterwave ; le montant est libellé en XOF.
+const FOURNISSEURS = { wave: 'wave', orange_money: 'orange_money', carte: 'flutterwave' };
 const moyensConfigures = () => ({
-  wave: waveConfigured() || paydunyaConfigured(),
-  orange_money: paydunyaConfigured(),
-  carte: paydunyaConfigured()
+  wave: waveConfigured(),
+  orange_money: orangeConfigured(),
+  carte: flutterwaveConfigured()
 });
 
 /** Crée (ou reprend) un paiement ponctuel. Rien n'est activé avant la confirmation du prestataire. */
@@ -236,7 +238,9 @@ async function demarrerPaiementPrepaye(req, plan, moyen, months) {
   if (!tarif) throw new billing.BillingError('TARIF_NON_PUBLIE', 'Aucun tarif publié pour cette formule et cette durée.');
   if (!moyensConfigures()[moyen]) throw new billing.BillingError('FOURNISSEUR_NON_CONFIGURE', 'Ce moyen de paiement n’est pas configuré.', 503);
 
-  const fournisseur = moyen === 'wave' && waveConfigured() ? 'wave' : 'paydunya';
+  const fournisseur = FOURNISSEURS[moyen];
+  // Un QR Orange expire vite : on ne le repropose pas au-delà de sa validité.
+  const reprise = moyen === 'orange_money' ? Math.floor(ORANGE_VALIDITE_SECONDES / 60) - 1 : 30;
 
   const payment = await billing.inTransaction(async conn => {
     await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.user.id]);
@@ -246,10 +250,10 @@ async function demarrerPaiementPrepaye(req, plan, moyen, months) {
         'Renouvelez votre formule actuelle, ou changez à son expiration pour ne perdre aucun jour payé.');
     }
     const [[pending]] = await conn.query(
-      "SELECT internal_reference, checkout_url, created_at >= DATE_SUB(NOW(), INTERVAL 1 MINUTE) AS fresh FROM abonnement_paiements " +
+      "SELECT internal_reference, checkout_url, qr_code, created_at >= DATE_SUB(NOW(), INTERVAL 1 MINUTE) AS fresh FROM abonnement_paiements " +
       "WHERE user_id = ? AND plan = ? AND fournisseur = ? AND moyen = ? AND interval_months = ? AND montant = ? AND statut = 'en_attente' " +
-      'AND created_at >= DATE_SUB(NOW(), INTERVAL 30 MINUTE) ORDER BY id DESC LIMIT 1',
-      [req.user.id, plan, fournisseur, moyen, months, tarif.amount]
+      'AND created_at >= DATE_SUB(NOW(), INTERVAL ? MINUTE) ORDER BY id DESC LIMIT 1',
+      [req.user.id, plan, fournisseur, moyen, months, tarif.amount, reprise]
     );
     if (pending?.checkout_url) return { reuse: pending };
     if (pending && Number(pending.fresh) === 1) throw new billing.BillingError('PAIEMENT_EN_PREPARATION', 'Un paiement est déjà en cours de préparation. Patientez un instant.');
@@ -261,29 +265,36 @@ async function demarrerPaiementPrepaye(req, plan, moyen, months) {
     );
     return { id: inserted.insertId, reference };
   });
-  if (payment.reuse) return { reference: payment.reuse.internal_reference, checkout_url: payment.reuse.checkout_url };
+  if (payment.reuse) return { reference: payment.reuse.internal_reference, checkout_url: payment.reuse.checkout_url, qr_code: payment.reuse.qr_code || undefined };
 
   const base = String(process.env.APP_URL || '').replace(/\/$/, '');
   const retour = base + '/abonnement-retour.html?ref=' + encodeURIComponent(payment.reference);
   try {
     let providerReference;
     let url;
+    let qrCode = null;
+    const description = 'Sunupilot ' + formule.nom + ' — ' + months + ' mois';
     if (fournisseur === 'wave') {
       const session = await creerSessionWave({ amount: tarif.amount, reference: payment.reference, successUrl: retour, errorUrl: retour });
       providerReference = session.sessionId;
       url = session.checkoutUrl;
-    } else {
-      const invoice = await creerFacturePaydunya({
-        amount: tarif.amount, description: 'Sunupilot ' + formule.nom + ' — ' + months + ' mois', reference: payment.reference,
-        returnUrl: retour, cancelUrl: retour, callbackUrl: base + '/api/abonnement/webhook/paydunya',
-        channels: [CANAUX_PAYDUNYA[moyen]]
+    } else if (fournisseur === 'orange_money') {
+      const created = await creerPaiementOrange({
+        amount: tarif.amount, reference: payment.reference, successUrl: retour, cancelUrl: retour,
+        callbackUrl: base + '/api/abonnement/webhook/orange?ref=' + encodeURIComponent(payment.reference)
       });
-      providerReference = invoice.token;
-      url = invoice.checkoutUrl;
+      ({ providerRef: providerReference, checkoutUrl: url, qrCode } = created);
+    } else {
+      const [[client]] = await pool.query('SELECT nom, email FROM users WHERE id = ?', [req.user.id]);
+      const created = await creerPaiementFlutterwave({
+        amount: tarif.amount, reference: payment.reference, title: 'Abonnement Sunupilot', description,
+        customerEmail: client.email, customerName: client.nom, redirectUrl: retour
+      });
+      ({ providerRef: providerReference, checkoutUrl: url } = created);
     }
     if (!providerReference || !/^https:\/\//.test(String(url))) throw new Error('Réponse du prestataire incomplète.');
-    await pool.query('UPDATE abonnement_paiements SET reference = ?, checkout_url = ? WHERE id = ?', [providerReference, url, payment.id]);
-    return { reference: payment.reference, checkout_url: url };
+    await pool.query('UPDATE abonnement_paiements SET reference = ?, checkout_url = ?, qr_code = ? WHERE id = ?', [providerReference, url, qrCode, payment.id]);
+    return { reference: payment.reference, checkout_url: url, qr_code: qrCode || undefined };
   } catch (err) {
     if (err.providerRejected) await marquerPaiementEchoue(payment.id);
     captureException(err);
@@ -297,7 +308,7 @@ router.post('/payer', requireAuth, async (req, res, next) => {
     return res.status(400).json({ error: 'Plan invalide.' });
   }
   // « paydunya » (tous canaux) n'est plus proposé en prépayé : le client choisit son moyen.
-  const autorises = billing.isPrepaidCheckoutEnabled() ? Object.keys(CANAUX_PAYDUNYA) : ['wave', 'paydunya', 'orange_money', 'carte'];
+  const autorises = billing.isPrepaidCheckoutEnabled() ? Object.keys(FOURNISSEURS) : ['wave', 'paydunya', 'orange_money', 'carte'];
   if (!autorises.includes(fournisseur)) {
     return res.status(400).json({ error: 'Moyen de paiement invalide.' });
   }
@@ -381,6 +392,12 @@ router.get('/statut/:reference', requireAuth, async (req, res, next) => {
       paiement.statut = refreshed?.statut || paiement.statut;
     }
 
+    if (paiement.statut === 'en_attente' && ['orange_money', 'flutterwave'].includes(paiement.fournisseur)) {
+      await reconcilier(paiement);
+      const [[refreshed]] = await pool.query('SELECT statut FROM abonnement_paiements WHERE id = ?', [paiement.id]);
+      paiement.statut = refreshed?.statut || paiement.statut;
+    }
+
     res.json({ statut: paiement.statut, plan: paiement.plan });
   } catch (err) { next(err); }
 });
@@ -416,7 +433,7 @@ async function confirmerPaiement(paiement, montantConfirme) {
   // Paiement prépayé (formule + durée figées à la création) : ouvre ou prolonge l'abonnement.
   // Les anciens paiements sans durée restent mis en rapprochement manuel ci-dessous.
   if (paiement.interval_months && paiement.price_version_id) {
-    if (paiement.devise !== 'XOF' || !['wave', 'paydunya'].includes(paiement.fournisseur)) return false;
+    if (paiement.devise !== 'XOF' || !['wave', 'paydunya', 'orange_money', 'flutterwave'].includes(paiement.fournisseur)) return false;
     return billing.settlePrepaidPayment(paiement.id, paiement.user_id);
   }
 
@@ -609,7 +626,63 @@ router.post('/webhook/wave', async (req, res) => {
   }
 });
 
-// --- IPN PayDunya ---
+/** Confirme un paiement Orange Money ou carte uniquement à partir de la réponse du prestataire. */
+async function reconcilier(paiement) {
+  if (paiement.fournisseur === 'orange_money' && orangeConfigured()) {
+    const transaction = await chercherPaiementOrange(paiement.internal_reference);
+    if (transaction) await confirmerPaiement(paiement, Number(transaction.amount.value));
+  } else if (paiement.fournisseur === 'flutterwave' && flutterwaveConfigured()) {
+    const t = await verifierTransactionFlutterwave(paiement.internal_reference);
+    if (t?.found && t.status === 'successful' && t.tx_ref === paiement.internal_reference && t.currency === paiement.devise) {
+      await confirmerPaiement(paiement, Number(t.amount));
+    }
+  }
+}
+
+async function traiterRappel(res, fournisseur, reference) {
+  try {
+    if (typeof reference === 'string' && reference) {
+      const [rows] = await pool.query(
+        'SELECT * FROM abonnement_paiements WHERE fournisseur = ? AND internal_reference = ?', [fournisseur, reference]);
+      if (rows[0] && ['en_attente', 'expiree'].includes(rows[0].statut)) await reconcilier(rows[0]);
+    }
+    res.json({ received: true });
+  } catch (err) {
+    console.error('Erreur traitement rappel ' + fournisseur + ' :', err.message);
+    captureException(err);
+    res.status(500).json({ error: 'Erreur interne.' });
+  }
+}
+
+/**
+ * @openapi
+ * /abonnement/webhook/orange:
+ *   post:
+ *     summary: "Rappel Orange Money (le statut est toujours relu auprès d'Orange)"
+ *     tags: [Abonnement]
+ *     security: []
+ *     responses:
+ *       200: { description: "Notification traitée." }
+ */
+router.post('/webhook/orange', (req, res) => traiterRappel(res, 'orange_money', req.query.ref));
+
+/**
+ * @openapi
+ * /abonnement/webhook/flutterwave:
+ *   post:
+ *     summary: "Webhook carte bancaire Flutterwave (en-tête verif-hash obligatoire)"
+ *     tags: [Abonnement]
+ *     security: []
+ *     responses:
+ *       200: { description: "Notification traitée." }
+ *       401: { description: "Signature invalide." }
+ */
+router.post('/webhook/flutterwave', (req, res) => {
+  if (!verifierHashFlutterwave(req.headers['verif-hash'])) return res.status(401).json({ error: 'Signature invalide.' });
+  return traiterRappel(res, 'flutterwave', req.body?.data?.tx_ref || req.body?.txRef);
+});
+
+// --- IPN PayDunya (anciens paiements uniquement) ---
 /**
  * @openapi
  * /abonnement/webhook/paydunya:
