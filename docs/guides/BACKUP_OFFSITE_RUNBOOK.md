@@ -9,7 +9,7 @@
 - [ ] La clé est conservée dans un coffre de secrets séparé du VPS et du bucket. Sa perte rend les archives chiffrées inutilisables.
 - [ ] Un bucket distant dans un compte/projet indépendant de l'hébergement de l'application.
 - [ ] Versioning / protection contre suppression et politique de rétention du fournisseur configurés côté stockage.
-- [ ] Un compte ou une clé d'accès limitée à l'envoi des sauvegardes dans le préfixe dédié, sans droit de supprimer les versions précédentes.
+- [ ] Une identité d'écriture limitée au bucket et au préfixe dédiés, avec `PutObject` **et** `GetObject` (la vérification utilise `HEAD` puis `GET` après chaque `PUT`), sans `DeleteObject`, sans administration du bucket et sans accès aux autres préfixes.
 - [ ] Les secrets S3 sont fournis par le gestionnaire de secrets de l'hébergement, jamais commités dans le dépôt.
 
 Les archives de production doivent porter l'extension `.sql.gz.enc`. En production, l'application refuse de répliquer un dump non chiffré, refuse un point de terminaison HTTP et ne supprime jamais l'archive locale si la réplication échoue.
@@ -50,6 +50,8 @@ BACKUP_S3_SECRET_ACCESS_KEY=...
 BACKUP_S3_FORCE_PATH_STYLE=true   # false pour bucket.s3.region.amazonaws.com
 # Optionnel : BACKUP_S3_SERVER_SIDE_ENCRYPTION=AES256 (ou aws:kms + BACKUP_S3_KMS_KEY_ID)
 ```
+
+La réplication intégrée appelle uniquement `PutObject`, `HeadObject` et `GetObject` sur les clés du préfixe configuré ; elle ne liste pas le bucket et n'efface aucun objet. Pour AWS IAM, accordez `s3:PutObject` et `s3:GetObject` sur `arn:aws:s3:::<bucket>/<préfixe>/*` à l'identité d'écriture. L'API S3 `HeadObject` est autorisée par `s3:GetObject` ; il n'existe pas d'action IAM distincte `s3:HeadObject`. Pour le moniteur externe, `s3:GetObject` seul sur les clés du manifeste et des archives suffit. Les fournisseurs compatibles S3 utilisent leurs propres noms de capacités : accordez les équivalents lecture + écriture au worker et lecture seule au moniteur, sans permission de suppression.
 
 Le module utilise HTTPS obligatoirement en production (HTTP local réservé aux tests ou via `BACKUP_OFFSITE_ALLOW_HTTP=true` hors production), signe les requêtes en SigV4 et stocke dans les métadonnées de l'objet `x-amz-meta-sha256`, la taille et la date de création. Après l'envoi (`PUT`), il effectue `HEAD` puis relit l'objet (`GET`) pour comparer le SHA-256 et la taille réels. En cas d'échec transitoire (5xx/429/réseau), il retente selon `BACKUP_OFFSITE_RETRIES` (3 par défaut).
 
@@ -107,7 +109,7 @@ Pour l'option A, la réplication est lancée par le planificateur de sauvegarde 
 
 Chaque réplication validée publie aussi `<préfixe>/_monitor/latest.json` après avoir relu et comparé le manifeste. Ce pointeur contient uniquement le bucket, la clé de l'archive, son nom, sa taille, son SHA-256 et les horodatages de création/vérification. Il ne contient aucune donnée métier ni secret.
 
-**Contrôle indépendant (obligatoire pour fermer le risque P0).** Depuis une machine différente du VPS (ou un service de supervision externe), installez la version du dépôt et fournissez un identifiant S3 **en lecture seule** limité à `GetObject` sur le manifeste `_monitor/latest.json` et les archives sous le préfixe de sauvegarde. Définissez `BACKUP_OFFSITE_ENABLED=true`, les variables de connexion S3, `BACKUP_OFFSITE_MAX_AGE_HOURS=30` (seuil RPO ajustable) et, facultativement, l'URL secrète Healthchecks.io.
+**Contrôle indépendant (obligatoire pour fermer le risque P0).** Depuis une machine différente du VPS (ou un service de supervision externe), installez la version du dépôt et fournissez une identité S3 **en lecture seule** avec `GetObject` sur le manifeste `_monitor/latest.json` et les archives sous le préfixe de sauvegarde. Le contrôle effectue aussi un `HEAD` sur l'archive ; sur AWS S3, `s3:GetObject` autorise cette lecture des métadonnées, sans nécessiter `s3:ListBucket` ni `s3:DeleteObject`. Définissez `BACKUP_OFFSITE_ENABLED=true`, les variables de connexion S3, `BACKUP_OFFSITE_MAX_AGE_HOURS=30` (seuil RPO ajustable) et, facultativement, l'URL secrète Healthchecks.io.
 
 Depuis le dossier `server/`, le contrôle peut être lancé ainsi :
 
