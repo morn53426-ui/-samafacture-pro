@@ -269,16 +269,41 @@ async function queueReminder({ userId, email, nom, scope, end }) {
 
 /** Faux si l'échéance annoncée n'est plus d'actualité (renouvellement, paiement, compte fermé). */
 async function isReminderStillRelevant(notificationId) {
-  const [[n]] = await pool.query(
-    'SELECT n.user_id, n.scope, n.period_end, u.closed_at, u.trial_status FROM saas_notifications n JOIN users u ON u.id = n.user_id WHERE n.id = ?',
+  const [[notification]] = await pool.query(
+    'SELECT n.user_id, n.scope, n.period_end, u.closed_at, u.trial_status, ' +
+    'CASE WHEN u.trial_ends_at IS NOT NULL AND u.trial_ends_at <= UTC_TIMESTAMP() THEN 1 ELSE 0 END AS trial_period_elapsed ' +
+    'FROM saas_notifications n JOIN users u ON u.id = n.user_id WHERE n.id = ?',
     [notificationId]
   );
-  if (!n || n.closed_at) return false;
-  const [[{ later }]] = await pool.query(
-    "SELECT COUNT(*) AS later FROM saas_subscriptions WHERE user_id = ? AND statut = 'active' AND current_period_end > ?",
-    [n.user_id, civil(n.period_end)]
+  if (!notification || notification.closed_at) return false;
+
+  if (notification.scope === 'trial') {
+    // Un essai volontairement abandonné passe aussi à "expired", mais sa date
+    // de fin est encore future. Ne pas envoyer après ce choix explicite.
+    if (!['trialing', 'expired'].includes(notification.trial_status)) return false;
+    if (notification.trial_status === 'expired' && Number(notification.trial_period_elapsed) !== 1) return false;
+
+    // La création d'un abonnement convertit l'essai. Ce contrôle protège aussi
+    // les données historiques incohérentes où le statut d'essai serait en retard.
+    const [[{ subscriptions }]] = await pool.query(
+      'SELECT COUNT(*) AS subscriptions FROM saas_subscriptions WHERE user_id = ?',
+      [notification.user_id]
+    );
+    return Number(subscriptions) === 0;
+  }
+
+  if (notification.scope !== 'subscription') return false;
+
+  // Le rappel doit encore correspondre à une période existante et non annulée.
+  // Une annulation administrative ne doit pas laisser partir un ancien email.
+  const [[periods]] = await pool.query(
+    "SELECT " +
+    "SUM(CASE WHEN current_period_end = ? AND statut IN ('active', 'expired') THEN 1 ELSE 0 END) AS matching_period, " +
+    "SUM(CASE WHEN statut = 'active' AND current_period_end > ? THEN 1 ELSE 0 END) AS later " +
+    'FROM saas_subscriptions WHERE user_id = ?',
+    [notification.period_end, notification.period_end, notification.user_id]
   );
-  return Number(later) === 0 && !(n.scope === 'trial' && n.trial_status === 'converted');
+  return Number(periods?.matching_period || 0) > 0 && Number(periods?.later || 0) === 0;
 }
 
 async function queueDueReminders() {
