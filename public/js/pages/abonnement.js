@@ -207,6 +207,8 @@
 
     const safeMoyens = {
       wave: !!moyens.wave,
+      orange_money: !!moyens.orange_money,
+      carte: !!moyens.carte,
       paydunya: !!moyens.paydunya,
       tarifs: moyens.tarifs || {},
       facturation: moyens.facturation || null
@@ -222,7 +224,7 @@
     if (safeMoyens.facturation?.mode === 'prepaye') renderPrepaid(moyens.catalogue || [], safeMoyens, user);
     await renderSubscriptionState();
 
-    const aucunMoyenConfigure = !safeMoyens.wave && !safeMoyens.paydunya;
+    const aucunMoyenConfigure = !safeMoyens.wave && !safeMoyens.paydunya && !safeMoyens.orange_money && !safeMoyens.carte;
     document.getElementById('plan-fallback').style.display = aucunMoyenConfigure ? 'block' : 'none';
   }
 
@@ -241,7 +243,7 @@
     document.querySelectorAll('.subscription-payment-methods, #subscription-promo-form').forEach(el => {
       (el.closest('.subscription-promo-preview') || el).hidden = true;
     });
-    const providers = [['wave', 'Wave'], ['paydunya', 'PayDunya']].filter(([id]) => moyens[id]);
+    const providers = [['wave', 'Wave'], ['orange_money', 'Orange Money'], ['carte', 'Carte bancaire']].filter(([id]) => moyens[id]);
     const list = items => items.map(item => '<li>' + escapeHtml(item) + '</li>').join('');
     const cards = catalogue.filter(f => f.actif && f.durations.length).map(f => {
       const select = 'duree-' + f.plan;
@@ -257,7 +259,7 @@
         '<div class="plan-card-actions"><div class="plan-payment-actions">' +
         (providers.length
           ? providers.map(([id, label]) => '<button type="button" class="btn btn-primary plan-action" data-pay="' + id + '" data-plan="' + escapeHtml(f.plan) + '">' +
-            (user.plan === f.plan ? 'Renouveler avec ' : 'Souscrire avec ') + label + '</button>').join('')
+            (user.plan === f.plan ? 'Renouveler · ' : 'Souscrire · ') + label + '</button>').join('')
           : '<div class="plan-unavailable">Paiement en ligne non configuré</div>') +
         '</div></div></article>';
     });

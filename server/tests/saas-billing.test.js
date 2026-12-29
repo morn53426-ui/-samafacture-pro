@@ -209,4 +209,34 @@ describe('Abonnements prépayés', () => {
     process.env.SAAS_PREPAID_CHECKOUT_ENABLED = 'true';
     assert.equal(res.status, 503);
   });
+
+  test('Wave, Orange Money et carte sont trois paiements distincts, limités au canal choisi', async () => {
+    const user = await register('moyens');
+    const keys = ['PAYDUNYA_MASTER_KEY', 'PAYDUNYA_PRIVATE_KEY', 'PAYDUNYA_TOKEN', 'WAVE_API_KEY'];
+    const before = keys.map(key => process.env[key]);
+    const previousFetch = global.fetch;
+    const channels = [];
+    global.fetch = async (url, options) => {
+      channels.push(JSON.parse(options.body).invoice.channels);
+      return { ok: true, status: 200, json: async () => ({ response_code: '00', response_text: 'https://pay.example/' + channels.length, token: 'moyen-' + user.id + '-' + channels.length }) };
+    };
+    Object.assign(process.env, { PAYDUNYA_MASTER_KEY: 'test', PAYDUNYA_PRIVATE_KEY: 'test', PAYDUNYA_TOKEN: 'test' });
+    delete process.env.WAVE_API_KEY; // sans clés Wave directes, Wave passe par PayDunya
+    const start = fournisseur => request(app).post('/api/abonnement/payer').set(auth(user)).send({ plan: 'pro', fournisseur, duree_mois: 1 });
+    try {
+      const urls = [];
+      for (const moyen of ['wave', 'orange_money', 'carte']) {
+        const res = await start(moyen);
+        assert.equal(res.status, 201, res.text);
+        urls.push(res.body.checkout_url);
+      }
+      assert.deepEqual(channels, [['wave-senegal'], ['orange-money-senegal'], ['card']]);
+      assert.equal(new Set(urls).size, 3);
+      assert.equal((await start('carte')).body.checkout_url, urls[2]);
+      assert.equal((await start('paydunya')).status, 400);
+    } finally {
+      global.fetch = previousFetch;
+      keys.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; });
+    }
+  });
 });

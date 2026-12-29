@@ -345,6 +345,7 @@ async function runMigrations(conn) {
     { table: 'abonnement_paiements', column: 'price_version_id', definition: 'BIGINT UNSIGNED NULL' },
     { table: 'abonnement_paiements', column: 'saas_period_id', definition: 'BIGINT UNSIGNED NULL' },
     { table: 'abonnement_paiements', column: 'checkout_url', definition: 'VARCHAR(2048) NULL' },
+    { table: 'abonnement_paiements', column: 'moyen', definition: 'VARCHAR(20) NULL' },
     { table: 'users', column: 'trial_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'not_started'" },
     { table: 'users', column: 'pays_code', definition: "VARCHAR(2) NOT NULL DEFAULT 'SN'" },
     { table: 'users', column: 'langue', definition: "VARCHAR(5) NOT NULL DEFAULT 'fr'" },

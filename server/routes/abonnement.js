@@ -68,7 +68,7 @@ router.get('/moyens-disponibles', requireAuth, async (req, res, next) => {
   } catch (err) { return next(err); }
   if (billing.isPrepaidCheckoutEnabled()) {
     return res.json({
-      wave: waveConfigured(),
+      ...moyensConfigures(),
       paydunya: paydunyaConfigured(),
       tarifs: Object.fromEntries(catalogue.flatMap(f => f.durations.filter(d => d.months === 1).map(d => [f.plan, d.amount]))),
       catalogue,
@@ -113,7 +113,7 @@ router.get('/moyens-disponibles', requireAuth, async (req, res, next) => {
  *             required: [plan, fournisseur]
  *             properties:
  *               plan: { type: string, enum: [starter, pro, entreprise] }
- *               fournisseur: { type: string, enum: [wave, paydunya] }
+ *               fournisseur: { type: string, enum: [wave, orange_money, carte] }
  *     responses:
  *       400: { description: "Plan ou moyen de paiement invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  *       503: { description: "Le renouvellement automatique n'est pas encore disponible ; aucun paiement n'est lancé.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
@@ -219,14 +219,24 @@ router.get('/mon-abonnement', requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Moyens proposés au client. Orange Money et la carte (dont les cartes internationales) passent
+// par PayDunya, limité au canal choisi ; Wave passe en direct si ses clés sont configurées.
+const CANAUX_PAYDUNYA = { wave: 'wave-senegal', orange_money: 'orange-money-senegal', carte: 'card' };
+const moyensConfigures = () => ({
+  wave: waveConfigured() || paydunyaConfigured(),
+  orange_money: paydunyaConfigured(),
+  carte: paydunyaConfigured()
+});
+
 /** Crée (ou reprend) un paiement ponctuel. Rien n'est activé avant la confirmation du prestataire. */
-async function demarrerPaiementPrepaye(req, plan, fournisseur, months) {
+async function demarrerPaiementPrepaye(req, plan, moyen, months) {
   if (!billing.DURATIONS.includes(months)) throw new billing.BillingError('DUREE_INVALIDE', 'Choisissez 1, 3, 6, 9 ou 12 mois.', 400);
   const formule = (await billing.getCatalogue()).find(f => f.plan === plan);
   const tarif = formule.actif && formule.durations.find(d => d.months === months);
   if (!tarif) throw new billing.BillingError('TARIF_NON_PUBLIE', 'Aucun tarif publié pour cette formule et cette durée.');
-  const configured = fournisseur === 'wave' ? waveConfigured() : paydunyaConfigured();
-  if (!configured) throw new billing.BillingError('FOURNISSEUR_NON_CONFIGURE', 'Ce moyen de paiement n’est pas configuré.', 503);
+  if (!moyensConfigures()[moyen]) throw new billing.BillingError('FOURNISSEUR_NON_CONFIGURE', 'Ce moyen de paiement n’est pas configuré.', 503);
+
+  const fournisseur = moyen === 'wave' && waveConfigured() ? 'wave' : 'paydunya';
 
   const payment = await billing.inTransaction(async conn => {
     await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.user.id]);
@@ -237,17 +247,17 @@ async function demarrerPaiementPrepaye(req, plan, fournisseur, months) {
     }
     const [[pending]] = await conn.query(
       "SELECT internal_reference, checkout_url, created_at >= DATE_SUB(NOW(), INTERVAL 1 MINUTE) AS fresh FROM abonnement_paiements " +
-      "WHERE user_id = ? AND plan = ? AND fournisseur = ? AND interval_months = ? AND montant = ? AND statut = 'en_attente' " +
+      "WHERE user_id = ? AND plan = ? AND fournisseur = ? AND moyen = ? AND interval_months = ? AND montant = ? AND statut = 'en_attente' " +
       'AND created_at >= DATE_SUB(NOW(), INTERVAL 30 MINUTE) ORDER BY id DESC LIMIT 1',
-      [req.user.id, plan, fournisseur, months, tarif.amount]
+      [req.user.id, plan, fournisseur, moyen, months, tarif.amount]
     );
     if (pending?.checkout_url) return { reuse: pending };
     if (pending && Number(pending.fresh) === 1) throw new billing.BillingError('PAIEMENT_EN_PREPARATION', 'Un paiement est déjà en cours de préparation. Patientez un instant.');
     const reference = 'SUB-' + crypto.randomUUID();
     const [inserted] = await conn.query(
-      'INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, interval_months, price_version_id) ' +
-      "VALUES (?, ?, ?, 'XOF', ?, ?, ?, 'en_attente', ?, ?)",
-      [req.user.id, plan, tarif.amount, fournisseur, reference, reference, months, tarif.price_version_id]
+      'INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, moyen, reference, internal_reference, statut, interval_months, price_version_id) ' +
+      "VALUES (?, ?, ?, 'XOF', ?, ?, ?, ?, 'en_attente', ?, ?)",
+      [req.user.id, plan, tarif.amount, fournisseur, moyen, reference, reference, months, tarif.price_version_id]
     );
     return { id: inserted.insertId, reference };
   });
@@ -265,7 +275,8 @@ async function demarrerPaiementPrepaye(req, plan, fournisseur, months) {
     } else {
       const invoice = await creerFacturePaydunya({
         amount: tarif.amount, description: 'Sunupilot ' + formule.nom + ' — ' + months + ' mois', reference: payment.reference,
-        returnUrl: retour, cancelUrl: retour, callbackUrl: base + '/api/abonnement/webhook/paydunya'
+        returnUrl: retour, cancelUrl: retour, callbackUrl: base + '/api/abonnement/webhook/paydunya',
+        channels: [CANAUX_PAYDUNYA[moyen]]
       });
       providerReference = invoice.token;
       url = invoice.checkoutUrl;
@@ -285,7 +296,9 @@ router.post('/payer', requireAuth, async (req, res, next) => {
   if (!['starter', 'pro', 'entreprise'].includes(plan)) {
     return res.status(400).json({ error: 'Plan invalide.' });
   }
-  if (!['wave', 'paydunya'].includes(fournisseur)) {
+  // « paydunya » (tous canaux) n'est plus proposé en prépayé : le client choisit son moyen.
+  const autorises = billing.isPrepaidCheckoutEnabled() ? Object.keys(CANAUX_PAYDUNYA) : ['wave', 'paydunya', 'orange_money', 'carte'];
+  if (!autorises.includes(fournisseur)) {
     return res.status(400).json({ error: 'Moyen de paiement invalide.' });
   }
 
