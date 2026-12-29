@@ -1035,8 +1035,8 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
     try {
       const [[meta]] = await pool.query('SELECT version FROM _samafacture_schema_meta WHERE id = 1');
       schemaVersion = Number(meta?.version || 0);
-      addCheck('schema', 'Version du schéma', schemaVersion >= 38 ? 'pass' : 'blocker',
-        schemaVersion >= 38 ? 'Schéma ' + schemaVersion + ' détecté.' : 'Schéma ' + schemaVersion + ' ; migration 38 ou supérieure requise.');
+      addCheck('schema', 'Version du schéma', schemaVersion >= 39 ? 'pass' : 'blocker',
+        schemaVersion >= 39 ? 'Schéma ' + schemaVersion + ' détecté.' : 'Schéma ' + schemaVersion + ' ; migration 39 ou supérieure requise.');
     } catch (_) {
       addCheck('schema', 'Version du schéma', 'blocker', 'La table de version du schéma est absente ou illisible.');
     }
@@ -1226,5 +1226,8 @@ router.get('/management/go-live-readiness', async (req, res, next) => {
     });
   } catch (err) { next(err); }
 });
+
+// Formules, tarifs, abonnements et rappels : mêmes contrôles (session, administrateur, MFA).
+router.use('/saas', require('./admin-saas'));
 
 module.exports = router;

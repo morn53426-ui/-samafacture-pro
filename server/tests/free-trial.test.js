@@ -67,12 +67,13 @@ test('les inscriptions email et Google attribuent exactement sept jours aux nouv
 
   const emailRegistration = authSource.slice(registrationStart, googleMarker);
   const googleRegistration = authSource.slice(googleStart);
-  const officialTrialInterval = 'INTERVAL ${TRIAL_DAYS} DAY';
+  // La durée est configurable par l'administrateur (7 jours par défaut, voir saas-billing.test.js).
+  const officialTrialInterval = 'INTERVAL ${trialDays} DAY';
 
   assert.equal(emailRegistration.split(officialTrialInterval).length - 1, 1,
-    'Une inscription email doit utiliser la constante officielle de sept jours.');
+    'Une inscription email doit utiliser la durée d’essai configurée.');
   assert.equal(googleRegistration.split(officialTrialInterval).length - 1, 1,
-    'Une création de compte Google doit utiliser la constante officielle de sept jours.');
+    'Une création de compte Google doit utiliser la durée d’essai configurée.');
   assert.doesNotMatch(emailRegistration, /INTERVAL\s+\d+\s+DAY/,
     'Le parcours email ne doit pas recopier une durée numérique.');
   assert.doesNotMatch(googleRegistration, /INTERVAL\s+\d+\s+DAY/,

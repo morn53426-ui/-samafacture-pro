@@ -240,7 +240,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
       for (const ref of html.matchAll(/(?:src|href)="((?:js|css)\/[^"?#]+)/g)) used.add('/' + ref[1]);
     }
     // admin.js / admin.css ne servent qu'au centre administrateur de la plateforme, jamais hors ligne.
-    const adminOnly = new Set(['/js/admin.js', '/css/admin.css', '/js/google-auth.js', '/js/visitor-analytics.js']);
+    const adminOnly = new Set(['/js/admin.js', '/js/admin-abonnements.js', '/css/admin.css', '/js/google-auth.js', '/js/visitor-analytics.js']);
     const missing = [...used].filter(resource => !shellFiles.has(resource) && !adminOnly.has(resource));
     assert.deepEqual(missing, [], 'Ressources utilisées par les pages mais absentes du shell hors ligne : ' + missing.join(', '));
   });

@@ -358,6 +358,20 @@ async function simulerRenouvellementsSaas() {
   }
 }
 
+/** Expire essais et abonnements échus et met en file les rappels (un seul processus à la fois). */
+async function maintenirAbonnements() {
+  const { runSubscriptionMaintenance } = require('../services/saas-billing');
+  try {
+    await withMysqlAdvisoryLock('samafacture:subscription-maintenance', async () => {
+      const { queued } = await runSubscriptionMaintenance();
+      if (queued) console.log(`📬 ${queued} rappel(s) d'échéance mis en file.`);
+    });
+  } catch (err) {
+    console.error('⚠️  Erreur de maintenance des abonnements :', err.message);
+    captureException(err);
+  }
+}
+
 async function livrerWebhooksEnAttente() {
   try {
     const count = await deliverPendingWebhooks();
@@ -377,12 +391,14 @@ function startScheduler() {
   livrerWebhooksEnAttente();
   purgerAnalyticsAnciennes();
   simulerRenouvellementsSaas();
+  maintenirAbonnements();
   const timer = setInterval(() => {
     verifierFacturesRecurrentes();
     expirerPaiementsAbonnementEnAttente();
     executerRelancesAutomatiques();
     purgerAnalyticsAnciennes();
     simulerRenouvellementsSaas();
+    maintenirAbonnements();
   }, intervalMs);
   timer.unref(); // ne bloque pas l'arrêt propre du serveur
 
@@ -393,4 +409,4 @@ function startScheduler() {
   webhookTimer.unref();
 }
 
-module.exports = { startScheduler, purgerAnalyticsAnciennes, verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente, executerRelancesAutomatiques, livrerWebhooksEnAttente, simulerRenouvellementsSaas };
+module.exports = { startScheduler, maintenirAbonnements, purgerAnalyticsAnciennes, verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente, executerRelancesAutomatiques, livrerWebhooksEnAttente, simulerRenouvellementsSaas };

@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('node:crypto');
 const { pool } = require('../config/db');
 const { requireAuth } = require('../middleware/auth');
 const { captureException } = require('../config/monitoring');
@@ -7,6 +8,9 @@ const {
   waveConfigured, paydunyaConfigured, verifierSignatureWave, consulterSessionWave,
   verifierHashPaydunya, confirmerFacturePaydunya
 } = require('../config/payments');
+
+const billing = require('../services/saas-billing');
+const { creerSessionWave, creerFacturePaydunya } = require('../config/payments');
 
 const router = express.Router();
 
@@ -57,8 +61,25 @@ const router = express.Router();
  *                     disponible:
  *                       type: boolean
  */
-router.get('/moyens-disponibles', requireAuth, (req, res) => {
+router.get('/moyens-disponibles', requireAuth, async (req, res, next) => {
+  let catalogue;
+  try {
+    catalogue = await billing.getCatalogue();
+  } catch (err) { return next(err); }
+  if (billing.isPrepaidCheckoutEnabled()) {
+    return res.json({
+      wave: waveConfigured(),
+      paydunya: paydunyaConfigured(),
+      tarifs: Object.fromEntries(catalogue.flatMap(f => f.durations.filter(d => d.months === 1).map(d => [f.plan, d.amount]))),
+      catalogue,
+      facturation: {
+        mode: 'prepaye', renouvellement_automatique: false, expiration_automatique: true,
+        acces_jusqua_changement_manuel: false, activation: 'apres_confirmation', disponible: true
+      }
+    });
+  }
   res.json({
+    catalogue,
     // Le checkout actuellement intégré par Wave/PayDunya est ponctuel : ne pas afficher
     // ses boutons tant que le renouvellement mensuel autorisé n'est pas opérationnel.
     wave: false,
@@ -163,13 +184,118 @@ router.post('/code-promo/preview', requireAuth, async (req, res, next) => {
   }catch(err){next(err);}
 });
 
-router.post('/payer', requireAuth, async (req, res) => {
+/**
+ * @openapi
+ * /abonnement/mon-abonnement:
+ *   get:
+ *     summary: Formule en cours, historiques et avis d'expiration du compte connecté
+ *     tags: [Abonnement]
+ *     responses:
+ *       200: { description: "Abonnement, périodes, transactions et avis d'expiration." }
+ */
+router.get('/mon-abonnement', requireAuth, async (req, res, next) => {
+  try {
+    const [subscriptions] = await pool.query(
+      'SELECT id, plan, statut, amount, currency, interval_months, current_period_start, current_period_end FROM saas_subscriptions WHERE user_id = ? ORDER BY current_period_end DESC, id DESC',
+      [req.user.id]
+    );
+    const [periods] = await pool.query(
+      'SELECT p.period_start, p.period_end, p.amount, p.currency, p.statut, p.paid_at, s.plan FROM saas_subscription_periods p JOIN saas_subscriptions s ON s.id = p.subscription_id WHERE s.user_id = ? ORDER BY p.id DESC LIMIT 100',
+      [req.user.id]
+    );
+    const [transactions] = await pool.query(
+      'SELECT internal_reference AS reference, plan, montant, devise, fournisseur, interval_months, statut, created_at, paid_at FROM abonnement_paiements WHERE user_id = ? ORDER BY id DESC LIMIT 100',
+      [req.user.id]
+    );
+    const active = subscriptions.find(s => s.statut === 'active') || null;
+    const last = subscriptions[0];
+    let notice = null;
+    if (!active && last?.statut === 'expired') {
+      notice = { type: 'subscription_expired', key: 'subscription:' + billing.civil(last.current_period_end) };
+    } else if (!active && !last && req.user.trial_status === 'expired') {
+      notice = { type: 'trial_expired', key: 'trial:' + String(req.user.trial_ends_at).slice(0, 10) };
+    }
+    res.json({ active, subscriptions, periods, transactions, notice });
+  } catch (err) { next(err); }
+});
+
+/** Crée (ou reprend) un paiement ponctuel. Rien n'est activé avant la confirmation du prestataire. */
+async function demarrerPaiementPrepaye(req, plan, fournisseur, months) {
+  if (!billing.DURATIONS.includes(months)) throw new billing.BillingError('DUREE_INVALIDE', 'Choisissez 1, 3, 6, 9 ou 12 mois.', 400);
+  const formule = (await billing.getCatalogue()).find(f => f.plan === plan);
+  const tarif = formule.actif && formule.durations.find(d => d.months === months);
+  if (!tarif) throw new billing.BillingError('TARIF_NON_PUBLIE', 'Aucun tarif publié pour cette formule et cette durée.');
+  const configured = fournisseur === 'wave' ? waveConfigured() : paydunyaConfigured();
+  if (!configured) throw new billing.BillingError('FOURNISSEUR_NON_CONFIGURE', 'Ce moyen de paiement n’est pas configuré.', 503);
+
+  const payment = await billing.inTransaction(async conn => {
+    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [req.user.id]);
+    const sub = await billing.activeSubscription(conn, req.user.id);
+    if (sub && billing.civil(sub.current_period_end) > billing.today() && sub.plan !== plan) {
+      throw new billing.BillingError('CHANGEMENT_DE_FORMULE_NON_PRIS_EN_CHARGE',
+        'Renouvelez votre formule actuelle, ou changez à son expiration pour ne perdre aucun jour payé.');
+    }
+    const [[pending]] = await conn.query(
+      "SELECT internal_reference, checkout_url, created_at >= DATE_SUB(NOW(), INTERVAL 1 MINUTE) AS fresh FROM abonnement_paiements " +
+      "WHERE user_id = ? AND plan = ? AND fournisseur = ? AND interval_months = ? AND montant = ? AND statut = 'en_attente' " +
+      'AND created_at >= DATE_SUB(NOW(), INTERVAL 30 MINUTE) ORDER BY id DESC LIMIT 1',
+      [req.user.id, plan, fournisseur, months, tarif.amount]
+    );
+    if (pending?.checkout_url) return { reuse: pending };
+    if (pending && Number(pending.fresh) === 1) throw new billing.BillingError('PAIEMENT_EN_PREPARATION', 'Un paiement est déjà en cours de préparation. Patientez un instant.');
+    const reference = 'SUB-' + crypto.randomUUID();
+    const [inserted] = await conn.query(
+      'INSERT INTO abonnement_paiements (user_id, plan, montant, devise, fournisseur, reference, internal_reference, statut, interval_months, price_version_id) ' +
+      "VALUES (?, ?, ?, 'XOF', ?, ?, ?, 'en_attente', ?, ?)",
+      [req.user.id, plan, tarif.amount, fournisseur, reference, reference, months, tarif.price_version_id]
+    );
+    return { id: inserted.insertId, reference };
+  });
+  if (payment.reuse) return { reference: payment.reuse.internal_reference, checkout_url: payment.reuse.checkout_url };
+
+  const base = String(process.env.APP_URL || '').replace(/\/$/, '');
+  const retour = base + '/abonnement-retour.html?ref=' + encodeURIComponent(payment.reference);
+  try {
+    let providerReference;
+    let url;
+    if (fournisseur === 'wave') {
+      const session = await creerSessionWave({ amount: tarif.amount, reference: payment.reference, successUrl: retour, errorUrl: retour });
+      providerReference = session.sessionId;
+      url = session.checkoutUrl;
+    } else {
+      const invoice = await creerFacturePaydunya({
+        amount: tarif.amount, description: 'Sunupilot ' + formule.nom + ' — ' + months + ' mois', reference: payment.reference,
+        returnUrl: retour, cancelUrl: retour, callbackUrl: base + '/api/abonnement/webhook/paydunya'
+      });
+      providerReference = invoice.token;
+      url = invoice.checkoutUrl;
+    }
+    if (!providerReference || !/^https:\/\//.test(String(url))) throw new Error('Réponse du prestataire incomplète.');
+    await pool.query('UPDATE abonnement_paiements SET reference = ?, checkout_url = ? WHERE id = ?', [providerReference, url, payment.id]);
+    return { reference: payment.reference, checkout_url: url };
+  } catch (err) {
+    if (err.providerRejected) await marquerPaiementEchoue(payment.id);
+    captureException(err);
+    throw new billing.BillingError('PRESTATAIRE_INDISPONIBLE', 'Le prestataire de paiement n’a pas pu préparer le règlement. Réessayez.', 502);
+  }
+}
+
+router.post('/payer', requireAuth, async (req, res, next) => {
   const { plan, fournisseur } = req.body || {};
   if (!['starter', 'pro', 'entreprise'].includes(plan)) {
     return res.status(400).json({ error: 'Plan invalide.' });
   }
   if (!['wave', 'paydunya'].includes(fournisseur)) {
     return res.status(400).json({ error: 'Moyen de paiement invalide.' });
+  }
+
+  if (billing.isPrepaidCheckoutEnabled()) {
+    try {
+      return res.status(201).json(await demarrerPaiementPrepaye(req, plan, fournisseur, Number(req.body.duree_mois)));
+    } catch (err) {
+      if (err instanceof billing.BillingError) return res.status(err.status).json({ error: err.message, code: err.code });
+      return next(err);
+    }
   }
 
   return res.status(503).json({
@@ -272,6 +398,13 @@ async function confirmerPaiement(paiement, montantConfirme) {
     console.error('⚠️ ', erreur.message, '— traitement refusé.');
     captureException(erreur);
     return false;
+  }
+
+  // Paiement prépayé (formule + durée figées à la création) : ouvre ou prolonge l'abonnement.
+  // Les anciens paiements sans durée restent mis en rapprochement manuel ci-dessous.
+  if (paiement.interval_months && paiement.price_version_id) {
+    if (paiement.devise !== 'XOF' || !['wave', 'paydunya'].includes(paiement.fournisseur)) return false;
+    return billing.settlePrepaidPayment(paiement.id, paiement.user_id);
   }
 
   const conn = await pool.getConnection();

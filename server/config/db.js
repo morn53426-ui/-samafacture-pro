@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 38;
+const CURRENT_SCHEMA_VERSION = 39;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -341,6 +341,10 @@ async function runMigrations(conn) {
     { table: 'users', column: 'email_verify_expires', definition: 'DATETIME NULL' },
     { table: 'users', column: 'email_verification_required_at', definition: 'DATETIME NULL' },
     { table: 'users', column: 'email_verify_last_sent_at', definition: 'DATETIME NULL' },
+    { table: 'abonnement_paiements', column: 'interval_months', definition: 'SMALLINT UNSIGNED NULL' },
+    { table: 'abonnement_paiements', column: 'price_version_id', definition: 'BIGINT UNSIGNED NULL' },
+    { table: 'abonnement_paiements', column: 'saas_period_id', definition: 'BIGINT UNSIGNED NULL' },
+    { table: 'abonnement_paiements', column: 'checkout_url', definition: 'VARCHAR(2048) NULL' },
     { table: 'users', column: 'trial_status', definition: "VARCHAR(20) NOT NULL DEFAULT 'not_started'" },
     { table: 'users', column: 'pays_code', definition: "VARCHAR(2) NOT NULL DEFAULT 'SN'" },
     { table: 'users', column: 'langue', definition: "VARCHAR(5) NOT NULL DEFAULT 'fr'" },
@@ -824,6 +828,11 @@ async function runMigrations(conn) {
     await conn.query(statement);
   }
 
+  // v39 : abonnements prépayés (suivi des rappels d'échéance), table nouvelle uniquement.
+  const prepaidSql = fs.readFileSync(path.join(__dirname, '..', 'database', 'migrations', '019_saas_prepaid.sql'), 'utf8');
+  for (const statement of prepaidSql.split(/\r?\n/).filter(line => !line.trim().startsWith('--')).join('\n').split(';').map(s => s.trim()).filter(Boolean)) {
+    await conn.query(statement);
+  }
 }
 
 module.exports = { pool, initDatabase, initializeDatabaseOnce };
