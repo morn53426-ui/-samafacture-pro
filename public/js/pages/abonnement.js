@@ -282,9 +282,9 @@
         '</p></div>';
     }
     const statuses = { en_attente: 'en attente', payee: 'payé', echouee: 'échoué', expiree: 'expiré', a_rapprocher: 'en vérification' };
-    const rows = state.periods.map(p => (p.statut === 'granted' ? 'Période accordée' : 'Période payée') + ' ' + (PLAN_LABELS[p.plan] || p.plan) +
+    const rows = (state.periods || []).map(p => (p.statut === 'granted' ? 'Période accordée' : 'Période payée') + ' ' + (PLAN_LABELS[p.plan] || p.plan) +
       ' : du ' + civilDate(p.period_start) + ' au ' + civilDate(p.period_end))
-      .concat(state.transactions.map(t => 'Paiement ' + fcfa(t.montant) + ' (' + (statuses[t.statut] || t.statut) + ') le ' + civilDate(t.created_at)));
+      .concat((state.transactions || []).map(t => 'Paiement ' + fcfa(t.montant) + ' (' + (statuses[t.statut] || t.statut) + ') le ' + civilDate(t.created_at)));
     document.getElementById('subscription-history').hidden = !rows.length;
     document.getElementById('subscription-history-list').innerHTML = rows.map(row => '<li>' + escapeHtml(row) + '</li>').join('');
   }
