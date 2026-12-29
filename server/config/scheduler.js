@@ -385,21 +385,24 @@ async function livrerWebhooksEnAttente() {
 /** Démarre la vérification périodique (toutes les heures par défaut). */
 function startScheduler() {
   const intervalMs = (Number(process.env.RECURRING_CHECK_INTERVAL_MIN) || 60) * 60 * 1000;
-  verifierFacturesRecurrentes(); // premier passage juste après le démarrage
-  expirerPaiementsAbonnementEnAttente();
-  executerRelancesAutomatiques();
+  // L'une après l'autre : chaque tâche garde une connexion pour son verrou et en demande une
+  // seconde. Lancées ensemble, elles épuisaient le pool et bloquaient tout le serveur.
+  let enCours = false;
+  const passer = async () => {
+    if (enCours) return;
+    enCours = true;
+    try {
+      for (const tache of [verifierFacturesRecurrentes, expirerPaiementsAbonnementEnAttente,
+        executerRelancesAutomatiques, purgerAnalyticsAnciennes, simulerRenouvellementsSaas, maintenirAbonnements]) {
+        await tache();
+      }
+    } finally {
+      enCours = false;
+    }
+  };
+  passer(); // premier passage juste après le démarrage
   livrerWebhooksEnAttente();
-  purgerAnalyticsAnciennes();
-  simulerRenouvellementsSaas();
-  maintenirAbonnements();
-  const timer = setInterval(() => {
-    verifierFacturesRecurrentes();
-    expirerPaiementsAbonnementEnAttente();
-    executerRelancesAutomatiques();
-    purgerAnalyticsAnciennes();
-    simulerRenouvellementsSaas();
-    maintenirAbonnements();
-  }, intervalMs);
+  const timer = setInterval(passer, intervalMs);
   timer.unref(); // ne bloque pas l'arrêt propre du serveur
 
   // Les webhooks sont traités à part pour respecter les délais de retry (1, 5, 30 min...)
