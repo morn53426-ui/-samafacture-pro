@@ -679,7 +679,7 @@ function initRealtime() {
   window.__samafactureSocketLoading = true;
 
   const script = document.createElement('script');
-  script.src = 'https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.8.1/socket.io.min.js';
+  script.src = 'js/vendor/socket.io.min.js';
   script.onload = () => {
     if (typeof io === 'undefined') return;
     let socket = null;
