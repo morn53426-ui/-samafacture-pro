@@ -68,7 +68,7 @@ const SHELL_FILES = [
   '/js/tooltip.js',
   '/js/workspace-modals.js',
   '/js/chart-loader.js',
-  '/js/vendor/chart.umd.js',
+  '/js/vendor/chart.umd.min.js',
   '/js/vendor/socket.io.min.js',
   '/js/facture-templates.js',
   '/js/whatsapp-share.js',

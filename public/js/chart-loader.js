@@ -2,7 +2,7 @@
 // promesse `window.chartReady` que les pages attendent avant de créer un graphique.
 window.chartReady = new Promise((resolve, reject) => {
   const script = document.createElement('script');
-  script.src = 'js/vendor/chart.umd.js';
+  script.src = 'js/vendor/chart.umd.min.js';
   script.onload = () => resolve();
   script.onerror = () => {
     console.error("Chart.js n'a pas pu être chargé.");
