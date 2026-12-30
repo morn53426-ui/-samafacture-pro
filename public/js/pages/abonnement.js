@@ -108,7 +108,7 @@
           '<small>Aucune carte bancaire et aucun prélèvement automatique. À l’échéance, votre compte repasse au plan Gratuit et vos données restent conservées.</small></div>' +
           '<div class="trial-plan-switch"><label for="trial-plan-change">Changer de formule pendant l’essai</label>' +
           '<select id="trial-plan-change"><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select>' +
-          '<button type="button" class="btn btn-outline" id="trial-plan-change-button""' + sfClick('changeTrialPlan', '$this') + '>Appliquer sans réinitialiser le délai</button></div>';
+          '<button type="button" class="btn btn-outline" id="trial-plan-change-button"' + sfClick('changeTrialPlan', '$this') + '>Appliquer sans réinitialiser le délai</button></div>';
         const select = document.getElementById('trial-plan-change');
         if (select) select.value = user.trial_plan || plan;
         const button = document.getElementById('trial-plan-change-button');
@@ -136,24 +136,24 @@
     const isFree = plan.id === 'gratuit';
     const isSoon = !!plan.comingSoon;
     const price = plan.id === 'gratuit' ? 0 : Number(moyens.tarifs?.[plan.id] || 0);
-    const priceHtml = isFree
-      ? '<span class="plan-price-free">Gratuit</span>'
-      : '<span class="plan-price-value">Tarif mensuel à confirmer</span><span class="plan-price-period">par mois · renouvellement automatique prévu</span>';
+    const priceHtml =
+      '<span class="plan-price-value">' + (isFree ? 'Gratuit' : 'Tarif mensuel à confirmer') + '</span>' +
+      '<span class="plan-price-period">' + (isFree ? '10 factures par mois' : 'par mois · renouvellement automatique prévu') + '</span>';
 
     let actions = '';
     if (isCurrent) {
       actions = '<div class="plan-current-action"><span class="ic">' + Icon('check-circle') + '</span> Votre formule actuelle</div>';
     } else if (isSoon) {
-      actions = '<button type="button" class="btn btn-outline plan-action" disabled><span class="ic">' + Icon('clock') + '</span> Abonnement mensuel en préparation</button>';
+      actions = '<button type="button" class="btn btn-outline plan-action" disabled>Abonnement mensuel en préparation</button>';
     } else if (isFree) {
       actions = '<div class="plan-free-note">Inclus sans frais</div>';
     } else {
       const providers = [];
       if (moyens.wave) {
-        providers.push('<button type="button" class="btn btn-primary plan-action""' + sfClick('preparerPaiement', plan.id, 'wave', '$this') + '>' + Icon('smartphone') + ' Payer avec Wave</button>');
+        providers.push('<button type="button" class="btn btn-primary plan-action"' + sfClick('preparerPaiement', plan.id, 'wave', '$this') + '>Payer avec Wave</button>');
       }
       if (moyens.paydunya) {
-        providers.push('<button type="button" class="btn btn-outline plan-action""' + sfClick('preparerPaiement', plan.id, 'paydunya', '$this') + '>' + Icon('credit-card') + ' Payer avec PayDunya</button>');
+        providers.push('<button type="button" class="btn btn-outline plan-action"' + sfClick('preparerPaiement', plan.id, 'paydunya', '$this') + '>Payer avec PayDunya</button>');
       }
       actions = providers.length
         ? '<div class="plan-payment-actions">' + providers.join('') + '</div>'
@@ -165,9 +165,9 @@
       (isCurrent ? ' is-current' : '') +
       (isSoon ? ' is-coming-soon' : '') +
       '" data-plan="' + plan.id + '">' +
-      (plan.popular ? '<div class="plan-popular-ribbon">LE PLUS POPULAIRE</div>' : '') +
       '<div class="plan-card-top">' +
         '<span class="plan-icon">' + Icon(plan.icon) + '</span>' +
+        (plan.popular ? '<span class="plan-popular-ribbon">Le plus populaire</span>' : '') +
         (isCurrent ? '<span class="plan-current-badge">Plan actuel</span>' : '') +
         (isSoon ? '<span class="plan-soon-badge">À venir</span>' : '') +
       '</div>' +
@@ -175,7 +175,7 @@
       '<p class="plan-description">' + plan.description + '</p>' +
       '<div class="plan-price">' + priceHtml + '</div>' +
       '<div class="plan-divider"></div>' +
-      '<p class="plan-includes">CE QUI EST INCLUS</p>' +
+      '<p class="plan-includes">Ce qui est inclus</p>' +
       '<ul class="plan-feature-list">' + plan.features.map(feature =>
         '<li><span class="ic">' + Icon('check') + '</span>' + feature + '</li>'
       ).join('') + '</ul>' +
@@ -254,8 +254,8 @@
         '<h3>' + escapeHtml(f.nom) + '</h3><p class="plan-description">' + escapeHtml(f.description) + '</p>' +
         '<div class="field"><label for="' + select + '">Durée et prix</label><select id="' + select + '">' +
         f.durations.map(d => '<option value="' + d.months + '">' + d.months + ' mois — ' + fcfa(d.amount) + '</option>').join('') + '</select></div>' +
-        '<p class="plan-includes">CE QUI EST INCLUS</p><ul class="plan-feature-list">' + list(avantages) + '</ul>' +
-        (f.limites.length ? '<p class="plan-includes">LIMITES</p><ul class="plan-feature-list">' + list(f.limites) + '</ul>' : '') +
+        '<p class="plan-includes">Ce qui est inclus</p><ul class="plan-feature-list">' + list(avantages) + '</ul>' +
+        (f.limites.length ? '<p class="plan-includes">Limites</p><ul class="plan-feature-list">' + list(f.limites) + '</ul>' : '') +
         '<div class="plan-card-actions"><div class="plan-payment-actions">' +
         (providers.length
           ? providers.map(([id, label]) => '<button type="button" class="btn btn-primary plan-action" data-pay="' + id + '" data-plan="' + escapeHtml(f.plan) + '">' +
