@@ -10154,3 +10154,18 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
     line-height: 1.35;
   }
 }
+
+/* Impression compacte : une facture courte doit rester sur une seule page A4. */
+@media print {
+  .invoice-doc .sf-doc-legal { margin-top: 2px !important; padding: 2px 8px !important; border-top-width: 1px !important; line-height: 1.2 !important; }
+  .invoice-doc .sf-doc-legal-heading { margin-bottom: 1px; }
+  .invoice-doc .sf-doc-legal-heading h2 { font-size: 7.5pt; line-height: 1.15; }
+  .invoice-doc .sf-doc-legal-grid { gap: 1px 8px; }
+  .invoice-doc .sf-doc-legal-icon { width: 13px; height: 13px; flex-basis: 13px; padding: 1px; }
+  .invoice-doc .sf-doc-legal-copy { display: block; }
+  .invoice-doc .sf-doc-legal-label { margin-right: 4px; font-size: 6.5pt; }
+  .invoice-doc .sf-doc-legal-value { font-size: 7.5pt; line-height: 1.15; }
+  .invoice-doc .sf-doc-legal-mentions { margin-top: 1px; padding-top: 1px; line-height: 1.2; }
+  .invoice-doc .sf-doc-legal-mentions-label { display: inline; margin-right: 4px; font-size: 6.5pt; }
+  .invoice-doc .sf-doc-legal-mentions-label + div { display: inline; }
+}
