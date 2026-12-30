@@ -35,7 +35,7 @@ function formatDateTime(value){
 }
 function reconciliationRow(row){
  const plans={starter:'Standard',standard:'Standard',pro:'Pro',entreprise:'Entreprise',gratuit:'Gratuit'};
- const providers={wave:'Wave',paydunya:'PayDunya'};
+ const providers={wave:'Wave',paydunya:'Ancien prestataire'};
  return '<tr><td><code>'+esc(row.reference)+'</code></td><td>'+fmtCount(row.user_id)+'</td><td>'+esc(providers[row.provider]||row.provider)+'</td><td>'+esc(plans[row.plan]||row.plan)+'</td><td>'+esc(fmtAmount(row.amount,row.currency))+'</td><td>'+esc(formatDateTime(row.created_at))+'</td><td>'+esc(formatDateTime(row.paid_at))+'</td></tr>';
 }
 async function loadReconciliation(reset){
@@ -123,7 +123,7 @@ byId('reconciliation-more').addEventListener('click',()=>loadReconciliation(fals
 // pour conserver l'authentification HttpOnly/Bearer, l'en-tête CSRF et les contrats communs.
 const adminPatch = (path, body) => Api.request(path, { method: 'PATCH', body });
 const managementLabels = {
-  wave: 'Wave', paydunya: 'PayDunya',
+  wave: 'Wave', paydunya: 'Ancien prestataire',
   'assistant-ia.html': 'Assistant IA',
   'automatisations.html': 'Automatisations',
   'crm.html': 'CRM',
