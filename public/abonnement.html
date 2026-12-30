@@ -23,23 +23,23 @@
   <main class="main-content workspace-page page-abonnement" id="main-content" tabindex="-1">
     <div class="page-header subscription-page-header workspace-page-header">
       <div>
-        <div class="subscription-eyebrow"><span class="ic" aria-hidden="true"><i data-icon="wallet-cards"></i></span> VOTRE FORMULE SUNUPILOT</div>
-        <h1>La formule adaptée à votre activité</h1>
-        <p>Comparez les fonctionnalités et les tarifs pour choisir les outils adaptés à votre entreprise.</p>
+        <div class="subscription-eyebrow"><span class="ic" aria-hidden="true"><i data-icon="wallet-cards"></i></span> Votre formule Sunupilot</div>
+        <h1>Formules Sunupilot et paiement de l’abonnement</h1>
+        <p>Comparez les fonctionnalités de chaque formule et les moyens de paiement prévus.</p>
       </div>
     </div>
 
     <section class="subscription-current card" aria-labelledby="current-plan-title">
       <div class="subscription-current-icon"><span class="ic" aria-hidden="true"><i data-icon="check-circle"></i></span></div>
       <div class="subscription-current-copy">
-        <span class="subscription-overline">VOTRE ESPACE</span>
+        <span class="subscription-overline">Votre espace</span>
         <h2 id="current-plan-title">Votre abonnement actuel</h2>
         <p id="current-plan-description">Chargement de votre formule…</p>
       </div>
       <div class="subscription-current-value">
-        <span class="subscription-overline">FORMULE ACTIVE</span>
+        <span class="subscription-overline">Formule active</span>
         <strong id="current-plan-name">—</strong>
-        <span id="current-plan-status" class="subscription-status"><span class="status-dot"></span> Compte connecté</span>
+        <span id="current-plan-status" class="subscription-status"><span class="status-dot"></span> Formule associée à votre compte</span>
       </div>
     </section>
 
@@ -50,9 +50,9 @@
     <section class="subscription-offers" aria-labelledby="offers-title">
       <div class="subscription-section-heading">
         <div>
-          <span class="subscription-overline">NOS FORMULES</span>
+          <span class="subscription-overline">Nos formules</span>
           <h2 id="offers-title">Comparez les offres</h2>
-          <p id="offers-intro">Les formules payantes seront mensuelles. Le renouvellement automatique restera facultatif, décoché par défaut et activé uniquement après consentement explicite et validation du mandat par le prestataire. Les souscriptions restent en préparation.</p>
+          <p id="offers-intro">Les formules payantes seront mensuelles. Le renouvellement automatique restera facultatif : décoché par défaut, activé uniquement après consentement explicite et validation du mandat par le prestataire. Les souscriptions restent en préparation.</p>
         </div>
         <div class="subscription-billing-note"><span class="ic" aria-hidden="true"><i data-icon="repeat"></i></span> Abonnement mensuel</div>
       </div>
@@ -62,18 +62,22 @@
     </section>
 
     <section id="subscription-history" class="subscription-promo-preview card" aria-labelledby="subscription-history-title" hidden>
-      <div class="subscription-section-heading"><div><span class="subscription-overline">HISTORIQUE</span><h2 id="subscription-history-title">Vos périodes et paiements</h2></div></div>
+      <div class="subscription-section-heading"><div><span class="subscription-overline">Historique</span><h2 id="subscription-history-title">Vos périodes et paiements</h2></div></div>
       <ul id="subscription-history-list" class="plan-feature-list"></ul>
     </section>
 
     <section class="subscription-promo-preview card" aria-labelledby="subscription-promo-title">
-      <div class="subscription-section-heading"><div><span class="subscription-overline">OFFRES COMMERCIALES</span><h2 id="subscription-promo-title">Vous avez un code promo ?</h2>
+      <div class="subscription-section-heading"><div><span class="subscription-overline">Offres commerciales</span><h2 id="subscription-promo-title">Vous avez un code promo ?</h2>
         <p>Saisissez votre code pour vérifier son éligibilité. Cette vérification ne réserve pas le code et ne lance aucun paiement.</p></div></div>
       <form id="subscription-promo-form" class="subscription-promo-form">
-        <label for="subscription-promo-plan">Formule concernée</label>
-        <select id="subscription-promo-plan" name="plan"><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select>
-        <label for="subscription-promo-code">Code promotionnel</label>
-        <input id="subscription-promo-code" name="code" maxlength="40" autocomplete="off" placeholder="Ex. BIENVENUE20" required>
+        <div class="subscription-promo-field">
+          <label for="subscription-promo-plan">Formule concernée</label>
+          <select id="subscription-promo-plan" name="plan"><option value="starter">Standard</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select>
+        </div>
+        <div class="subscription-promo-field">
+          <label for="subscription-promo-code">Code promotionnel</label>
+          <input id="subscription-promo-code" name="code" maxlength="40" autocomplete="off" placeholder="Ex. BIENVENUE20" required>
+        </div>
         <button type="submit" class="btn btn-primary" id="subscription-promo-submit">Vérifier le code</button>
       </form>
       <p id="subscription-promo-result" class="subscription-promo-result" role="status" aria-live="polite">Les réductions ne seront proposées qu’après publication d’un tarif SaaS approuvé.</p>
@@ -82,9 +86,9 @@
     <section class="subscription-payment-methods" aria-labelledby="payment-methods-title">
       <div class="subscription-section-heading">
         <div>
-          <span class="subscription-overline">MOYENS DE PAIEMENT PRÉVUS</span>
-          <h2 id="payment-methods-title">Trois moyens distincts</h2>
-          <p>Wave, Orange Money et carte bancaire sont prévus séparément. Ils restent indisponibles pour les abonnements mensuels tant que les mandats récurrents ne sont pas validés auprès des prestataires. Aucun paiement ni débit automatique ne sera lancé pendant cette étape.</p>
+          <span class="subscription-overline">Moyens de paiement prévus</span>
+          <h2 id="payment-methods-title">Wave, Orange Money et carte bancaire</h2>
+          <p>Ces moyens sont prévus séparément. Ils restent indisponibles pour les abonnements mensuels tant que les mandats récurrents ne sont pas validés auprès des prestataires. Aucun paiement ni débit automatique ne sera lancé pendant cette étape.</p>
         </div>
       </div>
       <div class="subscription-payment-method-grid">
@@ -97,13 +101,13 @@
     <section class="subscription-trust">
       <div><span class="ic" aria-hidden="true"><i data-icon="lock"></i></span><span><strong>Paiement sécurisé</strong><small>Activation uniquement après confirmation du fournisseur.</small></span></div>
       <div><span class="ic" aria-hidden="true"><i data-icon="smartphone"></i></span><span><strong>Moyens locaux</strong><small>Wave, Orange Money et carte bancaire après validation.</small></span></div>
-      <div><span class="ic" aria-hidden="true"><i data-icon="help-circle"></i></span><span><strong>Accompagnement</strong><small>Un espace de facturation pensé pour les professionnels.</small></span></div>
+      <div><span class="ic" aria-hidden="true"><i data-icon="help-circle"></i></span><span><strong>Avant de payer</strong><small>Conditions d’utilisation et politique de confidentialité accessibles depuis le récapitulatif.</small></span></div>
     </section>
 
     <dialog id="checkout-dialog" class="subscription-checkout-dialog" aria-labelledby="checkout-title" aria-describedby="checkout-description">
       <div class="subscription-checkout-panel">
         <button type="button" class="subscription-checkout-close" aria-label="Fermer la fenêtre" data-sf-click="fermerPaiement"><span class="ic" aria-hidden="true"><i data-icon="x"></i></span></button>
-        <span class="subscription-overline">RÉCAPITULATIF AVANT PAIEMENT</span>
+        <span class="subscription-overline">Récapitulatif avant paiement</span>
         <h2 id="checkout-title">Vérifiez votre commande</h2>
         <p id="checkout-description">Le parcours de souscription mensuelle est en préparation. Aucun paiement ne pourra être lancé avant validation des mandats récurrents.</p>
         <dl class="subscription-checkout-summary">
