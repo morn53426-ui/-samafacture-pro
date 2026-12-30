@@ -22,7 +22,7 @@ Pour consulter la stratégie commerciale, les offres envisagées, le plan d'acqu
   - Factures et devis : création avec lignes multiples, calcul automatique (sous-total, TVA, remise, livraison, total)
   - Transformation d'un devis en facture en un clic
   - Documents enrichis : objet, référence de commande, validité du devis, détail de TVA par taux, suivi du payé/reste à payer, conditions et zone « Bon pour accord »
-  - Enregistrement manuel des règlements reçus (par exemple Wave, Orange Money, PayDunya, virement ou espèces) avec mise à jour du statut de facture ; cette saisie n'implique pas qu'un checkout automatisé soit intégré pour chaque moyen de règlement
+  - Enregistrement manuel des règlements reçus (par exemple Wave, Orange Money, virement ou espèces) avec mise à jour du statut de facture ; cette saisie n'implique pas qu'un checkout automatisé soit intégré pour chaque moyen de règlement
   - Vue facture imprimable → export PDF via l'impression du navigateur (Ctrl/Cmd+P → "Enregistrer en PDF")
   - Dépenses (CRUD) pour suivre les sorties d'argent
   - Rapports : ventes par jour/semaine/mois/année/client/produit, export CSV, résumé comptable (recettes, dépenses, bénéfice net, TVA collectée)
@@ -337,7 +337,7 @@ Les formules payantes Starter, Pro et Entreprise sont prévues **au mois**. Le r
 
 ### État réel de l'application
 
-- `GET /api/abonnement/moyens-disponibles` renvoie actuellement `wave: false`, `paydunya: false`, `tarifs: {}` et `facturation.disponible: false`.
+- `GET /api/abonnement/moyens-disponibles` renvoie actuellement `wave: false`, `tarifs: {}` et `facturation.disponible: false`.
 - `POST /api/abonnement/payer` refuse les demandes de souscription payante avec HTTP `503` et le code `PAIEMENT_RECURRENT_NON_CONFIGURE`. Il ne crée pas de paiement ponctuel de remplacement.
 - `PUT /api/auth/plan` n'autorise que le plan Gratuit ; toute demande directe d'un plan Starter, Pro ou Entreprise renvoie HTTP `403` (`PAIEMENT_REQUIS`).
 - La page Abonnement laisse les formules payantes en préparation et n'ouvre aucun checkout.
@@ -348,11 +348,11 @@ Les formules payantes Starter, Pro et Entreprise sont prévues **au mois**. Le r
 
 Les fonctions fournisseurs actuellement présentes sont des parcours de transaction ponctuelle :
 - [Wave Checkout API](https://docs.wave.com/checkout) crée et suit une session de checkout individuelle.
-- [PayDunya HTTP/JSON](https://developers.paydunya.com/doc/FR/http_json) crée une facture de paiement avec un token permettant de vérifier cette transaction.
 
-Ces parcours ne sont pas utilisés comme mandat de débit récurrent. Renseigner `WAVE_API_KEY`, `WAVE_SIGNING_SECRET` ou les clés PayDunya dans `.env` ne rend donc pas les abonnements mensuels disponibles et ne doit pas être considéré comme une autorisation de renouvellement automatique. Ne réactivez pas les boutons et ne remplacez pas le blocage HTTP 503 par un checkout ponctuel.
+Ces parcours ne sont pas utilisés comme mandat de débit récurrent. Renseigner `WAVE_API_KEY`, `WAVE_SIGNING_SECRET` dans `.env` ne rend donc pas les abonnements mensuels disponibles et ne doit pas être considéré comme une autorisation de renouvellement automatique. Ne réactivez pas les boutons et ne remplacez pas le blocage HTTP 503 par un checkout ponctuel.
 
-PayDunya présente aussi [Collect](https://paydunya.com/collect) comme une solution de collecte de paiements récurrents ou de masse. Son guide d'entreprise indique qu'une collecte peut avoir une fréquence et des dates définies ; les payeurs reçoivent un SMS avec un lien pour effectuer le paiement. Cela peut automatiser l'envoi des demandes mensuelles, mais le parcours documenté demande toujours une action du payeur. Il ne prouve pas qu'une API tierce permette de créer un mandat réutilisable ou de débiter automatiquement chaque client tous les mois. Une demande de paiement envoyée automatiquement ne signifie pas que le client est prélevé automatiquement. Pour vérifier une éventuelle API Collect ou un mandat récurrent, le guide PayDunya mentionne le WhatsApp d'assistance intégration **+221 77 190 26 41**. Tant que la nature du débit, l'autorisation du compte marchand et le consentement révocable ne sont pas confirmés par écrit, le blocage HTTP 503 reste obligatoire.
+Tant qu’un mandat de débit récurrent n’est pas validé, le blocage HTTP 503 reste obligatoire.
+
 
 Les paiements reçus manuellement pour une facture (espèces, virement, paiement mobile ou carte) restent des écritures de suivi comptable ; ils ne constituent pas une souscription SaaS ni un mandat de prélèvement.
 
@@ -390,7 +390,7 @@ SMTP_PASSWORD=un-mot-de-passe-d-application-google
 
 ## Feuille de route (non inclus dans cette version)
 
-- Extension des moyens de paiement internationaux (Stripe, PayPal et autres prestataires), après validation des parcours réellement autorisés ; aucune intégration d'abonnement récurrent Wave ou PayDunya n'est actuellement activée.
+- Extension des moyens de paiement internationaux (Stripe, PayPal et autres prestataires), après validation des parcours réellement autorisés ; aucune intégration d'abonnement récurrent Wave n'est actuellement activée.
 - Application mobile native (React Native / Flutter) avec scan QR/code-barres et mode hors ligne.
 - Génération de facture par IA à partir d'un texte libre.
 - Signature électronique interactive (dessin/upload de signature).

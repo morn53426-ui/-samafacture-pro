@@ -152,9 +152,6 @@
       if (moyens.wave) {
         providers.push('<button type="button" class="btn btn-primary plan-action""' + sfClick('preparerPaiement', plan.id, 'wave', '$this') + '>' + Icon('smartphone') + ' Payer avec Wave</button>');
       }
-      if (moyens.paydunya) {
-        providers.push('<button type="button" class="btn btn-outline plan-action""' + sfClick('preparerPaiement', plan.id, 'paydunya', '$this') + '>' + Icon('credit-card') + ' Payer avec PayDunya</button>');
-      }
       actions = providers.length
         ? '<div class="plan-payment-actions">' + providers.join('') + '</div>'
         : '<div class="plan-unavailable"><span class="ic">' + Icon('info') + '</span> Paiement en ligne non configuré</div>';
@@ -209,7 +206,6 @@
       wave: !!moyens.wave,
       orange_money: !!moyens.orange_money,
       carte: !!moyens.carte,
-      paydunya: !!moyens.paydunya,
       tarifs: moyens.tarifs || {},
       facturation: moyens.facturation || null
     };
@@ -224,7 +220,7 @@
     if (safeMoyens.facturation?.mode === 'prepaye') renderPrepaid(moyens.catalogue || [], safeMoyens, user);
     await renderSubscriptionState();
 
-    const aucunMoyenConfigure = !safeMoyens.wave && !safeMoyens.paydunya && !safeMoyens.orange_money && !safeMoyens.carte;
+    const aucunMoyenConfigure = !safeMoyens.wave && !safeMoyens.orange_money && !safeMoyens.carte;
     document.getElementById('plan-fallback').style.display = aucunMoyenConfigure ? 'block' : 'none';
   }
 
@@ -337,7 +333,7 @@
     document.getElementById('checkout-plan').textContent = PLAN_LABELS[plan] || plan;
     document.getElementById('checkout-amount').textContent = formatMontant(montant, 'FCFA');
     document.getElementById('checkout-provider').textContent =
-      fournisseur === 'wave' ? 'Wave' : 'PayDunya';
+      fournisseur === 'wave' ? 'Wave' : 'Paiement en ligne';
     document.getElementById('checkout-disclosure-copy').textContent =
       'L’offre cible est mensuelle et renouvelable automatiquement. Le renouvellement ne sera activé qu’après validation d’un mandat accepté par le prestataire et consentement explicite.';
     document.getElementById('checkout-activation-copy').textContent =
