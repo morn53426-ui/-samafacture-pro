@@ -14,11 +14,12 @@ router.use(requireAuth, resolveTenant, (req, res, next) => {
 });
 
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-4-5-20251001';
+const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-v4-pro';
 const MAX_HISTORIQUE = 20; // nombre de messages précédents rechargés dans le contexte, pour borner le coût par appel
 const MAX_TOOL_LOOPS = 5; // garde-fou : empêche un enchaînement d'appels d'outils sans fin (donc un coût sans fin)
 
 function isConfigured() {
-  return !!process.env.ANTHROPIC_API_KEY;
+  return !!process.env.ANTHROPIC_API_KEY || !!process.env.DEEPSEEK_API_KEY;
 }
 
 // Chaque appel d'outil ci-dessous reçoit `userId` directement depuis req.tenantId (jamais
@@ -252,6 +253,30 @@ async function appelerClaude(messages, system) {
   return response.json();
 }
 
+async function appelerDeepseek(messages, system) {
+  const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'Authorization': `Bearer ${process.env.DEEPSEEK_API_KEY}`
+    },
+    body: JSON.stringify({
+      model: DEEPSEEK_MODEL,
+      max_tokens: 1024,
+      temperature: 0.7,
+      messages: [
+        { role: 'system', content: system },
+        ...messages
+      ]
+    })
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Deepseek API ${response.status} : ${detail.slice(0, 300)}`);
+  }
+  return response.json();
+}
+
 // Limite dédiée : chaque message coûte un appel API payant, donc plus stricte que la
 // limite générale de l'application (voir app.js).
 const assistantLimiter = rateLimit({
@@ -382,7 +407,8 @@ router.delete('/conversations/:id', async (req, res, next) => {
 router.post('/message', assistantLimiter, async (req, res, next) => {
   try {
     if (!isConfigured()) {
-      return res.status(503).json({ error: "L'Assistant n'est pas encore configuré sur ce serveur (clé ANTHROPIC_API_KEY manquante)." });
+      const keyInfo = process.env.DEEPSEEK_API_KEY ? 'Deepseek V4 Pro' : 'Anthropic Claude';
+      return res.status(503).json({ error: `L'Assistant IA n'est pas configuré sur ce serveur (clé ${keyInfo} manquante).` });
     }
 
     const { conversation_id, message } = req.body;
@@ -423,8 +449,16 @@ router.post('/message', assistantLimiter, async (req, res, next) => {
     let messages = historique.map(m => ({ role: m.role, content: m.contenu }));
     let reponseTexte = '';
 
+    // Déterminer quel modèle utiliser : Deepseek si disponible, sinon Anthropic
+    const useDeepseek = !!process.env.DEEPSEEK_API_KEY && !process.env.ANTHROPIC_API_KEY;
+
     for (let i = 0; i < MAX_TOOL_LOOPS; i++) {
-      const data = await appelerClaude(messages, system);
+      let data;
+      if (useDeepseek) {
+        data = await appelerDeepseek(messages, system);
+      } else {
+        data = await appelerClaude(messages, system);
+      }
       const toolUses = data.content.filter(b => b.type === 'tool_use');
 
       if (!toolUses.length) {
