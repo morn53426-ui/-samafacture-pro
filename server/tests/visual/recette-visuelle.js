@@ -636,6 +636,8 @@ async function preparePage(browser, baseUrl, fixtures, reduceMotion, apiFailures
   await page.emulateMediaFeatures([
     { name: 'prefers-reduced-motion', value: reduceMotion ? 'reduce' : 'no-preference' }
   ]);
+  // Le service worker servirait les bibliothèques locales en contournant l’interception.
+  await page.setBypassServiceWorker(true);
   await page.setRequestInterception(true);
   page.on('request', (request) => {
     const url = request.url();

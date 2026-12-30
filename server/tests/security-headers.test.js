@@ -66,3 +66,11 @@ test('HSTS est émis uniquement en production', () => {
   assert.equal(executer({ path: '/' }, 'development').headers['strict-transport-security'], undefined);
   assert.equal(executer({ path: '/' }, 'test').headers['strict-transport-security'], undefined);
 });
+
+require('node:test')('la CSP n’autorise aucun CDN de scripts', () => {
+  const assert = require('node:assert/strict');
+  const { createSecurityHeaders } = require('../middleware/security-headers');
+  const headers = {};
+  createSecurityHeaders({ env: 'test' })({ path: '/' }, { setHeader: (k, v) => { headers[k] = v; } }, () => {});
+  assert.doesNotMatch(headers['Content-Security-Policy'], /cdnjs|jsdelivr/);
+});

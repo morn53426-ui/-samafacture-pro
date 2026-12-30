@@ -22,7 +22,7 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v34';
+const CACHE_NAME = 'sunupilot-shell-v36';
 
 // Versionné séparément du shell : tout changement du HTML préchargé (PAGES_TO_WARM) ou de la
 // stratégie de navigation doit incrémenter cette version pour purger l'ancien cache à l'activation.
@@ -68,6 +68,8 @@ const SHELL_FILES = [
   '/js/tooltip.js',
   '/js/workspace-modals.js',
   '/js/chart-loader.js',
+  '/js/vendor/chart.umd.min.js',
+  '/js/vendor/socket.io.min.js',
   '/js/facture-templates.js',
   '/js/whatsapp-share.js',
   '/js/billing-ui.js',

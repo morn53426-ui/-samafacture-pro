@@ -84,7 +84,7 @@ npm run sync reconstruit les ressources locales, exécute le preflight, puis lan
 
 - Tester la connexion, l'inscription, la déconnexion et l'expiration de session avec le contrat Bearer natif.
 - Vérifier CORS et TLS sur un appareil physique iOS et un appareil physique Android.
-- Tester les téléchargements PDF, les exports, les ouvertures de liens externes, les retours Wave/PayDunya et Google si ces parcours sont activés.
+- Tester les téléchargements PDF, les exports, les ouvertures de liens externes, les retours Wave et Google si ces parcours sont activés.
 - Vérifier le clavier, les zones sûres, l'orientation, les permissions et le comportement de reprise après mise en arrière-plan.
 - Vérifier les états réseau lent / indisponible et les données hors ligne. Ne pas déclarer le mode hors ligne validé sans essais iOS/Android réels.
 - Remplacer les informations juridiques de démonstration et finaliser la politique de confidentialité mobile avant de soumettre l'app aux stores.
