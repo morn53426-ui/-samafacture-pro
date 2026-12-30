@@ -54,7 +54,7 @@
     "engine.io": "6.6.13",
     "fast-uri": "3.1.9",
     "glob": "14.0.7",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.25",
     "proxy-addr": "2.0.8",
     "qs": "6.16.1",
     "unzipper": "0.12.5",
