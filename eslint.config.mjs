@@ -43,6 +43,8 @@ const correctnessRules = {
 };
 
 export default [
+  // Bibliothèques tierces minifiées : non analysées.
+  { ignores: ['public/js/vendor/**'] },
   {
     files: ['eslint.config.mjs'],
     languageOptions: {
