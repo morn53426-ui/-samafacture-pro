@@ -1120,25 +1120,32 @@ function createFactureTemplates(helpers) {
       user.entreprise_banque ? ['Banque', escapeHtml(user.entreprise_banque)] : null,
       user.entreprise_rib ? ['RIB / IBAN / compte', escapeHtml(user.entreprise_rib)] : null
     ].filter(Boolean);
-    // SVG inline : rendu fiable dans l’aperçu, Chromium, le PDF et l'impression
-    // sans dépendance au chargement d'une bibliothèque d'icônes.
+    // Icônes SVG intégrées : le pied de page reste autonome dans l’aperçu, Chromium,
+    // le PDF et l’impression, sans dépendre d’une police ni d’une bibliothèque externe.
+    const legalIconDrawings = {
+      mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+      phone: '<path d="M7.2 3.5h2.5l1.2 4.2-1.8 1.3a14.3 14.3 0 0 0 5.9 5.9l1.3-1.8 4.2 1.2v2.5a1.7 1.7 0 0 1-1.8 1.7A16.9 16.9 0 0 1 5.5 5.3a1.7 1.7 0 0 1 1.7-1.8Z"/>',
+      globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+      building: '<path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M15 9h.01M9 13h.01M15 13h.01M9 17h.01M15 17h.01"/>',
+      'map-pin': '<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+      'file-check': '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 15l2.5 2.5L16 12"/>'
+    };
     const legalContactIcon = (type) => {
-      const drawing = type === 'mail'
-        ? '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>'
-        : '<path d="M7.2 3.5h2.5l1.2 4.2-1.8 1.3a14.3 14.3 0 0 0 5.9 5.9l1.3-1.8 4.2 1.2v2.5a1.7 1.7 0 0 1-1.8 1.7A16.9 16.9 0 0 1 5.5 5.3a1.7 1.7 0 0 1 1.7-1.8Z"/>';
+      const drawing = legalIconDrawings[type] || legalIconDrawings['file-check'];
       return `<svg class="sf-doc-legal-icon" data-icon="${type}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${drawing}</svg>`;
     };
-    const legalContactItem = (type, value, accessibleLabel) => {
+    const legalContactItem = (type, label, value, accessibleLabel) => {
       const normalized = String(value ?? '').trim();
       if (!normalized) return null;
-      return `<span class="sf-doc-legal-item sf-doc-legal-item-${type}" role="group" aria-label="${accessibleLabel}">${legalContactIcon(type)}<span class="sf-doc-legal-value">${escapeHtml(normalized)}</span></span>`;
+      return `<span class="sf-doc-legal-item sf-doc-legal-item-${type}" role="group" aria-label="${accessibleLabel}">${legalContactIcon(type)}<span class="sf-doc-legal-copy"><span class="sf-doc-legal-label">${label}</span><span class="sf-doc-legal-value">${escapeHtml(normalized)}</span></span></span>`;
     };
     const legalDetails = [
-      user.entreprise_ninea ? 'NINEA : ' + escapeHtml(user.entreprise_ninea) : null,
-      user.entreprise_rccm ? 'RCCM : ' + escapeHtml(user.entreprise_rccm) : null,
-      legalContactItem('phone', user.entreprise_telephone, 'Téléphone de l’entreprise'),
-      legalContactItem('mail', user.entreprise_email, 'Adresse e-mail de l’entreprise'),
-      user.entreprise_site_web ? escapeHtml(user.entreprise_site_web) : null
+      legalContactItem('mail', 'Email', user.entreprise_email, 'Adresse e-mail de l’entreprise'),
+      legalContactItem('phone', 'Téléphone', user.entreprise_telephone, 'Téléphone de l’entreprise'),
+      legalContactItem('globe', 'Site web', user.entreprise_site_web, 'Site web de l’entreprise'),
+      legalContactItem('building', 'RCCM', user.entreprise_rccm, 'Registre du commerce et du crédit mobilier'),
+      legalContactItem('map-pin', 'Adresse', user.entreprise_adresse, 'Adresse de l’entreprise'),
+      legalContactItem('file-check', 'NINEA', user.entreprise_ninea, 'Numéro NINEA de l’entreprise')
     ].filter(Boolean);
     const legalMentions = user.entreprise_mentions_legales
       ? escapeHtml(user.entreprise_mentions_legales).replace(/\r?\n/g, '<br/>')
@@ -1185,9 +1192,14 @@ function createFactureTemplates(helpers) {
           </section>
         ` : ''}
         ${legalDetails.length || legalMentions ? `
-          <section class="sf-doc-legal">
-            ${legalDetails.length ? `<div>${legalDetails.join(' · ')}</div>` : ''}
-            ${legalMentions ? `<div class="sf-doc-legal-mentions">${legalMentions}</div>` : ''}
+          <section class="sf-doc-legal" aria-label="Coordonnées de l’entreprise et mentions légales">
+            <div class="sf-doc-legal-heading">
+              <span class="sf-doc-legal-rule" aria-hidden="true"></span>
+              <h2>${legalDetails.length ? 'Coordonnées de l’entreprise' : 'Mentions légales'}</h2>
+              <span class="sf-doc-legal-rule" aria-hidden="true"></span>
+            </div>
+            ${legalDetails.length ? `<div class="sf-doc-legal-grid">${legalDetails.join('')}</div>` : ''}
+            ${legalMentions ? `<div class="sf-doc-legal-mentions"><strong class="sf-doc-legal-mentions-label">Mentions légales</strong><div>${legalMentions}</div></div>` : ''}
           </section>
         ` : ''}
       </div>
