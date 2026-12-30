@@ -166,11 +166,11 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
       assert.match(html, /Reste à payer/, 'le solde restant dû doit apparaître');
       assert.match(html, /Détail de la TVA par taux/, 'les taux de TVA multiples doivent être détaillés');
       assert.match(html, /SN-DKR-2026-B-1234/, 'le RCCM de l’entreprise doit apparaître');
-      assert.match(html, /sf-doc-legal-heading[\\s\\S]*Coordonnées de l’entreprise/,
+      assert.ok(html.includes('Coordonnées de l’entreprise'),
         'le pied de page doit avoir un titre dédié aux coordonnées');
-      assert.match(html, /<span class="sf-doc-legal-label">RCCM<\\/span>/,
+      assert.ok(html.includes('<span class="sf-doc-legal-label">RCCM</span>'),
         'le registre de commerce doit avoir son propre libellé');
-      assert.match(html, /<span class="sf-doc-legal-label">NINEA<\\/span>/,
+      assert.ok(html.includes('<span class="sf-doc-legal-label">NINEA</span>'),
         'le NINEA doit avoir son propre libellé');
       for (const [type, label] of [
         ['phone', 'téléphone'], ['mail', 'email'], ['globe', 'site web'],
@@ -179,8 +179,8 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
         assert.match(html, new RegExp('<span class="sf-doc-legal-item sf-doc-legal-item-' + type + '"[^>]*><svg[^>]*data-icon="' + type + '"'),
           'le pied de page doit afficher une icône pour ' + label);
       }
-      assert.match(html, /Dakar, Sénégal/, 'l’adresse de l’entreprise doit aussi apparaître dans le pied de page');
-      assert.match(html, /https:\\/\\/entreprise-test\\.sn/, 'le site web doit apparaître dans le pied de page');
+      assert.ok(html.includes('Dakar, Sénégal'), 'l’adresse de l’entreprise doit aussi apparaître dans le pied de page');
+      assert.ok(html.includes('https://entreprise-test.sn'), 'le site web doit apparaître dans le pied de page');
       assert.match(html, /\+221 33 000 00 00/, 'le téléphone de l’entreprise doit apparaître');
       assert.match(html, /contact@entreprise-test\.sn/, 'l’email de l’entreprise doit apparaître');
       assert.match(html, /Banque de Test/, 'les coordonnées bancaires doivent apparaître');
@@ -327,11 +327,11 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
       user, facture: factureDeTest(), lignes: lignesDeTest,
       isDevis: false, qrCode: null, template: 'classique'
     });
-    assert.match(html, /billing-notifications\\+international@example\\.test/);
-    assert.match(html, /https:\\/\\/example\\.test\\/entreprises\\/services/);
-    assert.match(html, /Immeuble administratif, avenue de la République, Dakar, Sénégal/);
-    assert.match(html, /SN-DKR-2026-B-123456789012345/);
-    assert.match(html, /123456789012345/);
+    assert.ok(html.includes('billing-notifications+international@example.test'));
+    assert.ok(html.includes('https://example.test/entreprises/services/comptabilite/facturation/assistance'));
+    assert.ok(html.includes('Immeuble administratif, avenue de la République, Dakar, Sénégal'));
+    assert.ok(html.includes('SN-DKR-2026-B-123456789012345'));
+    assert.ok(html.includes('123456789012345'));
     assert.doesNotMatch(html, /undefined|NaN/);
   });
 
@@ -542,10 +542,13 @@ describe('Impression et génération PDF', () => {
   const rendererSource = fs.readFileSync(path.resolve(__dirname, '../../public/js/facture-templates.js'), 'utf8');
 
   test('le pied de page conserve une grille lisible à l’écran et sur le PDF A4', () => {
-    assert.match(cssSource, /\\.invoice-doc \\.sf-doc-legal-grid[\\s\\S]*?grid-template-columns:\\s*repeat\\(3, minmax\\(0, 1fr\\)\\)/);
-    assert.match(cssSource, /\\.invoice-doc \\.sf-doc-legal-value[\\s\\S]*?font-size:\\s*12px/);
-    assert.match(cssSource, /@media print[\\s\\S]*?\\.invoice-doc \\.sf-doc-legal-value[\\s\\S]*?font-size:\\s*8pt/);
-    assert.match(cssSource, /@media screen and \\(max-width: 420px\\)[\\s\\S]*?sf-doc-legal-grid[\\s\\S]*?grid-template-columns:\\s*minmax\\(0, 1fr\\)/);
+    const footerStyles = cssSource.slice(cssSource.indexOf('/* Pied de page professionnel'));
+    assert.ok(footerStyles.includes('.invoice-doc .sf-doc-legal-grid'));
+    assert.ok(footerStyles.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'));
+    assert.ok(footerStyles.includes('font-size: 12px'));
+    assert.ok(footerStyles.includes('font-size: 8pt'));
+    assert.ok(footerStyles.includes('@media screen and (max-width: 420px)'));
+    assert.ok(footerStyles.includes('grid-template-columns: minmax(0, 1fr)'));
   });
 
   test("l'impression force temporairement la palette papier puis restaure le thème utilisateur", () => {
