@@ -327,6 +327,63 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
     }
   });
 
+  test('le pied de page facture associe le NINEA, le RCCM et le site web à leurs icônes dédiées', () => {
+    const html = templates.renderInvoiceHtml({
+      user: userDeTest(), facture: factureDeTest(), lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template: 'classique'
+    });
+    assert.match(html, /NINEA : 123456789/,
+      'le libellé NINEA doit rester visible devant la valeur');
+    assert.match(html,
+      /<span class="sf-doc-legal-item sf-doc-legal-item-ninea"[^>]*><svg[^>]*data-icon="ninea"/,
+      'le NINEA doit être précédé de son icône dédiée');
+    assert.doesNotMatch(html,
+      /<span class="sf-doc-legal-item sf-doc-legal-item-ninea"[^>]*><svg[^>]*data-icon="phone"/,
+      'le NINEA ne doit pas réutiliser l’icône téléphone');
+    assert.match(html,
+      /<span class="sf-doc-legal-item sf-doc-legal-item-rccm"[^>]*><svg[^>]*data-icon="rccm"/,
+      'le RCCM doit être précédé de son icône dédiée');
+    assert.match(html,
+      /<span class="sf-doc-legal-item sf-doc-legal-item-rccm"[^>]*>[\s\S]*?RCCM : SN-DKR-2026-B-1234/,
+      'le libellé et la valeur RCCM doivent rester visibles dans l’item du pied de page');
+    assert.match(html,
+      /<span class="sf-doc-legal-item sf-doc-legal-item-website"[^>]*><svg[^>]*data-icon="website"/,
+      'le site web doit être précédé de son icône dédiée');
+    assert.match(html,
+      /<span class="sf-doc-legal-item sf-doc-legal-item-website"[^>]*>[\s\S]*?https:\/\/entreprise-test\.sn/,
+      'l’URL du site web doit rester visible dans l’item du pied de page');
+  });
+
+  test('le NINEA blanc est omis et une valeur NINEA est échappée dans le pied de page', () => {
+    const htmlBlanc = templates.renderInvoiceHtml({
+      user: userDeTest({ entreprise_ninea: '   ', entreprise_rccm: '   ' }),
+      facture: factureDeTest(), lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template: 'classique'
+    });
+    assert.doesNotMatch(htmlBlanc, /sf-doc-legal-item-ninea/,
+      'un NINEA composé d’espaces ne doit pas produire d’item dans le pied de page');
+    assert.doesNotMatch(htmlBlanc, /NINEA :/,
+      'aucun libellé NINEA vide ne doit apparaître dans le pied de page');
+    assert.doesNotMatch(htmlBlanc, /sf-doc-legal-item-rccm/,
+      'un RCCM composé d’espaces ne doit pas produire d’item dans le pied de page');
+    assert.doesNotMatch(htmlBlanc, /RCCM :/,
+      'aucun libellé RCCM vide ne doit apparaître dans le pied de page');
+
+    const htmlEchappe = templates.renderInvoiceHtml({
+      user: userDeTest({ entreprise_ninea: '<NINEA>&"', entreprise_rccm: '<RCCM>&"' }),
+      facture: factureDeTest(), lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template: 'classique'
+    });
+    assert.match(htmlEchappe, /NINEA : &lt;NINEA&gt;&amp;&quot;/,
+      'la valeur NINEA doit rester visible mais échappée dans le pied de page');
+    assert.doesNotMatch(htmlEchappe, /<NINEA>/,
+      'la valeur NINEA ne doit pas injecter de balise HTML');
+    assert.match(htmlEchappe, /RCCM : &lt;RCCM&gt;&amp;&quot;/,
+      'la valeur RCCM doit rester visible mais échappée dans le pied de page');
+    assert.doesNotMatch(htmlEchappe, /<RCCM>/,
+      'la valeur RCCM ne doit pas injecter de balise HTML');
+  });
+
   test('les trente et un modèles génèrent une identité A4 répétable pour les factures et les devis', () => {
     for (const template of TEMPLATES_ATTENDUS) {
       for (const isDevis of [false, true]) {

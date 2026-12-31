@@ -1,0 +1,127 @@
+[1mdiff --git a/server/tests/pwa-assets.test.js b/server/tests/pwa-assets.test.js[m
+[1mindex 434ebb1e..1f8a469d 100644[m
+[1m--- a/server/tests/pwa-assets.test.js[m
+[1m+++ b/server/tests/pwa-assets.test.js[m
+[36m@@ -66,6 +66,7 @@[m [mfunction loadServiceWorker({[m
+   cacheNames = ['old-cache', 'sunupilot-shell-v9'],[m
+   onAddAll = async () => {},[m
+   onDelete = async () => true,[m
+[32m+[m[32m  onPut = async () => {},[m
+   onSkipWaiting = async () => {},[m
+   onClaim = async () => {},[m
+   fetchImpl = async () => ({ status: 200, clone() { return this; } }),[m
+[36m@@ -89,7 +90,10 @@[m [mfunction loadServiceWorker({[m
+   const makeCache = (name) => ({[m
+     addAll(files) { events.push('cache.addAll'); return onAddAll(files); },[m
+     match: async (request, options) => lookup(request, options),[m
+[31m-    put: async (request, response) => { puts.push({ cache: name, request: typeof request === 'string' ? request : request.url, response }); }[m
+[32m+[m[32m    put: async (request, response) => {[m
+[32m+[m[32m      puts.push({ cache: name, request: typeof request === 'string' ? request : request.url, response });[m
+[32m+[m[32m      return onPut(request, response, name);[m
+[32m+[m[32m    }[m
+   });[m
+ [m
+   const context = {[m
+[36m@@ -261,7 +265,7 @@[m [mdescribe('PWA SUNUPILOT — manifeste, icônes et cache', () => {[m
+     const response = await sw.dispatchFetch('/factures.html?page=2', navigationOptions);[m
+     assert.equal(response, fresh);[m
+     await new Promise(resolve => setTimeout(resolve, 5));[m
+[31m-    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [['sunupilot-pages-v1', '/factures.html?page=2']]);[m
+[32m+[m[32m    assert.deepEqual(sw.puts.map(put => [put.cache, put.request]), [[PAGES_CACHE, '/factures.html?page=2']]);[m
+   });[m
+ [m
+   test('réseau coupé : la dernière copie de la page est servie', async () => {[m
+[36m@@ -317,9 +321,58 @@[m [mdescribe('PWA SUNUPILOT — manifeste, icônes et cache', () => {[m
+     assert.equal(sw.puts.length, 0);[m
+   });[m
+ [m
+[32m+[m[32m  test('les pages métier préchargées incluent les paramètres et le cache de pages est versionné', () => {[m
+[32m+[m[32m    const match = serviceWorker.match(/const PAGES_TO_WARM = \[([\s\S]*?)\];/);[m
+[32m+[m[32m    assert.ok(match, 'Le service worker doit déclarer PAGES_TO_WARM.');[m
+[32m+[m[32m    const warmed = Array.from(match[1].matchAll(/['"]([^'"]+)['"]/g), (item) => item[1]);[m
+[32m+[m[32m    for (const page of [[m
+[32m+[m[32m      '/dashboard.html',[m
+[32m+[m[32m      '/factures.html',[m
+[32m+[m[32m      '/nouvelle-facture.html',[m
+[32m+[m[32m      '/devis.html',[m
+[32m+[m[32m      '/clients.html',[m
+[32m+[m[32m      '/produits.html',[m
+[32m+[m[32m      '/depenses.html',[m
+[32m+[m[32m      '/facture-detail.html',[m
+[32m+[m[32m      '/parametres.html'[m
+[32m+[m[32m    ]) {[m
+[32m+[m[32m      assert.ok(warmed.includes(page), 'Page métier absente du préchauffage : ' + page);[m
+[32m+[m[32m      publicFile(page.slice(1));[m
+[32m+[m[32m    }[m
+[32m+[m[32m    assert.match(serviceWorker, /const PAGES_CACHE = ['"]sunupilot-pages-v\d+['"]/);[m
+[32m+[m[32m    const version = Number((PAGES_CACHE.match(/-v(\d+)$/) || [])[1]);[m
+[32m+[m[32m    assert.ok(version >= 2, 'PAGES_CACHE doit être incrémenté quand le HTML préchargé change.');[m
+[32m+[m[32m  });[m
+[32m+[m
+[32m+[m[32m  test('les réponses non cacheables ne sont jamais enregistrées, y compris pour les statiques', async () => {[m
+[32m+[m[32m    const redirected = { status: 200, type: 'basic', redirected: true, clone() { return this; } };[m
+[32m+[m[32m    const stat = loadServiceWorker({ fetchImpl: async () => redirected });[m
+[32m+[m[32m    assert.equal(await stat.dispatchFetch('/js/theme.js'), redirected);[m
+[32m+[m[32m    await new Promise(resolve => setTimeout(resolve, 5));[m
+[32m+[m[32m    assert.equal(stat.puts.length, 0, 'une statique redirigée ne doit pas être mise en cache');[m
+[32m+[m
+[32m+[m[32m    const notFound = { status: 404, type: 'basic', redirected: false, clone() { return this; } };[m
+[32m+[m[32m    const missing = loadServiceWorker({ fetchImpl: async () => notFound });[m
+[32m+[m[32m    assert.equal(await missing.dispatchFetch('/js/theme.js'), notFound);[m
+[32m+[m[32m    await new Promise(resolve => setTimeout(resolve, 5));[m
+[32m+[m[32m    assert.equal(missing.puts.length, 0, 'une statique non 200 ne doit pas être mise en cache');[m
+[32m+[m
+[32m+[m[32m    const jsonError = {[m
+[32m+[m[32m      status: 200,[m
+[32m+[m[32m      type: 'basic',[m
+[32m+[m[32m      redirected: false,[m
+[32m+[m[32m      headers: { get: (name) => (name.toLowerCase() === 'content-type' ? 'application/json; charset=utf-8' : null) },[m
+[32m+[m[32m      clone() { return this; }[m
+[32m+[m[32m    };[m
+[32m+[m[32m    const json = loadServiceWorker({ fetchImpl: async () => jsonError });[m
+[32m+[m[32m    assert.equal(await json.dispatchFetch('/dashboard.html', navigationOptions), jsonError);[m
+[32m+[m[32m    await new Promise(resolve => setTimeout(resolve, 5));[m
+[32m+[m[32m    assert.equal(json.puts.length, 0, 'une réponse JSON ne doit pas être mise en cache comme page');[m
+[32m+[m[32m  });[m
+[32m+[m
+   test('ressource statique : réponse immédiate depuis le cache, rafraîchie en arrière-plan', async () => {[m
+[31m-    const cachedScript = { status: 200, label: 'ancien', clone() { return this; } };[m
+[31m-    const freshScript = { status: 200, label: 'nouveau', clone() { return this; } };[m
+[32m+[m[32m    const cachedScript = { status: 200, type: 'basic', label: 'ancien', clone() { return this; } };[m
+[32m+[m[32m    const freshScript = { status: 200, type: 'basic', label: 'nouveau', clone() { return this; } };[m
+     const sw = loadServiceWorker({ stored: { '/js/theme.js': cachedScript }, fetchImpl: async () => freshScript });[m
+     assert.equal(await sw.dispatchFetch('/js/theme.js'), cachedScript);[m
+     await new Promise(resolve => setTimeout(resolve, 5));[m
+[36m@@ -376,6 +429,40 @@[m [mdescribe('PWA SUNUPILOT — manifeste, icônes et cache', () => {[m
+     assert.ok(harness.events.includes('skipWaiting'));[m
+   });[m
+ [m
+[32m+[m[32m  test('un échec d’écriture d’une page préchargée n’empêche pas l’installation ni les autres pages', async () => {[m
+[32m+[m[32m    const harness = loadServiceWorker({[m
+[32m+[m[32m      fetchImpl: async (url) => basicOk(String(url)),[m
+[32m+[m[32m      onPut: async (request) => {[m
+[32m+[m[32m        if (request === '/dashboard.html') throw new Error('quota');[m
+[32m+[m[32m      }[m
+[32m+[m[32m    });[m
+[32m+[m[32m    let installPromise;[m
+[32m+[m[32m    harness.handlers.get('install')({ waitUntil(promise) { installPromise = promise; } });[m
+[32m+[m[32m    await installPromise;[m
+[32m+[m[32m    assert.ok(harness.events.includes('skipWaiting'));[m
+[32m+[m[32m    const warmed = harness.puts.map((entry) => entry.request);[m
+[32m+[m[32m    assert.ok(warmed.includes('/parametres.html'));[m
+[32m+[m[32m    assert.ok(warmed.includes('/factures.html'));[m
+[32m+[m[32m  });[m
+[32m+[m
+[32m+[m[32m  test('un échec de cache.put en navigation ou en statique ne bloque pas la réponse réseau', async () => {[m
+[32m+[m[32m    const freshPage = basicOk('fraîche');[m
+[32m+[m[32m    const nav = loadServiceWorker({[m
+[32m+[m[32m      fetchImpl: async () => freshPage,[m
+[32m+[m[32m      onPut: async () => { throw new Error('QuotaExceededError'); }[m
+[32m+[m[32m    });[m
+[32m+[m[32m    assert.equal(await nav.dispatchFetch('/factures.html', navigationOptions), freshPage);[m
+[32m+[m[32m    await new Promise(resolve => setTimeout(resolve, 5));[m
+[32m+[m
+[32m+[m[32m    const freshScript = basicOk('script');[m
+[32m+[m[32m    const stat = loadServiceWorker({[m
+[32m+[m[32m      fetchImpl: async () => freshScript,[m
+[32m+[m[32m      onPut: async () => { throw new Error('QuotaExcee

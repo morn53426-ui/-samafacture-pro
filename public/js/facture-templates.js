@@ -1125,7 +1125,13 @@ function createFactureTemplates(helpers) {
     const legalContactIcon = (type) => {
       const drawing = type === 'mail'
         ? '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>'
-        : '<path d="M7.2 3.5h2.5l1.2 4.2-1.8 1.3a14.3 14.3 0 0 0 5.9 5.9l1.3-1.8 4.2 1.2v2.5a1.7 1.7 0 0 1-1.8 1.7A16.9 16.9 0 0 1 5.5 5.3a1.7 1.7 0 0 1 1.7-1.8Z"/>';
+        : type === 'website'
+          ? '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>'
+          : type === 'ninea'
+            ? '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>'
+            : type === 'rccm'
+              ? '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/>'
+              : '<path d="M7.2 3.5h2.5l1.2 4.2-1.8 1.3a14.3 14.3 0 0 0 5.9 5.9l1.3-1.8 4.2 1.2v2.5a1.7 1.7 0 0 1-1.8 1.7A16.9 16.9 0 0 1 5.5 5.3a1.7 1.7 0 0 1 1.7-1.8Z"/>';
       return `<svg class="sf-doc-legal-icon" data-icon="${type}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${drawing}</svg>`;
     };
     const legalContactItem = (type, value, accessibleLabel) => {
@@ -1134,11 +1140,15 @@ function createFactureTemplates(helpers) {
       return `<span class="sf-doc-legal-item sf-doc-legal-item-${type}" role="group" aria-label="${accessibleLabel}">${legalContactIcon(type)}<span class="sf-doc-legal-value">${escapeHtml(normalized)}</span></span>`;
     };
     const legalDetails = [
-      user.entreprise_ninea ? 'NINEA : ' + escapeHtml(user.entreprise_ninea) : null,
-      user.entreprise_rccm ? 'RCCM : ' + escapeHtml(user.entreprise_rccm) : null,
+      user.entreprise_ninea && String(user.entreprise_ninea).trim()
+        ? legalContactItem('ninea', 'NINEA : ' + String(user.entreprise_ninea).trim(), 'NINEA de l’entreprise')
+        : null,
+      user.entreprise_rccm && String(user.entreprise_rccm).trim()
+        ? legalContactItem('rccm', 'RCCM : ' + String(user.entreprise_rccm).trim(), 'Registre du commerce et du crédit mobilier')
+        : null,
       legalContactItem('phone', user.entreprise_telephone, 'Téléphone de l’entreprise'),
       legalContactItem('mail', user.entreprise_email, 'Adresse e-mail de l’entreprise'),
-      user.entreprise_site_web ? escapeHtml(user.entreprise_site_web) : null
+      user.entreprise_site_web ? legalContactItem('website', user.entreprise_site_web, 'Site web de l’entreprise') : null
     ].filter(Boolean);
     const legalMentions = user.entreprise_mentions_legales
       ? escapeHtml(user.entreprise_mentions_legales).replace(/\r?\n/g, '<br/>')
