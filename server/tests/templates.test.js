@@ -541,12 +541,12 @@ describe('Impression et génération PDF', () => {
   const cssSource = fs.readFileSync(path.resolve(__dirname, '../../public/css/style.css'), 'utf8');
   const rendererSource = fs.readFileSync(path.resolve(__dirname, '../../public/js/facture-templates.js'), 'utf8');
 
-  test('le pied de page conserve une grille lisible à l’écran et sur le PDF A4', () => {
+  test('le pied de page conserve une grille à l’écran et passe en texte continu sur le PDF A4', () => {
     const footerStyles = cssSource.slice(cssSource.indexOf('/* Pied de page professionnel'));
     assert.ok(footerStyles.includes('.invoice-doc .sf-doc-legal-grid'));
     assert.ok(footerStyles.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'));
     assert.ok(footerStyles.includes('font-size: 12px'));
-    assert.ok(footerStyles.includes('font-size: 8pt'));
+    assert.ok(footerStyles.includes('display: inline !important'));
     assert.ok(footerStyles.includes('@media screen and (max-width: 420px)'));
     assert.ok(footerStyles.includes('grid-template-columns: minmax(0, 1fr)'));
   });

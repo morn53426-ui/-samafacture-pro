@@ -10105,67 +10105,19 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
   }
 }
 @media print {
-  .invoice-doc .sf-doc-legal {
-    margin-top: 10px !important;
-    padding: 10px 12px 11px !important;
-    border: 1px solid #d8e4f2 !important;
-    border-top: 2px solid #1d5b9b !important;
-    border-radius: 7px !important;
-    background: #f5f8fd !important;
-    font-size: 8.5pt !important;
-    line-height: 1.35 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-  .invoice-doc .sf-doc-legal-heading {
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-  .invoice-doc .sf-doc-legal-heading h2 {
-    font-size: 8.5pt;
-  }
-  .invoice-doc .sf-doc-legal-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px 12px;
-  }
-  .invoice-doc .sf-doc-legal-item {
-    break-inside: avoid;
-    page-break-inside: avoid;
-    gap: 6px;
-  }
-  .invoice-doc .sf-doc-legal-icon {
-    width: 17px;
-    height: 17px;
-    flex-basis: 17px;
-    padding: 2px;
-  }
+  /* À l'impression et dans le PDF, les coordonnées passent en texte continu :
+     une facture courte doit rester sur une seule page A4. */
+  .invoice-doc .sf-doc-legal { margin: 4px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font-size: 7.5pt !important; line-height: 1.15 !important; }
+  .invoice-doc .sf-doc-legal-heading,
+  .invoice-doc .sf-doc-legal-icon,
+  .invoice-doc .sf-doc-legal-mentions-label { display: none !important; }
+  .invoice-doc .sf-doc-legal-grid,
+  .invoice-doc .sf-doc-legal-mentions,
+  .invoice-doc .sf-doc-legal-mentions > div { display: inline !important; margin: 0 !important; padding: 0 !important; border: 0; font-size: 7.5pt; line-height: 1.15; }
+  .invoice-doc .sf-doc-legal-item,
+  .invoice-doc .sf-doc-legal-copy { display: inline !important; }
+  .invoice-doc .sf-doc-legal-item { margin-right: 8px; }
+  .invoice-doc .sf-doc-legal-label { margin-right: 3px; }
   .invoice-doc .sf-doc-legal-label,
-  .invoice-doc .sf-doc-legal-mentions-label {
-    font-size: 7pt;
-  }
-  .invoice-doc .sf-doc-legal-value {
-    font-size: 8pt;
-    line-height: 1.3;
-  }
-  .invoice-doc .sf-doc-legal-mentions {
-    margin-top: 8px;
-    padding-top: 7px;
-    font-size: 7.5pt;
-    line-height: 1.35;
-  }
-}
-
-/* Impression compacte : une facture courte doit rester sur une seule page A4. */
-@media print {
-  .invoice-doc .sf-doc-legal { margin-top: 2px !important; padding: 2px 8px !important; border-top-width: 1px !important; line-height: 1.2 !important; }
-  .invoice-doc .sf-doc-legal-heading { margin-bottom: 1px; }
-  .invoice-doc .sf-doc-legal-heading h2 { font-size: 7.5pt; line-height: 1.15; }
-  .invoice-doc .sf-doc-legal-grid { gap: 1px 8px; }
-  .invoice-doc .sf-doc-legal-icon { width: 13px; height: 13px; flex-basis: 13px; padding: 1px; }
-  .invoice-doc .sf-doc-legal-copy { display: block; }
-  .invoice-doc .sf-doc-legal-label { margin-right: 4px; font-size: 6.5pt; }
   .invoice-doc .sf-doc-legal-value { font-size: 7.5pt; line-height: 1.15; }
-  .invoice-doc .sf-doc-legal-mentions { margin-top: 1px; padding-top: 1px; line-height: 1.2; }
-  .invoice-doc .sf-doc-legal-mentions-label { display: inline; margin-right: 4px; font-size: 6.5pt; }
-  .invoice-doc .sf-doc-legal-mentions-label + div { display: inline; }
 }
