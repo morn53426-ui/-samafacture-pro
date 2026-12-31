@@ -534,6 +534,7 @@ router.post('/accounting/post-invoice/:id', async (req, res, next) => {
     res.status(result.duplicate ? 200 : 201).json(result);
   } catch (err) {
     if (conn) await conn.rollback().catch(() => {});
+    if (err.code === 'DATE_FUTURE') return res.status(400).json({ error: err.message, code: err.code });
     if (err.code === 'FACTURE_NON_COMPTABILISABLE') return res.status(409).json({ error: 'La facture a été supprimée ou annulée avant sa comptabilisation.' });
     if (err.status === 409 && err.code) return res.status(409).json({ error: err.message, code: err.code });
     next(err);
@@ -597,6 +598,7 @@ router.post('/accounting/post-payment/:id', async (req, res, next) => {
     res.status(result.duplicate ? 200 : 201).json(result);
   } catch (err) {
     if (conn) await conn.rollback().catch(() => {});
+    if (err.code === 'DATE_FUTURE') return res.status(400).json({ error: err.message, code: err.code });
     next(err);
   } finally {
     if (conn) conn.release();
@@ -662,6 +664,7 @@ router.post('/accounting/post-expense/:id', async (req, res, next) => {
     res.status(result.duplicate ? 200 : 201).json(result);
   } catch (err) {
     if (conn) await conn.rollback().catch(() => {});
+    if (err.code === 'DATE_FUTURE') return res.status(400).json({ error: err.message, code: err.code });
     if (err.code === 'DEPENSE_NON_COMPTABILISABLE') return res.status(404).json({ error: 'Dépense supprimée avant comptabilisation.' });
     if (err.code === 'DEPENSE_MODIFIEE') return res.status(409).json({ error: 'La dépense a changé; actualisez puis relancez la comptabilisation.' });
     if (err.status === 409 && err.code) return res.status(409).json({ error: err.message, code: err.code });

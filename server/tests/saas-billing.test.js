@@ -48,6 +48,10 @@ describe('Abonnements prépayés', () => {
       : { ok: true, status: 200, json: async () => { const id = 'cos-' + Math.random().toString(36).slice(2); return { id, wave_launch_url: 'https://pay.example/' + id }; } };
     admin = await register('admin');
     Object.assign(process.env, { SUNUPILOT_ADMIN_USER_IDS: String(admin.id), SUNUPILOT_ADMIN_MFA: 'off', SAAS_PREPAID_CHECKOUT_ENABLED: 'true', WAVE_API_KEY: 'test', WAVE_SIGNING_SECRET: 'test' });
+    for (const method of ['wave', 'orange_money', 'carte']) {
+      const enabled = await request(app).patch('/api/admin/management/payment-methods/' + method).set(auth(admin)).send({ enabled: true });
+      assert.equal(enabled.status, 200, enabled.text);
+    }
     for (const [months, amount] of [[1, 1000], [3, 2800], [6, 5500], [9, 8000], [12, 10000]]) {
       assert.equal((await asAdmin('put', '/tarifs/pro/' + months).send({ amount })).status, 200);
     }
@@ -57,7 +61,7 @@ describe('Abonnements prépayés', () => {
   after(async () => {
     global.fetch = realFetch;
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
-    await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key LIKE 'saas:%'");
+    await pool.query("DELETE FROM sunupilot_admin_settings WHERE setting_key LIKE 'saas:%' OR setting_key LIKE 'payment:%'");
     await pool.query('DELETE FROM saas_subscription_price_versions');
     for (const id of users) await nettoyerUtilisateur(id);
     await teardownTestEnvironment();
@@ -269,6 +273,23 @@ describe('Abonnements prépayés', () => {
     const [[accountRow]] = await pool.query('SELECT email FROM users WHERE id = ?', [user.id]);
     assert.equal(job.statut, 'cancelled');
     assert.equal(sent.includes(accountRow.email), false, 'aucun rappel d’essai ne doit partir après l’abandon');
+  });
+
+  test('un moyen désactivé par l’administrateur est masqué et refusé au paiement', async () => {
+    const toggle = enabled => request(app).patch('/api/admin/management/payment-methods/wave').set(auth(admin)).send({ enabled });
+    const off = await toggle(false);
+    assert.equal(off.status, 200, off.text);
+    assert.equal(off.body.available_for_saas_checkout, false);
+    const user = await register('desactive');
+    try {
+      const options = await request(app).get('/api/abonnement/moyens-disponibles').set(auth(user));
+      assert.equal(options.body.wave, false);
+      const refused = await request(app).post('/api/abonnement/payer').set(auth(user)).send({ plan: 'pro', fournisseur: 'wave', duree_mois: 1 });
+      assert.equal(refused.status, 503, refused.text);
+      assert.equal(refused.body.code, 'MOYEN_DESACTIVE');
+    } finally {
+      assert.equal((await toggle(true)).body.available_for_saas_checkout, true);
+    }
   });
 
   test('drapeau désactivé : aucun paiement n’est lancé', async () => {

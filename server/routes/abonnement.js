@@ -12,6 +12,7 @@ const {
 } = require('../config/payments');
 
 const billing = require('../services/saas-billing');
+const { METHODS, adminEnabledMethods, availableMethods } = require('../services/payment-methods');
 const { creerSessionWave } = require('../config/payments');
 
 const router = express.Router();
@@ -69,14 +70,19 @@ router.get('/moyens-disponibles', requireAuth, async (req, res, next) => {
     catalogue = await billing.getCatalogue();
   } catch (err) { return next(err); }
   if (billing.isPrepaidCheckoutEnabled()) {
+    let disponibles;
+    try {
+      disponibles = await availableMethods();
+    } catch (err) { return next(err); }
     return res.json({
-      ...moyensConfigures(),
+      ...disponibles,
       paydunya: false,
       tarifs: Object.fromEntries(catalogue.flatMap(f => f.durations.filter(d => d.months === 1).map(d => [f.plan, d.amount]))),
       catalogue,
       facturation: {
         mode: 'prepaye', renouvellement_automatique: false, expiration_automatique: true,
-        acces_jusqua_changement_manuel: false, activation: 'apres_confirmation', disponible: true
+        acces_jusqua_changement_manuel: false, activation: 'apres_confirmation',
+        disponible: Object.values(disponibles).some(Boolean)
       }
     });
   }
@@ -221,24 +227,17 @@ router.get('/mon-abonnement', requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// Moyens du prépayé, chacun en direct chez son prestataire. La carte (nationale ou
-// internationale) passe par Flutterwave ; le montant est libellé en XOF.
-const FOURNISSEURS = { wave: 'wave', orange_money: 'orange_money', carte: 'flutterwave' };
-const moyensConfigures = () => ({
-  wave: waveConfigured(),
-  orange_money: orangeConfigured(),
-  carte: flutterwaveConfigured()
-});
-
 /** Crée (ou reprend) un paiement ponctuel. Rien n'est activé avant la confirmation du prestataire. */
 async function demarrerPaiementPrepaye(req, plan, moyen, months) {
   if (!billing.DURATIONS.includes(months)) throw new billing.BillingError('DUREE_INVALIDE', 'Choisissez 1, 3, 6, 9 ou 12 mois.', 400);
   const formule = (await billing.getCatalogue()).find(f => f.plan === plan);
   const tarif = formule.actif && formule.durations.find(d => d.months === months);
   if (!tarif) throw new billing.BillingError('TARIF_NON_PUBLIE', 'Aucun tarif publié pour cette formule et cette durée.');
-  if (!moyensConfigures()[moyen]) throw new billing.BillingError('FOURNISSEUR_NON_CONFIGURE', 'Ce moyen de paiement n’est pas configuré.', 503);
+  if (!METHODS[moyen].configured()) throw new billing.BillingError('FOURNISSEUR_NON_CONFIGURE', 'Ce moyen de paiement n’est pas configuré.', 503);
+  // Ne bloque que les nouveaux paiements : les rappels d'un paiement déjà lancé restent traités.
+  if (!(await adminEnabledMethods()).has(moyen)) throw new billing.BillingError('MOYEN_DESACTIVE', 'Ce moyen de paiement est momentanément désactivé.', 503);
 
-  const fournisseur = FOURNISSEURS[moyen];
+  const fournisseur = METHODS[moyen].provider;
   // Un QR Orange expire vite : on ne le repropose pas au-delà de sa validité.
   const reprise = moyen === 'orange_money' ? Math.floor(ORANGE_VALIDITE_SECONDES / 60) - 1 : 30;
 
@@ -308,7 +307,7 @@ router.post('/payer', requireAuth, async (req, res, next) => {
     return res.status(400).json({ error: 'Plan invalide.' });
   }
   // « paydunya » (tous canaux) n'est plus proposé en prépayé : le client choisit son moyen.
-  const autorises = billing.isPrepaidCheckoutEnabled() ? Object.keys(FOURNISSEURS) : ['wave', 'paydunya', 'orange_money', 'carte'];
+  const autorises = billing.isPrepaidCheckoutEnabled() ? Object.keys(METHODS) : ['wave', 'paydunya', 'orange_money', 'carte'];
   if (!autorises.includes(fournisseur)) {
     return res.status(400).json({ error: 'Moyen de paiement invalide.' });
   }
