@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 39;
+const CURRENT_SCHEMA_VERSION = 40;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -834,6 +834,30 @@ async function runMigrations(conn) {
   const prepaidSql = fs.readFileSync(path.join(__dirname, '..', 'database', 'migrations', '019_saas_prepaid.sql'), 'utf8');
   for (const statement of prepaidSql.split(/\r?\n/).filter(line => !line.trim().startsWith('--')).join('\n').split(';').map(s => s.trim()).filter(Boolean)) {
     await conn.query(statement);
+  }
+
+  // v40 : préférence d'affichage du tampon, isolée par facture. Les factures historiques
+  // restent visibles par défaut ; le contrôle information_schema rend l'ajout idempotent.
+  const [invoiceStampColumn] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'factures'
+       AND COLUMN_NAME = 'afficher_tampon_statut'`
+  );
+  if (!invoiceStampColumn.length) {
+    const invoiceStampSql = fs.readFileSync(
+      path.join(__dirname, '..', 'database', 'migrations', '020_invoice_stamp_visibility.sql'),
+      'utf8'
+    );
+    const invoiceStampStatements = invoiceStampSql
+      .split(/\r?\n/)
+      .filter(line => !line.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map(statement => statement.trim())
+      .filter(Boolean);
+    for (const statement of invoiceStampStatements) {
+      await conn.query(statement);
+    }
   }
 }
 
