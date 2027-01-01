@@ -78,3 +78,27 @@
       box-sizing: border-box !important;
     }
   }
+
+
+/* Contrôle d'apparence disponible sur la fiche, masqué à l'impression avec la barre d'outils. */
+.invoice-stamp-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 4px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.invoice-stamp-toggle input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--emerald);
+}
+.invoice-stamp-toggle[hidden] {
+  display: none;
+}
