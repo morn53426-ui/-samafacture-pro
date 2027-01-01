@@ -93,7 +93,7 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         qrCode: null,
         template
       });
-      const modeleAvecTamponCirculaire = /class="stamp(?:\\s|")/.test(historique);
+      const modeleAvecTamponCirculaire = /class="stamp(?:\s|")/.test(historique);
       // Le modèle Minimaliste affiche le statut en texte dans son en-tête, sans tampon circulaire.
       if (template === 'minimaliste') {
         assert.equal(modeleAvecTamponCirculaire, false);
@@ -116,7 +116,7 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
           qrCode: null,
           template
         });
-        assert.doesNotMatch(html, /class="stamp(?:\\s|")/,
+        assert.doesNotMatch(html, /class="stamp(?:\s|")/,
           `${template} : aucun tampon circulaire ne doit apparaître lorsque l'option est désactivée`);
         assert.equal(facture.statut, 'payee');
         assert.equal(facture.montant_paye, 113000);
@@ -138,12 +138,12 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         qrCode: null,
         template
       });
-      const modeleAvecTamponCirculaire = /class="stamp(?:\\s|")/.test(templates.renderInvoiceHtml({
+      const modeleAvecTamponCirculaire = /class="stamp(?:\s|")/.test(templates.renderInvoiceHtml({
         user: userDeTest(), facture: factureDeTest(), lignes: lignesDeTest,
         isDevis: false, qrCode: null, template
       }));
       if (modeleAvecTamponCirculaire) {
-        assert.match(paidHtml, /class="stamp(?:\\s|")/,
+        assert.match(paidHtml, /class="stamp(?:\s|")/,
           `${template} : le tampon activé doit rester présent sur la facture`);
       }
       assert.match(paidHtml, /Payée/,
@@ -164,7 +164,7 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         template
       });
       if (modeleAvecTamponCirculaire) {
-        assert.match(partialHtml, /class="stamp(?:\\s|")/,
+        assert.match(partialHtml, /class="stamp(?:\s|")/,
           `${template} : le tampon activé doit rester présent pour un paiement partiel`);
       }
       assert.match(partialHtml, /Paiement partiel/,
