@@ -124,6 +124,16 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
     }
   });
 
+  test('Minimaliste masque son statut en texte quand le tampon est désactivé', () => {
+    const rendreAvec = (afficher_tampon_statut, isDevis = false) => templates.renderInvoiceHtml({
+      user: userDeTest(), facture: factureDeTest({ afficher_tampon_statut }), lignes: lignesDeTest,
+      isDevis, qrCode: null, template: 'minimaliste'
+    });
+    assert.match(rendreAvec(true), /Non payée/);
+    assert.doesNotMatch(rendreAvec(false), /Non payée/);
+    assert.match(rendreAvec(false, true), /En attente/);
+  });
+
   test('un tampon activé reflète le vrai règlement : jamais NON PAYÉE pour une facture payée', () => {
     for (const template of TEMPLATES_ATTENDUS) {
       const paidHtml = templates.renderInvoiceHtml({

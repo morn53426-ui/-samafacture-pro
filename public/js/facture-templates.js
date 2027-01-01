@@ -387,6 +387,8 @@ function createFactureTemplates(helpers) {
   // --- Modèle Minimaliste : noir et blanc, épuré, sans couleurs ---
   function renderMinimaliste(user, facture, lignes, isDevis, qrCode, personnalisation) {
     const statutLabel = isDevis ? ({ payee: 'Payée', en_attente: 'En attente', en_retard: 'En retard', annulee: 'Annulée' }[facture.statut] || facture.statut) : paymentStampLabel(facture, false);
+    // Ce statut en texte tient lieu de tampon sur ce modèle : même option (factures seulement).
+    const statutSuffixe = isDevis || afficherTamponStatut(facture) ? ` — ${statutLabel}` : '';
     return `
       <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #111; padding-bottom:18px; margin-bottom:26px;">
         <div style="display:flex; align-items:center; gap:12px;">
@@ -398,7 +400,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="text-align:right;">
           <div style="font-family:var(--font-display); font-weight:700; letter-spacing:0.1em; font-size:0.95rem;">${isDevis ? 'DEVIS' : 'FACTURE'} · ${escapeHtml(facture.numero)}</div>
-          <div style="color:#555; font-size:0.78rem; margin-top:2px;">Date d’émission : ${formatDate(facture.date_emission)} — ${statutLabel}</div>
+          <div style="color:#555; font-size:0.78rem; margin-top:2px;">Date d’émission : ${formatDate(facture.date_emission)}${statutSuffixe}</div>
         </div>
       </div>
 
