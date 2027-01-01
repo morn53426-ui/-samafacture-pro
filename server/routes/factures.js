@@ -574,7 +574,11 @@ router.post('/', async (req, res, next) => {
     if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 100)) {
       return res.status(400).json({ error: 'Idempotency-Key invalide (8 à 100 caractères).' });
     }
-    const { client_id, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, remise, frais_livraison, mode_paiement, commentaires, lignes, entrepot_id } = req.body;
+    const { client_id, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, remise, frais_livraison, mode_paiement, commentaires, afficher_tampon_statut, lignes, entrepot_id } = req.body;
+    if (afficher_tampon_statut !== undefined && typeof afficher_tampon_statut !== 'boolean') {
+      return res.status(400).json({ error: 'Le choix d’affichage du tampon doit être un booléen.' });
+    }
+    const afficherTamponStatut = afficher_tampon_statut === undefined ? 1 : Number(afficher_tampon_statut);
 
     // Une nouvelle tentative avec la même clé doit retourner le document déjà créé plutôt
     // que créer une seconde facture. La clé est facultative afin de préserver exactement le
@@ -759,13 +763,14 @@ router.post('/', async (req, res, next) => {
 
     const numero = await nextNumero(conn, req.tenantId, docType, Number(companyLocalDate.slice(0, 4)));
     const [result] = await conn.query(
-      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, afficher_tampon_statut, sous_total, total_tva, total, verification_code, idempotency_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.tenantId, client_id, invoiceWarehouseId, numero, docType, dateEmissionValide || companyLocalDate,
         dateEcheanceValide, dateValidite, objetDocument, referenceDocument, conditionsDocument,
         documentCurrency, remiseAppliquee, fraisLivraisonValides, mode_paiement || null,
-        commentaires || null, sous_total, total_tva, total, verificationCode, idempotencyKey
+        commentaires || null, docType === 'facture' ? afficherTamponStatut : 1,
+        sous_total, total_tva, total, verificationCode, idempotencyKey
       ]
     );
     const factureId = result.insertId;
@@ -853,6 +858,30 @@ router.post('/', async (req, res, next) => {
  *       200: { description: "Statut mis à jour.", content: { application/json: { schema: { type: object, properties: { facture: { $ref: '#/components/schemas/Facture' } } } } } }
  *       404: { description: "Facture introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
  */
+// Cette route ne modifie que la présentation du document. Les données financières
+// (statut, montants, paiements et écritures) restent strictement inchangées.
+router.put('/:id/options-affichage', async (req, res, next) => {
+  try {
+    const { afficher_tampon_statut } = req.body || {};
+    if (typeof afficher_tampon_statut !== 'boolean') {
+      return res.status(400).json({ error: 'Le choix d’affichage du tampon doit être un booléen.' });
+    }
+
+    await pool.query(
+      "UPDATE factures SET afficher_tampon_statut = ? WHERE id = ? AND user_id = ? AND type = 'facture'",
+      [afficher_tampon_statut ? 1 : 0, req.params.id, req.tenantId]
+    );
+    const [rows] = await pool.query(
+      "SELECT * FROM factures WHERE id = ? AND user_id = ? AND type = 'facture'",
+      [req.params.id, req.tenantId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Facture introuvable.' });
+    return res.json({ facture: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.put('/:id/statut', async (req, res, next) => {
   let conn;
   try {
@@ -1182,13 +1211,14 @@ router.post('/:id/dupliquer', async (req, res, next) => {
     const numero = await nextNumero(conn, req.tenantId, source.type, Number(accountLocalDate.slice(0, 4)));
     const duplicatedVerificationCode = generateVerificationCode();
     const [result] = await conn.query(
-      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, afficher_tampon_statut, sous_total, total_tva, total, verification_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.tenantId, source.client_id, duplicatedWarehouseId, numero, source.type, accountLocalDate, source.date_echeance || null,
         source.date_validite || null, source.objet || null, source.reference_externe || null,
         source.conditions_reglement || null, source.devise || 'FCFA', source.remise,
         source.frais_livraison, source.mode_paiement, source.commentaires,
+        source.type === 'facture' ? (source.afficher_tampon_statut ?? 1) : 1,
         source.sous_total, source.total_tva, source.total, duplicatedVerificationCode
       ]
     );
