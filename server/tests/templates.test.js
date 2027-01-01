@@ -360,6 +360,8 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
     }
   });
 
+
+
   test('les trente et un modèles génèrent une identité A4 répétable pour les factures et les devis', () => {
     for (const template of TEMPLATES_ATTENDUS) {
       for (const isDevis of [false, true]) {

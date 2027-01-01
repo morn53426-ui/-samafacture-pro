@@ -6284,12 +6284,12 @@ a.btn .icon {
   border-bottom: 1px solid #94a3b8;
 }
 .invoice-doc .sf-doc-legal {
-  margin-top: 4px;
-  padding-top: 9px;
+  margin-top: 6px;
+  padding-top: 12px;
   border-top: 1px solid #dce2e8;
-  color: #64748b;
-  font-size: 9px;
-  line-height: 1.55;
+  color: #34495e;
+  font-size: 11px;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .invoice-doc .sf-doc-legal-item {
@@ -6398,6 +6398,7 @@ a.btn .icon {
   .invoice-doc .sf-doc-legal {
     margin-top: 1px !important;
     padding-top: 3px !important;
+    font-size: 9px !important;
     line-height: 1.25 !important;
   }
   .invoice-doc .sf-total-row { padding: 4px 0; }
@@ -8720,6 +8721,7 @@ body.info-page .lp-content{scroll-margin-top:100px}
     page-break-inside: auto !important;
     margin-top: 2px !important;
     padding-top: 4px !important;
+    font-size: 9px !important;
     line-height: 1.25 !important;
     widows: 2;
     orphans: 2;

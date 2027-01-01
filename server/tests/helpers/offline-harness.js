@@ -241,7 +241,7 @@ function htmlResponse(status) {
   };
 }
 
-function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token = 'jeton-test', native = false } = {}) {
+function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token = 'jeton-test', native = false, document: customDocument = null } = {}) {
   const store = new Map();
   // Web same-origin : pas de jeton lisible par JS (session dans le cookie HttpOnly). Le mode
   // natif Capacitor (testé explicitement) conserve le jeton Bearer dans localStorage.
@@ -275,10 +275,16 @@ function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token 
   if (native) windowStub.SAMAFACTURE_NATIVE_APP = true;
   class CustomEvent { constructor(type, init) { this.type = type; this.detail = init && init.detail; } }
 
+  const documentStub = customDocument || {
+    readyState: 'complete', body: null, hidden: false, activeElement: null,
+    addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [],
+    querySelector: () => null, getElementById: () => null, contains: () => false
+  };
+
   const context = vm.createContext({
     window: windowStub,
     location: windowStub.location,
-    document: { readyState: 'complete', body: null, hidden: false, addEventListener() {}, querySelectorAll: () => [] },
+    document: documentStub,
     navigator,
     localStorage,
     indexedDB: fakeIndexedDb,
@@ -304,6 +310,8 @@ function createHarness({ online = true, user = { id: 7, devise: 'FCFA' }, token 
     Api: context.__Api,
     Offline: context.__Offline,
     context,
+    window: windowStub,
+    document: documentStub,
     setOnline(value) { navigator.onLine = value; },
     indexedDB: context.indexedDB
   });

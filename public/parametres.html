@@ -32,6 +32,7 @@
       <a href="parametres.html?view=documents" data-settings-view-link="documents">Documents &amp; impression</a>
       <a href="parametres.html?view=appearance" data-settings-view-link="appearance">Personnalisation</a>
       <a href="parametres.html?view=subscription" data-settings-view-link="subscription">Abonnement</a>
+      <a href="parametres.html?view=offline" data-settings-view-link="offline">Hors ligne</a>
       <a href="parametres.html?view=reset" data-settings-view-link="reset">Données &amp; réinitialisation</a>
     </nav>
 
@@ -295,6 +296,48 @@
       <a href="abonnement.html" class="btn btn-outline">Voir les offres et gérer mon abonnement</a>
     </div>
 
+    <h2 class="settings-section-title settings-outside-title" id="settings-offline-title" data-settings-panel="offline" tabindex="-1">Mode hors ligne et stockage</h2>
+    <section class="card settings-support-card u-max-w-560 u-mt-12 offline-settings-card" id="offline-settings-panel" data-settings-panel="offline" aria-labelledby="settings-offline-title">
+      <p class="offline-settings-intro">
+        Consultez les données conservées sur cet appareil pour votre compte et la dernière préparation hors ligne.
+        La purge des copies de lecture ne supprime jamais vos saisies en attente.
+      </p>
+      <dl class="offline-settings-stats">
+        <div class="offline-settings-row">
+          <dt>Stockage local</dt>
+          <dd id="offline-storage-availability">Chargement…</dd>
+        </div>
+        <div class="offline-settings-row">
+          <dt>Utilisation</dt>
+          <dd id="offline-storage-usage">Chargement…</dd>
+        </div>
+        <div class="offline-settings-row">
+          <dt>Quota disponible</dt>
+          <dd id="offline-storage-quota">Chargement…</dd>
+        </div>
+        <div class="offline-settings-row">
+          <dt>Copies de lecture</dt>
+          <dd id="offline-storage-reads">Chargement…</dd>
+        </div>
+        <div class="offline-settings-row">
+          <dt>Saisies en attente</dt>
+          <dd id="offline-storage-queue">Chargement…</dd>
+        </div>
+        <div class="offline-settings-row">
+          <dt>Dernier préchargement</dt>
+          <dd id="offline-storage-last-prefetch">Chargement…</dd>
+        </div>
+      </dl>
+      <h3 class="offline-settings-subtitle">Préchargement par société</h3>
+      <p id="offline-prefetch-empty" class="helper offline-settings-empty" hidden>Aucun préchargement enregistré pour ce compte.</p>
+      <ul class="offline-settings-companies" id="offline-prefetch-companies" aria-label="Statut du préchargement par société"></ul>
+      <div class="offline-settings-actions">
+        <button type="button" class="btn btn-outline" id="offline-settings-refresh">Actualiser</button>
+        <button type="button" class="btn btn-outline" id="offline-settings-purge">Purger les copies de lecture</button>
+      </div>
+      <p id="offline-settings-status" class="offline-settings-status" role="status" aria-live="polite"></p>
+    </section>
+
     <h2 class="settings-section-title settings-outside-title" id="settings-reset" data-settings-panel="reset" tabindex="-1">Données et réinitialisation</h2>
     <div class="card settings-support-card u-max-w-560 u-mt-12 u-border-clay" id="settings-data" data-settings-panel="reset">
       <h3>Adresse email</h3>
@@ -389,6 +432,7 @@
 <script src="js/pwa.js"></script>
 <script src="js/sidebar.js"></script>
 <script src="js/workspace-views.js"></script>
+<script src="js/pages/offline-settings.js"></script>
 <script src="js/pages/parametres.js"></script>
 </body>
 </html>
