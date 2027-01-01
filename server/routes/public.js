@@ -183,7 +183,7 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
       `SELECT f.user_id, f.id AS facture_id, f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,
               f.objet, f.reference_externe, f.conditions_reglement, f.devise, f.statut, f.remise,
               f.frais_livraison, f.mode_paiement, f.commentaires, f.sous_total, f.total_tva,
-              f.total, f.montant_paye, f.user_id AS invoice_user_id,
+              f.total, f.montant_paye, f.afficher_tampon_statut, f.user_id AS invoice_user_id,
               c.nom as client_nom, c.email as client_email, c.telephone as client_telephone, c.adresse as client_adresse,
               u.entreprise_nom, u.nom as user_nom, u.entreprise_adresse, u.entreprise_telephone,
               u.entreprise_email, u.entreprise_logo, u.entreprise_ninea, u.entreprise_rccm,
