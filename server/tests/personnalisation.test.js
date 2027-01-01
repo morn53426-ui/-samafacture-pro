@@ -120,6 +120,44 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
     }
   });
 
+  test('un tampon activé reflète le vrai règlement : jamais NON PAYÉE pour une facture payée', () => {
+    for (const template of TEMPLATES_ATTENDUS) {
+      const paidHtml = templates.renderInvoiceHtml({
+        user: userDeTest(),
+        facture: factureDeTest({
+          statut: 'payee',
+          montant_paye: 113000,
+          afficher_tampon_statut: true
+        }),
+        lignes: lignesDeTest,
+        isDevis: false,
+        qrCode: null,
+        template
+      });
+      assert.match(paidHtml, /Payée/,
+        `${template} : une facture intégralement réglée doit afficher son statut payé`);
+      assert.doesNotMatch(paidHtml, /Non payée/i,
+        `${template} : une facture payée ne doit jamais afficher NON PAYÉE`);
+
+      const partialHtml = templates.renderInvoiceHtml({
+        user: userDeTest(),
+        facture: factureDeTest({
+          statut: 'partiellement_reglee',
+          montant_paye: 20000,
+          afficher_tampon_statut: true
+        }),
+        lignes: lignesDeTest,
+        isDevis: false,
+        qrCode: null,
+        template
+      });
+      assert.match(partialHtml, /Paiement partiel/,
+        `${template} : une facture partiellement réglée doit conserver son libellé spécifique`);
+      assert.doesNotMatch(partialHtml, /Non payée/i,
+        `${template} : un paiement partiel ne doit pas être présenté comme une facture totalement impayée`);
+    }
+  });
+
   test('une couleur invalide est ignorée (jamais injectée telle quelle dans le HTML)', () => {
     const html = rendre('classique', { couleur_principale: 'javascript:alert(1)' });
     assert.doesNotMatch(html, /javascript:alert/);
