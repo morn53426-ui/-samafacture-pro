@@ -13,7 +13,10 @@ const { createFactureTemplates } = require('../../public/js/facture-templates.js
 
 const TEMPLATES_ATTENDUS = [
   'classique', 'moderne', 'minimaliste', 'elegant', 'corporate', 'creatif',
-  'prestige', 'heritage', 'diamant', 'epure', 'azur', 'circuit', 'platine', 'atelier', 'saveurs'
+  'prestige', 'heritage', 'diamant', 'executive', 'institution', 'signature', 'consolide',
+  'epure', 'azur', 'circuit', 'platine', 'atelier', 'saveurs',
+  'nova', 'nordique', 'luxe', 'tech', 'horizon',
+  'eclipse', 'saphir', 'conseil', 'imperial', 'panorama', 'groupe', 'majeste'
 ];
 
 function helpersDeTest() {
