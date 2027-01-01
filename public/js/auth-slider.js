@@ -1,23 +1,11 @@
-// Diaporama partagé par les pages de connexion et d'inscription.
-// Navigation manuelle uniquement : aucun défilement automatique sur un écran d'accès.
+// Visuel partagé par les pages de connexion et d'inscription.
+// Un seul visuel, navigation manuelle uniquement : aucun défilement automatique.
 const AUTH_SLIDES = [
   {
     src: 'images/auth-slide-1.jpg',
     eyebrow: 'Gestion au quotidien',
     title: 'Votre activité, mieux organisée.',
     description: 'Centralisez vos devis, factures et clients dans un seul espace.'
-  },
-  {
-    src: 'images/auth-slide-2.jpg',
-    eyebrow: 'Documents professionnels',
-    title: 'Des documents clairs et soignés.',
-    description: 'Créez des factures professionnelles en quelques clics.'
-  },
-  {
-    src: 'images/auth-slide-3.jpg',
-    eyebrow: 'Suivi des règlements',
-    title: 'Gardez le contrôle de vos encaissements.',
-    description: 'Suivez les règlements et l’évolution de votre activité plus facilement.'
   }
 ];
 
@@ -40,12 +28,24 @@ function renderAuthSide() {
     '<li class="auth-feature-item">' + Icon(m.icon) + '<span>' + m.text + '</span></li>'
   ).join('');
 
-  const dotsHtml = AUTH_SLIDES.map((_, i) =>
-    '<button type="button" class="dot' + (i === 0 ? ' active' : '') + '" data-slide-dot="' + i + '" aria-label="Afficher la diapositive ' + (i + 1) + '" aria-current="' + (i === 0) + '"></button>'
-  ).join('');
+  const avecNavigation = AUTH_SLIDES.length > 1;
+  const dotsHtml = avecNavigation
+    ? AUTH_SLIDES.map((_, i) =>
+        '<button type="button" class="dot' + (i === 0 ? ' active' : '') + '" data-slide-dot="' + i + '" aria-label="Afficher la diapositive ' + (i + 1) + '" aria-current="' + (i === 0) + '"></button>'
+      ).join('')
+    : '';
+  const controlsHtml = avecNavigation
+    ? '<div class="auth-slider-controls">'
+        + '<button type="button" class="auth-slider-arrow prev" aria-label="Image précédente">' + Icon('arrow-left') + '</button>'
+        + '<div class="auth-slider-dots" aria-label="Choisir une diapositive">' + dotsHtml + '</div>'
+        + '<button type="button" class="auth-slider-arrow next" aria-label="Image suivante">' + Icon('arrow-right') + '</button>'
+      + '</div>'
+    : '';
 
   return ''
-    + '<section class="auth-side" id="auth-slider" role="region" aria-roledescription="carrousel" aria-label="Présentation de SUNUPILOT">'
+    + '<section class="auth-side" id="auth-slider" role="region"'
+    + (avecNavigation ? ' aria-roledescription="carrousel"' : '')
+    + ' aria-label="Présentation de SUNUPILOT">'
     +   slidesHtml
     +   '<div class="auth-slide-overlay" aria-hidden="true"></div>'
     +   '<div class="auth-content">'
@@ -58,11 +58,7 @@ function renderAuthSide() {
     +     '<div class="auth-side-footer">'
     +       '<ul class="auth-feature-list">' + featuresHtml + '</ul>'
     +       '<p class="auth-means">Wave · Orange Money · Carte bancaire</p>'
-    +       '<div class="auth-slider-controls">'
-    +         '<button type="button" class="auth-slider-arrow prev" aria-label="Image précédente">' + Icon('arrow-left') + '</button>'
-    +         '<div class="auth-slider-dots" aria-label="Choisir une diapositive">' + dotsHtml + '</div>'
-    +         '<button type="button" class="auth-slider-arrow next" aria-label="Image suivante">' + Icon('arrow-right') + '</button>'
-    +       '</div>'
+    +       controlsHtml
     +     '</div>'
     +   '</div>'
     + '</section>';
@@ -101,8 +97,10 @@ function initAuthSlider() {
     if (description) description.textContent = data.description;
   }
 
-  slider.querySelector('.auth-slider-arrow.next').addEventListener('click', function () { show(current + 1); });
-  slider.querySelector('.auth-slider-arrow.prev').addEventListener('click', function () { show(current - 1); });
+  const nextArrow = slider.querySelector('.auth-slider-arrow.next');
+  const prevArrow = slider.querySelector('.auth-slider-arrow.prev');
+  if (nextArrow) nextArrow.addEventListener('click', function () { show(current + 1); });
+  if (prevArrow) prevArrow.addEventListener('click', function () { show(current - 1); });
   dots.forEach(function (dot, i) { dot.addEventListener('click', function () { show(i); }); });
 
   slider.addEventListener('keydown', function (event) {

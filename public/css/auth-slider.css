@@ -25,6 +25,8 @@
 }
 .auth-content {
   padding: clamp(24px, 4vw, 48px);
+  /* Réserve la zone du sélecteur de thème en bas à gauche, sans chevauchement. */
+  padding-bottom: 80px;
   gap: 24px;
 }
 .auth-badge {
