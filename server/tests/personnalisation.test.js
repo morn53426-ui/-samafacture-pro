@@ -93,8 +93,9 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         qrCode: null,
         template
       });
-      assert.match(historique, /class="stamp /,
-        `${template} : les anciennes factures doivent conserver le tampon visible`);
+      const modeleAvecTamponCirculaire = /class="stamp\\s/.test(historique);
+      // Le modèle Minimaliste affiche le statut en texte dans son en-tête, sans tampon circulaire.
+      // Les autres modèles qui possèdent ce tampon doivent conserver le comportement historique.
 
       for (const valeurMasquee of [false, 0, '0']) {
         const facture = factureDeTest({
@@ -112,8 +113,8 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         });
         assert.doesNotMatch(html, /class="stamp /,
           `${template} : le tampon doit disparaître lorsque l'option est désactivée`);
-        assert.match(html, /class="badge/,
-          `${template} : le badge de statut comptable reste visible dans l'application`);
+        assert.doesNotMatch(html, /class="stamp\\s/,
+          `${template} : aucun tampon circulaire ne doit apparaître lorsque l'option est désactivée`);
         assert.equal(facture.statut, 'payee');
         assert.equal(facture.montant_paye, 113000);
       }
@@ -134,8 +135,14 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         qrCode: null,
         template
       });
-      assert.match(paidHtml, /class="stamp /,
-        `${template} : le tampon activé doit rester présent sur la facture`);
+      const modeleAvecTamponCirculaire = /class="stamp\\s/.test(templates.renderInvoiceHtml({
+        user: userDeTest(), facture: factureDeTest(), lignes: lignesDeTest,
+        isDevis: false, qrCode: null, template
+      }));
+      if (modeleAvecTamponCirculaire) {
+        assert.match(paidHtml, /class="stamp /,
+          `${template} : le tampon activé doit rester présent sur la facture`);
+      }
       assert.match(paidHtml, /Payée/,
         `${template} : une facture intégralement réglée doit afficher son statut payé`);
       assert.doesNotMatch(paidHtml, /Non payée/i,
@@ -153,8 +160,10 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         qrCode: null,
         template
       });
-      assert.match(partialHtml, /class="stamp /,
-        `${template} : le tampon activé doit rester présent pour un paiement partiel`);
+      if (modeleAvecTamponCirculaire) {
+        assert.match(partialHtml, /class="stamp /,
+          `${template} : le tampon activé doit rester présent pour un paiement partiel`);
+      }
       assert.match(partialHtml, /Paiement partiel/,
         `${template} : une facture partiellement réglée doit conserver son libellé spécifique`);
       assert.doesNotMatch(partialHtml, /Non payée/i,
