@@ -844,9 +844,20 @@ async function runMigrations(conn) {
        AND COLUMN_NAME = 'afficher_tampon_statut'`
   );
   if (!invoiceStampColumn.length) {
-    await conn.query(
-      'ALTER TABLE factures ADD COLUMN afficher_tampon_statut TINYINT(1) NOT NULL DEFAULT 1 AFTER idempotency_key'
+    const invoiceStampSql = fs.readFileSync(
+      path.join(__dirname, '..', 'database', 'migrations', '020_invoice_stamp_visibility.sql'),
+      'utf8'
     );
+    const invoiceStampStatements = invoiceStampSql
+      .split(/\r?\n/)
+      .filter(line => !line.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map(statement => statement.trim())
+      .filter(Boolean);
+    for (const statement of invoiceStampStatements) {
+      await conn.query(statement);
+    }
   }
 }
 
