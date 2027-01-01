@@ -134,6 +134,8 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         qrCode: null,
         template
       });
+      assert.match(paidHtml, /class="stamp /,
+        `${template} : le tampon activé doit rester présent sur la facture`);
       assert.match(paidHtml, /Payée/,
         `${template} : une facture intégralement réglée doit afficher son statut payé`);
       assert.doesNotMatch(paidHtml, /Non payée/i,
@@ -151,6 +153,8 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         qrCode: null,
         template
       });
+      assert.match(partialHtml, /class="stamp /,
+        `${template} : le tampon activé doit rester présent pour un paiement partiel`);
       assert.match(partialHtml, /Paiement partiel/,
         `${template} : une facture partiellement réglée doit conserver son libellé spécifique`);
       assert.doesNotMatch(partialHtml, /Non payée/i,
