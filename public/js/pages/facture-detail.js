@@ -1,6 +1,7 @@
   requireAuthPage();
   const id = new URLSearchParams(location.search).get('id');
   let user, templates;
+  let factureCourante, lignesCourantes, qrCodeCourant, isDevisCourant, templateCourant;
 
   function partagerFactureCourante() {
     return partagerDocumentWhatsApp(window.__sfCurrentInvoice);
@@ -99,6 +100,51 @@
     }
   }
 
+  function renderCurrentInvoice() {
+    document.getElementById('doc').innerHTML = templates.renderInvoiceHtml({
+      user,
+      facture: factureCourante,
+      lignes: lignesCourantes,
+      isDevis: isDevisCourant,
+      qrCode: qrCodeCourant,
+      template: templateCourant,
+      personnalisation: user.facture_personnalisation || null
+    });
+    const lignesDenses = Array.isArray(lignesCourantes) &&
+      lignesCourantes.length >= 20 &&
+      lignesCourantes.filter(ligne => String(ligne.designation || '').length >= 160).length >=
+        Math.ceil(lignesCourantes.length * 0.75);
+    document.getElementById('doc').className =
+      `invoice-doc tpl-${templateCourant}${templateCourant === 'classique' && lignesDenses ? ' invoice-doc--dense-print' : ''}`;
+  }
+
+  async function enregistrerAffichageTampon(checkbox) {
+    if (!factureCourante || isDevisCourant) return;
+    const ancienneValeur = Number(factureCourante.afficher_tampon_statut ?? 1) !== 0;
+    const nouvelleValeur = checkbox.checked;
+    if (ancienneValeur === nouvelleValeur) return;
+
+    checkbox.disabled = true;
+    try {
+      await Api.put(`/factures/${id}/options-affichage`, {
+        afficher_tampon_statut: nouvelleValeur
+      });
+      // Conserver le statut financier déjà résolu par GET /:id : cette route ne change
+      // que la préférence de rendu et ne doit jamais recalculer ou remplacer le statut.
+      factureCourante = {
+        ...factureCourante,
+        afficher_tampon_statut: nouvelleValeur ? 1 : 0
+      };
+      window.__sfCurrentInvoice = factureCourante;
+      renderCurrentInvoice();
+    } catch (err) {
+      checkbox.checked = ancienneValeur;
+      alert(err.message);
+    } finally {
+      checkbox.disabled = false;
+    }
+  }
+
   async function load() {
     // 🐛 Correctif : l'utilisateur était lu depuis Api.currentUser() (localStorage `sf_user`),
     // rempli uniquement lors d'un login/register normal dans un vrai navigateur. Or cette même
@@ -129,29 +175,28 @@
       formatMontant: (n) => formatMontant(n, facture.devise || user.devise, user)
     });
 
-    const isDevis = facture.type === 'devis';
-    document.title = `${isDevis ? 'Devis' : 'Facture'} — Sunupilot`;
-    const template = user.facture_template || 'classique';
+    isDevisCourante = facture.type === 'devis';
+    factureCourante = facture;
+    lignesCourantes = lignes;
+    qrCodeCourant = qr_code;
+    templateCourant = user.facture_template || 'classique';
+    document.title = `${isDevisCourante ? 'Devis' : 'Facture'} — Sunupilot`;
 
     // Les zones de marge @page sont rendues par Chromium sur chaque feuille imprimée.
     // Elles sont appliquées après le chargement des données, sans modifier l'aperçu écran.
-    appliquerIdentiteImpression(templates.printPageIdentityCss({ user, facture, isDevis }));
+    appliquerIdentiteImpression(templates.printPageIdentityCss({ user, facture, isDevis: isDevisCourante }));
 
-    document.getElementById('doc').innerHTML = templates.renderInvoiceHtml({
-      user, facture, lignes, isDevis, qrCode: qr_code, template,
-      // Personnalisation (couleurs/logo/police) enregistrée par l'utilisateur — voir
-      // public/parametres.html et server/routes/auth.js. Absente => rendu par défaut du modèle,
-      // inchangé. C'est cette même page qui est capturée par Puppeteer pour générer le PDF
-      // (server/utils/pdf.js), donc rien d'autre à modifier pour que la personnalisation
-      // s'applique aussi au PDF téléchargé.
-      personnalisation: user.facture_personnalisation || null
-    });
-    const lignesDenses = Array.isArray(lignes) &&
-      lignes.length >= 20 &&
-      lignes.filter(ligne => String(ligne.designation || '').length >= 160).length >=
-        Math.ceil(lignes.length * 0.75);
-    document.getElementById('doc').className =
-      `invoice-doc tpl-${template}${template === 'classique' && lignesDenses ? ' invoice-doc--dense-print' : ''}`;
+    const stampField = document.getElementById('invoice-stamp-toggle-field');
+    const stampCheckbox = document.getElementById('invoice-stamp-visible');
+    if (stampField && stampCheckbox) {
+      stampField.hidden = isDevisCourante;
+      stampCheckbox.checked = Number(facture.afficher_tampon_statut ?? 1) !== 0;
+      stampCheckbox.addEventListener('change', () => {
+        enregistrerAffichageTampon(stampCheckbox);
+      });
+    }
+
+    renderCurrentInvoice();
 
     // Signal utilisé par la génération de PDF côté serveur (Puppeteer attend cette variable
     // avant de capturer la page — voir server/routes/factures.js, route /:id/pdf).
