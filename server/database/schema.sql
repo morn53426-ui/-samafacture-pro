@@ -115,6 +115,7 @@ CREATE TABLE IF NOT EXISTS factures (
   reference_externe VARCHAR(100),
   date_validite DATE NULL,
   conditions_reglement TEXT,
+  afficher_tampon_non_paye TINYINT(1) NOT NULL DEFAULT 1,
   sous_total DECIMAL(14,2) NOT NULL DEFAULT 0,
   total_tva DECIMAL(14,2) NOT NULL DEFAULT 0,
   total DECIMAL(14,2) NOT NULL DEFAULT 0,

@@ -79,6 +79,13 @@
           <div class="field"><label for="reference_externe">Référence client / bon de commande</label><input type="text" id="reference_externe" maxlength="100" placeholder="Ex. BC-2026-014" /></div>
         </div>
         <div class="field"><label for="conditions_reglement">Conditions de règlement / validité</label><textarea id="conditions_reglement" rows="3" maxlength="5000" placeholder="Conditions particulières de paiement ou de validité du devis."></textarea></div>
+        <div class="field" id="invoice-stamp-field">
+          <label for="afficher_tampon_non_paye">
+            <input type="checkbox" id="afficher_tampon_non_paye" checked />
+            Afficher le tampon NON PAYÉE sur la facture
+          </label>
+          <small>Option d’affichage uniquement : le statut comptable de la facture reste inchangé.</small>
+        </div>
 
         <div class="invoice-section-heading invoice-lines-heading"><span class="ic"><i class="ic" data-icon="file-stack"></i></span><div><h3>Articles</h3><p>Ajoutez les prestations ou produits facturés.</p></div></div>
         <div class="invoice-lines-container" role="region" aria-label="Articles du document">

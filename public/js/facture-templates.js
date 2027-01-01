@@ -253,6 +253,26 @@ function createFactureTemplates(helpers) {
       : 'stamp-clay';
   }
 
+  // Le choix `afficher_tampon_non_paye` est une préférence d'affichage propre à chaque
+  // document (1/true = comportement historique, 0/false = masquer). Il ne touche jamais
+  // `statut` ni `montant_paye` : seuls les tampons d'impayé sont concernés, pour que
+  // « Payée », « Soldée », « Crédit client », « Annulée » et « Devis » restent inchangés.
+  const TAMPONS_IMPAYES = new Set(['Non payée', 'Paiement partiel', 'En retard']);
+  function afficherTamponImpaye(facture, isDevis) {
+    if (isDevis) return true;
+    const valeur = facture && facture.afficher_tampon_non_paye;
+    const masque = valeur === false || valeur === 0 || valeur === '0';
+    return !(masque && TAMPONS_IMPAYES.has(paymentStampLabel(facture, false)));
+  }
+
+  function paymentStampHtml(facture, isDevis, stampClass, personnalisation) {
+    if (!afficherTamponImpaye(facture, isDevis)) return '';
+    const couleur = secondaryColor(personnalisation, null);
+    return `<div class="stamp ${stampClass}"${couleur ? ` style="border-color:${couleur}; color:${couleur};"` : ''}>
+            ${paymentStampLabel(facture, isDevis)}
+          </div>`;
+  }
+
   function financialStatusBadge(facture, isDevis) {
     if (isDevis) return statutBadge(facture.statut);
     const summary = invoiceSettlementSummary(facture);
@@ -279,9 +299,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 64)}
-          <div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
-            ${paymentStampLabel(facture, isDevis)}
-          </div>
+          ${paymentStampHtml(facture, isDevis, stampClass, personnalisation)}
         </div>
       </div>
     `;
@@ -552,9 +570,10 @@ function createFactureTemplates(helpers) {
           ${facture.mode_paiement ? `<span><i class="ic" data-icon="credit-card"></i> ${escapeHtml(facture.mode_paiement)}</span>` : ''}
           ${signatureHtml(user, 180)}
         </div>
-        <div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
+        ${afficherTamponImpaye(facture, isDevis)
+          ? `<div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
           ${paymentStampLabel(facture, isDevis)}
-        </div>
+        </div>` : ''}
       </div>
     `;
   }
@@ -759,9 +778,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 60)}
-          <div class="stamp ${paymentStampClass(facture, isDevis)}">
-            ${paymentStampLabel(facture, isDevis)}
-          </div>
+          ${paymentStampHtml(facture, isDevis, paymentStampClass(facture, isDevis), null)}
         </div>
       </div>
     `;
@@ -908,9 +925,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div class="sf-platine-verification" style="display:flex; flex-direction:column; align-items:center; gap:6px;">
           ${qrCodeHtml(qrCode, 78)}
-          <div class="stamp ${paymentStampClass(facture, isDevis)}">
-            ${paymentStampLabel(facture, isDevis)}
-          </div>
+          ${paymentStampHtml(facture, isDevis, paymentStampClass(facture, isDevis), null)}
         </div>
       </div>
     `;

@@ -137,21 +137,51 @@
     // Elles sont appliquées après le chargement des données, sans modifier l'aperçu écran.
     appliquerIdentiteImpression(templates.printPageIdentityCss({ user, facture, isDevis }));
 
-    document.getElementById('doc').innerHTML = templates.renderInvoiceHtml({
-      user, facture, lignes, isDevis, qrCode: qr_code, template,
-      // Personnalisation (couleurs/logo/police) enregistrée par l'utilisateur — voir
-      // public/parametres.html et server/routes/auth.js. Absente => rendu par défaut du modèle,
-      // inchangé. C'est cette même page qui est capturée par Puppeteer pour générer le PDF
-      // (server/utils/pdf.js), donc rien d'autre à modifier pour que la personnalisation
-      // s'applique aussi au PDF téléchargé.
-      personnalisation: user.facture_personnalisation || null
-    });
+    function renderDocument() {
+      document.getElementById('doc').innerHTML = templates.renderInvoiceHtml({
+        user, facture, lignes, isDevis, qrCode: qr_code, template,
+        // Personnalisation (couleurs/logo/police) enregistrée par l'utilisateur — voir
+        // public/parametres.html et server/routes/auth.js. Absente => rendu par défaut du modèle,
+        // inchangé. C'est cette même page qui est capturée par Puppeteer pour générer le PDF
+        // (server/utils/pdf.js), donc rien d'autre à modifier pour que la personnalisation
+        // s'applique aussi au PDF téléchargé.
+        personnalisation: user.facture_personnalisation || null
+      });
+    }
+    renderDocument();
     const lignesDenses = Array.isArray(lignes) &&
       lignes.length >= 20 &&
       lignes.filter(ligne => String(ligne.designation || '').length >= 160).length >=
         Math.ceil(lignes.length * 0.75);
     document.getElementById('doc').className =
       `invoice-doc tpl-${template}${template === 'classique' && lignesDenses ? ' invoice-doc--dense-print' : ''}`;
+
+    // Option d'affichage du tampon d'impayé, enregistrée par facture : un changement
+    // ici met à jour l'aperçu, l'impression et le prochain PDF sans toucher au statut.
+    const toggleContainer = document.getElementById('toolbar-stamp-toggle');
+    const toggle = document.getElementById('afficher-tampon-non-paye');
+    if (!isDevis) {
+      toggleContainer.hidden = false;
+      toggle.checked = Number(facture.afficher_tampon_non_paye ?? 1) !== 0;
+      toggle.addEventListener('change', async () => {
+        const voulu = toggle.checked;
+        toggle.disabled = true;
+        try {
+          const { facture: miseAJour } = await Api.request(`/factures/${id}/affichage-tampon`, {
+            method: 'PATCH',
+            body: { afficher_tampon_non_paye: voulu }
+          });
+          facture.afficher_tampon_non_paye = miseAJour.afficher_tampon_non_paye;
+          window.__sfCurrentInvoice = facture;
+          renderDocument();
+        } catch (err) {
+          toggle.checked = !voulu;
+          if (typeof showToast === 'function') showToast(err.message, 'error');
+        } finally {
+          toggle.disabled = false;
+        }
+      });
+    }
 
     // Signal utilisé par la génération de PDF côté serveur (Puppeteer attend cette variable
     // avant de capturer la page — voir server/routes/factures.js, route /:id/pdf).
