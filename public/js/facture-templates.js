@@ -269,12 +269,15 @@ function createFactureTemplates(helpers) {
     return `<span class="badge ${modifier}">${escapeHtml(label)}</span>`;
   }
 
-  function footerHtml(user, facture, isDevis, stampClass, qrCode, personnalisation, extraClass = '') {
-    // Les documents historiques sans préférence explicite conservent le tampon visible.
-    // Cette option ne change que le rendu, jamais le statut de règlement de la facture.
-    const afficherTamponStatut = facture.afficher_tampon_statut === undefined ||
+  // Les documents historiques sans préférence explicite conservent le tampon visible.
+  // Ce contrôle s'applique aussi aux modèles qui rendent leur tampon hors du pied commun.
+  function afficherTamponStatut(facture) {
+    return facture.afficher_tampon_statut === undefined ||
       facture.afficher_tampon_statut === null ||
       ![false, 0, '0'].includes(facture.afficher_tampon_statut);
+  }
+
+  function footerHtml(user, facture, isDevis, stampClass, qrCode, personnalisation, extraClass = '') {
     return `
       <div class="sf-doc-footer${extraClass ? ' ' + extraClass : ''}" style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:40px; gap:16px;">
         <div style="max-width:55%; color:var(--ink-soft); font-size:0.85rem;">
@@ -284,7 +287,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 64)}
-          ${afficherTamponStatut ? `<div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
+          ${afficherTamponStatut(facture) ? `<div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
             ${paymentStampLabel(facture, isDevis)}
           </div>` : ''}
         </div>
@@ -557,9 +560,9 @@ function createFactureTemplates(helpers) {
           ${facture.mode_paiement ? `<span><i class="ic" data-icon="credit-card"></i> ${escapeHtml(facture.mode_paiement)}</span>` : ''}
           ${signatureHtml(user, 180)}
         </div>
-        <div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
+        ${afficherTamponStatut(facture) ? `<div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
           ${paymentStampLabel(facture, isDevis)}
-        </div>
+        </div>` : ''}
       </div>
     `;
   }
@@ -764,9 +767,9 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 60)}
-          <div class="stamp ${paymentStampClass(facture, isDevis)}">
+          ${afficherTamponStatut(facture) ? `<div class="stamp ${paymentStampClass(facture, isDevis)}">
             ${paymentStampLabel(facture, isDevis)}
-          </div>
+          </div>` : ''}
         </div>
       </div>
     `;
@@ -913,9 +916,9 @@ function createFactureTemplates(helpers) {
         </div>
         <div class="sf-platine-verification" style="display:flex; flex-direction:column; align-items:center; gap:6px;">
           ${qrCodeHtml(qrCode, 78)}
-          <div class="stamp ${paymentStampClass(facture, isDevis)}">
+          ${afficherTamponStatut(facture) ? `<div class="stamp ${paymentStampClass(facture, isDevis)}">
             ${paymentStampLabel(facture, isDevis)}
-          </div>
+          </div>` : ''}
         </div>
       </div>
     `;
