@@ -270,6 +270,11 @@ function createFactureTemplates(helpers) {
   }
 
   function footerHtml(user, facture, isDevis, stampClass, qrCode, personnalisation, extraClass = '') {
+    // Les documents historiques sans préférence explicite conservent le tampon visible.
+    // Cette option ne change que le rendu, jamais le statut de règlement de la facture.
+    const afficherTamponStatut = facture.afficher_tampon_statut === undefined ||
+      facture.afficher_tampon_statut === null ||
+      ![false, 0, '0'].includes(facture.afficher_tampon_statut);
     return `
       <div class="sf-doc-footer${extraClass ? ' ' + extraClass : ''}" style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:40px; gap:16px;">
         <div style="max-width:55%; color:var(--ink-soft); font-size:0.85rem;">
@@ -279,9 +284,9 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 64)}
-          <div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
+          ${afficherTamponStatut ? `<div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
             ${paymentStampLabel(facture, isDevis)}
-          </div>
+          </div>` : ''}
         </div>
       </div>
     `;
