@@ -147,6 +147,80 @@ describe('Génération PDF de facture', () => {
     }
   });
 
+  test('une facture courte avec toutes les coordonnées tient sur une page A4', async () => {
+    const [userRows] = await pool.query(
+      'SELECT facture_template, entreprise_banque, entreprise_rib, entreprise_conditions_reglement, entreprise_mentions_legales FROM users WHERE id = ?',
+      [userIdA]
+    );
+    const previousUser = userRows[0] || {};
+    try {
+      await pool.query(
+        'UPDATE users SET entreprise_telephone = "+221 33 000 00 00", entreprise_site_web = "https://exemple-entreprise.sn", entreprise_adresse = "Immeuble Exemple, avenue de la République, Dakar", entreprise_ninea = "123456789", entreprise_rccm = "SN-DKR-2026-B-12345", facture_template = ?, entreprise_banque = ?, entreprise_rib = ?, entreprise_conditions_reglement = ?, entreprise_mentions_legales = ? WHERE id = ?',
+        [
+          'moderne',
+          'Banque de démonstration',
+          'SN12 1234 5678 9012 3456 7890',
+          'Règlement sous 30 jours à réception de facture.',
+          'Document commercial. NINEA : 123456789. RCCM : SN-DKR-2026-B-12345.',
+          userIdA
+        ]
+      );
+
+      const facture = await request(app)
+        .post('/api/factures')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({
+          client_id: clientId,
+          type: 'facture',
+          lignes: [
+            { designation: 'Prestation de service', quantite: 1, prix_unitaire: 10000, tva: 12 },
+            { designation: 'Frais de déplacement', quantite: 1, prix_unitaire: 5000, tva: 10 }
+          ]
+        });
+      assert.equal(facture.status, 201, facture.text);
+
+      const res = await request(app)
+        .get(`/api/factures/${facture.body.facture.id}/pdf`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .buffer(true)
+        .parse((response, callback) => {
+          const chunks = [];
+          response.on('data', chunk => chunks.push(chunk));
+          response.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+
+      assert.equal(res.status, 200, res.text);
+      assert.match(res.headers['content-type'] || '', /^application\/pdf(?:;|$)/);
+      assert.equal(res.body.subarray(0, 5).toString('latin1'), '%PDF-');
+      const pageCount = (res.body.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
+      if (pageCount !== 1) {
+        const diagnosticDir = path.resolve(__dirname, 'diagnostics');
+        fs.mkdirSync(diagnosticDir, { recursive: true });
+        fs.writeFileSync(path.join(diagnosticDir, 'facture-courte-deux-articles.pdf'), res.body);
+        fs.writeFileSync(path.join(diagnosticDir, 'facture-courte-deux-articles.json'), JSON.stringify({
+          pageCount,
+          template: 'moderne',
+          itemCount: 2,
+          extras: ['banque', 'rib', 'conditions_reglement', 'mentions_legales']
+        }, null, 2));
+      }
+      assert.equal(pageCount, 1,
+        'Une facture courte à deux lignes avec banque, RIB, conditions et mentions légales doit rester sur une page A4 (pages=' + pageCount + ').');
+    } finally {
+      await pool.query(
+        'UPDATE users SET entreprise_telephone = "+221 33 000 00 00", entreprise_site_web = "https://exemple-entreprise.sn", entreprise_adresse = "Immeuble Exemple, avenue de la République, Dakar", entreprise_ninea = "123456789", entreprise_rccm = "SN-DKR-2026-B-12345", facture_template = ?, entreprise_banque = ?, entreprise_rib = ?, entreprise_conditions_reglement = ?, entreprise_mentions_legales = ? WHERE id = ?',
+        [
+          previousUser.facture_template ?? null,
+          previousUser.entreprise_banque ?? null,
+          previousUser.entreprise_rib ?? null,
+          previousUser.entreprise_conditions_reglement ?? null,
+          previousUser.entreprise_mentions_legales ?? null,
+          userIdA
+        ]
+      );
+    }
+  });
+
   test('une facture courte tient sur une seule page A4', async () => {
     await pool.query(
       'UPDATE users SET facture_template = ? WHERE id = ?',

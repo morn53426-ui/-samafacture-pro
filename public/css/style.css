@@ -10004,3 +10004,146 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
   color: var(--ink-soft);
   font-size: 0.8125rem;
 }
+
+/* Pied de page professionnel des factures et devis SUNUPILOT.
+   Les coordonnées restent dynamiques et les cartes s’adaptent aux longueurs réelles. */
+.invoice-doc .sf-doc-legal {
+  margin-top: 16px;
+  padding: 13px 14px 14px;
+  border: 1px solid #d8e4f2;
+  border-top: 3px solid #1d5b9b;
+  border-radius: 10px;
+  background: #f5f8fd;
+  color: #1e293b;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.invoice-doc .sf-doc-legal-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  color: #153d70;
+}
+.invoice-doc .sf-doc-legal-heading h2 {
+  flex: 0 0 auto;
+  margin: 0;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: .035em;
+  text-align: center;
+}
+.invoice-doc .sf-doc-legal-rule {
+  flex: 1 1 auto;
+  min-width: 12px;
+  height: 1px;
+  background: #b9cce2;
+}
+.invoice-doc .sf-doc-legal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.invoice-doc .sf-doc-legal-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  color: #1e3a5f;
+  vertical-align: top;
+}
+.invoice-doc .sf-doc-legal-icon {
+  display: block;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  padding: 3px;
+  border-radius: 6px;
+  background: #e6effa;
+  fill: none;
+  stroke: #245b91;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.invoice-doc .sf-doc-legal-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.invoice-doc .sf-doc-legal-label {
+  color: #586b83;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.invoice-doc .sf-doc-legal-value {
+  min-width: 0;
+  color: #172f50;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.invoice-doc .sf-doc-legal-mentions {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 1px solid #d5e0ed;
+  color: #455a73;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.invoice-doc .sf-doc-legal-mentions-label {
+  display: block;
+  margin-bottom: 3px;
+  color: #586b83;
+  font-size: 10px;
+  font-weight: 700;
+}
+@media screen and (max-width: 640px) {
+  .invoice-doc .sf-doc-legal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+@media screen and (max-width: 420px) {
+  .invoice-doc .sf-doc-legal {
+    padding: 11px;
+  }
+  .invoice-doc .sf-doc-legal-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .invoice-doc .sf-doc-legal-heading {
+    gap: 7px;
+  }
+  .invoice-doc .sf-doc-legal-heading h2 {
+    font-size: 11px;
+  }
+}
+@media print {
+  /* À l'impression et dans le PDF, les coordonnées passent en texte continu :
+     une facture courte doit rester sur une seule page A4. */
+  .invoice-doc .sf-doc-legal { margin: 4px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font-size: 7.5pt !important; line-height: 1.15 !important; }
+  .invoice-doc .sf-doc-legal-heading,
+  .invoice-doc .sf-doc-legal-icon,
+  .invoice-doc .sf-doc-legal-mentions-label { display: none !important; }
+  .invoice-doc .sf-doc-legal-grid,
+  .invoice-doc .sf-doc-legal-mentions,
+  .invoice-doc .sf-doc-legal-mentions > div { display: inline !important; margin: 0 !important; padding: 0 !important; border: 0; font-size: 7.5pt; line-height: 1.15; }
+  .invoice-doc .sf-doc-legal-item,
+  .invoice-doc .sf-doc-legal-copy { display: inline !important; }
+  .invoice-doc .sf-doc-legal-item { margin-right: 8px; }
+  .invoice-doc .sf-doc-legal-label { margin-right: 3px; }
+  .invoice-doc .sf-doc-legal-label,
+  .invoice-doc .sf-doc-legal-value { font-size: 7.5pt; line-height: 1.15; }
+}

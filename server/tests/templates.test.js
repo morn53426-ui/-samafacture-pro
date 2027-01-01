@@ -168,11 +168,21 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
       assert.match(html, /Reste à payer/, 'le solde restant dû doit apparaître');
       assert.match(html, /Détail de la TVA par taux/, 'les taux de TVA multiples doivent être détaillés');
       assert.match(html, /SN-DKR-2026-B-1234/, 'le RCCM de l’entreprise doit apparaître');
-      assert.match(html, /NINEA : 123456789/, 'le NINEA doit rester visible dans le pied de page');
-      assert.match(html, /<span class="sf-doc-legal-item sf-doc-legal-item-phone"[^>]*><svg[^>]*data-icon="phone"/,
-        'le numéro doit être précédé de son icône téléphone dans le pied de page');
-      assert.match(html, /<span class="sf-doc-legal-item sf-doc-legal-item-mail"[^>]*><svg[^>]*data-icon="mail"/,
-        'l’adresse email doit être précédée de son icône enveloppe dans le pied de page');
+      assert.ok(html.includes('Coordonnées de l’entreprise'),
+        'le pied de page doit avoir un titre dédié aux coordonnées');
+      assert.ok(html.includes('<span class="sf-doc-legal-label">RCCM</span>'),
+        'le registre de commerce doit avoir son propre libellé');
+      assert.ok(html.includes('<span class="sf-doc-legal-label">NINEA</span>'),
+        'le NINEA doit avoir son propre libellé');
+      for (const [type, label] of [
+        ['phone', 'téléphone'], ['mail', 'email'], ['globe', 'site web'],
+        ['building', 'RCCM'], ['map-pin', 'adresse'], ['file-check', 'NINEA']
+      ]) {
+        assert.match(html, new RegExp('<span class="sf-doc-legal-item sf-doc-legal-item-' + type + '"[^>]*><svg[^>]*data-icon="' + type + '"'),
+          'le pied de page doit afficher une icône pour ' + label);
+      }
+      assert.ok(html.includes('Dakar, Sénégal'), 'l’adresse de l’entreprise doit aussi apparaître dans le pied de page');
+      assert.ok(html.includes('https://entreprise-test.sn'), 'le site web doit apparaître dans le pied de page');
       assert.match(html, /\+221 33 000 00 00/, 'le téléphone de l’entreprise doit apparaître');
       assert.match(html, /contact@entreprise-test\.sn/, 'l’email de l’entreprise doit apparaître');
       assert.match(html, /Banque de Test/, 'les coordonnées bancaires doivent apparaître');
@@ -281,8 +291,8 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
     });
     assert.match(html, /Bon pour accord/);
     assert.match(html, /Signature et cachet/);
-    assert.doesNotMatch(html, /sf-doc-legal-item-(?:phone|mail)/,
-      'les icônes de contact ne doivent pas apparaître lorsque les coordonnées sont absentes');
+    assert.doesNotMatch(html, /sf-doc-legal-item-(?:phone|mail|globe|building|file-check)/,
+      'les coordonnées et leurs icônes ne doivent pas apparaître lorsque les champs sont absents');
     assert.doesNotMatch(html, /NINEA\s*:/,
       'le NINEA ne doit pas être remplacé par une valeur fictive lorsqu’il est absent');
     assert.doesNotMatch(html, /undefined|NaN/);
@@ -303,6 +313,27 @@ describe('Modèles de facture (public/js/facture-templates.js)', () => {
     });
     assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
     assert.doesNotMatch(html, /<img src=x onerror/);
+    assert.doesNotMatch(html, /undefined|NaN/);
+  });
+
+  test('le pied de page échappe les coordonnées longues et conserve les valeurs complètes', () => {
+    const user = userDeTest({
+      entreprise_email: 'billing-notifications+international@example.test',
+      entreprise_site_web: 'https://example.test/entreprises/services/comptabilite/facturation/assistance',
+      entreprise_adresse: 'Immeuble administratif, avenue de la République, Dakar, Sénégal',
+      entreprise_rccm: 'SN-DKR-2026-B-123456789012345',
+      entreprise_ninea: '123456789012345',
+      entreprise_mentions_legales: null
+    });
+    const html = templates.renderInvoiceHtml({
+      user, facture: factureDeTest(), lignes: lignesDeTest,
+      isDevis: false, qrCode: null, template: 'classique'
+    });
+    assert.ok(html.includes('billing-notifications+international@example.test'));
+    assert.ok(html.includes('https://example.test/entreprises/services/comptabilite/facturation/assistance'));
+    assert.ok(html.includes('Immeuble administratif, avenue de la République, Dakar, Sénégal'));
+    assert.ok(html.includes('SN-DKR-2026-B-123456789012345'));
+    assert.ok(html.includes('123456789012345'));
     assert.doesNotMatch(html, /undefined|NaN/);
   });
 
@@ -511,6 +542,16 @@ describe('Impression et génération PDF', () => {
   const visualSource = fs.readFileSync(path.resolve(__dirname, 'visual/recette-visuelle.js'), 'utf8');
   const cssSource = fs.readFileSync(path.resolve(__dirname, '../../public/css/style.css'), 'utf8');
   const rendererSource = fs.readFileSync(path.resolve(__dirname, '../../public/js/facture-templates.js'), 'utf8');
+
+  test('le pied de page conserve une grille à l’écran et passe en texte continu sur le PDF A4', () => {
+    const footerStyles = cssSource.slice(cssSource.indexOf('/* Pied de page professionnel'));
+    assert.ok(footerStyles.includes('.invoice-doc .sf-doc-legal-grid'));
+    assert.ok(footerStyles.includes('grid-template-columns: repeat(3, minmax(0, 1fr))'));
+    assert.ok(footerStyles.includes('font-size: 12px'));
+    assert.ok(footerStyles.includes('display: inline !important'));
+    assert.ok(footerStyles.includes('@media screen and (max-width: 420px)'));
+    assert.ok(footerStyles.includes('grid-template-columns: minmax(0, 1fr)'));
+  });
 
   test("l'impression force temporairement la palette papier puis restaure le thème utilisateur", () => {
     assert.match(pageSource, /window\.addEventListener\('beforeprint', preparerThemeImpression\)/);
