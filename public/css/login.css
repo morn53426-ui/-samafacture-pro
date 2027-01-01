@@ -1,0 +1,136 @@
+/* Page de connexion SUNUPILOT — charme sobre, un seul accent, lisibilité tactile. */
+
+body.login-page .auth-wrap {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+body.login-page .auth-form-side {
+  width: 440px;
+  padding: 32px;
+  background: var(--cream);
+}
+body.login-page .auth-form-side::before,
+body.login-page .auth-form-card::before {
+  display: none;
+}
+body.login-page .auth-form-card {
+  max-width: 380px;
+  padding: 32px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(15, 27, 51, 0.06);
+  animation: none;
+}
+body.login-page .auth-form-card .auth-form-badge {
+  gap: 12px;
+  margin-bottom: 24px;
+}
+body.login-page .auth-form-card .auth-form-badge .mark {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-sizing: border-box;
+  box-shadow: none;
+}
+body.login-page .auth-form-card .auth-form-badge span {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: normal;
+}
+body.login-page .auth-form-card h1 {
+  margin: 0 0 8px;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+body.login-page .auth-form-subtitle {
+  margin: 0 0 24px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+body.login-page .field {
+  margin-bottom: 16px;
+}
+body.login-page .field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+body.login-page .field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  /* 16 px minimum : évite le zoom automatique iOS à la focalisation d'un champ. */
+  font-size: 16px;
+}
+body.login-page .login-submit {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  box-shadow: none;
+  font-weight: 500;
+}
+body.login-page .auth-form-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 0.84rem;
+}
+body.login-page .auth-form-help a {
+  color: var(--ink-soft);
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+body.login-page .auth-form-help a:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  body.login-page .auth-form-help a:hover {
+    color: var(--ink);
+  }
+}
+@media (max-width: 900px) {
+  body.login-page .auth-form-side {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px 16px;
+  }
+  body.login-page .auth-form-card {
+    max-width: 420px;
+    margin: auto;
+  }
+}
+@media (max-width: 480px) {
+  body.login-page .auth-form-card {
+    padding: 24px 20px;
+  }
+  body.login-page .auth-form-card h1 {
+    font-size: 1.5rem;
+  }
+  body.login-page .auth-form-help {
+    flex-direction: column;
+    gap: 10px;
+  }
+}
