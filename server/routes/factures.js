@@ -558,6 +558,7 @@ router.get('/:id', async (req, res, next) => {
  *               frais_livraison: { type: number, default: 0 }
  *               mode_paiement: { type: string, nullable: true }
  *               commentaires: { type: string, nullable: true }
+ *               afficher_tampon_statut: { type: boolean, default: true, description: 'Contrôle uniquement la visibilité du tampon de statut.' }
  *               lignes: { type: array, items: { $ref: '#/components/schemas/LigneFacture' } }
  *     responses:
  *       201:
