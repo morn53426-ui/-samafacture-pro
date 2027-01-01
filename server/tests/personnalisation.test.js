@@ -94,8 +94,8 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
         template
       });
       const modeleAvecTamponCirculaire = /class="stamp(?:\s|")/.test(historique);
-      // Le modèle Minimaliste affiche le statut en texte dans son en-tête, sans tampon circulaire.
-      if (template === 'minimaliste') {
+      // Minimaliste et Corporate affichent le statut dans leur en-tête, sans tampon circulaire.
+      if (['minimaliste', 'corporate'].includes(template)) {
         assert.equal(modeleAvecTamponCirculaire, false);
       } else {
         assert.equal(modeleAvecTamponCirculaire, true,

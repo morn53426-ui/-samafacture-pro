@@ -175,21 +175,21 @@
       formatMontant: (n) => formatMontant(n, facture.devise || user.devise, user)
     });
 
-    isDevisCourante = facture.type === 'devis';
+    isDevisCourant = facture.type === 'devis';
     factureCourante = facture;
     lignesCourantes = lignes;
     qrCodeCourant = qr_code;
     templateCourant = user.facture_template || 'classique';
-    document.title = `${isDevisCourante ? 'Devis' : 'Facture'} — Sunupilot`;
+    document.title = `${isDevisCourant ? 'Devis' : 'Facture'} — Sunupilot`;
 
     // Les zones de marge @page sont rendues par Chromium sur chaque feuille imprimée.
     // Elles sont appliquées après le chargement des données, sans modifier l'aperçu écran.
-    appliquerIdentiteImpression(templates.printPageIdentityCss({ user, facture, isDevis: isDevisCourante }));
+    appliquerIdentiteImpression(templates.printPageIdentityCss({ user, facture, isDevis: isDevisCourant }));
 
     const stampField = document.getElementById('invoice-stamp-toggle-field');
     const stampCheckbox = document.getElementById('invoice-stamp-visible');
     if (stampField && stampCheckbox) {
-      stampField.hidden = isDevisCourante;
+      stampField.hidden = isDevisCourant;
       stampCheckbox.checked = Number(facture.afficher_tampon_statut ?? 1) !== 0;
       stampCheckbox.addEventListener('change', () => {
         enregistrerAffichageTampon(stampCheckbox);
