@@ -835,11 +835,12 @@ router.post('/', async (req, res, next) => {
   }
 });
 
+
 /**
  * @openapi
- * /factures/{id}/statut:
+ * /factures/{id}/options-affichage:
  *   put:
- *     summary: Change manuellement le statut d'une facture (ex. annuler, remettre en attente)
+ *     summary: Modifie uniquement l'affichage du tampon sur une facture
  *     tags: [Factures]
  *     parameters:
  *       - in: path
@@ -852,11 +853,12 @@ router.post('/', async (req, res, next) => {
  *         application/json:
  *           schema:
  *             type: object
- *             required: [statut]
- *             properties: { statut: { type: string, enum: [en_attente, payee, en_retard, annulee] } }
+ *             required: [afficher_tampon_statut]
+ *             properties: { afficher_tampon_statut: { type: boolean } }
  *     responses:
- *       200: { description: "Statut mis à jour.", content: { application/json: { schema: { type: object, properties: { facture: { $ref: '#/components/schemas/Facture' } } } } } }
- *       404: { description: "Facture introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       200: { description: "Préférence d'affichage enregistrée." }
+ *       400: { description: "Valeur invalide." }
+ *       404: { description: "Facture introuvable." }
  */
 // Cette route ne modifie que la présentation du document. Les données financières
 // (statut, montants, paiements et écritures) restent strictement inchangées.
@@ -882,6 +884,29 @@ router.put('/:id/options-affichage', async (req, res, next) => {
   }
 });
 
+/**
+ * @openapi
+ * /factures/{id}/statut:
+ *   put:
+ *     summary: Change manuellement le statut d'une facture (ex. annuler, remettre en attente)
+ *     tags: [Factures]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [statut]
+ *             properties: { statut: { type: string, enum: [en_attente, payee, en_retard, annulee] } }
+ *     responses:
+ *       200: { description: "Statut mis à jour.", content: { application/json: { schema: { type: object, properties: { facture: { $ref: '#/components/schemas/Facture' } } } } } }
+ *       404: { description: "Facture introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
 router.put('/:id/statut', async (req, res, next) => {
   let conn;
   try {
