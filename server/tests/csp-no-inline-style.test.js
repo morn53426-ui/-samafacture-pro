@@ -29,7 +29,7 @@ const BASELINE = {
   htmlStyleBlocks: {},
   jsStyleAttrs: {
     'js/api.js': 3,
-    'js/auth-slider.js': 5,
+    'js/auth-slider.js': 0,
     'js/facture-templates.js': 598,
     'js/icons.js': 1,
     'js/pages/abonnement-retour.js': 11,
