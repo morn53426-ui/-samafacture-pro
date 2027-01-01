@@ -13,7 +13,10 @@ const { createFactureTemplates } = require('../../public/js/facture-templates.js
 
 const TEMPLATES_ATTENDUS = [
   'classique', 'moderne', 'minimaliste', 'elegant', 'corporate', 'creatif',
-  'prestige', 'heritage', 'diamant', 'epure', 'azur', 'circuit', 'platine', 'atelier', 'saveurs'
+  'prestige', 'heritage', 'diamant', 'executive', 'institution', 'signature', 'consolide',
+  'epure', 'azur', 'circuit', 'platine', 'atelier', 'saveurs',
+  'nova', 'nordique', 'luxe', 'tech', 'horizon',
+  'eclipse', 'saphir', 'conseil', 'imperial', 'panorama', 'groupe', 'majeste'
 ];
 
 function helpersDeTest() {
@@ -78,6 +81,107 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
   test('couleur_secondaire colore le tampon de statut', () => {
     const html = rendre('classique', { couleur_secondaire: '#00aabb' });
     assert.match(html, /border-color:#00aabb; color:#00aabb;/);
+  });
+
+  test('le tampon de statut est facultatif sans masquer les informations financières', () => {
+    for (const template of TEMPLATES_ATTENDUS) {
+      const historique = templates.renderInvoiceHtml({
+        user: userDeTest(),
+        facture: factureDeTest(),
+        lignes: lignesDeTest,
+        isDevis: false,
+        qrCode: null,
+        template
+      });
+      const modeleAvecTamponCirculaire = /class="stamp(?:\s|")/.test(historique);
+      // Minimaliste et Corporate affichent le statut dans leur en-tête, sans tampon circulaire.
+      if (['minimaliste', 'corporate'].includes(template)) {
+        assert.equal(modeleAvecTamponCirculaire, false);
+      } else {
+        assert.equal(modeleAvecTamponCirculaire, true,
+          `${template} : le rendu historique doit conserver son tampon circulaire`);
+      }
+
+      for (const valeurMasquee of [false, 0, '0']) {
+        const facture = factureDeTest({
+          statut: 'payee',
+          montant_paye: 113000,
+          afficher_tampon_statut: valeurMasquee
+        });
+        const html = templates.renderInvoiceHtml({
+          user: userDeTest(),
+          facture,
+          lignes: lignesDeTest,
+          isDevis: false,
+          qrCode: null,
+          template
+        });
+        assert.doesNotMatch(html, /class="stamp(?:\s|")/,
+          `${template} : aucun tampon circulaire ne doit apparaître lorsque l'option est désactivée`);
+        assert.equal(facture.statut, 'payee');
+        assert.equal(facture.montant_paye, 113000);
+      }
+    }
+  });
+
+  test('Minimaliste masque son statut en texte quand le tampon est désactivé', () => {
+    const rendreAvec = (afficher_tampon_statut, isDevis = false) => templates.renderInvoiceHtml({
+      user: userDeTest(), facture: factureDeTest({ afficher_tampon_statut }), lignes: lignesDeTest,
+      isDevis, qrCode: null, template: 'minimaliste'
+    });
+    assert.match(rendreAvec(true), /Non payée/);
+    assert.doesNotMatch(rendreAvec(false), /Non payée/);
+    assert.match(rendreAvec(false, true), /En attente/);
+  });
+
+  test('un tampon activé reflète le vrai règlement : jamais NON PAYÉE pour une facture payée', () => {
+    for (const template of TEMPLATES_ATTENDUS) {
+      const paidHtml = templates.renderInvoiceHtml({
+        user: userDeTest(),
+        facture: factureDeTest({
+          statut: 'payee',
+          montant_paye: 113000,
+          afficher_tampon_statut: true
+        }),
+        lignes: lignesDeTest,
+        isDevis: false,
+        qrCode: null,
+        template
+      });
+      const modeleAvecTamponCirculaire = /class="stamp(?:\s|")/.test(templates.renderInvoiceHtml({
+        user: userDeTest(), facture: factureDeTest(), lignes: lignesDeTest,
+        isDevis: false, qrCode: null, template
+      }));
+      if (modeleAvecTamponCirculaire) {
+        assert.match(paidHtml, /class="stamp(?:\s|")/,
+          `${template} : le tampon activé doit rester présent sur la facture`);
+      }
+      assert.match(paidHtml, /Payée/,
+        `${template} : une facture intégralement réglée doit afficher son statut payé`);
+      assert.doesNotMatch(paidHtml, /Non payée/i,
+        `${template} : une facture payée ne doit jamais afficher NON PAYÉE`);
+
+      const partialHtml = templates.renderInvoiceHtml({
+        user: userDeTest(),
+        facture: factureDeTest({
+          statut: 'partiellement_reglee',
+          montant_paye: 20000,
+          afficher_tampon_statut: true
+        }),
+        lignes: lignesDeTest,
+        isDevis: false,
+        qrCode: null,
+        template
+      });
+      if (modeleAvecTamponCirculaire) {
+        assert.match(partialHtml, /class="stamp(?:\s|")/,
+          `${template} : le tampon activé doit rester présent pour un paiement partiel`);
+      }
+      assert.match(partialHtml, /Paiement partiel/,
+        `${template} : une facture partiellement réglée doit conserver son libellé spécifique`);
+      assert.doesNotMatch(partialHtml, /Non payée/i,
+        `${template} : un paiement partiel ne doit pas être présenté comme une facture totalement impayée`);
+    }
   });
 
   test('une couleur invalide est ignorée (jamais injectée telle quelle dans le HTML)', () => {

@@ -140,6 +140,8 @@ describe('Consultation publique des factures et devis', () => {
     assert.match(source, /facture\.facture_personnalisation/);
     assert.match(route, /f\.date_validite/);
     assert.match(route, /f\.devise/);
+    assert.match(route, /f\.afficher_tampon_statut/,
+      'la consultation publique doit respecter la préférence de visibilité du tampon');
     assert.match(route, /u\.facture_template/);
   });
 });

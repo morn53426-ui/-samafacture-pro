@@ -15,6 +15,8 @@ const { readSessionToken } = require('../utils/session-cookie');
 const mfa = require('../utils/admin-mfa');
 const { appendAuditEvent, verifyAuditChain } = require('../utils/audit-ledger');
 
+const { METHODS: PAYMENT_METHODS, adminEnabledMethods } = require('../services/payment-methods');
+const billing = require('../services/saas-billing');
 const router = express.Router();
 
 // Limite dédiée, appliquée avant l'authentification : freine les sondages répétés de la zone
@@ -386,7 +388,7 @@ const ADMIN_PAGES = [
   'produits.html','achats.html','factures-recurrentes.html','paiements-professionnels.html',
   'internationalisation.html','support.html','aide.html','groupe-entreprise.html'
 ];
-const ADMIN_PAYMENT_PROVIDERS = ['wave','paydunya'];
+const ADMIN_PAYMENT_PROVIDERS = Object.keys(PAYMENT_METHODS);
 
 function adminJson(value) {
   if (value && typeof value === 'object') return value;
@@ -437,14 +439,21 @@ router.get('/management/overview', async(req,res,next)=>{
   } catch(err){next(err);}
 });
 
+// available_for_saas_checkout reflète exactement ce que le checkout acceptera.
+async function paymentMethodState(provider){
+  const prepaid=billing.isPrepaidCheckoutEnabled();
+  const configured=Boolean(PAYMENT_METHODS[provider].configured());
+  const enabled=(await adminEnabledMethods()).has(provider);
+  const note=!prepaid?'Paiement en ligne désactivé sur le serveur.'
+    :!configured?'Identifiants du prestataire absents sur le serveur.'
+    :!enabled?'Désactivé par l’administrateur.':'Proposé aux clients.';
+  return {provider,enabled,configured,available_for_saas_checkout:prepaid&&configured&&enabled,note};
+}
+
 router.get('/management/payment-methods',async(req,res,next)=>{
   try {
     const items=[];
-    for(const provider of ADMIN_PAYMENT_PROVIDERS){
-      const setting=await readAdminSetting('payment:'+provider);
-      items.push({provider,enabled:setting?.value?.enabled===true,available_for_saas_checkout:false,
-        note:'Le checkout SaaS demeure indisponible tant que le renouvellement automatique et le mandat du prestataire ne sont pas validés.'});
-    }
+    for(const provider of ADMIN_PAYMENT_PROVIDERS)items.push(await paymentMethodState(provider));
     res.json({items});
   }catch(err){next(err);}
 });
@@ -460,7 +469,7 @@ router.patch('/management/payment-methods/:provider',async(req,res,next)=>{
       await auditAdminMutation(req,conn,'admin.payment_method.configured','payment_provider',provider,{enabled:req.body.enabled});
       await conn.commit();
       auditAdmin('payment_method_configured',req,{provider,enabled:req.body.enabled});
-      res.json({provider,enabled:req.body.enabled,available_for_saas_checkout:false});
+      res.json(await paymentMethodState(provider));
     }catch(err){await conn.rollback().catch(()=>{});throw err;}finally{conn.release();}
   }catch(err){next(err);}
 });

@@ -32,6 +32,8 @@ describe('Instantané historique des documents', () => {
     assert.equal(snapshot.lines[0].internal_note, undefined);
     assert.equal(snapshot.issuer.facture_personnalisation.couleur_principale, '#123456');
     assert.equal(snapshot.document.total, '118.00');
+    assert.equal(snapshot.document.afficher_tampon_statut, undefined,
+      'la préférence de visibilité reste modifiable après émission et ne doit pas être figée dans l’instantané');
   });
 
   test('un instantané valide peut être relu depuis un objet ou du JSON', () => {
@@ -45,6 +47,7 @@ describe('Instantané historique des documents', () => {
     const snapshot = buildDocumentSnapshot(source);
     const liveInvoice = {
       id: 9, numero: 'FAC-CHANGED', statut: 'payee', montant_paye: '118.00',
+      afficher_tampon_statut: 0,
       client_nom: 'Nom actuel', entreprise_nom: 'Entreprise actuelle'
     };
     const applied = applyDocumentSnapshot(liveInvoice, snapshot);
@@ -53,6 +56,8 @@ describe('Instantané historique des documents', () => {
     assert.equal(applied.facture.entreprise_nom, 'SUNUPILOT TEST');
     assert.equal(applied.facture.statut, 'payee');
     assert.equal(applied.facture.montant_paye, '118.00');
+    assert.equal(applied.facture.afficher_tampon_statut, 0,
+      'la préférence de visibilité active en base doit survivre à la réapplication de l’instantané');
     assert.equal(applied.lignes[0].designation, 'Prestation');
   });
 });

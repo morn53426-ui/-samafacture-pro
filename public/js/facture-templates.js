@@ -269,6 +269,14 @@ function createFactureTemplates(helpers) {
     return `<span class="badge ${modifier}">${escapeHtml(label)}</span>`;
   }
 
+  // Les documents historiques sans préférence explicite conservent le tampon visible.
+  // Ce contrôle s'applique aussi aux modèles qui rendent leur tampon hors du pied commun.
+  function afficherTamponStatut(facture) {
+    return facture.afficher_tampon_statut === undefined ||
+      facture.afficher_tampon_statut === null ||
+      ![false, 0, '0'].includes(facture.afficher_tampon_statut);
+  }
+
   function footerHtml(user, facture, isDevis, stampClass, qrCode, personnalisation, extraClass = '') {
     return `
       <div class="sf-doc-footer${extraClass ? ' ' + extraClass : ''}" style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:40px; gap:16px;">
@@ -279,9 +287,9 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 64)}
-          <div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
+          ${afficherTamponStatut(facture) ? `<div class="stamp ${stampClass}"${secondaryColor(personnalisation, null) ? ` style="border-color:${secondaryColor(personnalisation, null)}; color:${secondaryColor(personnalisation, null)};"` : ''}>
             ${paymentStampLabel(facture, isDevis)}
-          </div>
+          </div>` : ''}
         </div>
       </div>
     `;
@@ -379,6 +387,8 @@ function createFactureTemplates(helpers) {
   // --- Modèle Minimaliste : noir et blanc, épuré, sans couleurs ---
   function renderMinimaliste(user, facture, lignes, isDevis, qrCode, personnalisation) {
     const statutLabel = isDevis ? ({ payee: 'Payée', en_attente: 'En attente', en_retard: 'En retard', annulee: 'Annulée' }[facture.statut] || facture.statut) : paymentStampLabel(facture, false);
+    // Ce statut en texte tient lieu de tampon sur ce modèle : même option (factures seulement).
+    const statutSuffixe = isDevis || afficherTamponStatut(facture) ? ` — ${statutLabel}` : '';
     return `
       <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #111; padding-bottom:18px; margin-bottom:26px;">
         <div style="display:flex; align-items:center; gap:12px;">
@@ -390,7 +400,7 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="text-align:right;">
           <div style="font-family:var(--font-display); font-weight:700; letter-spacing:0.1em; font-size:0.95rem;">${isDevis ? 'DEVIS' : 'FACTURE'} · ${escapeHtml(facture.numero)}</div>
-          <div style="color:#555; font-size:0.78rem; margin-top:2px;">Date d’émission : ${formatDate(facture.date_emission)} — ${statutLabel}</div>
+          <div style="color:#555; font-size:0.78rem; margin-top:2px;">Date d’émission : ${formatDate(facture.date_emission)}${statutSuffixe}</div>
         </div>
       </div>
 
@@ -552,9 +562,9 @@ function createFactureTemplates(helpers) {
           ${facture.mode_paiement ? `<span><i class="ic" data-icon="credit-card"></i> ${escapeHtml(facture.mode_paiement)}</span>` : ''}
           ${signatureHtml(user, 180)}
         </div>
-        <div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
+        ${afficherTamponStatut(facture) ? `<div class="stamp" style="border-color:var(--emerald); color:var(--emerald); transform:rotate(6deg);">
           ${paymentStampLabel(facture, isDevis)}
-        </div>
+        </div>` : ''}
       </div>
     `;
   }
@@ -759,9 +769,9 @@ function createFactureTemplates(helpers) {
         </div>
         <div style="display:flex; align-items:flex-end; gap:14px;">
           ${qrCodeHtml(qrCode, 60)}
-          <div class="stamp ${paymentStampClass(facture, isDevis)}">
+          ${afficherTamponStatut(facture) ? `<div class="stamp ${paymentStampClass(facture, isDevis)}">
             ${paymentStampLabel(facture, isDevis)}
-          </div>
+          </div>` : ''}
         </div>
       </div>
     `;
@@ -908,9 +918,9 @@ function createFactureTemplates(helpers) {
         </div>
         <div class="sf-platine-verification" style="display:flex; flex-direction:column; align-items:center; gap:6px;">
           ${qrCodeHtml(qrCode, 78)}
-          <div class="stamp ${paymentStampClass(facture, isDevis)}">
+          ${afficherTamponStatut(facture) ? `<div class="stamp ${paymentStampClass(facture, isDevis)}">
             ${paymentStampLabel(facture, isDevis)}
-          </div>
+          </div>` : ''}
         </div>
       </div>
     `;

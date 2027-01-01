@@ -245,3 +245,17 @@ test('une écriture manuelle ou une contrepassation datée dans le futur est ref
   assert.equal(reverseFuture.status, 400, reverseFuture.text);
   assert.equal(reverseFuture.body.code, 'DATE_FUTURE');
 });
+
+test('une écriture système ne peut pas être datée dans le futur', async () => {
+  const { postSystemEntry } = require('../routes/professionnel/shared');
+  const lines = [{ code: '411', debit: 40, libelle: 'Test' }, { code: '701', credit: 40, libelle: 'Test' }];
+  const future = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  for (const sourceType of ['ajustement_futur', 'remboursement']) {
+    await assert.rejects(
+      postSystemEntry(userId, userId, sourceType, 987001, future, 'Opération future', 'OD', lines),
+      { code: 'DATE_FUTURE' }
+    );
+  }
+  const [[row]] = await pool.query('SELECT COUNT(*) AS n FROM pro_compta_ecritures WHERE user_id = ? AND source_id = 987001', [userId]);
+  assert.equal(Number(row.n), 0);
+});

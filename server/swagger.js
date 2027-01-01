@@ -85,7 +85,12 @@ const definition = {
           total: { type: 'number' },
           montant_paye: { type: 'number' },
           commentaires: { type: 'string', nullable: true },
-          mode_paiement: { type: 'string', nullable: true }
+          mode_paiement: { type: 'string', nullable: true },
+          afficher_tampon_statut: {
+            type: 'boolean',
+            default: true,
+            description: 'Affiche le tampon de statut sur le document sans modifier le statut comptable.'
+          }
         }
       },
       Depense: {

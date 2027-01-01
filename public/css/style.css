@@ -9979,6 +9979,32 @@ body:not(.enterprise-console-shell) #app-sidebar.sidebar .sidebar-logout:focus-v
 .platform-notice-dismiss:active{transform:scale(.98)}
 @media(max-width:520px){.platform-notice-banner{gap:8px;padding:10px}.platform-notice-dismiss{padding:6px}}
 
+
+/* Option de visibilité du tampon sur une facture : contrôle discret et accessible. */
+.invoice-stamp-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  cursor: pointer;
+}
+.invoice-stamp-option input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--emerald);
+}
+.invoice-stamp-option small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
 /* Pied de page professionnel des factures et devis SUNUPILOT.
    Les coordonnées restent dynamiques et les cartes s’adaptent aux longueurs réelles. */
 .invoice-doc .sf-doc-legal {
