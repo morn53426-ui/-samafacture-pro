@@ -220,6 +220,7 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
       '/js/theme.js',
       '/js/tooltip.js',
       '/js/pwa.js',
+      '/js/pages/offline-settings.js',
       '/manifest.json',
       '/offline.html',
       '/images/icon-192.png',
@@ -543,8 +544,14 @@ describe('PWA SUNUPILOT — manifeste, icônes et cache', () => {
     assert.match(html, /<html lang="fr">/);
     assert.match(html, /hors ligne/i);
     assert.match(html, /id="retry"/);
+    assert.match(html, /href="\/dashboard\.html"/);
     assert.match(html, /viewport-fit=cover/);
+    assert.match(html, /href="css\/offline\.css"/);
+    assert.match(html, /<script src="js\/pages\/offline-theme\.js"><\/script>/);
     assert.doesNotMatch(html, /user-scalable=no|maximum-scale/);
+    assert.doesNotMatch(html, /<style\b/i, 'Les styles de la page de repli restent externalisés.');
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/i,
+      'Aucun script inline dans la page de repli.');
   });
 
   test('le script gère l’installation native et enregistre le service worker sans bloquer la page', () => {

@@ -73,6 +73,7 @@
       documents:['Documents & impression','Modèles de facture et de devis, mentions légales et aperçu avant impression.'],
       appearance:['Personnalisation et lisibilité','Couleurs, typographie, taille du logo et lisibilité des documents imprimés.'],
       subscription:['Abonnement et formule','Consultez le plan actuellement associé à votre compte.'],
+      offline:['Mode hors ligne et stockage','Consultez le stockage local, le préchargement par société et purgez les copies de lecture.'],
       reset:['Données et réinitialisation','Zone sensible : vérifiez attentivement les conséquences avant toute action.']
     };
     const requested=params.get('view')||'company';
@@ -88,7 +89,7 @@
     const save=document.querySelector('[data-settings-save]');
     if(save)save.hidden=!editableViews.includes(view);
     const formCard=document.querySelector('.settings-main-card');
-    if(formCard)formCard.hidden=view==='subscription'||view==='reset';
+    if(formCard)formCard.hidden=view==='subscription'||view==='reset'||view==='offline';
     heading(...views[view]);
   }
 })();

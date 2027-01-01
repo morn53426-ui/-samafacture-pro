@@ -13,6 +13,14 @@ const vm = require('node:vm');
 const apiSource = fs.readFileSync(path.resolve(__dirname, '../../public/js/api.js'), 'utf8');
 const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 const DAY_MS = 24 * 60 * 60 * 1000;
+async function waitFor(check, timeout = 1500) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (check()) return;
+    await tick(10);
+  }
+  assert.ok(check(), 'condition non satisfaite dans le délai imparti');
+}
 
 // ----- IndexedDB versionnée en mémoire -----
 // Gère le numéro de version, onupgradeneeded (avec transaction versionchange), les erreurs
@@ -328,9 +336,11 @@ describe('Stockage hors ligne — schéma IndexedDB v2', () => {
     await tick();
     h.fetchImpl = async () => jsonResponse(200, { clients: [{ id: 1, nom: 'Awa' }] });
     await h.Api.get('/clients');
-    await tick(30);
 
     const db = h.indexedDB.get('sunupilot-offline');
+    // La copie de lecture est écrite de façon asynchrone (fire-and-forget) après la réponse :
+    // attendre sa présence évite un test dépendant de la charge machine.
+    await waitFor(() => db.stores.get('reads').data.has('7:99|/clients'));
     assert.equal(db.version, 2);
     assert.deepEqual(Array.from(db.stores.keys()).sort(), ['idmap', 'meta', 'queue', 'reads']);
     const row = db.stores.get('reads').data.get('7:99|/clients');

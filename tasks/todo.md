@@ -398,15 +398,15 @@ nouveau script `offline-settings.js` affichant les statistiques réelles et une 
 des copies de lecture uniquement.
 
 **Acceptance criteria:**
-- [ ] Une entrée de navigation « Hors ligne » et un panneau accessible affichent disponibilité, utilisation/quota formatés ou « non disponible », nombre/taille des lectures, saisies en attente/refusées, date/statut du dernier préchargement par société sans données sensibles.
-- [ ] « Actualiser » relit les statistiques ; « Purger les copies de lecture » demande confirmation, n'appelle que la purge des lectures et indique le résultat sans toucher `queue`, `idmap` ni les autres utilisateurs ; aucune purge de saisie n'est déclenchée.
-- [ ] Le panneau fonctionne quand seule la copie en cache de `parametres.html` est disponible (hormis les statistiques locales), reste lisible à 320 px/200 % et au clavier, sans script inline ni style hors tokens.
+- [x] Une entrée de navigation « Hors ligne » et un panneau accessible affichent disponibilité, utilisation/quota formatés ou « non disponible », nombre/taille des lectures, saisies en attente/refusées, date/statut du dernier préchargement par société sans données sensibles.
+- [x] « Actualiser » relit les statistiques ; « Purger les copies de lecture » demande confirmation, n'appelle que la purge des lectures et indique le résultat sans toucher `queue`, `idmap` ni les autres utilisateurs ; aucune purge de saisie n'est déclenchée.
+- [ ] Le panneau fonctionne quand seule la copie en cache de `parametres.html` est disponible (hormis les statistiques locales), reste lisible à 320 px/200 % et au clavier, sans script inline ni style hors tokens. — Script précaché, absence de script/style inline, tokens et cible ≥ 44 px vérifiés statiquement ; contrôle manuel 320 px / 200 % / clavier non exécuté.
 
 **Verification:**
-- [ ] `cd server; node --test --test-concurrency=1 tests/offline-ui.test.js tests/pwa-assets.test.js`
-- [ ] `node --check public/js/pages/offline-settings.js`
-- [ ] `npx --yes --package=eslint@10.15.0 eslint public/js/pages/offline-settings.js server/tests/offline-ui.test.js`
-- [ ] Contrôle manuel du panneau, de la purge et de l'absence de suppression de file
+- [x] `cd server; node --test --test-concurrency=1 tests/offline-ui.test.js tests/pwa-assets.test.js` — 20 tests UI + suite PWA verts localement (2027-01-01)
+- [x] `node --check public/js/pages/offline-settings.js`
+- [x] `npx --yes --package=eslint@10.15.0 eslint public/js/pages/offline-settings.js server/tests/offline-ui.test.js` — 0 erreur
+- [ ] Contrôle manuel du panneau, de la purge et de l'absence de suppression de file — non exécuté (pas de navigateur/ DOM réel dans cette session)
 
 **Dependencies:** Task 2, Task 11
 
@@ -427,15 +427,15 @@ la page de repli `offline.html` et les styles associés (thème, focus, safe are
 jour les tests d'actifs et la version de cache.
 
 **Acceptance criteria:**
-- [ ] `/js/pages/offline-settings.js` figure dans `SHELL_FILES`, `CACHE_NAME` est incrémenté selon le format `sunupilot-shell-vN`, `KNOWN_CACHES` reste cohérent et l'activation purge les anciens caches.
-- [ ] `offline.html` présente un message clair (première connexion requise pour une page jamais ouverte), bouton « Réessayer » et lien tableau de bord opérationnels/focusables, thème clair/sombre, `viewport-fit=cover`, styles dans `offline.css`, contraste lisible et aucun script inline.
-- [ ] `pwa-assets.test.js` vérifie la présence de tous les actifs du shell, du manifeste et de la page de repli ; les tests existants restent verts.
+- [x] `/js/pages/offline-settings.js` figure dans `SHELL_FILES`, `CACHE_NAME` est incrémenté selon le format `sunupilot-shell-vN`, `KNOWN_CACHES` reste cohérent et l'activation purge les anciens caches. — `sunupilot-shell-v37` et `sunupilot-pages-v4` ; purge des anciens caches couverte par `pwa-assets.test.js`.
+- [ ] `offline.html` présente un message clair (première connexion requise pour une page jamais ouverte), bouton « Réessayer » et lien tableau de bord opérationnels/focusables, thème clair/sombre, `viewport-fit=cover`, styles dans `offline.css`, contraste lisible et aucun script inline. — Structure, lien, styles externalisés, `viewport-fit=cover`, scripts externes sans inline vérifiés par test ; thème clair/sombre, contraste et clavier non contrôlés manuellement.
+- [x] `pwa-assets.test.js` vérifie la présence de tous les actifs du shell, du manifeste et de la page de repli ; les tests existants restent verts. — Suite PWA ciblée verte localement (2027-01-01).
 
 **Verification:**
-- [ ] `cd server; node --test --test-concurrency=1 tests/pwa-assets.test.js tests/offline-ui.test.js tests/offline-mode.test.js`
-- [ ] `node --check public/sw.js`
-- [ ] `npx --yes --package=eslint@10.15.0 eslint public/sw.js public/js/pages/offline.js server/tests/pwa-assets.test.js`
-- [ ] Contrôle manuel de `offline.html` en thème clair/sombre et au clavier
+- [x] `cd server; node --test --test-concurrency=1 tests/pwa-assets.test.js tests/offline-ui.test.js tests/offline-mode.test.js` — suites offline complètes vertes localement (142 tests)
+- [x] `node --check public/sw.js`
+- [x] `npx --yes --package=eslint@10.15.0 eslint public/sw.js public/js/pages/offline.js server/tests/pwa-assets.test.js` — 0 erreur
+- [ ] Contrôle manuel de `offline.html` en thème clair/sombre et au clavier — non exécuté
 
 **Dependencies:** Task 14
 
@@ -453,9 +453,9 @@ jour les tests d'actifs et la version de cache.
 ### Checkpoint: Interface
 
 - [x] `offline-mode.test.js` 38/38 verts, `offline-storage.test.js` 19/19 verts (hors périmètre)
-- [ ] `offline-ui.test.js` créé : tests d'interface (bandeau accessible, cibles ≥ 44px, prefers-reduced-motion, impression)
+- [ ] `offline-ui.test.js` créé : tests d'interface — 20 tests verts (bandeau accessible, détails/focus/actions confirmées, prefers-reduced-motion, cible ≥ 44 px, panneau de stockage, purge ciblée) ; rendu imprimé non couvert.
 - [x] `offline-resilience.test.js` : backoff/cooldown/sonde/ état intégrés dans `public/js/api.js` (non-régression prouvée)
-- [ ] `pwa-assets.test.js` verts — à vérifier dans le CI
+- [ ] `pwa-assets.test.js` verts — localement (2027-01-01) ; à vérifier dans le CI
 - [ ] Contrôles 320 px, largeurs intermédiaires, desktop, zoom 200 %, clavier/lecteur d'écran et impression — à exécuter en environnement physique ou navigateur
 - [ ] Essai tactile sur téléphone iOS/Android physique pour les changements tactiles, ou mention explicite de ce qui reste à vérifier
 - [ ] Revue humaine avant l'interface
