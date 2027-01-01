@@ -3,7 +3,7 @@ const { decryptSecret } = require('../../utils/pro-webhooks');
 const { isEnterprisePlan } = require('../../utils/plans');
 const { localDateString } = require('../../utils/local-date');
 const { pool } = require('../../config/db');
-const { allocateEntryNumber, firstOpenDate, isoDay } = require('../../utils/accounting-integrity');
+const { allocateEntryNumber, assertNotFuture, firstOpenDate, isoDay } = require('../../utils/accounting-integrity');
 const { optionalText, optionalIsoDate } = require('../../utils/optional-fields');
 
 const owner = (req) => Number(req.tenantId);
@@ -654,7 +654,7 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
     // clôture verrouille la même ligne users. Sans ce verrou, une écriture pouvait
     // lire l'ancienne période pendant qu'une clôture concurrente était validée.
     const [tenantRows] = await conn.query(
-      'SELECT id FROM users WHERE id = ? FOR UPDATE',
+      'SELECT id, fuseau_horaire FROM users WHERE id = ? FOR UPDATE',
       [uid]
     );
     if (!tenantRows.length) throw new Error('Entreprise introuvable pour la comptabilisation.');
@@ -718,6 +718,10 @@ async function postSystemEntry(uid, actorId, sourceType, sourceId, date, label, 
       if (ownsConnection) await conn.commit();
       return { id: existing[0].id, numero: existing[0].numero, duplicate: true };
     }
+
+    // Après le contrôle de doublon : une écriture existante reste relisible.
+    // Une opération planifiée se comptabilise à sa date, jamais à l'avance.
+    assertNotFuture(date, tenantRows[0].fuseau_horaire);
 
     const journal = await journalId(uid, journalCode, conn);
     let debitCents = 0n, creditCents = 0n;

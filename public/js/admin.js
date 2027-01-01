@@ -123,7 +123,7 @@ byId('reconciliation-more').addEventListener('click',()=>loadReconciliation(fals
 // pour conserver l'authentification HttpOnly/Bearer, l'en-tête CSRF et les contrats communs.
 const adminPatch = (path, body) => Api.request(path, { method: 'PATCH', body });
 const managementLabels = {
-  wave: 'Wave', paydunya: 'Ancien prestataire',
+  wave: 'Wave', orange_money: 'Orange Money', carte: 'Carte bancaire',
   'assistant-ia.html': 'Assistant IA',
   'automatisations.html': 'Automatisations',
   'crm.html': 'CRM',
@@ -143,7 +143,7 @@ function setManagementStatus(message, error=false) {
 }
 function renderManagementPayments(items) {
  byId('management-payments').innerHTML=(items||[]).map(item=>
-  '<div class="admin-management-row"><div><strong>'+esc(managementLabels[item.provider]||item.provider)+'</strong><small>'+(item.enabled?'Configuration administrateur activée':'Configuration administrateur désactivée')+'</small></div><label class="admin-switch"><input type="checkbox" data-payment-provider="'+esc(item.provider)+'" '+(item.enabled?'checked':'')+'><span>Actif</span></label></div>'
+  '<div class="admin-management-row"><div><strong>'+esc(managementLabels[item.provider]||item.provider)+'</strong><small>'+esc(item.note||(item.enabled?'Activé':'Désactivé'))+'</small></div><label class="admin-switch"><input type="checkbox" data-payment-provider="'+esc(item.provider)+'" '+(item.enabled?'checked':'')+'><span>Actif</span></label></div>'
  ).join('')||'<p class="admin-empty-cell">Aucun moyen répertorié.</p>';
 }
 function renderManagementPages(items) {
@@ -474,7 +474,7 @@ document.addEventListener('change',async event=>{
  const target=event.target;
  if(target.matches('[data-payment-provider]')) {
   const provider=target.dataset.paymentProvider;
-  try { await adminPatch('/admin/management/payment-methods/'+encodeURIComponent(provider),{enabled:target.checked});setManagementStatus('Configuration '+provider+' enregistrée. Le checkout reste indisponible.'); }
+  try { await adminPatch('/admin/management/payment-methods/'+encodeURIComponent(provider),{enabled:target.checked});await loadManagement(); }
   catch(error) { target.checked=!target.checked;setManagementStatus(error.message||'Modification impossible.',true); }
  }
  if(target.matches('[data-page-name]')) {

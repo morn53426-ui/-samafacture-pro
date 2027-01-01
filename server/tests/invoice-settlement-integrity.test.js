@@ -50,6 +50,21 @@ describe('Intégrité des règlements de facture', () => {
     return response.body.facture;
   }
 
+  test('le relevé client signale le paiement d’une facture annulée', async () => {
+    const client = await request(app).post('/api/clients').set('Authorization', `Bearer ${token}`).send({ nom: 'Client relevé annulé' });
+    const facture = await createDocument('facture', 300, client.body.client.id);
+    const paiement = await request(app).post(`/api/factures/${facture.id}/paiements`)
+      .set('Authorization', `Bearer ${token}`).send({ montant: 100, methode: 'Virement' });
+    assert.equal(paiement.status, 201, paiement.text);
+    const lire = () => request(app).get(`/api/pro/clients/${client.body.client.id}/statement`).set('Authorization', `Bearer ${token}`);
+    assert.equal(Number((await lire()).body.paiements[0].facture_annulee), 0);
+    // État historique posé directement : on teste l'affichage, pas la procédure d'annulation.
+    await pool.query("UPDATE factures SET statut = 'annulee' WHERE id = ? AND user_id = ?", [facture.id, userId]);
+    const apres = await lire();
+    assert.equal(Number(apres.body.paiements[0].facture_annulee), 1);
+    assert.equal(Number(apres.body.total_paye), 0);
+  });
+
   test('une facture impayée ne peut pas être forcée au statut payée', async () => {
     const facture = await createDocument('facture', 1500);
     const response = await request(app)
