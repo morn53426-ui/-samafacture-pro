@@ -80,6 +80,43 @@ describe('Personnalisation des modèles (couleurs / logo / police)', () => {
     assert.match(html, /border-color:#00aabb; color:#00aabb;/);
   });
 
+  test('le tampon de statut est facultatif sans masquer les informations financières', () => {
+    for (const template of TEMPLATES_ATTENDUS) {
+      const historique = templates.renderInvoiceHtml({
+        user: userDeTest(),
+        facture: factureDeTest(),
+        lignes: lignesDeTest,
+        isDevis: false,
+        qrCode: null,
+        template
+      });
+      assert.match(historique, /class="stamp /,
+        `${template} : les anciennes factures doivent conserver le tampon visible`);
+
+      for (const valeurMasquee of [false, 0, '0']) {
+        const facture = factureDeTest({
+          statut: 'payee',
+          montant_paye: 113000,
+          afficher_tampon_statut: valeurMasquee
+        });
+        const html = templates.renderInvoiceHtml({
+          user: userDeTest(),
+          facture,
+          lignes: lignesDeTest,
+          isDevis: false,
+          qrCode: null,
+          template
+        });
+        assert.doesNotMatch(html, /class="stamp /,
+          `${template} : le tampon doit disparaître lorsque l'option est désactivée`);
+        assert.match(html, /class="badge/,
+          `${template} : le badge de statut comptable reste visible dans l'application`);
+        assert.equal(facture.statut, 'payee');
+        assert.equal(facture.montant_paye, 113000);
+      }
+    }
+  });
+
   test('une couleur invalide est ignorée (jamais injectée telle quelle dans le HTML)', () => {
     const html = rendre('classique', { couleur_principale: 'javascript:alert(1)' });
     assert.doesNotMatch(html, /javascript:alert/);
