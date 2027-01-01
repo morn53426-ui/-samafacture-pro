@@ -125,6 +125,18 @@ test('la route dédiée change uniquement le rendu, sans modifier les données f
   assert.equal(Number(visible.body.facture.afficher_tampon_statut), 1);
 });
 
+test('la duplication conserve le choix de visibilité du tampon', async () => {
+  const sourceId = await creerFacture(tokenA, clientIdA, false);
+  const duplicate = await request(app)
+    .post('/api/factures/' + sourceId + '/dupliquer')
+    .set('Authorization', 'Bearer ' + tokenA);
+
+  assert.equal(duplicate.status, 201, duplicate.text);
+  assert.equal(Number(duplicate.body.facture.afficher_tampon_statut), 0);
+  assert.equal(duplicate.body.facture.statut, 'en_attente',
+    'la copie reçoit son propre statut initial, indépendant du statut de la facture source');
+});
+
 test('une autre entreprise ne peut pas modifier le tampon de cette facture', async () => {
   const invoiceId = await creerFacture(tokenA, clientIdA, true);
   const denied = await request(app)
