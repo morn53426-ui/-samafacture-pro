@@ -11,7 +11,24 @@
     max-width: 210mm;
     margin: 30px auto;
   }
-  .toolbar { display:flex; justify-content:flex-end; gap:10px; margin-bottom:16px; }
+  .toolbar { display:flex; justify-content:flex-end; align-items:center; gap:10px; margin-bottom:16px; }
+  .toolbar-stamp-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: auto;
+    min-height: 36px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  .toolbar-stamp-toggle input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--navy-950);
+  }
   .invoice-doc, .invoice-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .invoice-doc { min-height: 297mm; box-sizing: border-box; }
   @media screen and (max-width: 640px) {

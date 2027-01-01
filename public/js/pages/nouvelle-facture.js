@@ -42,6 +42,7 @@
       document.getElementById('page-title').textContent = isQuote ? 'Nouveau devis' : 'Nouvelle facture';
       document.getElementById('invoice-due-field').hidden = isQuote;
       document.getElementById('invoice-warehouse-field').hidden = isQuote;
+      document.getElementById('invoice-stamp-field').hidden = isQuote;
       document.getElementById('quote-validity-field').hidden = !isQuote;
       document.getElementById('submit-facture-btn').textContent = isQuote ? 'Créer le devis' : 'Créer la facture';
     };
@@ -244,6 +245,9 @@
       frais_livraison: Math.max(0, parseFloat(document.getElementById('frais_livraison').value) || 0),
       mode_paiement: document.getElementById('mode_paiement').value,
       commentaires: document.getElementById('commentaires').value,
+      afficher_tampon_non_paye: docType === 'facture'
+        ? document.getElementById('afficher_tampon_non_paye').checked
+        : true,
       lignes
     };
 

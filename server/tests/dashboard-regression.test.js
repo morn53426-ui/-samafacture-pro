@@ -103,7 +103,8 @@ describe('Dashboard — régression et scalabilité', () => {
     const dbSource = fs.readFileSync(path.join(__dirname, '..', 'config', 'db.js'), 'utf8');
     const professionalSource = require('./helpers/professional-source').readProfessionalSource();
     const schemaSource = fs.readFileSync(path.join(__dirname, '..', 'database', 'schema.sql'), 'utf8');
-    assert.match(dbSource, /CURRENT_SCHEMA_VERSION = 39/);
+    assert.match(dbSource, /CURRENT_SCHEMA_VERSION = 40/);
+    assert.match(dbSource, /table: 'factures', column: 'afficher_tampon_non_paye', definition: 'TINYINT\(1\) NOT NULL DEFAULT 1 AFTER conditions_reglement'/);
     assert.match(dbSource, /v19 : historique des contrepassations/);
     assert.match(dbSource, /v20 : mode de règlement des dépenses/);
     assert.match(dbSource, /v21 : état et dates UTC de l'essai gratuit/);

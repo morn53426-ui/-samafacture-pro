@@ -17,7 +17,7 @@ const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'schema.sql');
 // plusieurs workers/processus (cluster), mais il ne faut pas faire patienter 5 appels
 // du même worker les uns derrière les autres.
 let initializationPromise = null;
-const CURRENT_SCHEMA_VERSION = 39;
+const CURRENT_SCHEMA_VERSION = 40;
 
 // Pool de connexions MySQL — configuré via les variables d'environnement (.env)
 // Valeurs par défaut alignées sur une installation WAMPserver standard
@@ -373,6 +373,7 @@ async function runMigrations(conn) {
     { table: 'factures', column: 'reference_externe', definition: 'VARCHAR(100)' },
     { table: 'factures', column: 'date_validite', definition: 'DATE NULL' },
     { table: 'factures', column: 'conditions_reglement', definition: 'TEXT' },
+    { table: 'factures', column: 'afficher_tampon_non_paye', definition: 'TINYINT(1) NOT NULL DEFAULT 1 AFTER conditions_reglement' },
     { table: 'depenses', column: 'mode_reglement', definition: "VARCHAR(10) NOT NULL DEFAULT 'caisse' AFTER categorie" },
     { table: 'paiements', column: 'idempotency_key', definition: 'VARCHAR(100)' },
     { table: 'factures_recurrentes', column: 'envoi_auto_email', definition: 'TINYINT(1) NOT NULL DEFAULT 0' },

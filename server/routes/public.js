@@ -181,7 +181,8 @@ router.get('/consulter/:id/:code', verifyLimiter, async (req, res, next) => {
     // l'espace authentifié de l'entreprise.
     const [rows] = await pool.query(
       `SELECT f.user_id, f.id AS facture_id, f.numero, f.type, f.date_emission, f.date_echeance, f.date_validite,
-              f.objet, f.reference_externe, f.conditions_reglement, f.devise, f.statut, f.remise,
+              f.objet, f.reference_externe, f.conditions_reglement, f.afficher_tampon_non_paye,
+              f.devise, f.statut, f.remise,
               f.frais_livraison, f.mode_paiement, f.commentaires, f.sous_total, f.total_tva,
               f.total, f.montant_paye, f.user_id AS invoice_user_id,
               c.nom as client_nom, c.email as client_email, c.telephone as client_telephone, c.adresse as client_adresse,

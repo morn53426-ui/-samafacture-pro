@@ -26,6 +26,7 @@ const {
   revokeConsultationTokens
 } = require('../services/public-document-tokens');
 const { optionalText, optionalIsoDate } = require('../utils/optional-fields');
+const { parseAfficherTamponNonPaye } = require('../utils/invoice-stamp-option');
 const { findActiveInvoiceCheckout, findDraftInvoiceCreditNote } = require('../services/invoice-checkout-lifecycle');
 const { addInvoiceBalances, getValidatedCreditNoteTotal } = require('../utils/invoice-balance');
 const paymentWebhooksRoutes = require('./payment-webhooks');
@@ -558,6 +559,7 @@ router.get('/:id', async (req, res, next) => {
  *               frais_livraison: { type: number, default: 0 }
  *               mode_paiement: { type: string, nullable: true }
  *               commentaires: { type: string, nullable: true }
+ *               afficher_tampon_non_paye: { type: boolean, default: true, description: 'Affiche le tampon d’impayé sur la facture ; purement graphique, sans effet sur le statut comptable.' }
  *               lignes: { type: array, items: { $ref: '#/components/schemas/LigneFacture' } }
  *     responses:
  *       201:
@@ -574,7 +576,9 @@ router.post('/', async (req, res, next) => {
     if (idempotencyKey && (idempotencyKey.length < 8 || idempotencyKey.length > 100)) {
       return res.status(400).json({ error: 'Idempotency-Key invalide (8 à 100 caractères).' });
     }
-    const { client_id, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, remise, frais_livraison, mode_paiement, commentaires, lignes, entrepot_id } = req.body;
+    const { client_id, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, remise, frais_livraison, mode_paiement, commentaires, lignes, entrepot_id, afficher_tampon_non_paye } = req.body;
+    const optionTampon = parseAfficherTamponNonPaye(afficher_tampon_non_paye);
+    if (!optionTampon.ok) return res.status(400).json({ error: optionTampon.error });
 
     // Une nouvelle tentative avec la même clé doit retourner le document déjà créé plutôt
     // que créer une seconde facture. La clé est facultative afin de préserver exactement le
@@ -759,12 +763,12 @@ router.post('/', async (req, res, next) => {
 
     const numero = await nextNumero(conn, req.tenantId, docType, Number(companyLocalDate.slice(0, 4)));
     const [result] = await conn.query(
-      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, afficher_tampon_non_paye, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code, idempotency_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.tenantId, client_id, invoiceWarehouseId, numero, docType, dateEmissionValide || companyLocalDate,
         dateEcheanceValide, dateValidite, objetDocument, referenceDocument, conditionsDocument,
-        documentCurrency, remiseAppliquee, fraisLivraisonValides, mode_paiement || null,
+        optionTampon.value, documentCurrency, remiseAppliquee, fraisLivraisonValides, mode_paiement || null,
         commentaires || null, sous_total, total_tva, total, verificationCode, idempotencyKey
       ]
     );
@@ -828,6 +832,47 @@ router.post('/', async (req, res, next) => {
   } finally {
     if (conn) conn.release();
   }
+});
+
+/**
+ * @openapi
+ * /factures/{id}/affichage-tampon:
+ *   patch:
+ *     summary: Active ou masque le tampon d'impayé sur une facture (affichage uniquement)
+ *     tags: [Factures]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [afficher_tampon_non_paye]
+ *             properties: { afficher_tampon_non_paye: { type: boolean } }
+ *     responses:
+ *       200: { description: "Préférence d'affichage enregistrée.", content: { application/json: { schema: { type: object, properties: { facture: { $ref: '#/components/schemas/Facture' } } } } } }
+ *       400: { description: "Valeur invalide.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ *       404: { description: "Facture introuvable.", content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } } }
+ */
+router.patch('/:id/affichage-tampon', async (req, res, next) => {
+  try {
+    if (req.body?.afficher_tampon_non_paye === undefined || req.body?.afficher_tampon_non_paye === null) {
+      return res.status(400).json({ error: 'afficher_tampon_non_paye est obligatoire.' });
+    }
+    const optionTampon = parseAfficherTamponNonPaye(req.body.afficher_tampon_non_paye);
+    if (!optionTampon.ok) return res.status(400).json({ error: optionTampon.error });
+    const [result] = await pool.query(
+      'UPDATE factures SET afficher_tampon_non_paye = ? WHERE id = ? AND user_id = ?',
+      [optionTampon.value, req.params.id, req.tenantId]
+    );
+    if (!result.affectedRows) return res.status(404).json({ error: 'Facture introuvable.' });
+    const [rows] = await pool.query('SELECT * FROM factures WHERE id = ? AND user_id = ?', [req.params.id, req.tenantId]);
+    res.json({ facture: rows[0] });
+  } catch (err) { next(err); }
 });
 
 /**
@@ -1182,12 +1227,13 @@ router.post('/:id/dupliquer', async (req, res, next) => {
     const numero = await nextNumero(conn, req.tenantId, source.type, Number(accountLocalDate.slice(0, 4)));
     const duplicatedVerificationCode = generateVerificationCode();
     const [result] = await conn.query(
-      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO factures (user_id, client_id, entrepot_id, numero, type, date_emission, date_echeance, date_validite, objet, reference_externe, conditions_reglement, afficher_tampon_non_paye, devise, statut, remise, frais_livraison, mode_paiement, commentaires, sous_total, total_tva, total, verification_code)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en_attente', ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.tenantId, source.client_id, duplicatedWarehouseId, numero, source.type, accountLocalDate, source.date_echeance || null,
         source.date_validite || null, source.objet || null, source.reference_externe || null,
-        source.conditions_reglement || null, source.devise || 'FCFA', source.remise,
+        source.conditions_reglement || null, Number(source.afficher_tampon_non_paye ?? 1) ? 1 : 0,
+        source.devise || 'FCFA', source.remise,
         source.frais_livraison, source.mode_paiement, source.commentaires,
         source.sous_total, source.total_tva, source.total, duplicatedVerificationCode
       ]

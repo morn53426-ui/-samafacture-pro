@@ -12,6 +12,7 @@ const { lockTenantProductIds, detachMissingProductIds } = require('../utils/prod
 const { generateVerificationCode } = require('../services/public-document-tokens');
 const { captureInvoiceDocumentSnapshot } = require('../services/invoice-document-snapshot');
 const { resolveInvoiceStatus } = require('../services/invoice-status');
+const { parseAfficherTamponNonPaye } = require('../utils/invoice-stamp-option');
 
 const router = express.Router();
 
@@ -197,6 +198,8 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
       );
       if (respondWithIdempotentInvoice(res, existing, idempotencyRequestHash)) return;
     }
+    const optionTampon = parseAfficherTamponNonPaye(req.body.afficher_tampon_non_paye);
+    if (!optionTampon.ok) return res.status(400).json({ error: optionTampon.error });
     const inputLines = Array.isArray(req.body.lignes) ? req.body.lignes : [];
     if (!inputLines.length || inputLines.length > 100) return res.status(400).json({ error: 'Une facture doit contenir entre 1 et 100 lignes.' });
     if (inputLines.some(line => !line || typeof line !== 'object' || Array.isArray(line))) {
@@ -253,8 +256,8 @@ router.post('/invoices', requireScope('invoices:write'), async (req, res, next) 
     }
     const numero = genererNumeroFactureApi(dateEmission.slice(0, 4));
     const [result] = await conn.query(
-      'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, sous_total, total_tva, total, verification_code, idempotency_key, idempotency_request_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
+      'INSERT INTO factures (user_id, client_id, numero, type, date_emission, date_echeance, devise, statut, remise, frais_livraison, commentaires, afficher_tampon_non_paye, sous_total, total_tva, total, verification_code, idempotency_key, idempotency_request_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [uid, clientId, numero, 'facture', dateEmission, dateEcheance, companyCurrency, 'en_attente', totals.remise, totals.frais_livraison, String(req.body.commentaires || '').slice(0, 2000) || null, optionTampon.value, totals.sous_total, totals.total_tva, totals.total, generateVerificationCode(), idempotencyKey, idempotencyRequestHash]
     );
     await insererLignesFacture(conn, result.insertId, totals.computedLignes);
     await captureInvoiceDocumentSnapshot(conn, uid, result.insertId);
