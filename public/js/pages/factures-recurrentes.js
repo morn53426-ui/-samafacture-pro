@@ -22,8 +22,8 @@
       Api.get('/auth/me')
     ]);
     recurrentes = rows;
-    clients = c;
-    produits = p;
+    clients = c.filter(x => !x.offline_pending);
+    produits = p.filter(x => !x.offline_pending);
     accountTimezone = user?.fuseau_horaire || 'Africa/Dakar';
     renderTable();
   }

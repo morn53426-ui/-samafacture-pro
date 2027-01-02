@@ -2355,7 +2355,7 @@ const Offline = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else Promise.resolve().then(init);
 
-  return { MSG_OFFLINE_GENERIC, MSG_ACTION_ONLINE, READ_TTL_MS, READ_CACHE_BUDGET_BYTES, MAX_READ_ENTRY_BYTES, canQueue, queueWrite, newKey, cacheWrite, cacheRead, cacheWriteInScope, cacheReadInScope, clearReadCache, clearReadCacheFor, metaRead, metaWrite, parsePrefetchTargets, savePrefetchTargets, getPrefetchState, schedulePrefetch, prefetchNow, cancelPrefetch, getStorageStats, overlayPending, isQueuedEditable, editQueued, deleteQueued, retry, fetchWithTimeout, markReachable, noteStale, sync, state, REQUEST_TIMEOUT_MS };
+  return { MSG_OFFLINE_GENERIC, MSG_ACTION_ONLINE, READ_TTL_MS, READ_CACHE_BUDGET_BYTES, MAX_READ_ENTRY_BYTES, canQueue, queueWrite, newKey, cacheWrite, cacheRead, cacheWriteInScope, cacheReadInScope, clearReadCache, clearReadCacheFor, metaRead, metaWrite, parsePrefetchTargets, savePrefetchTargets, getPrefetchState, schedulePrefetch, prefetchNow, cancelPrefetch, getStorageStats, overlayPending, isQueuedEditable, editQueued, deleteQueued, retry, hasLocalRef: (body) => hasUnresolvedLocalRef(body, {}), fetchWithTimeout, markReachable, noteStale, sync, state, REQUEST_TIMEOUT_MS };
 })();
 
 const Api = {
@@ -2498,6 +2498,13 @@ const Api = {
       headers['Idempotency-Key'] = idempotencyKey;
       // Le navigateur sait déjà qu'il n'y a pas de réseau : inutile d'attendre un échec.
       if (navigator.onLine === false) return Offline.queueWrite(path, method, body, idempotencyKey);
+      // Client ou produit pas encore synchronisé : le serveur ne connaît pas l'identifiant local.
+      // La saisie passe par la file, qui envoie d'abord la dépendance puis remappe l'identifiant.
+      if (Offline.hasLocalRef(body)) {
+        const queued = await Offline.queueWrite(path, method, body, idempotencyKey);
+        Offline.sync().catch(() => {});
+        return queued;
+      }
     }
 
     // Lecture : si le serveur ne répond pas, la dernière copie connue est servie.

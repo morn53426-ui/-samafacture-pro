@@ -151,7 +151,7 @@
         : '—';
 
       return {
-        produit_id: produitId ? Number(produitId) : null,
+        produit_id: produitId ? (produitId.startsWith('local-') ? produitId : Number(produitId)) : null,
         designation,
         quantite: qte,
         prix_unitaire: pu,

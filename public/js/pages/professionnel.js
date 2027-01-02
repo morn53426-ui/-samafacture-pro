@@ -446,7 +446,7 @@ async function loadWorkspace() {
     const [orders, delivery, credits, deposits, team, branches, registers, payments, links, docs, automations, keys, webhooks, clients, invoices, cashOps] = results;
     customRolesCache = team.roles || [];
     el('invite-custom-role').innerHTML = '<option value="">Choisir un rôle enregistré</option>' + customRolesCache.map(r => '<option value="' + r.id + '">' + escapeHtml(r.nom) + '</option>').join('');
-    clientsCache = clients.clients || [];
+    clientsCache = (clients.clients || []).filter(c => !c.offline_pending);
     invoicesCache = (invoices.factures || []).filter(f => !f.offline_pending);
     establishmentsCache = branches.etablissements || [];
     cashRegistersCache = registers.caisses || [];

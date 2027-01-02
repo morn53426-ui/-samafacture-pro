@@ -22,7 +22,7 @@ async function loadPortal(){
 }
 async function loadAll(){
   const [cl,overview]=await Promise.all([Api.get('/clients?limite=100'),Api.get('/pro/crm/overview')]);
-  clients=cl.clients||[];fillClientOptions();
+  clients=(cl.clients||[]).filter(c=>!c.offline_pending);fillClientOptions();
   const s=overview.statistiques||{};
   $('stat-activities').textContent=Number(s.total_activites||0);
   $('stat-open').textContent=Number(s.taches_ouvertes||0);
