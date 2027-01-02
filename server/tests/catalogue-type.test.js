@@ -100,7 +100,8 @@ describe('Catalogue — distinction produit/service', () => {
     assert.match(invoicePage, /data-nom="\$\{escapeHtml\(p\.nom\)\}"/);
     assert.match(invoicePage, /opt\.dataset\.nom \|\| opt\.textContent/);
     assert.match(invoicePage, /const produitId = row\.querySelector\('\.ligne-produit'\)\.value/);
-    assert.match(invoicePage, /produit_id: produitId \? Number\(produitId\) : null/);
+    // Un produit pas encore synchronisé garde son identifiant local, remappé par la file hors ligne.
+    assert.match(invoicePage, /produit_id: produitId \? \(produitId\.startsWith\('local-'\) \? produitId : Number\(produitId\)\) : null/);
   });
 
   test('les services ne sont pas proposés dans les achats ou mouvements de stock physiques', () => {

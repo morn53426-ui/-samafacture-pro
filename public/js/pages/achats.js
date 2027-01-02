@@ -93,7 +93,7 @@ async function loadAll(){
     getIfAllowed('inventory.read','/pro/inventory/valuation',{valeur_totale:0,valorisation:[]})
   ]);
   suppliers=results[0].fournisseurs||[];
-  products=(results[1].produits||[]).filter(p=>!p.offline_pending&&p.type_catalogue!=='service');
+  products=(results[1].produits||[]).filter(p=>p.type_catalogue!=='service').filter(p=>!p.offline_pending);
   warehouses=results[2].entrepots||[];
   const orders=results[3].commandes||[];
   const stocks=results[4].stocks||[];
