@@ -1,3 +1,5 @@
+// v37 : panneau « Mode hors ligne et stockage » dans les paramètres (js/pages/offline-settings.js)
+//   et vue Paramètres associée (js/workspace-views.js).
 // v28 : file d'attente, préchargement et repli dépenses hors ligne fiabilisés (public/js/api.js).
 // v25 : polices Geist et barre latérale réunies avec les soldes, avoirs et instantanés de main.
 // (branche UI, v23) : polices Geist et Geist Mono auto-hébergées (fin de la dépendance Google Fonts,
@@ -22,11 +24,11 @@
 // les navigateurs récupèrent sw.js sans cache (Cache-Control: no-cache), installent le
 // nouveau cache puis suppriment les anciens à l'activation. Sans bump, un téléphone peut
 // continuer à servir l'ancien CSS/JS pendant des jours (stale-while-revalidate).
-const CACHE_NAME = 'sunupilot-shell-v40';
+const CACHE_NAME = 'sunupilot-shell-v41';
 
 // Versionné séparément du shell : tout changement du HTML préchargé (PAGES_TO_WARM) ou de la
 // stratégie de navigation doit incrémenter cette version pour purger l'ancien cache à l'activation.
-const PAGES_CACHE = 'sunupilot-pages-v3';
+const PAGES_CACHE = 'sunupilot-pages-v4';
 const KNOWN_CACHES = [CACHE_NAME, PAGES_CACHE];
 const OFFLINE_FALLBACK = '/offline.html';
 
@@ -109,6 +111,7 @@ const SHELL_FILES = [
   '/js/pages/login.js',
   '/js/pages/mot-de-passe-oublie.js',
   '/js/pages/nouvelle-facture.js',
+  '/js/pages/offline-settings.js',
   '/js/pages/offline-theme.js',
   '/js/pages/offline.js',
   '/js/pages/paiement-retour.js',

@@ -38,7 +38,7 @@ const ariaLabelledControlIds = [
   'perso_couleur_texte'
 ];
 
-test('les paramètres proposent six vues sans casser le formulaire unique', () => {
+test('les paramètres proposent sept vues sans casser le formulaire unique', () => {
   const nav = html.match(/<nav class="workspace-section-nav settings-section-nav"[^>]*>([\s\S]*?)<\/nav>/);
   assert.ok(nav, 'La navigation des paramètres doit être présente.');
   const links = [...nav[1].matchAll(/data-settings-view-link="([^"]+)"/g)].map(match => match[1]);
@@ -48,6 +48,7 @@ test('les paramètres proposent six vues sans casser le formulaire unique', () =
     'documents',
     'appearance',
     'subscription',
+    'offline',
     'reset'
   ]);
   for (const view of links) assert.match(html, new RegExp('data-settings-panel="' + view + '"'));
@@ -116,6 +117,7 @@ test('les paramètres proposent une navigation par domaines sans casser le formu
     'documents',
     'appearance',
     'subscription',
+    'offline',
     'reset'
   ]);
   for (const view of links) assert.match(html, new RegExp('data-settings-panel="' + view + '"'));

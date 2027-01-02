@@ -195,14 +195,14 @@ describe('Navigation et structure des pages métier', () => {
     }
   });
 
-  test('le centre de paramètres expose six vues courtes accessibles et conserve le formulaire historique', () => {
+  test('le centre de paramètres expose sept vues courtes accessibles et conserve le formulaire historique', () => {
     const html = readPage('parametres.html');
     const navStart = html.indexOf('<nav class="workspace-section-nav settings-section-nav"');
     const navEnd = html.indexOf('</nav>', navStart);
     assert.ok(navStart >= 0 && navEnd > navStart, 'La navigation locale des paramètres doit rester visible.');
     const navHtml = html.slice(navStart, navEnd);
     const links = [...navHtml.matchAll(/data-settings-view-link="([^"]+)"/g)].map(match => match[1]);
-    assert.deepEqual(links, ['company', 'invoicing', 'documents', 'appearance', 'subscription', 'reset']);
+    assert.deepEqual(links, ['company', 'invoicing', 'documents', 'appearance', 'subscription', 'offline', 'reset']);
 
     for (const view of links) {
       assert.ok(html.includes('data-settings-panel="' + view + '"'),
