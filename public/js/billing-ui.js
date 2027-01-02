@@ -44,15 +44,22 @@
       // Document créé hors ligne, pas encore enregistré par le serveur : aucune action possible
       // (consulter, encaisser, envoyer… exigent un identifiant serveur). Il est géré depuis le bandeau.
       if (f.offline_pending) {
-        return '<tr class="billing-invoice-row is-offline-pending" data-offline-id="' + escapeHtml(String(f.id)) + '">' +
+        // Une saisie refusée par le serveur ne partira pas automatiquement :
+        // elle doit être distinguée d'une saisie en attente d'envoi et montrer son motif.
+        const refused = f.offline_status === 'failed';
+        const statut = refused ? 'Refusée' : 'À synchroniser';
+        const note = refused
+          ? (f.offline_error ? 'Envoi refusé : ' + escapeHtml(String(f.offline_error)) : 'Envoi refusé — réessayez depuis le bandeau')
+          : 'Envoi dès le retour de la connexion';
+        return '<tr class="billing-invoice-row is-offline-pending' + (refused ? ' is-offline-failed' : '') + '" data-offline-id="' + escapeHtml(String(f.id)) + '">' +
           '<td data-label="Référence"><span class="billing-reference">' + escapeHtml(f.numero || '') + '</span></td>' +
           '<td data-label="Client"><span class="billing-client-name">' + escapeHtml(f.client_nom || 'Client non renseigné') + '</span></td>' +
           '<td data-label="Émission">' + formatDate(f.date_emission) + '</td>' +
           '<td data-label="Échéance">' + formatDate(f.date_echeance) + '</td>' +
           '<td data-label="Montant" class="mono billing-amount">' + formatMontant(f.total, f.devise) + '</td>' +
           '<td data-label="Reste dû" class="mono">—</td>' +
-          '<td data-label="Statut"><span class="badge badge-attente">À synchroniser</span></td>' +
-          '<td data-label="Actions" class="billing-actions-cell"><span class="billing-offline-note">Envoi dès le retour de la connexion</span></td></tr>';
+          '<td data-label="Statut"><span class="badge ' + (refused ? 'badge-retard' : 'badge-attente') + '">' + statut + '</span></td>' +
+          '<td data-label="Actions" class="billing-actions-cell"><span class="billing-offline-note">' + note + '</span></td></tr>';
       }
       const id = Number(f.id);
       const numero = escapeHtml(f.numero || '');
