@@ -1697,19 +1697,33 @@ const Offline = (() => {
       items.filter((item) => item.kind === 'client').forEach((item) => { clientNames[item.id] = item.body && item.body.nom; });
       const known = await cacheRead('/clients?page=1');
       if (known && known.data && Array.isArray(known.data.clients)) known.data.clients.forEach((c) => { clientNames[String(c.id)] = c.nom; });
-      const mine = items.filter((item) => item.kind === 'facture' && item.status === 'pending' && ((item.body && item.body.type) === 'devis' ? 'devis' : 'facture') === wantedType);
+      // Les éléments `pending` et `failed` restent visibles dans la liste de leur société :
+      // un refus serveur doit pouvoir être relu, puis réessayé ou supprimé (SC-UI-03).
+      const mine = items.filter((item) => item.kind === 'facture'
+        && (item.status === 'pending' || item.status === 'failed')
+        && ((item.body && item.body.type) === 'devis' ? 'devis' : 'facture') === wantedType);
       if (!mine.length) return data;
-      const pendingRows = mine.reverse().map((item) => ({
-        id: item.id,
-        numero: item.provisionalNumber,
-        client_nom: clientNames[String(item.body.client_id)] || null,
-        date_emission: item.body.date_emission || null,
-        date_echeance: item.body.date_echeance || null,
-        total: item.summary && item.summary.total != null ? item.summary.total : 0,
-        montant_paye: 0,
-        statut: 'a_synchroniser',
-        offline_pending: true
-      }));
+      const pendingRows = mine.reverse().map((item) => {
+        const attempted = item.attemptedAt != null || Number(item.attemptCount || 0) > 0;
+        return {
+          id: item.id,
+          numero: item.provisionalNumber,
+          client_nom: clientNames[String(item.body.client_id)] || null,
+          date_emission: item.body.date_emission || null,
+          date_echeance: item.body.date_echeance || null,
+          total: item.summary && item.summary.total != null ? item.summary.total : 0,
+          montant_paye: 0,
+          devise: item.body && item.body.devise ? item.body.devise : undefined,
+          statut: 'a_synchroniser',
+          offline_pending: true,
+          offline_status: item.status === 'failed' ? 'failed' : 'pending',
+          offline_attempted: attempted,
+          offline_attempted_at: item.attemptedAt != null ? item.attemptedAt : null,
+          offline_attempt_count: Number(item.attemptCount || 0),
+          offline_editable: queueItemEditable(item),
+          offline_error: item.status === 'failed' ? (item.error || null) : null
+        };
+      });
       return Object.assign({}, data, { factures: pendingRows.concat(data.factures) });
     }
 
@@ -1938,10 +1952,30 @@ const Offline = (() => {
     try { await deleteQueued(id); } catch (err) { toast(err.message, 'error'); }
   }
   async function retry(id) {
-    const row = await tx('queue', 'readonly', (store) => store.get(id));
-    if (row) { row.status = 'pending'; row.error = null; await tx('queue', 'readwrite', (store) => store.put(row)); }
+    const SYNC_BLOCKED = 'Saisie non réessayable : une synchronisation est en cours. Réessayez une fois la synchronisation terminée.';
+    if (state.syncing) throw new Error(SYNC_BLOCKED);
+    let row = (await queueItems()).find((entry) => entry.id === id);
+    if (!row) throw new Error('Saisie introuvable');
+    if ((row.companyOwner || '') !== companyOwner()) {
+      throw new Error('Saisie d’une autre société : elle ne peut pas être réessayée depuis la société active.');
+    }
+    if (row.status !== 'failed') throw new Error('Seule une saisie refusée par le serveur peut être réessayée.');
+    const outcome = await mutateQueueItem(id, (current) => {
+      if (state.syncing) return { error: SYNC_BLOCKED };
+      if (!current) return { error: 'Saisie introuvable' };
+      if ((current.companyOwner || '') !== companyOwner()) {
+        return { error: 'Saisie d’une autre société : elle ne peut pas être réessayée depuis la société active.' };
+      }
+      if (current.status !== 'failed') return { error: 'Seule une saisie refusée par le serveur peut être réessayée.' };
+      return {
+        value: { ...current, status: 'pending', error: null, updatedAt: Date.now() }
+      };
+    });
+    if (outcome && outcome.error) throw new Error(outcome.error);
+    if (!outcome || !outcome.ok) throw new Error(MSG_STORAGE_FAILED);
     await refresh();
-    sync().catch(() => {});
+    await sync().catch(() => {});
+    return { retried: true };
   }
 
   // ----- Réseau -----
@@ -2077,7 +2111,7 @@ const Offline = (() => {
           : ' Il ne sera pas envoyé au serveur.';
         if (window.confirm('Supprimer définitivement cet élément de l’appareil ?' + warning)) discard(button.dataset.id);
       }
-      if (action === 'retry') retry(button.dataset.id);
+      if (action === 'retry') Promise.resolve(retry(button.dataset.id)).catch((err) => toast(err.message, 'error'));
     });
     document.body.appendChild(bar);
     return bar;
@@ -2321,7 +2355,7 @@ const Offline = (() => {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else Promise.resolve().then(init);
 
-  return { MSG_OFFLINE_GENERIC, MSG_ACTION_ONLINE, READ_TTL_MS, READ_CACHE_BUDGET_BYTES, MAX_READ_ENTRY_BYTES, canQueue, queueWrite, newKey, cacheWrite, cacheRead, cacheWriteInScope, cacheReadInScope, clearReadCache, clearReadCacheFor, metaRead, metaWrite, parsePrefetchTargets, savePrefetchTargets, getPrefetchState, schedulePrefetch, prefetchNow, cancelPrefetch, getStorageStats, overlayPending, isQueuedEditable, editQueued, deleteQueued, fetchWithTimeout, markReachable, noteStale, sync, state, REQUEST_TIMEOUT_MS };
+  return { MSG_OFFLINE_GENERIC, MSG_ACTION_ONLINE, READ_TTL_MS, READ_CACHE_BUDGET_BYTES, MAX_READ_ENTRY_BYTES, canQueue, queueWrite, newKey, cacheWrite, cacheRead, cacheWriteInScope, cacheReadInScope, clearReadCache, clearReadCacheFor, metaRead, metaWrite, parsePrefetchTargets, savePrefetchTargets, getPrefetchState, schedulePrefetch, prefetchNow, cancelPrefetch, getStorageStats, overlayPending, isQueuedEditable, editQueued, deleteQueued, retry, fetchWithTimeout, markReachable, noteStale, sync, state, REQUEST_TIMEOUT_MS };
 })();
 
 const Api = {
@@ -2560,7 +2594,15 @@ const Api = {
     if (!res.ok) {
       throw new Error(data.error || `Erreur ${res.status} : une erreur est survenue.`);
     }
-    if (method === 'GET' && !bypassReadCache && contentType.includes('application/json')) Offline.cacheWrite(path, data).catch(() => {});
+    if (method === 'GET' && !bypassReadCache && contentType.includes('application/json')) {
+      // La copie en cache reste la réponse brute du serveur ; l'overlay n'est appliqué qu'à la
+      // réponse rendue, pour que les saisies `pending`/`failed` de la société active restent
+      // visibles dans les listes même quand le serveur répond (SC-UI-03).
+      Offline.cacheWrite(path, data).catch(() => {});
+      try {
+        return await Offline.overlayPending(path, data);
+      } catch (_) { /* la liste serveur reste exploitable */ }
+    }
     return data;
   },
   get(path) { return this.request(path); },
