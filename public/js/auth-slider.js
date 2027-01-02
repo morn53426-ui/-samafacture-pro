@@ -1,60 +1,67 @@
-// Diaporama partagé par les pages de connexion et d'inscription.
+// Visuel partagé par les pages de connexion et d'inscription.
+// Un seul visuel, navigation manuelle uniquement : aucun défilement automatique.
+const AUTH_SLIDES = [
+  {
+    src: 'images/auth-slide-1.jpg',
+    eyebrow: 'Gestion au quotidien',
+    title: 'Votre activité, mieux organisée.',
+    description: 'Centralisez vos devis, factures et clients dans un seul espace.'
+  }
+];
+
+const AUTH_FEATURES = [
+  { icon: 'check-circle', text: 'Facturation rapide et professionnelle.' },
+  { icon: 'users', text: 'Gérez vos clients en quelques clics.' },
+  { icon: 'file-text', text: 'Devis et factures conformes.' },
+  { icon: 'credit-card', text: 'Paiement via Wave, Orange Money et carte bancaire.' },
+  { icon: 'bar-chart', text: 'Tableau de bord intelligent.' }
+];
+
 function renderAuthSide() {
-  const slides = [
-    {
-      src: 'images/auth-slide-1.jpg',
-      eyebrow: 'Gestion au quotidien',
-      title: 'Votre activité, mieux organisée.',
-      description: 'Centralisez vos devis, factures et clients dans un seul espace.'
-    },
-    {
-      src: 'images/auth-slide-2.jpg',
-      eyebrow: 'Documents professionnels',
-      title: 'Des documents clairs et soignés.',
-      description: 'Créez des factures professionnelles en quelques clics.'
-    },
-    {
-      src: 'images/auth-slide-3.jpg',
-      eyebrow: 'Suivi des règlements',
-      title: 'Gardez le contrôle de vos encaissements.',
-      description: 'Suivez les règlements et l’évolution de votre activité plus facilement.'
-    }
-  ];
-
-  const messages = [
-    { icon: 'check-circle', text: 'Facturation rapide et professionnelle.' },
-    { icon: 'users', text: 'Gérez vos clients en quelques clics.' },
-    { icon: 'file-text', text: 'Devis et factures conformes.' },
-    { icon: 'credit-card', text: 'Paiement via Wave, Orange Money et carte bancaire.' },
-    { icon: 'bar-chart', text: 'Tableau de bord intelligent.' }
-  ];
-  const marqueeItems = messages
-    .map(m => '<span class="auth-marquee-item">' + Icon(m.icon) + ' ' + m.text + '</span>')
-    .join('');
-
-  const slidesHtml = slides.map((slide, i) =>
-    '<div class="auth-slide' + (i === 0 ? ' active' : '') + '" role="group" aria-roledescription="diapositive" aria-label="Diapositive ' + (i + 1) + ' sur ' + slides.length + '" aria-hidden="' + (i !== 0) + '" style="background-image:url(&quot;' + slide.src + '&quot;)"></div>'
+  const slidesHtml = AUTH_SLIDES.map((slide, i) =>
+    '<div class="auth-slide' + (i === 0 ? ' active' : '') + '" role="group" aria-roledescription="diapositive" aria-label="Diapositive ' + (i + 1) + ' sur ' + AUTH_SLIDES.length + '" aria-hidden="' + (i !== 0) + '">' +
+      '<img src="' + slide.src + '" alt="" />' +
+    '</div>'
   ).join('');
 
-  const dotsHtml = slides.map((_, i) =>
-    '<button type="button" class="dot' + (i === 0 ? ' active' : '') + '" data-slide-dot="' + i + '" aria-label="Afficher la diapositive ' + (i + 1) + '" aria-current="' + (i === 0) + '"></button>'
+  const featuresHtml = AUTH_FEATURES.map(m =>
+    '<li class="auth-feature-item">' + Icon(m.icon) + '<span>' + m.text + '</span></li>'
   ).join('');
+
+  const avecNavigation = AUTH_SLIDES.length > 1;
+  const dotsHtml = avecNavigation
+    ? AUTH_SLIDES.map((_, i) =>
+        '<button type="button" class="dot' + (i === 0 ? ' active' : '') + '" data-slide-dot="' + i + '" aria-label="Afficher la diapositive ' + (i + 1) + '" aria-current="' + (i === 0) + '"></button>'
+      ).join('')
+    : '';
+  const controlsHtml = avecNavigation
+    ? '<div class="auth-slider-controls">'
+        + '<button type="button" class="auth-slider-arrow prev" aria-label="Image précédente">' + Icon('arrow-left') + '</button>'
+        + '<div class="auth-slider-dots" aria-label="Choisir une diapositive">' + dotsHtml + '</div>'
+        + '<button type="button" class="auth-slider-arrow next" aria-label="Image suivante">' + Icon('arrow-right') + '</button>'
+      + '</div>'
+    : '';
 
   return ''
-    + '<section class="auth-side" id="auth-slider" role="region" aria-roledescription="carrousel" aria-label="Présentation de SUNUPILOT">'
-    + slidesHtml
-    + '<div class="auth-slide-overlay" aria-hidden="true"></div>'
-    + '<button type="button" class="auth-slider-arrow prev" aria-label="Image précédente">‹</button>'
-    + '<button type="button" class="auth-slider-arrow next" aria-label="Image suivante">›</button>'
-    + '<div class="auth-content">'
-    + '  <div class="auth-badge"><div class="mark" style="width:46px;height:46px;border-radius:13px;overflow:hidden;flex-shrink:0;padding:3px;box-sizing:border-box;background:#fff;border:1px solid rgba(229,193,127,.85);box-shadow:0 7px 20px rgba(0,0,0,.22);"><img src="images/icon-192.png" alt="" style="display:block;width:100%;height:100%;object-fit:contain;" /></div><div style="font-family:var(--font-display);font-weight:700;font-size:1.1rem;">SUNUPILOT</div></div>'
-    + '  <div class="auth-slide-caption" aria-live="polite" aria-atomic="true"><span class="eyebrow" data-auth-eyebrow>' + slides[0].eyebrow + '</span><h2 data-auth-title>' + slides[0].title + '</h2><p data-auth-description>' + slides[0].description + '</p></div>'
-    + '  <div class="auth-marquee-group">'
-    + '    <div class="auth-marquee"><div class="auth-marquee-track">' + marqueeItems + '</div></div>'
-    + '    <div class="auth-slider-controls"><div class="auth-slider-dots" aria-label="Choisir une diapositive">' + dotsHtml + '</div><button type="button" class="auth-slider-toggle" aria-label="Mettre le diaporama en pause" aria-pressed="false">Ⅱ</button></div>'
-    + '    <div style="font-size:0.82rem;color:#D4DBEA;margin-top:10px;">Wave · Orange Money · Carte bancaire</div>'
-    + '  </div>'
-    + '</div></section>';
+    + '<section class="auth-side" id="auth-slider" role="region"'
+    + (avecNavigation ? ' aria-roledescription="carrousel"' : '')
+    + ' aria-label="Présentation de SUNUPILOT">'
+    +   slidesHtml
+    +   '<div class="auth-slide-overlay" aria-hidden="true"></div>'
+    +   '<div class="auth-content">'
+    +     '<div class="auth-badge"><span class="auth-badge-mark"><img src="images/icon-192.png" alt="" /></span><span class="auth-badge-name">Sunupilot</span></div>'
+    +     '<div class="auth-slide-caption" aria-live="polite" aria-atomic="true">'
+    +       '<span class="eyebrow" data-auth-eyebrow>' + AUTH_SLIDES[0].eyebrow + '</span>'
+    +       '<h2 data-auth-title>' + AUTH_SLIDES[0].title + '</h2>'
+    +       '<p data-auth-description>' + AUTH_SLIDES[0].description + '</p>'
+    +     '</div>'
+    +     '<div class="auth-side-footer">'
+    +       '<ul class="auth-feature-list">' + featuresHtml + '</ul>'
+    +       '<p class="auth-means">Wave · Orange Money · Carte bancaire</p>'
+    +       controlsHtml
+    +     '</div>'
+    +   '</div>'
+    + '</section>';
 }
 
 function initAuthSlider() {
@@ -70,30 +77,11 @@ function initAuthSlider() {
   const title = slider.querySelector('[data-auth-title]');
   const eyebrow = slider.querySelector('[data-auth-eyebrow]');
   const description = slider.querySelector('[data-auth-description]');
-  const toggle = slider.querySelector('.auth-slider-toggle');
-  const AUTOPLAY_MS = 5200;
-  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let current = 0;
-  let timer = null;
-  let pausedByUser = reduceMotion;
-  let pointerInside = false;
-  let focusInside = false;
-  let touchStartX = null;
-
-  function stopAutoplay() {
-    if (timer) window.clearInterval(timer);
-    timer = null;
-  }
-
-  function syncAutoplay() {
-    stopAutoplay();
-    if (!pausedByUser && !pointerInside && !focusInside && !document.hidden && slides.length > 1) {
-      timer = window.setInterval(function () { show(current + 1); }, AUTOPLAY_MS);
-    }
-  }
 
   function show(index) {
     current = (index + slides.length) % slides.length;
+    const data = AUTH_SLIDES[current];
     slides.forEach(function (slide, i) {
       const active = i === current;
       slide.classList.toggle('active', active);
@@ -104,54 +92,31 @@ function initAuthSlider() {
       dot.classList.toggle('active', active);
       dot.setAttribute('aria-current', String(active));
     });
-    if (title) title.textContent = slidesData[current].title;
-    if (eyebrow) eyebrow.textContent = slidesData[current].eyebrow;
-    if (description) description.textContent = slidesData[current].description;
+    if (title) title.textContent = data.title;
+    if (eyebrow) eyebrow.textContent = data.eyebrow;
+    if (description) description.textContent = data.description;
   }
 
-  const slidesData = [
-    { eyebrow: 'Gestion au quotidien', title: 'Votre activité, mieux organisée.', description: 'Centralisez vos devis, factures et clients dans un seul espace.' },
-    { eyebrow: 'Documents professionnels', title: 'Des documents clairs et soignés.', description: 'Créez des factures professionnelles en quelques clics.' },
-    { eyebrow: 'Suivi des règlements', title: 'Gardez le contrôle de vos encaissements.', description: 'Suivez les règlements et l’évolution de votre activité plus facilement.' }
-  ];
+  const nextArrow = slider.querySelector('.auth-slider-arrow.next');
+  const prevArrow = slider.querySelector('.auth-slider-arrow.prev');
+  if (nextArrow) nextArrow.addEventListener('click', function () { show(current + 1); });
+  if (prevArrow) prevArrow.addEventListener('click', function () { show(current - 1); });
+  dots.forEach(function (dot, i) { dot.addEventListener('click', function () { show(i); }); });
 
-  function setPaused(paused) {
-    pausedByUser = paused;
-    toggle.setAttribute('aria-pressed', String(paused));
-    toggle.setAttribute('aria-label', paused ? 'Reprendre le diaporama' : 'Mettre le diaporama en pause');
-    toggle.textContent = paused ? '▶' : 'Ⅱ';
-    syncAutoplay();
-  }
-
-  slider.querySelector('.auth-slider-arrow.next').addEventListener('click', function () { show(current + 1); syncAutoplay(); });
-  slider.querySelector('.auth-slider-arrow.prev').addEventListener('click', function () { show(current - 1); syncAutoplay(); });
-  dots.forEach(function (dot, i) { dot.addEventListener('click', function () { show(i); syncAutoplay(); }); });
-  toggle.addEventListener('click', function () { setPaused(!pausedByUser); });
-
-  slider.addEventListener('mouseenter', function () { pointerInside = true; syncAutoplay(); });
-  slider.addEventListener('mouseleave', function () { pointerInside = false; syncAutoplay(); });
-  slider.addEventListener('focusin', function () { focusInside = true; syncAutoplay(); });
-  slider.addEventListener('focusout', function () {
-    window.setTimeout(function () {
-      focusInside = slider.contains(document.activeElement);
-      syncAutoplay();
-    }, 0);
-  });
   slider.addEventListener('keydown', function (event) {
-    if (event.key === 'ArrowRight') { event.preventDefault(); show(current + 1); syncAutoplay(); }
-    if (event.key === 'ArrowLeft') { event.preventDefault(); show(current - 1); syncAutoplay(); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); show(current + 1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); show(current - 1); }
   });
   slider.addEventListener('touchstart', function (event) {
-    touchStartX = event.changedTouches && event.changedTouches[0] ? event.changedTouches[0].clientX : null;
+    slider.dataset.touchStartX = event.changedTouches && event.changedTouches[0] ? String(event.changedTouches[0].clientX) : '';
   }, { passive: true });
   slider.addEventListener('touchend', function (event) {
-    if (touchStartX === null || !event.changedTouches || !event.changedTouches[0]) return;
-    const delta = event.changedTouches[0].clientX - touchStartX;
-    if (Math.abs(delta) > 45) { show(current + (delta < 0 ? 1 : -1)); syncAutoplay(); }
-    touchStartX = null;
+    const startX = Number(slider.dataset.touchStartX);
+    if (!Number.isFinite(startX) || !event.changedTouches || !event.changedTouches[0]) return;
+    const delta = event.changedTouches[0].clientX - startX;
+    if (Math.abs(delta) > 45) show(current + (delta < 0 ? 1 : -1));
+    slider.dataset.touchStartX = '';
   }, { passive: true });
-  document.addEventListener('visibilitychange', syncAutoplay);
 
   show(0);
-  setPaused(reduceMotion);
 }

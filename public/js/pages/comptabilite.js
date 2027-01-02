@@ -192,7 +192,7 @@ async function loadAccounting(){
   $('trial-balance').innerHTML=(balance.balance||[]).map(a=>'<tr><td>'+escapeHtml(a.code)+'</td><td>'+escapeHtml(a.libelle)+'</td><td>'+fmt(a.total_debit)+'</td><td>'+fmt(a.total_credit)+'</td><td>'+fmt(a.solde)+'</td></tr>').join('')||'<tr><td colspan="5">Aucun compte.</td></tr>';
   $('entries-list').innerHTML=(entries.ecritures||[]).map(e=>'<tr><td>'+escapeHtml(e.date_ecriture)+'</td><td>'+escapeHtml(e.numero)+'</td><td>'+escapeHtml(e.journal_code)+'</td><td>'+escapeHtml(e.libelle)+'</td><td>'+fmt(e.total_debit)+'</td><td>'+fmt(e.total_credit)+'</td></tr>').join('')||'<tr><td colspan="6">Aucune écriture.</td></tr>';
   if(showEvolution)renderEvolutionChart(evolution);
-  $('post-invoice').innerHTML='<option value="">Sélectionner</option>'+(invoices.factures||[]).filter(f=>f.statut!=='annulee').map(f=>'<option value="'+f.id+'">'+escapeHtml(f.numero+' · '+f.client_nom)+'</option>').join('');
+  $('post-invoice').innerHTML='<option value="">Sélectionner</option>'+(invoices.factures||[]).filter(f=>!f.offline_pending&&f.statut!=='annulee').map(f=>'<option value="'+f.id+'">'+escapeHtml(f.numero+' · '+f.client_nom)+'</option>').join('');
   $('post-payment').innerHTML='<option value="">Sélectionner</option>'+(payments.paiements||[]).map(p=>'<option value="'+p.id+'">'+escapeHtml(p.numero+' · '+p.client_nom+' · '+p.montant)+'</option>').join('');
   $('post-expense').innerHTML='<option value="">Sélectionner</option>'+(expenses.depenses||[]).map(e=>'<option value="'+e.id+'">'+escapeHtml(e.libelle+' · '+e.montant)+'</option>').join('');
 }
