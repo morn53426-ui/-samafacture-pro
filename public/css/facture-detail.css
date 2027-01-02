@@ -77,6 +77,62 @@
       width: 100% !important;
       box-sizing: border-box !important;
     }
+
+    /* Pagination A4 : chaque unité du pied de page est indivisible et reste
+       solidaire du contenu qui la précède. Les coordonnées, les informations
+       bancaires et les mentions légales ne peuvent plus être séparées ni
+       rejetées seules sur une feuille presque vide. */
+    .invoice-doc .sf-doc-footer,
+    .invoice-doc .sf-doc-extras,
+    .invoice-doc .sf-extra-panel,
+    .invoice-doc .sf-payment-summary,
+    .invoice-doc .sf-doc-legal {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
+    .invoice-doc .sf-doc-extras,
+    .invoice-doc .sf-doc-legal {
+      break-before: avoid-page !important;
+      page-break-before: avoid !important;
+    }
+
+    /* Récupérer la hauteur utile sur les seuls espacements d'impression des modèles
+       génériques : aucune réduction de police, aucune information masquée, aucune
+       valeur négative. Les modèles à mise en page A4 dédiée gardent leurs marges. */
+    .invoice-doc:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .head { margin-bottom: 12px !important; }
+    .invoice-doc:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .grid-2 { margin-bottom: 8px !important; }
+    .invoice-doc:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) [style*="margin-top:18px"] { margin-top: 4px !important; }
+    .invoice-doc:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .sf-doc-footer { margin-top: 8px !important; }
+    .invoice-doc:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .sf-doc-extras { margin-top: 4px !important; }
+    .invoice-doc:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .sf-doc-extras > * + * { margin-top: 2px !important; }
+
+    /* Les pictogrammes des coordonnées et mentions restent lisibles sur papier. */
+    .invoice-doc .sf-doc-legal-icon {
+      display: inline-block !important;
+      width: 12px !important;
+      height: 12px !important;
+      flex: 0 0 12px !important;
+      padding: 0 !important;
+      vertical-align: -2px;
+    }
+    .invoice-doc .sf-doc-legal-item {
+      display: inline-flex !important;
+      align-items: center;
+      gap: 4px !important;
+    }
+
+    /* Densité adaptative pour les factures moyennes qui dépassent de peu une feuille A4 :
+       seuls les espacements sont resserrés (grille de 4 px), sans réduire les polices
+       ni masquer la moindre information. Les factures très longues gardent la densité
+       normale et paginent proprement sur plusieurs feuilles. */
+    .invoice-doc--dense-print:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .sf-document-table th,
+    .invoice-doc--dense-print:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .sf-document-table td {
+      padding: 4px 6px !important;
+    }
+    .invoice-doc--dense-print:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .head { margin-bottom: 8px !important; }
+    .invoice-doc--dense-print:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .grid-2 { margin-bottom: 4px !important; }
+    .invoice-doc--dense-print:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .sf-doc-footer { margin-top: 4px !important; }
+    .invoice-doc--dense-print:not(.tpl-consolide, .tpl-signature, .tpl-platine, .tpl-tech, .tpl-majeste, .tpl-luxe, .tpl-executive) .sf-doc-extras { margin-top: 0 !important; }
   }
 
 

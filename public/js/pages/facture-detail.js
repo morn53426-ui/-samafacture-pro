@@ -145,6 +145,27 @@
     }
   }
 
+  // Ajuste automatiquement la densité d'impression : une facture moyenne qui dépasse
+  // de peu une feuille A4 resserre ses espacements (polices et contenus intacts) pour
+  // garder le pied de page sur la même feuille. Les documents très longs conservent
+  // leur densité normale et paginent sur plusieurs feuilles sans chevauchement.
+  function adapterDensiteImpression() {
+    const doc = document.getElementById('doc');
+    if (!doc) return;
+    // Mesure toujours la hauteur de référence (sans densité) pour rester idempotent :
+    // appliquer/retirer la classe en fonction de la hauteur déjà dense ferait osciller le rendu.
+    doc.classList.remove('invoice-doc--dense-print');
+    const hauteurReference = doc.getBoundingClientRect().height;
+    doc.classList.toggle('invoice-doc--dense-print', hauteurReference > 1024 && hauteurReference <= 1500);
+  }
+  window.__sfAdapterImpression = adapterDensiteImpression;
+  window.addEventListener('beforeprint', adapterDensiteImpression);
+  const requeteImpression = window.matchMedia ? window.matchMedia('print') : null;
+  if (requeteImpression) {
+    if (requeteImpression.addEventListener) requeteImpression.addEventListener('change', adapterDensiteImpression);
+    else if (requeteImpression.addListener) requeteImpression.addListener(adapterDensiteImpression);
+  }
+
   async function load() {
     // 🐛 Correctif : l'utilisateur était lu depuis Api.currentUser() (localStorage `sf_user`),
     // rempli uniquement lors d'un login/register normal dans un vrai navigateur. Or cette même

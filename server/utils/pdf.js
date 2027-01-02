@@ -154,6 +154,10 @@ async function genererPdfFacture(factureId, user) {
       document.documentElement.setAttribute('data-theme', 'light');
     });
     await page.emulateMediaType('print');
+    // Applique la densité d'impression adaptative avant la capture PDF.
+    await page.evaluate(() => {
+      if (typeof window.__sfAdapterImpression === 'function') window.__sfAdapterImpression();
+    });
     await page.evaluate(async () => {
       if (document.fonts) {
         // Charger explicitement les familles et graisses utilisées par les documents.
